@@ -1,0 +1,237 @@
+From 1c466f8f64467a6064e11a01b9d8fdb5454d4d4f Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 17 Dec 2026 20:30:42 +0000
+Subject: [PATCH 4/7] gfx906 MMVQ: two rows per wavefront, two wavefronts per
+ block (bitwise, +bench)
+
+native_mmvq_wave_kernel ran one row per wavefront in 256-thread blocks. On a Radeon Pro VII that layout has two
+problems at Qwen4-35B-A3B decode shapes (gfx906_mmvq_bench, cold weights):
+- a grid of about 2048 one-row wavefronts (n_out ~2048: attention/SSM out 4096->2048, shared expert down
+  512->2048) takes ~49 us at any column count and any n_in (512->2048: 1.1 MB in 49 us = 23 GB/s), against
+  12 us for 2560 rows;
+- with 2-5 columns (the verify window) every row reloads each column activation blocks.
+The kernel takes R (rows per wavefront) and WPB (wavefronts per block) as template parameters; the launcher uses
+R=2/WPB=2 from two columns on, and at one column near n_out 2048 (Q5_K/Q4_K keep R=1 at 5+ columns, measured
+faster). Every row keeps its own lane-strided sum and 64-lane butterfly, so all layouts write the same bits
+(bench hashes equal across 9 layouts; engine output and window hashes equal).
+4 columns, us: 4096->2048 Q8_0 47.7 -> 23.9; 2048->8192 Q8_0 91.1 -> 39.8; 512->2048 Q8_0 47.6 -> 8.0;
+2048->8192 Q5_K 60.3 -> 54.2; head 2048->248320 Q6_K 2101 -> 1774.
+STRATA_GFX906_MMVQ_LAYOUT=0 restores the old launch; STRATA_GFX906_MMVQ_R / _WPB force a layout (A/B).
+---
+ engine/CMakeLists.txt                    |   4 +
+ engine/src/kernels/cuda/native_mmvq.cu   |  33 ++++--
+ engine/src/kernels/gfx906_mmvq_bench.cpp | 131 +++++++++++++++++++++++
+ 3 files changed, 162 insertions(+), 6 deletions(-)
+ create mode 100644 engine/src/kernels/gfx906_mmvq_bench.cpp
+
+diff --git a/engine/CMakeLists.txt b/engine/CMakeLists.txt
+index d4cb1e897..32d55e113 100644
+--- a/engine/CMakeLists.txt
++++ b/engine/CMakeLists.txt
+@@ -878,6 +878,10 @@ if(STRATA_NATIVE_EXPERTS)
+       endif()
+     endif()
+     # MODEL-UPDATE: the dense Q8_0 GEMVs at the engine's shapes against the memory bandwidth (a benchmark, no test)
++    # gfx906: the dense GEMVs of Qwen4-35B-A3B (Q5_K / Q8_0 / Q6_K) at its shapes, time and output hash per column count
++    add_executable(gfx906_mmvq_bench EXCLUDE_FROM_ALL src/kernels/gfx906_mmvq_bench.cpp)
++    target_include_directories(gfx906_mmvq_bench PRIVATE ${_strata_gpu_include_directories})
++    target_link_libraries(gfx906_mmvq_bench PRIVATE strata_kernels ${_strata_gpu_runtime_target})
+     add_executable(q8_gemv_bench src/kernels/q8_gemv_bench.cpp)
+     target_include_directories(q8_gemv_bench PRIVATE ${_strata_gpu_include_directories})
+     target_link_libraries(q8_gemv_bench PRIVATE strata_kernels ${_strata_gpu_runtime_target})
+diff --git a/engine/src/kernels/cuda/native_mmvq.cu b/engine/src/kernels/cuda/native_mmvq.cu
+index 9b8b313a5..58eb5251c 100644
+--- a/engine/src/kernels/cuda/native_mmvq.cu
++++ b/engine/src/kernels/cuda/native_mmvq.cu
+@@ -2565,14 +2565,14 @@ void launch_check() {
+ // 2 KB row spent most of its time being launched and joined.  The SAME kernel serves every column count 1..8, so a
+ // column's sums do not depend on how many columns (verify tokens) ride along.  STRATA_MMVQ_WAVE=0: the CUDA layout.
+ bool g_wave_off = std::getenv("STRATA_MMVQ_WAVE") && std::string(std::getenv("STRATA_MMVQ_WAVE")) == "0";
+-template<typename F, int NCOLS, int R>
+-__launch_bounds__(256)
++template<typename F, int NCOLS, int R, int WPB = 4>
++__launch_bounds__(64 * WPB)
+ __global__ void native_mmvq_wave_kernel(const typename F::Block* __restrict__ w, const Q81Block* __restrict__ x,
+                                         float* __restrict__ y, int n_in, int n_out) {
+     constexpr int BPIW = 64 / F::T;
+     static_assert(64 % F::T == 0, "a block's threads must tile the wavefront");
+     const int lane = int(threadIdx.x) & 63;
+-    const int row0 = (int(blockIdx.x) * 4 + (int(threadIdx.x) >> 6)) * R;
++    const int row0 = (int(blockIdx.x) * WPB + (int(threadIdx.x) >> 6)) * R;
+     if (row0 >= n_out) return;
+     const int blocks_per_row = n_in / F::DIV;
+     const int x_stride = n_in / Q8K;
+@@ -2603,9 +2603,30 @@ template<typename F, int NCOLS>
+ void wave_launch_n(const void* weights, const void* x_q8_1, float* y, int n_in, int n_out, cudaStream_t s) {
+     const auto* w = static_cast<const typename F::Block*>(weights);
+     const auto* x = static_cast<const Q81Block*>(x_q8_1);
+-    constexpr int R = 1;
+-    const unsigned blocks = unsigned((std::size_t(n_out) + 4 * R - 1) / (4 * R));
+-    native_mmvq_wave_kernel<F, NCOLS, R><<<blocks, 256, 0, s>>>(w, x, y, n_in, n_out);
++    // gfx906 layout policy (STRATA_GFX906_MMVQ_LAYOUT=0: the earlier one wavefront per row, four per block).  Measured on
++    // a Radeon Pro VII (gfx906_mmvq_bench, Qwen4-35B-A3B's shapes): a grid of about 2048 one-row wavefronts in 256-thread
++    // blocks runs 3-6x slower than its neighbours (4096->2048 Q8_0: 49 us at any column count, 2048->2052 rows: 12 us
++    // for 2560 rows), and with 2-5 columns two rows per wavefront share each column's activation loads.  Two rows per
++    // wavefront and two wavefronts per block (r2w2) is the default from 2 columns on and at one column where the grid
++    // would sit near 2048 wavefronts; each row keeps its own lane-strided sum and butterfly, so every layout writes the
++    // same bits.  STRATA_GFX906_MMVQ_R=1|2|4 with STRATA_GFX906_MMVQ_WPB=1|2|4 forces one layout (A/B).
++    static const int layout = [] { const char* v = std::getenv("STRATA_GFX906_MMVQ_LAYOUT"); return v ? std::atoi(v) : 1; }();
++    static const int env_r = [] { const char* v = std::getenv("STRATA_GFX906_MMVQ_R"); return v ? std::atoi(v) : 0; }();
++    static const int env_wpb = [] { const char* v = std::getenv("STRATA_GFX906_MMVQ_WPB"); return v ? std::atoi(v) : 0; }();
++    int rr = 1, wp = 4;
++    if (env_r > 0 || env_wpb > 0) {
++        rr = (env_r == 2 || env_r == 4) ? env_r : 1;
++        wp = (env_wpb == 1 || env_wpb == 2) ? env_wpb : 4;
++    } else if (layout != 0) {
++        const bool near2048 = n_out >= 1792 && n_out <= 2304;
++        const bool q5k_edge = (std::is_same<F, Q5KTraits>::value || std::is_same<F, Q4KTraits>::value) && NCOLS >= 5;   // Q5_K / Q4_K at 5+ columns: r1w4 measured faster
++        if ((NCOLS >= 2 && !q5k_edge) || near2048) { rr = 2; wp = 2; }
++    }
++    const unsigned b2 = unsigned((std::size_t(n_out) + wp * rr - 1) / (wp * rr));
++#define STRATA_WV(RR, WP) if (rr == RR && wp == WP) { native_mmvq_wave_kernel<F, NCOLS, RR, WP><<<b2, 64 * WP, 0, s>>>(w, x, y, n_in, n_out); return; }
++    STRATA_WV(2, 2) STRATA_WV(1, 1) STRATA_WV(1, 2) STRATA_WV(2, 1) STRATA_WV(2, 4) STRATA_WV(4, 1) STRATA_WV(4, 2) STRATA_WV(4, 4)
++#undef STRATA_WV
++    native_mmvq_wave_kernel<F, NCOLS, 1, 4><<<b2, 256, 0, s>>>(w, x, y, n_in, n_out);
+ }
+ template<typename F>
+ void wave_launch(const void* weights, const void* x_q8_1, float* y, int n_in, int n_out, int ncols, void* stream) {
+diff --git a/engine/src/kernels/gfx906_mmvq_bench.cpp b/engine/src/kernels/gfx906_mmvq_bench.cpp
+new file mode 100644
+index 000000000..fb29a1064
+--- /dev/null
++++ b/engine/src/kernels/gfx906_mmvq_bench.cpp
+@@ -0,0 +1,131 @@
++// src/kernels/gfx906_mmvq_bench.cpp - the dense GEMVs of Qwen4-35B-A3B (UD-IQ4_XS: Q5_K / Q8_0 / Q6_K) at the engine's
++// shapes, 1..6 columns (a verify window's tokens), through native_mmvq - the call the engine makes.  Enough copies of
++// each matrix are cycled to miss the last-level cache, as a layer's call does.  Prints time, GB/s and a hash of the
++// outputs, so two builds (or two kernel variants) can be compared bit for bit.
++//
++//     build/gfx906_mmvq_bench [--cols 1,2,3,4,5,6] [--iters 50] [--only substring]
++#include "strata/kernels/native_mmvq.hpp"
++
++#include <cuda_runtime.h>
++
++#include <algorithm>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <random>
++#include <string>
++#include <vector>
++
++namespace K = strata::kernels;
++
++namespace {
++struct Shape { const char* what; int type, n_in, n_out; };
++// ggml types: 8 = Q8_0 (32 el, 34 B), 13 = Q5_K (256 el, 176 B), 14 = Q6_K (256 el, 210 B)
++const Shape SHAPES[] = {
++    {"GDN qkv Q5_K 2048->8192", 13, 2048, 8192},   {"GDN gate Q5_K 2048->4096", 13, 2048, 4096},
++    {"GDN out Q8_0 4096->2048", 8, 4096, 2048},    {"QSA q Q8_0 2048->8192", 8, 2048, 8192},
++    {"QSA k/v Q8_0 2048->512", 8, 2048, 512},      {"QSA out Q8_0 4096->2048", 8, 4096, 2048},
++    {"shared gate/up Q8_0 2048->512", 8, 2048, 512}, {"shared down Q8_0 512->2048", 8, 512, 2048},
++    {"head Q6_K 2048->248320", 14, 2048, 248320},
++};
++void ck(cudaError_t e, const char* w) {
++    if (e != cudaSuccess) { std::fprintf(stderr, "%s: %s\n", w, cudaGetErrorString(e)); std::exit(1); }
++}
++std::vector<int> ints(const std::string& s) {
++    std::vector<int> v;
++    size_t from = 0;
++    for (;;) {
++        const size_t c = s.find(',', from);
++        v.push_back(std::atoi(s.substr(from, c == std::string::npos ? std::string::npos : c - from).c_str()));
++        if (c == std::string::npos) break;
++        from = c + 1;
++    }
++    return v;
++}
++uint64_t fnv(const void* p, size_t n) {
++    const uint8_t* b = static_cast<const uint8_t*>(p);
++    uint64_t h = 1469598103934665603ull;
++    for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ull;
++    return h;
++}
++}  // namespace
++
++int main(int argc, char** argv) {
++    std::vector<int> cols = {1, 2, 3, 4, 5, 6};
++    int iters = 50;
++    std::string only;
++    std::vector<Shape> extra;
++    for (int i = 1; i < argc; ++i) {
++        const std::string a = argv[i];
++        if (a == "--cols" && i + 1 < argc) cols = ints(argv[++i]);
++        else if (a == "--iters" && i + 1 < argc) iters = std::atoi(argv[++i]);
++        else if (a == "--only" && i + 1 < argc) only = argv[++i];
++        else if (a == "--shape" && i + 1 < argc) {   // type,n_in,n_out (extra shapes, e.g. a sweep)
++            const std::vector<int> v = ints(argv[++i]);
++            if (v.size() == 3) extra.push_back({"custom", v[0], v[1], v[2]});
++        }
++    }
++    std::vector<Shape> shapes;
++    if (extra.empty()) shapes.assign(std::begin(SHAPES), std::end(SHAPES));
++    else shapes = extra;
++    cudaDeviceProp prop;
++    ck(cudaGetDeviceProperties(&prop, 0), "props");
++    std::printf("gfx906_mmvq_bench: %s\n", prop.name);
++    for (const Shape& s : shapes) {
++        if (!only.empty() && std::string(s.what).find(only) == std::string::npos) continue;
++        std::mt19937 rng(7);
++        const int qk = s.type == 8 ? 32 : 256, bb = s.type == 8 ? 34 : s.type == 13 ? 176 : 210;
++        const size_t bytes = (size_t) s.n_out * (s.n_in / qk) * bb;
++        const int copies = (int) std::max<size_t>(1, std::min<size_t>(16, ((size_t) 512 << 20) / bytes));
++        std::vector<uint8_t> host(bytes);
++        for (auto& v : host) v = (uint8_t) (rng() & 0xff);
++        for (size_t b = 0; b < bytes; b += bb) {   // sane fp16 scales (0.01 = 0x211f) where each format keeps them
++            if (s.type == 8) { host[b] = 0x1f; host[b + 1] = 0x21; }
++            if (s.type == 13) { host[b] = 0x1f; host[b + 1] = 0x21; host[b + 2] = 0x1f; host[b + 3] = 0x1d; }
++            if (s.type == 14) { host[b + 208] = 0x1f; host[b + 209] = 0x21; }
++        }
++        std::vector<void*> w(copies);
++        for (auto& p : w) {
++            ck(cudaMalloc(&p, bytes), "malloc w");
++            ck(cudaMemcpy(p, host.data(), bytes, cudaMemcpyHostToDevice), "copy w");
++        }
++        const int maxc = *std::max_element(cols.begin(), cols.end());
++        std::vector<float> xh((size_t) s.n_in * maxc);
++        for (auto& v : xh) v = std::normal_distribution<float>(0.f, 1.f)(rng);
++        float *x = nullptr, *y = nullptr;
++        void* xq = nullptr;
++        ck(cudaMalloc(&x, xh.size() * 4), "x");
++        ck(cudaMemcpy(x, xh.data(), xh.size() * 4, cudaMemcpyHostToDevice), "x copy");
++        ck(cudaMalloc(&xq, K::native_q8_1_bytes(s.n_in, maxc)), "xq");
++        ck(cudaMalloc(&y, (size_t) s.n_out * maxc * 4), "y");
++        cudaStream_t st;
++        ck(cudaStreamCreate(&st), "stream");
++        cudaEvent_t e0, e1;
++        cudaEventCreate(&e0);
++        cudaEventCreate(&e1);
++        std::printf("\n%s type %d %d->%d: %.2f MB, %d copies\n", s.what, s.type, s.n_in, s.n_out, bytes / 1e6, copies);
++        std::vector<float> yh((size_t) s.n_out * maxc);
++        for (int c : cols) {
++            K::native_quantize_q8_1(x, xq, s.n_in, c, st);
++            for (int i = 0; i < 3; ++i) K::native_mmvq(s.type, w[i % copies], xq, y, s.n_in, s.n_out, c, st);
++            K::native_mmvq(s.type, w[0], xq, y, s.n_in, s.n_out, c, st);
++            ck(cudaMemcpy(yh.data(), y, (size_t) s.n_out * c * 4, cudaMemcpyDeviceToHost), "y copy");
++            const uint64_t h = fnv(yh.data(), (size_t) s.n_out * c * 4);
++            cudaEventRecord(e0, st);
++            for (int i = 0; i < iters; ++i) K::native_mmvq(s.type, w[i % copies], xq, y, s.n_in, s.n_out, c, st);
++            cudaEventRecord(e1, st);
++            ck(cudaEventSynchronize(e1), "sync");
++            float ms = 0;
++            cudaEventElapsedTime(&ms, e0, e1);
++            const double us = 1000.0 * ms / iters, gbs = bytes / (us * 1e3);
++            std::printf("  %d col%s: %8.1f us  %7.1f GB/s  hash %016llx\n", c, c == 1 ? " " : "s", us, gbs, (unsigned long long) h);
++        }
++        for (auto p : w) cudaFree(p);
++        cudaFree(x);
++        cudaFree(xq);
++        cudaFree(y);
++        cudaStreamDestroy(st);
++    }
++    return 0;
++}
+-- 
+2.53.0
+

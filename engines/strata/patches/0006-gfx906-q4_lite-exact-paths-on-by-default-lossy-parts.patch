@@ -1,0 +1,57 @@
+From af586275804fd9dc6eccb564e41e4f15112245db Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 17 Dec 2026 21:41:40 +0000
+Subject: [PATCH 6/7] gfx906: q4_lite exact paths on by default, lossy parts
+ opt-in
+
+On top of the one-definition fix: in the gfx906 build q4_opt_enabled() is on unless STRATA_Q4_OPT=0, and
+q4_opt_lossy() (int8 prompt experts, the router on the logits) needs STRATA_Q4_ARCH=1 without
+STRATA_Q4_ARCH_EXACT=1. Alone this is neutral on decode (85.4 vs 85.6 tok/s, same bits); it is what lets the
+Q4_D_PDL / SMALL_UNR entries of the 9.0 defaults table apply (next commit). Prompt output at 8K and 32K equal to
+the released engine at the same chunk size.
+Opt-in lossy mode measured: prompt 32K at chunk 2048 426 -> 742 tok/s; output differs (teacher-forced argmax
+agreement 88% vs the exact path, in the range of other benign variants: expert cache 5000 slots 90%, --kv int8 87%).
+---
+ engine/include/strata/core/q4_opt.hpp | 14 +++++++++++---
+ 1 file changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/engine/include/strata/core/q4_opt.hpp b/engine/include/strata/core/q4_opt.hpp
+index 903e7d950..8a8b81275 100644
+--- a/engine/include/strata/core/q4_opt.hpp
++++ b/engine/include/strata/core/q4_opt.hpp
+@@ -29,13 +29,18 @@ namespace strata::core {
+ // relink could turn the q4_lite speed-ups on by default (the C++ branch: on unless STRATA_Q4_OPT=0) where the released gfx906 engine had them off
+ // (the HIP branch).  One definition for the whole gfx906 build, the HIP rule for a card that is neither an STRATA_RDNA23 card nor a Strix Halo: off
+ // unless STRATA_Q4_ARCH=1, and STRATA_Q4_OPT=0 switches it off again.
++//
++// gfx906 default (measured on a Radeon Pro VII, Qwen4-35B-A3B UD-IQ4_XS): the q4_lite paths are ON, their lossy parts OFF
++// (q4_opt_lossy below: the int8 prompt experts and the router on the logits only under STRATA_Q4_ARCH=1 without
++// STRATA_Q4_ARCH_EXACT=1).  The exact parts write the same bits as the paths they replace (--window-hashes equal over a
++// 256-token teacher-forced run, the same prompt output at 8K and 32K) and take decode 83.8 -> 88.6 tok/s.
++// STRATA_Q4_OPT=0 restores the released engine's paths.
+ inline bool q4_opt_enabled() {
+     static const bool env_off = [] {
+         const char* v = std::getenv("STRATA_Q4_OPT");
+         return v != nullptr && v[0] == '0';
+     }();
+-    if (env_off) return false;
+-    return strata::core::q4_arch_enabled();
++    return !env_off;
+ }
+ #elif defined(STRATA_Q4_OPT)
+ inline bool q4_opt_enabled() {
+@@ -66,7 +71,10 @@ constexpr bool q4_opt_enabled() { return false; }
+ 
+ /// a q4_lite speed-up that does not round exactly as the path it replaces: on CUDA whenever q4_opt_enabled() (as before); on the HIP Strix Halo build
+ /// not under STRATA_HALO_Q4_EXACT=1, and under STRATA_Q4_ARCH=1 not under STRATA_Q4_ARCH_EXACT=1 / STRATA_EXACT=1
+-#if defined(STRATA_Q4_OPT) && defined(STRATA_HALO_Q4_BUILD)
++#if defined(STRATA_Q4_OPT) && defined(STRATA_HIP_GFX906)
++// gfx906: the lossy parts only when asked for (STRATA_Q4_ARCH=1, not STRATA_Q4_ARCH_EXACT=1 / STRATA_EXACT=1)
++inline bool q4_opt_lossy() { return q4_opt_enabled() && q4_arch_enabled() && !q4_arch_exact(); }
++#elif defined(STRATA_Q4_OPT) && defined(STRATA_HALO_Q4_BUILD)
+ inline bool q4_opt_lossy() { return q4_opt_enabled() && !halo_q4_exact() && !(q4_arch_enabled() && q4_arch_exact()); }
+ #else
+ inline bool q4_opt_lossy() { return q4_opt_enabled() && !(q4_arch_enabled() && q4_arch_exact()); }
+-- 
+2.53.0
+

@@ -1,0 +1,42 @@
+From 45d8e418f592b9d443b2f1c63cf60a61c039ab42 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 18 Dec 2026 01:10:21 +0000
+Subject: [PATCH] gfx906: STRATA_LFUSE out of the default 9.0 table (not
+ bitwise with every expert resident)
+
+With Qwen4-35B-A3B GSQ-RCO IQ2_S (13.4 GB: all 10240 experts in VRAM, the zero-doorbell verify graph) the 9.0 table
+changed --window-hashes under --deterministic; one switch at a time, only STRATA_LFUSE did (the other nine identical).
+It gave +0.5% with the CPU pool (UD-IQ4_XS). gfx906 now leaves it out of its default table; STRATA_SM90_PERF=1 or
+STRATA_Q4_ARCH=1 still take the whole table. Window hashes now equal to the released engine on both files.
+---
+ engine/src/core/nv_defaults.cpp | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/engine/src/core/nv_defaults.cpp b/engine/src/core/nv_defaults.cpp
+index 8a237e29a..34ceb2f06 100644
+--- a/engine/src/core/nv_defaults.cpp
++++ b/engine/src/core/nv_defaults.cpp
+@@ -1,4 +1,5 @@
+ // src/core/nv_defaults.cpp - see include/strata/core/nv_defaults.hpp.
++#include <algorithm>
+ #include "strata/core/nv_defaults.hpp"
+ 
+ #include "strata/core/defaults_026.hpp"
+@@ -188,6 +189,14 @@ std::vector<std::pair<std::string, std::string>> nv_default_env(int major, int m
+             t.push_back({"STRATA_Q4_D_PDL", "1"});
+             t.push_back({"STRATA_SMALL_UNR", "3"});
+         }
++#endif
++#if defined(STRATA_HIP_GFX906)
++        // gfx906's default (no STRATA_SM90_PERF / STRATA_Q4_ARCH asked for): without STRATA_LFUSE.  With every expert
++        // resident (Qwen4-35B-A3B GSQ-RCO IQ2_S, 10240 of 10240 slots, the zero-doorbell graph) it changes the bits
++        // (--window-hashes under --deterministic; every other switch of the table was identical there), and it gave
++        // only +0.5% with the CPU pool (UD-IQ4_XS)
++        if (std::getenv("STRATA_SM90_PERF") == nullptr && !q4_arch_enabled())
++            t.erase(std::remove_if(t.begin(), t.end(), [](const auto& kv) { return std::string(kv.first) == "STRATA_LFUSE"; }), t.end());
+ #endif
+         if (main_vram_bytes > kAdaptFetchMaxVramBytes) t.push_back({"STRATA_VERIFY_DEVICE_HITS", "1"});
+     } else if (mj == 10 && (mn == 0 || mn == 3)) {
+-- 
+2.53.0
+

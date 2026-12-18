@@ -1,0 +1,97 @@
+From 7423c1cd1e7e6b3f707c67321c5aced78eb59a94 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 18 Dec 2026 00:11:42 +0000
+Subject: [PATCH] dsv41 on gfx906 (experiment): build strata-dsv41 with the
+ gfx906 toolchain
+
+On efa9d6dbe (the last tree with the DeepSeek-V4.1 engine sources, before "DeepSeek out"):
+- cmake: STRATA_BUILD_DSV41 no longer refused with STRATA_HIP_GFX906; the dsv41 targets get STRATA_USE_HIP=1 (they take
+  their HIP branches) and the hip_extra.h force-include; the ds4 tests compile as HIP; strata-dsv41 links
+  src/prefill/wmma_gemm.cu for its non-gfx11 stubs (hipBLAS does the dense GEMM).
+- platform hip_compat: cudaStreamCreateWithPriority, cudaDeviceGetStreamPriorityRange, cudaDevAttrIntegrated,
+  cublasSgemm.
+Checked on a Radeon Pro VII: ds4_iq_test ALL OK (IQ2_XXS..IQ4_XS, IQ1_M device and CPU lanes); strata-dsv41 loads
+DeepSeek-V4.1-Flash-1214 Mix-128G (pack_gguf.py) and answers coherently. Not reviewed for wave64 correctness beyond that.
+---
+ cmake/strata_gpu_engine.cmake                  | 18 +++++++++++++++---
+ include/strata/platform/hip_compat/cublas_v2.h |  1 +
+ .../strata/platform/hip_compat/strata_hip.h    | 11 +++++++++++
+ 3 files changed, 27 insertions(+), 3 deletions(-)
+
+diff --git a/cmake/strata_gpu_engine.cmake b/cmake/strata_gpu_engine.cmake
+index 03f6139bd..d20899def 100644
+--- a/cmake/strata_gpu_engine.cmake
++++ b/cmake/strata_gpu_engine.cmake
+@@ -522,7 +522,7 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
+   # Its own executable for now (strata-dsv41); a family switch in `strata` comes after first light.  OFF by default: it
+   # changes no existing target (the vendored kernels live in strata::dsv41k, so no symbol is shared with strata_kernels).
+   option(STRATA_BUILD_DSV41 "Build the DeepSeek-V4.1 engine path (strata-dsv41)" OFF)
+-  if(STRATA_BUILD_DSV41 AND NOT STRATA_HIP_GFX906)
++  if(STRATA_BUILD_DSV41)   # gfx906 experiment: guard removed
+     add_library(strata_dsv41_kernels STATIC src/dsv41/vendor/exl3.cu src/dsv41/vendor/sampler.cu src/dsv41/vendor/moe_win.cu
+                 src/dsv41/vendor/exl3_cpu.cpp)
+     if(NOT STRATA_ENABLE_HIP)   # (the pre-sm_80 NVIDIA decode kernels exl3.cu dispatches to)
+@@ -607,7 +607,7 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
+     if(STRATA_NATIVE_EXPERTS)
+       # the trellis experts (device kernels ds4_tq.cu, CPU lane ds4_tq_cpu.cpp) against a double reference; needs a GPU, no model
+       # both test .cpp files launch kernels, so they compile as HIP on the AMD backend and as CUDA on the NVIDIA one
+-      if(STRATA_ENABLE_HIP)
++      if(STRATA_ENABLE_HIP OR STRATA_HIP_GFX906)
+         set(_ds4_test_lang HIP)
+       elseif(STRATA_ENABLE_CUDA)
+         set(_ds4_test_lang CUDA)
+@@ -688,7 +688,19 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
+       target_include_directories(ds4_pick_rule_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/dsv41)
+       target_compile_features(ds4_pick_rule_test PRIVATE cxx_std_17)
+     endif()
+-    if(STRATA_ENABLE_HIP)
++    if(STRATA_HIP_GFX906)   # gfx906 experiment: the dsv41 sources take their HIP branches (written for wave32 RDNA)
++      foreach(_t strata_dsv41_kernels strata-dsv41)
++        target_compile_definitions(${_t} PRIVATE STRATA_USE_HIP=1)
++      endforeach()
++      foreach(_t ds4_iq_test ds4_gguf_test ds4_route_guard_test ds4_tq_test ds4_tq_test_portable ds4_dq_test)
++        if(TARGET ${_t})
++          target_compile_definitions(${_t} PRIVATE STRATA_USE_HIP=1)
++          target_compile_options(${_t} PRIVATE "$<$<COMPILE_LANGUAGE:HIP,CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/include/strata/dsv41/hip_extra.h>")
++        endif()
++      endforeach()
++      target_sources(strata-dsv41 PRIVATE src/prefill/wmma_gemm.cu)   # its non-gfx11 stubs (hipBLAS takes the dense GEMM)
++    endif()
++    if(STRATA_ENABLE_HIP OR STRATA_HIP_GFX906)
+       foreach(_t strata_dsv41_kernels strata-dsv41)
+         target_compile_options(${_t} PRIVATE "$<$<COMPILE_LANGUAGE:HIP,CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/include/strata/dsv41/hip_extra.h>")
+       endforeach()
+diff --git a/include/strata/platform/hip_compat/cublas_v2.h b/include/strata/platform/hip_compat/cublas_v2.h
+index fe8ea1572..e45a0b11e 100644
+--- a/include/strata/platform/hip_compat/cublas_v2.h
++++ b/include/strata/platform/hip_compat/cublas_v2.h
+@@ -12,6 +12,7 @@
+ #define cublasCreate hipblasCreate
+ #define cublasDestroy hipblasDestroy
+ #define cublasSetStream hipblasSetStream
++#define cublasSgemm hipblasSgemm
+ #define cublasGemmEx hipblasGemmEx
+ #define CUBLAS_OP_N HIPBLAS_OP_N
+ #define CUBLAS_OP_T HIPBLAS_OP_T
+diff --git a/include/strata/platform/hip_compat/strata_hip.h b/include/strata/platform/hip_compat/strata_hip.h
+index 180a1f6d6..ff5d0bf29 100644
+--- a/include/strata/platform/hip_compat/strata_hip.h
++++ b/include/strata/platform/hip_compat/strata_hip.h
+@@ -307,3 +307,14 @@ static __device__ __forceinline__ unsigned int strata_byte_perm(unsigned int x,
+ #define __byte_perm(x, y, s) strata_byte_perm((unsigned int) (x), (unsigned int) (y), (unsigned int) (s))
+ 
+ #endif  // device side
++
++// gfx906 dsv41 experiment: names the DeepSeek-V4.1 path and dflash2.cpp use that this shim did not map
++#ifndef cudaStreamCreateWithPriority
++#define cudaStreamCreateWithPriority hipStreamCreateWithPriority
++#endif
++#ifndef cudaDeviceGetStreamPriorityRange
++#define cudaDeviceGetStreamPriorityRange hipDeviceGetStreamPriorityRange
++#endif
++#ifndef cudaDevAttrIntegrated
++#define cudaDevAttrIntegrated hipDeviceAttributeIntegrated
++#endif
+-- 
+2.53.0
+

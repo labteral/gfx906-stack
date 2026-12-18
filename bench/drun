@@ -1,0 +1,6 @@
+#!/bin/sh
+# drun [docker run args...] - docker run with the GPU devices, $MODELS at /models and $WORK_DIR at /work
+# Env: MODELS (host model dir, default /models), WORK_DIR (bench working dir, default: this script's directory)
+MODELS=${MODELS:-/models}
+WORK_DIR=${WORK_DIR:-$(cd "$(dirname "$0")" && pwd)}
+exec docker run --rm --device=/dev/kfd --device=/dev/dri --group-add 44 --group-add 990 --ipc=host --ulimit memlock=-1 --security-opt seccomp=unconfined -v "$MODELS":/models -v "$WORK_DIR":/work "$@"

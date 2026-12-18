@@ -1,0 +1,41 @@
+From 7d4baf1181f41905e0f8b130a47c72df0b879e9b Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 17 Dec 2026 21:41:40 +0000
+Subject: [PATCH 7/7] gfx906: the compute-capability-9.0 defaults table on by
+ default
+
+HIP reports gfx906 as compute capability 9.0, so apply_nv_defaults() already reaches the Hopper table on this
+card, but only with STRATA_SM90_PERF=1 / STRATA_Q4_ARCH=1. Measured on a Radeon Pro VII (Qwen4-35B-A3B UD-IQ4_XS,
+MTP --spec 4), each switch of the table writes the same bits (--window-hashes equal one by one and together) and
+the set takes decode 85.4 -> 90.6 tok/s: STRATA_SIDE_MIXER=2 +3.9%, STRATA_EXP_MODE=8 +1.9%, STRATA_QFUSE=1 +0.8%,
+STRATA_Q4_D_PDL=1 + STRATA_SMALL_UNR=3 +0.9%, the rest under +0.6%. Prompt output at 8K/32K unchanged.
+On the released image the same switches give 78.4 -> 83.4 tok/s (STRATA_SM90_PERF=1, no rebuild needed).
+STRATA_SM90_PERF=0 turns the table off.
+---
+ engine/src/core/nv_defaults.cpp | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/engine/src/core/nv_defaults.cpp b/engine/src/core/nv_defaults.cpp
+index 5071645e1..8a237e29a 100644
+--- a/engine/src/core/nv_defaults.cpp
++++ b/engine/src/core/nv_defaults.cpp
+@@ -162,7 +162,15 @@ std::vector<std::pair<std::string, std::string>> nv_default_env(int major, int m
+         else if (main_vram_bytes > kAdaptFetchMaxVramBytes) t.push_back({"STRATA_VERIFY_DEVICE_HITS", "1"});
+     } else if (mj == 9 && mn == 0) {
+         // Hopper datacenter (NVIDIA H100 / H200 / GH200, sm_90).  Active when STRATA_SM90_PERF=1 or STRATA_Q4_ARCH=1; STRATA_SM90_PERF=0 and STRATA_DEFAULTS=026 leave it out.
+-        if (!q4_arch_flag("STRATA_SM90_PERF") || defaults026) return t;
++        // The gfx906 build lands here too (HIP reports gfx906 as compute capability 9.0), where the table is ON by default: on a Radeon Pro VII
++        // (Qwen4-35B-A3B UD-IQ4_XS, MTP --spec 4) every switch of it writes the same bits (--window-hashes equal one by one and together) and decode
++        // goes 85.4 -> 90.6 tok/s (STRATA_SIDE_MIXER=2 +3.9%, STRATA_EXP_MODE=8 +1.9%, the rest under +1% each).  STRATA_SM90_PERF=0 turns it off.
++#if defined(STRATA_HIP_GFX906)
++        constexpr bool kSm90TableByDefault = true;
++#else
++        constexpr bool kSm90TableByDefault = false;
++#endif
++        if (!q4_arch_flag("STRATA_SM90_PERF", false, kSm90TableByDefault) || defaults026) return t;
+         t = {
+             {"STRATA_HC_UPMIX", "1"},
+             {"STRATA_Q80_ROWS1", "1"},
+-- 
+2.53.0
+

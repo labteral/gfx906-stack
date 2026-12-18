@@ -1,0 +1,47 @@
+From bdd8ec821e9f5f1541bfc0104676d268277abc08 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 17 Dec 2026 20:26:20 +0000
+Subject: [PATCH 3/7] q4_opt: one definition of q4_opt_enabled() in the gfx906
+ build (ODR)
+
+The gfx906 toolchain compiles .cu files as HIP and .cpp files as plain C++, so q4_opt.hpp gave the inline
+q4_opt_enabled() two different bodies in one program: the HIP one (off on gfx906 unless STRATA_Q4_ARCH=1) and
+the CUDA one (on unless STRATA_Q4_OPT=0). The linker keeps one COMDAT copy, chosen by object order: the
+released image (v0.2.31 + v0.2.29.patch) has the q4_lite speed-ups off, but an incremental relink of the same
+source turned them on (int8 prompt experts, fused router on the logits...), which changes the output text.
+gfx906 now has one definition with the HIP rule, so the behaviour no longer depends on link order and matches
+the released engine; STRATA_Q4_ARCH=1 still opts in.
+---
+ engine/include/strata/core/q4_opt.hpp | 16 +++++++++++++++-
+ 1 file changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/engine/include/strata/core/q4_opt.hpp b/engine/include/strata/core/q4_opt.hpp
+index d21013b3e..903e7d950 100644
+--- a/engine/include/strata/core/q4_opt.hpp
++++ b/engine/include/strata/core/q4_opt.hpp
+@@ -23,7 +23,21 @@
+ 
+ namespace strata::core {
+ 
+-#if defined(STRATA_Q4_OPT)
++#if defined(STRATA_Q4_OPT) && defined(STRATA_HIP_GFX906)
++// The gfx906 toolchain compiles the .cu files as HIP (__HIPCC__) and the .cpp files as plain C++ (neither __HIPCC__ nor STRATA_USE_HIP), so the two
++// branches below gave this inline function TWO definitions in one program (an ODR violation): the linker kept whichever object came first, and a
++// relink could turn the q4_lite speed-ups on by default (the C++ branch: on unless STRATA_Q4_OPT=0) where the released gfx906 engine had them off
++// (the HIP branch).  One definition for the whole gfx906 build, the HIP rule for a card that is neither an STRATA_RDNA23 card nor a Strix Halo: off
++// unless STRATA_Q4_ARCH=1, and STRATA_Q4_OPT=0 switches it off again.
++inline bool q4_opt_enabled() {
++    static const bool env_off = [] {
++        const char* v = std::getenv("STRATA_Q4_OPT");
++        return v != nullptr && v[0] == '0';
++    }();
++    if (env_off) return false;
++    return strata::core::q4_arch_enabled();
++}
++#elif defined(STRATA_Q4_OPT)
+ inline bool q4_opt_enabled() {
+ #if defined(STRATA_USE_HIP) || defined(__HIPCC__)
+     // The HIP q4_lite build defines STRATA_Q4_OPT only so the STRATA_RDNA23 cards (RX 7900 XT, RX 6700 XT) can take these paths: on HIP they are on
+-- 
+2.53.0
+

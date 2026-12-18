@@ -1,0 +1,11 @@
+# Prepared, NOT enabled (see the .service file).
+[Unit]
+Description=Nightly gfx906 CI at 04:30
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+RandomizedDelaySec=15min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

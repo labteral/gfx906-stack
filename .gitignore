@@ -1,0 +1,8 @@
+*.o
+*.so
+*.gguf
+*.strata
+*.bin
+build*/
+results/raw/
+__pycache__/

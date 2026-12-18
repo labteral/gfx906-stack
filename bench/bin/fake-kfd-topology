@@ -1,0 +1,33 @@
+#!/bin/bash
+# fake-kfd-topology: make a copy of the KFD sysfs topology in which the GPU
+# nodes report SRAM ECC as *disabled*, so that ROCr (libhsakmt) running in a
+# container reports the agent ISA as gfx906:sramecc-:xnack- (Radeon VII /
+# MI50-with-ECC-off) although the physical card is a Radeon Pro VII (sramecc+).
+#
+# Purpose: test *code-object selection / loading* of a ROCm stack for the
+# sramecc- variant without the Radeon VII installed.  It does NOT change the
+# hardware: the GPU still runs with ECC on.  sramecc- code is functionally fine
+# on gfx906 for loading tests (the only codegen difference is the D16
+# "preserve high bits" behaviour of sub-dword loads), so numerical results are
+# indicative, not proof, of behaviour on a real Radeon VII.
+#
+# usage: fake-kfd-topology [--sramecc +|-] OUTDIR
+#   then: docker run ... -v OUTDIR:/sys/devices/virtual/kfd/kfd/topology:ro ...
+# HSA_CAP_SRAM_EDCSUPPORTED = 0x04000000 (linux drivers/gpu/drm/amd/amdkfd/kfd_topology.h)
+set -euo pipefail
+MODE=-
+if [ "${1:-}" = "--sramecc" ]; then MODE=$2; shift 2; fi
+OUT=${1:?usage: fake-kfd-topology [--sramecc +|-] OUTDIR}
+SRC=/sys/devices/virtual/kfd/kfd/topology
+rm -rf "$OUT"; mkdir -p "$OUT"
+# copy the tree (sysfs files report size 4096; cat each one)
+( cd "$SRC" && find . -type d ) | while read -r d; do mkdir -p "$OUT/$d"; done
+( cd "$SRC" && find . -type f ) | while read -r f; do cat "$SRC/$f" > "$OUT/$f" 2>/dev/null || true; done
+for p in "$OUT"/nodes/*/properties; do
+  cap=$(awk '$1=="capability"{print $2}' "$p")
+  gfx=$(awk '$1=="gfx_target_version"{print $2}' "$p")
+  [ -n "$cap" ] && [ "${gfx:-0}" != 0 ] || continue
+  if [ "$MODE" = "-" ]; then new=$(( cap & ~0x04000000 )); else new=$(( cap | 0x04000000 )); fi
+  sed -i "s/^capability $cap\$/capability $new/" "$p"
+  printf '%s: gfx_target_version=%s capability 0x%x -> 0x%x (sramecc%s)\n' "$p" "$gfx" "$cap" "$new" "$MODE" >&2
+done

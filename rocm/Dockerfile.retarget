@@ -1,0 +1,20 @@
+# Dockerfile.retarget - fast fix layer for an image whose gfx906 code objects are
+# sramecc+-only (TheRock#9127 failure mode on Radeon VII / sramecc- cards).
+# Rewrites, in place, every uncompressed gfx906:sramecc+ code object / bundle
+# entry to feature-agnostic gfx906 (see retarget_sramecc.py for why this is sound).
+# Compressed bundles (CCOB) are only reported -> use Dockerfile.rocblas-gfx906.
+#
+#   docker build -f Dockerfile.retarget --build-arg BASE=<image> -t <image>-anyecc .
+#   docker run --rm <image>-anyecc cat /opt/gfx906-retarget.log
+#
+# Our current images (mixa3607 rocm-gfx906:10.1, llama.cpp v1.2.0, strata v0.2.31)
+# do NOT need this: all their gfx906 objects are already feature-agnostic
+# (matrix/MATRIX.md); the layer is then a no-op ("files_changed": 0).
+ARG BASE=mixa3607/rocm-gfx906:10.1-complete
+FROM ${BASE}
+ARG SCAN_PATHS="/opt/rocm/lib /opt/rocm/core-10.1/lib /app /opt/strata/components"
+COPY retarget_sramecc.py /opt/gfx906-retarget/retarget_sramecc.py
+RUN set -e; paths=""; for p in ${SCAN_PATHS}; do [ -e "$p" ] && paths="$paths $(readlink -f $p)"; done; \
+    python3 /opt/gfx906-retarget/retarget_sramecc.py $paths > /opt/gfx906-retarget.log 2>&1; \
+    find / -xdev -name '*.orig' -newer /opt/gfx906-retarget/retarget_sramecc.py -delete; \
+    tail -1 /opt/gfx906-retarget.log

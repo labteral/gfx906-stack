@@ -1,0 +1,35 @@
+From f07f793ba84d48c4343ab55d7d0498e71212d454 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 18 Dec 2026 00:46:00 +0000
+Subject: [PATCH] gfx906 router: the S6 top-k kernel by default for the 256 x 8
+ shape
+
+On gfx906 the S6 router kernel only ran with STRATA_HIP_ROUTER_FAST=1 "until it is measured on this card".
+Measured on a Radeon Pro VII for Qwen4-35B-A3B (256 experts, top 8): the same routing and weights
+(--window-hashes identical to the released engine under --deterministic) and decode 91.0 -> 92.1 tok/s
+(3+3 interleaved; +0.6% earlier on the released image). Only that shape changes by default; other shapes keep the
+one-wavefront kernel unless STRATA_HIP_ROUTER_FAST=1, and STRATA_HIP_ROUTER_FAST=0 turns the default off.
+---
+ engine/src/kernels/cuda/router_top10.cu | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/engine/src/kernels/cuda/router_top10.cu b/engine/src/kernels/cuda/router_top10.cu
+index cd5cacb33..7f95116f1 100644
+--- a/engine/src/kernels/cuda/router_top10.cu
++++ b/engine/src/kernels/cuda/router_top10.cu
+@@ -447,7 +447,11 @@ void router_top10(const float* logits, int n_tokens, int n_expert, int k, int* i
+ #if defined(STRATA_HIP_GFX906)
+         // gfx906 (wave64): the one-wavefront kernel below stays the default; the S6 kernel is wave32-shaped and only
+         // runs here on request (STRATA_HIP_ROUTER_FAST=1) until it is measured on this card
+-        static const bool old = std::getenv("STRATA_HIP_ROUTER_FAST") == nullptr;
++        // Measured on a Radeon Pro VII for Qwen4-35B-A3B's 256 x 8 shape: the same experts and weights (--window-hashes
++        // identical under --deterministic) and decode +0.6-0.9%, so that shape takes it by default; any other shape keeps
++        // the one-wavefront kernel unless STRATA_HIP_ROUTER_FAST=1 (=0 turns the 256 x 8 default off too)
++        static const char* const rf = std::getenv("STRATA_HIP_ROUTER_FAST");
++        const bool old = rf != nullptr ? rf[0] == '0' : !(n_expert == 256 && k == 8);
+ #else
+         static const bool old = std::getenv("STRATA_HIP_ROUTER_OLD") != nullptr;
+ #endif
+-- 
+2.53.0
+

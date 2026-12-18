@@ -1,0 +1,103 @@
+From f3b8fa62454357697d9ae6fef5ad1de749bf8352 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 18 Dec 2026 00:33:42 +0000
+Subject: [PATCH] gfx906 hc read: up kernel reads each token's activations once
+ for both rows, xor tree on ds_swizzle (bitwise)
+
+gr_up_fast_kernel (128 blocks x 256 threads, 2 rows per 8-lane group) is latency bound on a Radeon Pro VII: 512
+wavefronts, MemUnitBusy 29%, VALUBusy 9% (rocprofv3 counters, fused_gr_bench cold). A standalone replica showed the
+dot phase as ~10 us of its ~25 us. On gfx906 the token loop is now outside the row loop, so a token's 8 float4 of
+activations are read from LDS once for both rows, and xor8 uses ds_swizzle's bitmask mode instead of ds_bpermute.
+Every row keeps its dots, adds and xor tree in the same order: fused_gr_bench hashes unchanged for T 1..6, engine
+--window-hashes identical.
+fused_gr_bench cold, T 4: up 27.7 -> 24.2 us, whole read 68.0 -> 64.4 us. Engine A/B (Qwen4-35B-A3B, 4+4 interleaved):
+89.7 -> 90.8 tok/s, verify wait 18.66 -> 18.31 ms per round.
+---
+ engine/src/kernels/cuda/fused_gr.cu | 54 ++++++++++++++++++++++++++++-
+ 1 file changed, 53 insertions(+), 1 deletion(-)
+
+diff --git a/engine/src/kernels/cuda/fused_gr.cu b/engine/src/kernels/cuda/fused_gr.cu
+index 80ed490ab..b4d278b38 100644
+--- a/engine/src/kernels/cuda/fused_gr.cu
++++ b/engine/src/kernels/cuda/fused_gr.cu
+@@ -2027,10 +2027,17 @@ __global__ void __launch_bounds__(THREADS) gr_norm_fast_kernel(GrMulti m) {
+ // 4, 2, 1 are shuffles inside the 8 - the same tree, bitwise the same sum, 3 shuffles a token instead of 5 and no
+ // idle lanes on the tail chunks.  A block's 64 rows are 2 passes of 32 groups, their weights loaded up front.
+ __device__ __forceinline__ float xor8(float v) {
++#if defined(STRATA_HIP_GFX906)
++    // gfx906: the same three adds in the same order, with ds_swizzle's bitmask mode (xor o inside 32 lanes, no LDS
++    // address) instead of ds_bpermute
++    v += __int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(v), (4 << 10) | 0x1f));
++    v += __int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(v), (2 << 10) | 0x1f));
++    v += __int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(v), (1 << 10) | 0x1f));
++#elif defined(__HIPCC__)
+ #pragma unroll
+-#if defined(__HIPCC__)
+     for (int o = 4; o > 0; o >>= 1) v += __shfl_xor(v, o, 64);
+ #else
++#pragma unroll
+     for (int o = 4; o > 0; o >>= 1) v += __shfl_xor_sync(0xffffffffu, v, o);
+ #endif
+     return v;
+@@ -2064,6 +2071,50 @@ __global__ void __launch_bounds__(THREADS) gr_up_fast_kernel(GrMulti m) {
+     }
+     for (int i = t; i < T * LR; i += THREADS) lo[i / LR][i % LR] = m.a[i / LR].lo[i % LR];
+     __syncthreads();
++#if defined(STRATA_HIP_GFX906)
++    // gfx906: tokens outer, rows inner - a token's activations are read from shared memory once for both rows (was:
++    // once per row).  Every row's dots, adds and xor tree are the ones below, in the same order: the same bits.
++    float mine2[2] = {0.0f, 0.0f};
++#pragma unroll
++    for (int k = 0; k < kFusedGrMaxT; ++k) {
++        if (k >= T) break;
++        const float* l = lo[k];
++#pragma unroll
++        for (int p = 0; p < 2; ++p) {
++            float p0, p1, p2, p3;
++            if constexpr (TM == 1) {
++                p0 = dot8(w[p][0], l + j * 8) + dot8(w[p][4], l + (32 + j) * 8);
++                p1 = dot8(w[p][1], l + (j + 8) * 8);
++                p2 = dot8(w[p][2], l + (j + 16) * 8);
++                p3 = dot8(w[p][3], l + (j + 24) * 8);
++            } else {
++                float pq[4];
++#pragma unroll
++                for (int mm = 0; mm < 4; ++mm) {
++                    pq[mm] = dot8(w[p][mm], l + (j + 8 * mm) * 8);
++                    if (mm < TM) pq[mm] += dot8(w[p][4 + mm], l + (32 + j + 8 * mm) * 8);
++                }
++                p0 = pq[0]; p1 = pq[1]; p2 = pq[2]; p3 = pq[3];
++            }
++            const float s = xor8((p0 + p2) + (p1 + p3));
++            if (j == k) mine2[p] = s;
++        }
++    }
++#pragma unroll
++    for (int p = 0; p < 2; ++p) {
++        const int r = grp + 32 * p, c = r / UPM_COLS, dd = r - c * UPM_COLS, i = c * N + d0 + dd;
++        const float mine = mine2[p];
++        if (j < T) {
++            float x0 = rv[p];
++            if (apply) {
++                x0 = fmaf(bo[p], 2.0f * sigmoidf_(ip[p] / (float) HC), x0);
++                m.a[j].R_out[i] = x0;
++            }
++            const float x = x0 * wn[p] * rsc[p];
++            g[j][c][dd] = x * sigmoidf_(mine);
++        }
++    }
++#else
+ #pragma unroll
+     for (int p = 0; p < 2; ++p) {
+         const int r = grp + 32 * p, c = r / UPM_COLS, dd = r - c * UPM_COLS, i = c * N + d0 + dd;
+@@ -2101,6 +2152,7 @@ __global__ void __launch_bounds__(THREADS) gr_up_fast_kernel(GrMulti m) {
+             g[j][c][dd] = x * sigmoidf_(mine);
+         }
+     }
++#endif
+     __syncthreads();
+     for (int i = t; i < T * UPM_COLS; i += THREADS) {
+         const int k = i / UPM_COLS, col = i - k * UPM_COLS;
+-- 
+2.53.0
+

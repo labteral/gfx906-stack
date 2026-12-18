@@ -1,0 +1,48 @@
+From a3ef4e244574aab3680366bfb9bf707fa4244aca Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 17 Dec 2026 20:26:19 +0000
+Subject: [PATCH 2/7] gfx906: list the verify window graph nodes
+ (STRATA_VERIFY_NODES, STRATA_LAUNCH_PROBE)
+
+The HIP node listing (kernel names by hipKernelNameRefByPtr) and the launch probe were compiled for the wave32
+HIP backend only; the gfx906 toolchain defines STRATA_HIP_GFX906 instead of STRATA_USE_HIP and took the CUDA
+listing, which has no kernel names there. Diagnostics only: nothing changes without the variables.
+Measured with it: the 4-token verify window graph of Qwen4-35B-A3B holds 1919 kernel nodes on gfx906.
+---
+ engine/src/core/verify.cpp | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+index 2fcf61277..538bd2ea2 100644
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -4391,7 +4391,7 @@ bool Verifier::capture(int T, std::string& err) {
+         err = std::string("verify: end capture: ") + cudaGetErrorString(ce);
+         return false;
+     }
+-#if defined(STRATA_USE_HIP)   // 143-amdk: the same listing on HIP (kernel names by hipKernelNameRefByPtr); STRATA_VERIFY_NODES=2 also lists the first nodes in graph order
++#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)   // 143-amdk: the same listing on HIP (kernel names by hipKernelNameRefByPtr); STRATA_VERIFY_NODES=2 also lists the first nodes in graph order
+     if (std::getenv("STRATA_VERIFY_NODES") != nullptr) {
+         size_t nn = 0;
+         hipGraphGetNodes(graph, nullptr, &nn);
+@@ -4430,7 +4430,7 @@ bool Verifier::capture(int T, std::string& err) {
+         std::fprintf(stderr, "\n%s\n", seq.c_str());
+     }
+ #endif
+-#if !defined(STRATA_USE_HIP) && !defined(STRATA_GPU_METAL)   // a CUDA debug listing (node types, kernel names)
++#if !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL)   // a CUDA debug listing (node types, kernel names)
+     if (std::getenv("STRATA_VERIFY_NODES") != nullptr) {   // what the window graph holds
+         size_t nn = 0;
+         cudaGraphGetNodes(graph, nullptr, &nn);
+@@ -4495,7 +4495,7 @@ bool Verifier::capture(int T, std::string& err) {
+         iflags = cudaGraphInstantiateFlagUseNodePriority;
+     }
+ #endif
+-#if defined(STRATA_USE_HIP)
++#if defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
+     if (env_on("STRATA_LAUNCH_PROBE")) {   // STRIX-TDR: how many nodes (about one AQL packet each) the window graph holds
+         size_t nn = 0, nk = 0;
+         hipGraphGetNodes(graph, nullptr, &nn);
+-- 
+2.53.0
+

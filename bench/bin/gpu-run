@@ -1,0 +1,28 @@
+#!/bin/bash
+# gpu-run: run a GPU-using command under the shared GPU lock.
+#   gpu-run [--max-wait SECONDS] -- cmd args...
+# 1. takes flock /tmp/gfx906-gpu.lock (shared convention with the other agents)
+# 2. while holding it, additionally waits until no *other* process has /dev/kfd
+#    open (some users may not take the lock), up to --max-wait seconds (default 120;
+#    then it runs anyway with a warning, or exits 75 if GPU_RUN_STRICT=1)
+# Exit code is the command's.
+LOCK=${GFX906_GPU_LOCK:-/tmp/gfx906-gpu.lock}
+MAXW=${GPU_RUN_KFD_WAIT:-120}
+if [ "$1" = "--max-wait" ]; then MAXW=$2; shift 2; fi
+[ "$1" = "--" ] && shift
+[ -e "$LOCK" ] || { touch "$LOCK"; chmod 666 "$LOCK" 2>/dev/null; }
+exec flock "$LOCK" bash -c '
+  maxw=$1; shift
+  t0=$(date +%s)
+  kfd_busy() { sudo -n fuser /dev/kfd >/dev/null 2>&1; }
+  while kfd_busy; do
+    if [ $(( $(date +%s) - t0 )) -ge "$maxw" ]; then
+      if [ "${GPU_RUN_STRICT:-0}" = 1 ]; then
+        echo "gpu-run: /dev/kfd still busy after ${maxw}s, giving up" >&2; exit 75
+      fi
+      echo "gpu-run: WARNING /dev/kfd still open by: $(sudo -n fuser /dev/kfd 2>/dev/null | xargs -n1 ps -o comm= -p 2>/dev/null | sort -u | tr "\n" " ")- running anyway (lock held)" >&2
+      break
+    fi
+    sleep 5
+  done
+  exec "$@"' gpu-run "$MAXW" "$@"

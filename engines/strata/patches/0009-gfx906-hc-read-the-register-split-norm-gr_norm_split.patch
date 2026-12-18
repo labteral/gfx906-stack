@@ -1,0 +1,32 @@
+From ded2b959c7b149dfdac7ce1e43507dcc2dd95c21 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 18 Dec 2026 00:43:40 +0000
+Subject: [PATCH] gfx906 hc read: the register split norm
+ (gr_norm_split_fast_kernel) by default
+
+norm_fast_on() was on by default only on gfx12; gfx906 now takes it too (STRATA_GR_NORM_FAST=0 restores the split
+norm). Same bits: --window-hashes identical to the released engine under --deterministic.
+Engine A/B (Radeon Pro VII, Qwen4-35B-A3B, 3+3 interleaved): 90.4 -> 91.2 tok/s, verify wait 18.39 -> 18.21 ms.
+---
+ engine/src/kernels/cuda/fused_gr.cu | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/engine/src/kernels/cuda/fused_gr.cu b/engine/src/kernels/cuda/fused_gr.cu
+index b4d278b38..b1eb4508b 100644
+--- a/engine/src/kernels/cuda/fused_gr.cu
++++ b/engine/src/kernels/cuda/fused_gr.cu
+@@ -1542,6 +1542,11 @@ bool norm_fast_on() {
+ #if defined(__HIPCC__)
+     static const int env = [] { const char* e = std::getenv("STRATA_GR_NORM_FAST"); return e != nullptr ? (std::atoi(e) != 0 ? 1 : 0) : -1; }();
+     if (env >= 0) return env != 0;
++#if defined(STRATA_HIP_GFX906)
++    // gfx906: on by default as on gfx12.  Radeon Pro VII, Qwen4-35B-A3B: decode 90.6 -> 91.4 tok/s (3+3 interleaved),
++    // --window-hashes identical under --deterministic
++    return true;
++#endif
+     static int per_dev[64];   // 0 unknown, 1 no, 2 yes
+     int dev = 0;
+     if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) return false;
+-- 
+2.53.0
+
