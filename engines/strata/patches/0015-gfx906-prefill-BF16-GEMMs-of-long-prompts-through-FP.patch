@@ -1,0 +1,62 @@
+From d2dcc0d61ecb9f82e75de943e64c062880875b28 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 18 Dec 2026 05:02:06 +0000
+Subject: [PATCH] gfx906 prefill: BF16 GEMMs of long prompts through FP16 (not
+ bitwise; STRATA_GFX906_BF16_VIA_F16=0 to turn off)
+
+gfx906 has no BF16 dot instructions, and rocBLAS's BF16 GEMMs (Cijk_Alik_Bljk_BSS_*) were about 20 % of the GPU time
+of a 32K-token prompt of Qwen4-35B-A3B on a Radeon Pro VII (rocprofv3 with DEBUG_HIP_FORCE_GRAPH_QUEUES=1). As the
+CUDA path does for sm_70 (bf16_path 1): the weight and the activations are converted to FP16 with bf16_to_f16_rows
+(exact for every BF16 value in FP16's normal range, finite values beyond it clamped to +-65504, the conversion the FP16
+prompt path already applies to its weights) and the product is the FP16 GEMM with FP32 sums. Only for products with
+1024+ rows of X (STRATA_GFX906_BF16_VIA_F16_MIN_T): short prompts keep the BF16 GEMM and the released engine's bits.
+Not bitwise on long prompts: teacher-forced argmax agreement 61/64 over the first 64 tokens after a 32K prompt
+(--deterministic --spec-follow --window-hashes), in the range of other benign changes of this engine (expert cache size
+90 %, --kv int8 87-91 % on a short prompt). 32K prompt, --prefill auto:16384: 751 -> 801 tok/s (764 -> 809 in the parity runs).
+---
+ engine/src/prefill/gemm.cu | 29 +++++++++++++++++++++++++++++
+ 1 file changed, 29 insertions(+)
+
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index 44f3bc711..39247dd75 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -1192,6 +1192,35 @@ void Gemm::bf16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64
+     // a padded X (STRATA_PF_PAD, ldx > K) keeps the native call: the widening copies contiguous rows
+     if (ldx == 0 && rdna2_sgemm(X, W, Y, T, N, K, ldy, beta, true)) return;
+ #endif
++#if defined(STRATA_HIP_GFX906)
++    // gfx906 has no BF16 dot instructions: rocBLAS's BF16 GEMMs (Cijk_..._BSS) ran at a fraction of the FP16 ones and
++    // were ~20 % of a 32K prompt (rocprofv3).  As the BF16 path of sm_70 (bf16_path 1 above, CUDA only): the weight
++    // and X are converted to FP16 (exact for every BF16 inside FP16's normal range, finite values beyond it clamped
++    // to +-65504, as bf16_to_f16_rows does for the FP16 prompt path) and the product is the FP16 GEMM with FP32 sums.
++    // Not bitwise the BF16 GEMM (another kernel, another summation order). STRATA_GFX906_BF16_VIA_F16=0 turns it off.
++    // Only for products of 1024+ rows of X (a long prompt's chunks, where the BF16 GEMM's time is): a short prompt
++    // keeps the BF16 GEMM, so its results (and the replies to short prompts) stay those of the released engine.
++    static const bool via_f16 = [] { const char* v = std::getenv("STRATA_GFX906_BF16_VIA_F16"); return v == nullptr || std::atoi(v) != 0; }();
++    static const int64_t via_min_t = [] { const char* v = std::getenv("STRATA_GFX906_BF16_VIA_F16_MIN_T"); return v ? std::atoll(v) : 1024ll; }();
++    if (via_f16 && T >= via_min_t && ldx == 0 && beta == 0.0f && N > 1 && K > 0) {
++        const int64_t rows = std::max<int64_t>(1, std::min<int64_t>(T, (16ll << 20) / K));
++        if (tc_w_elems_ < N * K || tc_x_elems_ < rows * K) (void) hipStreamSynchronize((hipStream_t) stream_);
++        // rdna2_grow counts FP32 elements (2 u16 each): N * K / 2 of them hold N * K FP16 values
++        if (rdna2_grow(tc_w_, tc_w_elems_, (N * K + 1) / 2) && rdna2_grow(tc_x_, tc_x_elems_, (rows * K + 1) / 2)) {
++            bf16_to_f16_rows<<<1024, 256, 0, (cudaStream_t) stream_>>>(W, (__half*) tc_w_, N * K);
++            for (int64_t t0 = 0; t0 < T; t0 += rows) {
++                const int64_t n = std::min<int64_t>(rows, T - t0);
++                if (x_f16) {
++                    f16(X + t0 * K, tc_w_, Y + t0 * ldy, n, N, K, ldy, 0.0f);
++                } else {
++                    bf16_to_f16_rows<<<1024, 256, 0, (cudaStream_t) stream_>>>(X + t0 * K, (__half*) tc_x_, n * K);
++                    f16(tc_x_, tc_w_, Y + t0 * ldy, n, N, K, ldy, 0.0f);
++                }
++            }
++            return;
++        }
++    }
++#endif
+ #if !defined(__HIPCC__)
+ #if defined(STRATA_EXPERIMENTAL_SM60)
+     constexpr bool kPascalPath = true;
+-- 
+2.53.0
+

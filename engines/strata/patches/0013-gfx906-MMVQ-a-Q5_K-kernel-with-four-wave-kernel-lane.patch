@@ -1,0 +1,146 @@
+From a3dc6be884ba423368ed083471905bd909b7f02f Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 18 Dec 2026 03:57:30 +0000
+Subject: [PATCH] gfx906 MMVQ: a Q5_K kernel with four wave-kernel lanes per
+ lane for 3+ columns (bitwise)
+
+The q6k_wide_kernel layout for Q5_K (the GDN qkv and gate projections of Qwen4-35B-A3B): a lane holds the wave kernel's
+lanes 4g..4g+3 of a row, their qs/qh words and the activations in 16-byte loads, the scales, dm and offsets once, the
+5-bit weight words once for every column; q5_q8_dot_impl's float operations per old lane and column in its order and
+the same butterfly order: bench hashes equal at 1-6 columns, engine --window-hashes identical under --deterministic.
+gfx906_mmvq_bench, us, 2048 -> 8192: 3 columns 44.6 -> 35.2, 4 columns 51.1 -> 43.3, 6 columns 83.3 -> 61.4 (2048 ->
+4096: 29.1 -> 26.4 at 4); slower at 1-2 columns, which keep the wave kernel. Engine A/B (UD-IQ4_XS, 3+3 interleaved):
+94.4 -> 95.0 tok/s, verify wait 17.91 -> 17.57 ms per round. STRATA_GFX906_Q5K_WIDE=0 turns it off.
+---
+ engine/src/kernels/cuda/native_mmvq.cu | 108 +++++++++++++++++++++++++
+ 1 file changed, 108 insertions(+)
+
+diff --git a/engine/src/kernels/cuda/native_mmvq.cu b/engine/src/kernels/cuda/native_mmvq.cu
+index 9850d6192..aac54db1e 100644
+--- a/engine/src/kernels/cuda/native_mmvq.cu
++++ b/engine/src/kernels/cuda/native_mmvq.cu
+@@ -2681,6 +2681,105 @@ __global__ void q6k_wide_kernel(const Q6KBlock* __restrict__ w, const Q81Block*
+             if (g == 0 && row0 + r < n_out) y[std::size_t(j) * n_out + row0 + r] = (s4[0] + s4[2]) + (s4[1] + s4[3]);
+         }
+ }
++// gfx906: the same for Q5_K (the GDN qkv / gate projections): a lane holds the wave kernel's lanes 4g .. 4g + 3 of a row
++// (16 lanes a row, 4 blocks a step as before), their qs / qh words and the activations in 16-byte loads, the scales,
++// dm and offsets once, the 5-bit weight words once for every column; q5_q8_dot_impl's float operations per old lane and
++// column in its order, each old lane its own accumulator, the butterfly as in q6k_wide_kernel: the same bits.
++template<int NCOLS, int RR>
++__launch_bounds__(256)
++__global__ void q5k_wide_kernel(const Q5KBlock* __restrict__ w, const Q81Block* __restrict__ x, float* __restrict__ y,
++                                int n_in, int n_out) {
++    const int lane = int(threadIdx.x) & 63, wave = int(threadIdx.x) >> 6;
++    const int sub = lane >> 4, g = lane & 15;
++    const int row0 = ((int(blockIdx.x) * 4 + wave) * 4 + sub) * RR;
++    const int bpr = n_in / 256, x_stride = n_in / Q8K;
++    const int bq = 2 * (g % 4);   // bq8_offset of the four old lanes
++    const int jj = bq / 2, jm = jj & 1;
++    const uint32_t hi = uint32_t(-int32_t(jj >= 2));
++    float acc[NCOLS][RR][4] = {};
++    if (row0 < n_out) {
++        for (int kbx = g / 4; kbx < bpr; kbx += 4) {
++            int v[RR][4][2][2];   // [row][old lane][i][word]
++            uint8_t sc[RR][4];
++            float2 dmf[RR];
++#pragma unroll
++            for (int r = 0; r < RR; ++r) {
++                const int row = row0 + r < n_out ? row0 + r : row0;
++                const Q5KBlock* b = w + std::size_t(row) * bpr + kbx;
++                const int4 qlA = *reinterpret_cast<const int4*>(b->qs + 16 * bq);
++                const int4 qlB = *reinterpret_cast<const int4*>(b->qs + 16 * bq + 16);
++                const int4 qhA = *reinterpret_cast<const int4*>(b->qh);
++                const int4 qhB = *reinterpret_cast<const int4*>(b->qh + 16);
++                const int vl0[4] = {qlA.x, qlA.y, qlA.z, qlA.w}, vl1[4] = {qlB.x, qlB.y, qlB.z, qlB.w};
++                const int vh0[4] = {qhA.x >> bq, qhA.y >> bq, qhA.z >> bq, qhA.w >> bq};
++                const int vh1[4] = {qhB.x >> bq, qhB.y >> bq, qhB.z >> bq, qhB.w >> bq};
++                const uint16_t* scales = reinterpret_cast<const uint16_t*>(b->scales);
++                const uint32_t s0 = scales[jm], s2 = scales[jm + 2], s4 = scales[jm + 4];
++                const uint16_t aux0 = uint16_t(((s0 & 0x3f3f) & ~hi) | ((((s4 >> 0) & 0x0f0f) | ((s0 & 0xc0c0) >> 2)) & hi));
++                const uint16_t aux1 = uint16_t(((s2 & 0x3f3f) & ~hi) | ((((s4 >> 4) & 0x0f0f) | ((s2 & 0xc0c0) >> 2)) & hi));
++                sc[r][0] = uint8_t(aux0); sc[r][1] = uint8_t(aux0 >> 8); sc[r][2] = uint8_t(aux1); sc[r][3] = uint8_t(aux1 >> 8);
++                dmf[r] = __half22float2(b->dm);
++#pragma unroll
++                for (int k = 0; k < 4; ++k)
++#pragma unroll
++                    for (int i = 0; i < 2; ++i) {
++                        v[r][k][i][0] = ((vl0[k] >> (4 * i)) & 0x0f0f0f0f) | (((vh0[k] >> i) << 4) & 0x10101010);
++                        v[r][k][i][1] = ((vl1[k] >> (4 * i)) & 0x0f0f0f0f) | (((vh1[k] >> i) << 4) & 0x10101010);
++                    }
++            }
++            const int kby = kbx * 8;
++#pragma unroll
++            for (int j = 0; j < NCOLS; ++j) {
++                const Q81Block* xj = x + std::size_t(j) * x_stride + kby + bq;
++                int ua[2][4], ub[2][4];
++                float d8[2];
++#pragma unroll
++                for (int i = 0; i < 2; ++i) {
++                    d8[i] = __low2float(xj[i].ds);
++                    const int4 a = *reinterpret_cast<const int4*>(xj[i].qs);
++                    const int4 c = *reinterpret_cast<const int4*>(xj[i].qs + 16);
++                    ua[i][0] = a.x; ua[i][1] = a.y; ua[i][2] = a.z; ua[i][3] = a.w;
++                    ub[i][0] = c.x; ub[i][1] = c.y; ub[i][2] = c.z; ub[i][3] = c.w;
++                }
++#pragma unroll
++                for (int k = 0; k < 4; ++k) {
++                    int dot2[2];
++#pragma unroll
++                    for (int i = 0; i < 2; ++i) dot2[i] = STRATA_DP4A(0x01010101, ua[i][k], STRATA_DP4A(0x01010101, ub[i][k], 0));
++#pragma unroll
++                    for (int r = 0; r < RR; ++r) {   // q5_q8_dot_impl's float operations in its order
++                        float sumf_d = 0.0f, sumf_m = 0.0f;
++#pragma unroll
++                        for (int i = 0; i < 2; ++i) {
++                            const int dot1 = STRATA_DP4A(v[r][k][i][0], ua[i][k], STRATA_DP4A(v[r][k][i][1], ub[i][k], 0));
++                            sumf_d += d8[i] * (dot1 * sc[r][i]);
++                            sumf_m += d8[i] * (dot2[i] * sc[r][2 + i]);
++                        }
++                        acc[j][r][k] += dmf[r].x * sumf_d - dmf[r].y * sumf_m;
++                    }
++                }
++            }
++        }
++    }
++#pragma unroll
++    for (int j = 0; j < NCOLS; ++j)
++#pragma unroll
++        for (int r = 0; r < RR; ++r) {
++            float s4[4];
++#pragma unroll
++            for (int k = 0; k < 4; ++k) {
++                float vv = acc[j][r][k];
++#pragma unroll
++                for (int off = 8; off > 0; off >>= 1) vv += __shfl_xor(vv, off, 16);
++                s4[k] = vv;
++            }
++            if (g == 0 && row0 + r < n_out) y[std::size_t(j) * n_out + row0 + r] = (s4[0] + s4[2]) + (s4[1] + s4[3]);
++        }
++}
++bool q5k_wide_on() {
++    static const bool on = [] { const char* v = std::getenv("STRATA_GFX906_Q5K_WIDE"); return v == nullptr || std::atoi(v) != 0; }();
++    return on;
++}
+ bool q6k_wide_on() {
+     static const bool on = [] { const char* v = std::getenv("STRATA_GFX906_Q6K_WIDE"); return v == nullptr || std::atoi(v) != 0; }();
+     return on;
+@@ -2689,6 +2788,15 @@ template<typename F, int NCOLS>
+ void wave_launch_n(const void* weights, const void* x_q8_1, float* y, int n_in, int n_out, cudaStream_t s) {
+     const auto* w = static_cast<const typename F::Block*>(weights);
+     const auto* x = static_cast<const Q81Block*>(x_q8_1);
++    if constexpr (std::is_same<F, Q5KTraits>::value) {
++        // measured (gfx906_mmvq_bench, 2048 -> 8192 / 4096): faster from 3 columns on with one row a lane group, slower at 1-2
++        if (q5k_wide_on() && NCOLS >= 3) {
++            static const int rr = [] { const char* v = std::getenv("STRATA_GFX906_Q5K_RR"); return v ? std::atoi(v) : 1; }();
++            if (rr == 1) q5k_wide_kernel<NCOLS, 1><<<unsigned((n_out + 15) / 16), 256, 0, s>>>(w, x, y, n_in, n_out);
++            else q5k_wide_kernel<NCOLS, 2><<<unsigned((n_out + 31) / 32), 256, 0, s>>>(w, x, y, n_in, n_out);
++            return;
++        }
++    }
+     if constexpr (std::is_same<F, Q6KTraits>::value) {
+         if (q6k_wide_on()) {
+             static const int rr = [] { const char* v = std::getenv("STRATA_GFX906_Q6K_RR"); return v ? std::atoi(v) : 2; }();
+-- 
+2.53.0
+

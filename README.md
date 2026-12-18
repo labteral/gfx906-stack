@@ -25,18 +25,18 @@ Goal: make these cards run modern quantized MoE models well (Qwen4-35B-A3B, Qwen
 
 ## Current results
 
-One Radeon Pro VII (16 GB HBM2), Strata v0.2.31 with patches 0001-0011 ("own build") against the released image (engine 0.1.80). Decode in tok/s, single user.
+One Radeon Pro VII (16 GB HBM2), Strata v0.2.31 with patches 0001-0015 ("own build"; Flash-Next and DeepSeek rows were measured with 0001-0007) against the released image (engine 0.1.80). Decode in tok/s, single user.
 
 | Model | Harness | Image | Own build | Reference | Output |
 |---|---|---:|---:|---|---|
-| Qwen4-35B-A3B UD-IQ4_XS (CPU expert pool) | bench mode, 62-token prompt, 256 tokens, MTP `--spec 4` | 78.4 | 92.9 | - | bit-for-bit identical |
-| same | `--serve`, 6 chat prompts x 512 tokens (median) | 93.0 | 115.0 | 2x RTX 3060: 124 (HTTP, other harness) | - |
-| Qwen4-35B-A3B GSQ-RCO IQ2_S (all experts in VRAM) | bench mode, as above | 107.8 | 125.3 | - | bit-for-bit identical |
-| same | `--serve`, 6 chat prompts | 105.5 | 124.3 | - | - |
+| Qwen4-35B-A3B UD-IQ4_XS (CPU expert pool) | bench mode, 62-token prompt, 256 tokens, MTP `--spec 4` | 77.9 | 94.9 | - | bit-for-bit identical |
+| same | `--serve`, 6 chat prompts x 512 tokens (median, phase 1 build) | 93.0 | 115.0 | 2x RTX 3060: 124 (HTTP, other harness) | - |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S (all experts in VRAM) | bench mode, as above | 108.8 | 132.6 | - | bit-for-bit identical |
+| same | `--serve`, 6 chat prompts (phase 1 build) | 105.5 | 124.3 | - | - |
 | Qwen3.8-Flash-Next Q2_0 | single-RTX-3060 community protocol, 512 / 4096 / 32768 prompt | 38.7 / 37.9 / 35.4 | 53.1 / 52.4 / 48.8 | 1x RTX 3060: 44.6 / 42.9 / 41.8 | - |
 | DeepSeek-V4.1-Flash Mix-128G (experts on the CPU) | 256 tokens | llama.cpp 6.1 | strata-dsv41 (gfx906 port) 13.1 | RTX 3090 strata-dsv41: 13.5 | - |
 
-- Prefill: Qwen4 32K prompt 426 -> 764 tok/s with `--prefill auto:16384`. On Flash-Next Q2_0 the RTX 3060 still wins prefill by 2-3x (418 / 882 / 981 against 148-152 / 431 / 459 tok/s at 512 / 4096 / 32768 tokens): gfx906 has no tensor cores.
+- Prefill: Qwen4 32K prompt 426 -> 811 tok/s with `--prefill auto:16384` and patch 0015 (long-prompt BF16 GEMMs through FP16; not bitwise, top-1 agreement 61/64 after a 32K prompt). On Flash-Next Q2_0 the RTX 3060 still wins prefill by 2-3x (418 / 882 / 981 against 148-152 / 431 / 459 tok/s at 512 / 4096 / 32768 tokens): gfx906 has no tensor cores.
 - With the own build (patches 0001-0007 for this model), Flash-Next Q2_0 decode on the Pro VII beats one RTX 3060 by 19-24 %.
 
 Details and methodology are in `docs/`:
@@ -44,6 +44,7 @@ Details and methodology are in `docs/`:
 - [Qwen4-35B-A3B on Radeon Pro VII with Strata: profiling, A/B and optimizations](docs/report-qwen4-gfx906.md)
 - [Phase 0: Qwen3.8-Flash-Next and DeepSeek-V4.1-Flash on Radeon Pro VII](docs/report-phase0-flash-deepseek.md)
 - [Phase 1: more kernels, Qwen4 variants that fit in 16 GB, single-RTX-3060 protocol, system knobs](docs/report-phase1-gfx906.md)
+- [Phase 2: Q6_K and Q5_K head kernels, IQ2_XXS experts on the fused kernel, long-prompt GEMMs, DFlash2 diagnosis](docs/report-phase2-gfx906.md)
 - [Platform: target-ID compatibility (sramecc+ / sramecc-), CI on real hardware, rocprofv3, driver notes](docs/report-stack.md)
 
 ## Way of working
