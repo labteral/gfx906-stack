@@ -5,6 +5,8 @@
 # produce identical ISA (the soundness argument of the retarget).
 # Steps 1-2 need no GPU; step 3 takes the GPU lock and uses the fake KFD
 # topology (bench/bin/fake-kfd-topology) to present the Pro VII as sramecc-.
+# Step 2 compares normalised disassembly (isa_norm.py: functions sorted,
+# PC-relative constants masked) of gfx906 / gfx906:sramecc+ / gfx906:sramecc-.
 # Env: OUT (default $CI_ROOT/retarget-<date>, CI_ROOT default $HOME/gfx906-ci), IMG,
 #      LLAMA_SRC (llama.cpp checkout, default $CI_ROOT/work/llama.cpp), DRUN (default ../bench/drun)
 set -uo pipefail
@@ -17,14 +19,14 @@ export DRUN=${DRUN:-$SUP/bench/drun}
 mkdir -p "$OUT"
 U="$(id -u):$(id -g)"
 export PATH=$SUP/bench/bin:$PATH
-LOCK=${GFX906_GPU_LOCK:-/tmp/gfx906-gpu.lock}   # CPU-heavy steps also take the shared lock
+LOCK=${GFX906_CPU_LOCK:-/tmp/gfx906-cpu.lock}   # compile steps: CPU lock; GPU runs use gpu-run
 
 echo "== 1. build probe variants"
 flock "$LOCK" nice -n 19 docker run --rm --cpuset-cpus=16-29 -u "$U" -v "$SUP":/s:ro -v "$OUT":/o -w /o --entrypoint bash "$IMG" -c '
   set -e
   src=/s/rocm/sramecc_probe.hip
   for t in "gfx906" "gfx906:sramecc+" "gfx906:sramecc-"; do
-    tag=$(echo $t | tr ":+-" "_pm")
+    tag=$(echo $t | sed "s/:/_/g; s/+/_p/; s/-/_m/")
     hipcc -O3 -w --offload-arch=$t --no-offload-compress $src -o probe_$tag
     hipcc -O3 -w --genco --offload-arch=$t --no-offload-compress $src -o mod_$tag.co
   done
@@ -51,14 +53,16 @@ flock "$LOCK" nice -n 19 docker run --rm --cpuset-cpus=16-29 -u "$U" -v "$SUP":/
   cmp_src() { # name src extra-flags
     local n=$1 s=$2; shift 2
     for t in gfx906 gfx906:sramecc+ gfx906:sramecc-; do
-      tag=$(echo $t | tr ":+-" "_pm")
+      tag=$(echo $t | sed "s/:/_/g; s/+/_p/; s/-/_m/")
       /opt/rocm/llvm/bin/clang++ -x hip --cuda-device-only --no-gpu-bundle-output -O3 -w --offload-arch=$t "$@" -c "$s" -o isa_${n}_$tag.o 2> isa_${n}_$tag.err || { echo "$n: compile failed for $t"; tail -3 isa_${n}_$tag.err; return; }
       dis isa_${n}_$tag.o > isa_${n}_$tag.s
     done
-    a=$(wc -l < isa_${n}_gfx906.s)
-    d1=$(diff isa_${n}_gfx906.s isa_${n}_gfx906_sramecc_p.s | grep -c "^[<>]")
-    d2=$(diff isa_${n}_gfx906.s isa_${n}_gfx906_sramecc_m.s | grep -c "^[<>]")
-    echo "$n: $a ISA lines; diff(any vs sramecc+)=$d1 lines; diff(any vs sramecc-)=$d2 lines"
+    for v in gfx906 gfx906_sramecc_p gfx906_sramecc_m; do python3 /s/rocm/isa_norm.py isa_${n}_$v.s > isa_${n}_$v.n; done
+    a=$(grep -c "^FN" isa_${n}_gfx906.n); l=$(wc -l < isa_${n}_gfx906.n)
+    d1=$(diff isa_${n}_gfx906.n isa_${n}_gfx906_sramecc_p.n | grep -c "^[<>]")
+    d2=$(diff isa_${n}_gfx906.n isa_${n}_gfx906_sramecc_m.n | grep -c "^[<>]")
+    h=$(grep -c "_d16_hi" isa_${n}_gfx906_sramecc_m.n); h0=$(grep -c "_d16_hi" isa_${n}_gfx906.n)
+    echo "$n: $a functions, $l normalised ISA lines; diff(any vs sramecc+)=$d1; diff(any vs sramecc-)=$d2; d16_hi loads any/sramecc-=$h0/$h"
   }
   cmp_src probe /s/rocm/sramecc_probe.hip
   if [ -d /l/ggml/src/ggml-cuda ]; then

@@ -2,17 +2,26 @@
 # nightly.sh - gfx906 correctness/perf CI on real hardware (a VM with the GPU passed through).
 #
 # Produces $CI_ROOT/<YYYYmmdd-HHMM>/ with raw logs and SUMMARY.md (+ symlink latest).
-# Every GPU- or CPU-heavy step takes the shared lock /tmp/gfx906-gpu.lock through
+# Every GPU step takes the shared GPU lock /tmp/gfx906-gpu.lock through
 # bench/bin/gpu-run and releases it afterwards (other users can measure in between);
-# containers are niced and pinned to $CPUS.
+# compiles take the CPU lock /tmp/gfx906-cpu.lock instead; containers are niced and
+# pinned to $CPUS.
 #   0. health snapshot (read-only)                      ci/gpu_health.sh
 #   1. ROCm smoke: rocminfo + rocm_smoke (hipBLAS/rocBLAS SGEMM/HGEMM, HBM BW)
 #   2. build llama.cpp $LLAMA_REF (HIP gfx906 + Vulkan/RADV)   ci/build_llama.sh
 #   3. test-backend-ops -m test, ROCm0 and Vulkan0 vs CPU, chunked per op
 #   4. llama-bench: Llama-3.1-8B Q4_K_M; Qwen4-35B-A3B UD-Q4_K_XL with --n-cpu-moe
-#   5. health snapshot again + kernel-log delta, SUMMARY.md
-# Env: CI_ROOT ($HOME/gfx906-ci), MODELS (/models), SKIP="smoke build tbo bench", LLAMA_REF,
-#      CPUS (16-29), THREADS (14), TBO_OPS (regex filter of ops), TBO_CHUNK (10)
+#   5. Strata: short Qwen4-35B-A3B UD-IQ4_XS bench (bench/ab_run.sh, STRATA_REPS runs)
+#      + a --deterministic --spec-follow --window-hashes run compared byte for byte
+#      with a stored reference (created on the first run, kept in $STRATA_REF)
+#   6. health snapshot again + kernel-log delta, SUMMARY.md
+# Env: CI_ROOT ($HOME/gfx906-ci), MODELS (/models), SKIP="smoke build tbo bench strata", LLAMA_REF,
+#      CPUS (16-29), THREADS (14), TBO_OPS (regex filter of ops), TBO_CHUNK (10),
+#      STRATA_IMG (default local/strata-gfx906:<UPSTREAM>-p<N> if built, else the community image),
+#      STRATA_BIN (engine inside the image; default: the image's q4_lite engine), STRATA_REPS (2),
+#      STRATA_REF (reference window hashes, default $CI_ROOT/strata-ref/qwen4-iq4xs-<image tag>.wh),
+#      QWEN4_DIR / PACK / MODEL / PLE / MTPDIR (passed to bench/ab_run.sh), STRATA_FOLLOW (/work/follow.tok),
+#      STRATA_WORK_DIR (bench dir mounted at /work: ab_run.sh, qwen4_prompt.tok, follow.tok; default bench/)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SUP=$(cd "$HERE/.." && pwd)
 export PATH=$SUP/bench/bin:$HERE:$PATH
@@ -20,9 +29,9 @@ CI_ROOT=${CI_ROOT:-$HOME/gfx906-ci}
 R=$CI_ROOT/$(date +%Y%m%d-%H%M); mkdir -p "$R"
 export WORK=${WORK:-$CI_ROOT/work} MODELS=${MODELS:-/models} CPUS=${CPUS:-16-29}
 THREADS=${THREADS:-14}; SKIP=" ${SKIP:-} "; CHUNK=${TBO_CHUNK:-10}
-LLAMA8B=${LLAMA8B:-test/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf}
-QWEN35=${QWEN35:-qwen4-35b-a3b-ud-q4kxl/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf}
-QWEN_NCMOE=${QWEN_NCMOE:-"28 32 99"}   # --n-cpu-moe values tried in order; first that runs is kept
+LLAMA8B=${LLAMA8B:-Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf}
+QWEN35=${QWEN35:-Qwen4-35B-A3B-UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf}
+QWEN_NCMOE=${QWEN_NCMOE:-"16 20 28 99"}   # --n-cpu-moe values tried in order; first that runs is kept (16 = most expert layers that fit in 16 GB at llama-bench defaults; 12 OOMs)
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$R/nightly.log"; }
 skip() { [[ "$SKIP" == *" $1 "* ]]; }
 KLOG0=$(sudo -n journalctl -k -b --no-pager 2>/dev/null | wc -l)
@@ -32,7 +41,7 @@ gpu_health.sh "$R/health-pre.txt"; log "health pre rc=$?"
 
 # ---- 1. ROCm smoke ----------------------------------------------------------------
 if ! skip smoke; then
-  [ -x "$HERE/bin/rocm_smoke" ] || { mkdir -p "$HERE/bin"; flock /tmp/gfx906-gpu.lock nice -n 19 docker run --rm --cpuset-cpus="$CPUS" \
+  [ -x "$HERE/bin/rocm_smoke" ] || { mkdir -p "$HERE/bin"; flock "${GFX906_CPU_LOCK:-/tmp/gfx906-cpu.lock}" nice -n 19 docker run --rm --cpuset-cpus="$CPUS" \
      -u "$(id -u):$(id -g)" -v "$SUP":/s --entrypoint hipcc "${ROCM_IMG:-mixa3607/rocm-gfx906:10.1-complete}" \
      -O3 -w --offload-arch=gfx906 /s/ci/rocm_smoke.cpp -lhipblas -lrocblas -o /s/ci/bin/rocm_smoke; }
   gpu-run -- bash -c "run_in.sh rocm rocminfo > $R/rocminfo.txt 2>&1; run_in.sh rocm /s/ci/bin/rocm_smoke > $R/rocm_smoke.txt 2>&1"
@@ -64,9 +73,10 @@ if ! skip tbo; then
     for chunk in $(echo $ops | tr ' ' '\n' | xargs -n $CHUNK | tr ' ' ','); do
       gpu-run -- timeout 1800 run_in.sh $be "/w/build-$be/bin/test-backend-ops test -b $dev -o $chunk 2>&1" >> "$R/tbo-$be.txt" 2>&1 \
         || echo "CHUNK_RC=$? ops=$chunk" >> "$R/tbo-$be.txt"
+      sed -i 's/\x1b\[[0-9;]*m//g' "$R/tbo-$be.txt"   # test-backend-ops colours OK/FAIL
     done
-    grep -E '\bFAIL\b' "$R/tbo-$be.txt" | sed -E 's/^ +//' > "$R/tbo-$be-failures.txt"
-    log "tbo $be: OK=$(grep -cE '\bOK\b' $R/tbo-$be.txt) FAIL=$(wc -l < $R/tbo-$be-failures.txt) crashed_chunks=$(grep -c CHUNK_RC $R/tbo-$be.txt)"
+    grep -E ': FAIL$' "$R/tbo-$be.txt" | sed -E 's/^ +//' > "$R/tbo-$be-failures.txt"
+    log "tbo $be: OK=$(grep -cE ': OK$' $R/tbo-$be.txt) FAIL=$(wc -l < $R/tbo-$be-failures.txt) crashed_chunks=$(grep -c CHUNK_RC $R/tbo-$be.txt)"
   done
 fi
 
@@ -82,14 +92,45 @@ if ! skip bench; then
     [ -f "$MODELS/$QWEN35" ] || { log "qwen35 model missing"; continue; }
     for nc in $QWEN_NCMOE; do
       f=$R/bench-$be-qwen35-ncmoe$nc.txt
-      gpu-run -- timeout 2400 run_in.sh $be "/w/build-$be/bin/llama-bench -m /models/$QWEN35 -dev $dev -ngl 99 --n-cpu-moe $nc -fa 1 -p 512 -n 128 -r 2 -t $THREADS -mmp 0 -o md 2>&1" > "$f" 2>&1
+      gpu-run -- timeout 2400 run_in.sh $be "/w/build-$be/bin/llama-bench -m /models/$QWEN35 -dev $dev -ngl 99 --n-cpu-moe $nc -fa 1 -p 512 -n 128 -r 2 -t $THREADS -o md 2>&1" > "$f" 2>&1
       if grep -qE '\| *tg128' "$f"; then log "bench $be qwen35 ncmoe=$nc: $(bench_line $f)"; break; fi
       log "bench $be qwen35 ncmoe=$nc failed: $(grep -iE 'error|failed|out of memory|unknown' $f | head -1)"
     done
   done
 fi
 
-# ---- 5. health again + summary ------------------------------------------------------------
+# ---- 5. Strata ----------------------------------------------------------------------------
+if ! skip strata; then
+  pin=$(awk 'NF && $1 !~ /^#/ {print $1; exit}' "$SUP/engines/strata/UPSTREAM" 2>/dev/null)
+  np=$(ls "$SUP"/engines/strata/patches/*.patch 2>/dev/null | wc -l)
+  own="local/strata-gfx906:${pin}-p${np}"
+  SIMG=${STRATA_IMG:-$(docker image inspect "$own" >/dev/null 2>&1 && echo "$own" || echo mixa3607/strata-gfx906:v0.2.31-rocm-10.1)}
+  REF=${STRATA_REF:-$CI_ROOT/strata-ref/qwen4-iq4xs-$(echo "${SIMG##*:}" | tr '/:' '__').wh}
+  mkdir -p "$R/strata" "$(dirname "$REF")"
+  QENV=""; for v in QWEN4_DIR PACK MODEL PLE MTPDIR; do [ -n "${!v:-}" ] && QENV="$QENV -e $v=${!v}"; done
+  [ -n "${STRATA_BIN:-}" ] && QENV="$QENV -e BIN=$STRATA_BIN"
+  # bench/ab_run.sh runs inside the image; its logs go to the results dir, not into the repo
+  srun() { WORK_DIR="${STRATA_WORK_DIR:-$SUP/bench}" gpu-run -- flock "${GFX906_CPU_LOCK:-/tmp/gfx906-cpu.lock}" timeout 900 "$SUP/bench/drun" --cpuset-cpus="${STRATA_CPUS:-0-29}" -v "$R/strata":/o $QENV \
+             --entrypoint bash "$SIMG" -c "sed 's#/work/logs/ab#/o#g' /work/ab_run.sh > /tmp/ab.sh; bash /tmp/ab.sh $*"; }
+  log "strata: image $SIMG ($(docker image inspect "$SIMG" --format '{{.Id}}' 2>/dev/null | cut -c8-19))"
+  for i in $(seq 1 "${STRATA_REPS:-2}"); do srun "bench$i 1" >> "$R/strata/bench.txt" 2>&1; done
+  grep -hE ' rc=' "$R/strata/summary.txt" 2>/dev/null | tee "$R/strata/runs.txt" | sed 's/^/  /' >> "$R/nightly.log"
+  srun "parity 1 --deterministic --spec-follow ${STRATA_FOLLOW:-/work/follow.tok} --window-hashes /o/wh.txt --adapt-every 0" >> "$R/strata/parity-run.txt" 2>&1
+  if [ ! -s "$R/strata/wh.txt" ]; then
+    log "strata parity: no window hashes produced (models or follow file missing?) - see strata/parity-run.txt"
+  elif [ ! -s "$REF" ]; then
+    cp "$R/strata/wh.txt" "$REF"; log "strata parity: no reference yet, stored $REF ($(md5sum < "$REF" | cut -c1-8))"
+  elif cmp -s "$REF" "$R/strata/wh.txt"; then
+    log "strata parity: window hashes IDENTICAL to reference ($(md5sum < "$REF" | cut -c1-8))"
+  else
+    log "strata parity: window hashes DIFFER from reference $REF"
+    python3 "$SUP/bench/whcmp.py" "$REF" "$R/strata/wh.txt" > "$R/strata/whcmp.txt" 2>&1 && sed 's/^/  /' "$R/strata/whcmp.txt" >> "$R/nightly.log"
+  fi
+  med=$(grep -oE 'decode=[0-9.]+' "$R/strata/runs.txt" | grep -v parity | cut -d= -f2 | sort -n | awk '{a[NR]=$1} END{if(NR) print a[int((NR+1)/2)]}')
+  log "strata: decode median ${med:-n/a} tok/s over ${STRATA_REPS:-2} runs"
+fi
+
+# ---- 6. health again + summary ------------------------------------------------------------
 gpu_health.sh "$R/health-post.txt"; hrc=$?
 sudo -n journalctl -k -b --no-pager 2>/dev/null | tail -n +$((KLOG0 + 1)) | grep -iE 'amdgpu|kfd|drm' | grep -v 'hogged CPU' > "$R/klog-delta.txt"
 log "health post rc=$hrc, new amdgpu kernel lines: $(wc -l < $R/klog-delta.txt)"

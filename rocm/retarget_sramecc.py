@@ -16,7 +16,8 @@ variants; only the ELF header / bundle entry ID forbid loading it on sramecc-.
 Step 2 of `test_retarget.sh` in this directory checks the claim empirically by
 compiling the same sources for both targets and diffing the disassembly.
 
-What is rewritten (in place, file size unchanged; a .orig backup is kept)
+What is rewritten (a .orig backup is kept; embedded objects are rewritten in
+place so host ELF files keep their size and layout)
   * raw AMDGPU ELF (.hsaco/.co, Tensile code objects): e_flags SRAMECC field
     ON (0xc00) -> ANY (0x400) for EF_AMDGPU_MACH_AMDGCN_GFX906, COV4/5/6.
   * the NT_AMDGPU_METADATA note string "amdhsa.target" is left as is (the ROCr
@@ -26,16 +27,71 @@ What is rewritten (in place, file size unchanged; a .orig backup is kept)
     -> `...gfx906:xnack-` (the header shrinks, code objects are addressed by
     absolute offset so they do not move) and the e_flags of each embedded object.
     If both a sramecc+ and a sramecc- entry exist the bundle is left alone.
-  * compressed bundles (CCOB) are reported, not rewritten: rebuild those
-    (see Dockerfile.rocblas-gfx906) or unbundle/rebundle offline.
+  * compressed bundles (CCOB v2/v3, e.g. rocBLAS Tensile .co files and
+    `--offload-compress` fat binaries): unbundled and re-bundled with
+    clang-offload-bundler ($BUNDLER, default /opt/rocm/llvm/bin/clang-offload-bundler)
+    with the new entry IDs and patched ELF headers.  A standalone bundle file is
+    replaced; a bundle embedded in a host ELF is written back in place when the
+    new compressed blob fits in the old one (the header carries the total size,
+    the slack is zeroed), retrying with higher compression levels; otherwise it
+    is reported and left alone (rebuild with Dockerfile.rocblas-gfx906).
 Usage: retarget_sramecc.py [--dry-run] PATH...   (files or directories)
 """
-import os, re, shutil, struct, sys
+import os, re, shutil, struct, subprocess, sys, tempfile
 
 EM_AMDGPU = 224
 MACH_GFX906 = 0x2f
 MAGIC = b"__CLANG_OFFLOAD_BUNDLE__"
-stats = {"elf_patched": 0, "bundle_entries_patched": 0, "ccob_skipped": 0, "files_changed": 0}
+BUNDLER = os.environ.get("BUNDLER", "/opt/rocm/llvm/bin/clang-offload-bundler")
+stats = {"elf_patched": 0, "bundle_entries_patched": 0, "ccob_rewritten": 0, "ccob_skipped": 0, "files_changed": 0}
+
+
+def ccob_end(buf, c):
+    ver = struct.unpack_from("<H", buf, c + 4)[0]
+    if ver == 2:
+        return ver, c + struct.unpack_from("<I", buf, c + 8)[0]
+    if ver == 3:
+        return ver, c + struct.unpack_from("<Q", buf, c + 8)[0]
+    return ver, None
+
+
+def rewrite_ccob(blob):
+    """Return a new compressed bundle with gfx906:sramecc+ entries made feature-agnostic,
+    a list of candidates (smallest last) or None if nothing to do."""
+    with tempfile.TemporaryDirectory() as d:
+        src = os.path.join(d, "in.bundle")
+        open(src, "wb").write(blob)
+        r = subprocess.run([BUNDLER, "--list", "--type=o", "--input=" + src], capture_output=True, text=True)
+        if r.returncode:
+            print("  bundler --list failed: " + r.stderr.strip()[:200]); return None
+        ids = [l.strip() for l in r.stdout.splitlines() if l.strip()]
+        gfx = [i for i in ids if re.search(r"--gfx906(:|$)", i)]
+        if any(":sramecc-" in i for i in gfx) or not any(":sramecc+" in i for i in gfx):
+            return None
+        files, new_ids = [], []
+        for k, eid in enumerate(ids):
+            f = os.path.join(d, "e%d" % k)
+            r = subprocess.run([BUNDLER, "--unbundle", "--type=o", "--input=" + src, "--output=" + f, "--targets=" + eid], capture_output=True)
+            if r.returncode:
+                print("  bundler --unbundle failed for %s" % eid); return None
+            if re.search(r"--gfx906:", eid) and ":sramecc+" in eid:
+                eb = bytearray(open(f, "rb").read())
+                patch_elf_inplace(eb, 0)
+                open(f, "wb").write(eb)
+                eid = eid.replace("sramecc+:", "").replace(":sramecc+", "")
+                stats["bundle_entries_patched"] += 1
+            files.append(f); new_ids.append(eid)
+        outs = []
+        for lvl in (None, 19, 22):
+            out = os.path.join(d, "out%s" % (lvl or ""))
+            cmd = [BUNDLER, "--type=o", "--targets=" + ",".join(new_ids), "--output=" + out, "-compress"]
+            if lvl:
+                cmd.append("-compression-level=%d" % lvl)
+            r = subprocess.run(cmd + ["--input=" + f for f in files], capture_output=True, text=True)
+            if r.returncode:
+                print("  bundler re-bundle failed: " + r.stderr.strip()[:200]); continue
+            outs.append(open(out, "rb").read())
+        return outs or None
 
 
 def patch_elf_inplace(buf, off):
@@ -115,11 +171,29 @@ def process(path, dry):
             if a < 0 and c < 0:
                 break
             if c >= 0 and (a < 0 or c < a):
-                ver = struct.unpack_from("<H", buf, c + 4)[0]
-                if ver in (1, 2, 3):
-                    stats["ccob_skipped"] += 1
-                    print("  compressed bundle (CCOB v%d) at 0x%x: not rewritten - rebuild or rebundle uncompressed" % (ver, c))
-                pos = c + 4
+                ver, end = ccob_end(buf, c)
+                if end is None or end > len(buf):
+                    if ver == 1:
+                        stats["ccob_skipped"] += 1
+                        print("  compressed bundle v1 at 0x%x (no size field): not rewritten" % c)
+                    pos = c + 4
+                    continue
+                outs = rewrite_ccob(bytes(buf[c:end]))
+                if outs:
+                    standalone = (c == 0 and end == len(buf))
+                    fit = [o for o in outs if len(o) <= end - c]
+                    if standalone:
+                        buf[:] = outs[0]; changed = True; stats["ccob_rewritten"] += 1
+                        break
+                    if fit:
+                        o = fit[0]
+                        buf[c:c + len(o)] = o
+                        buf[c + len(o):end] = b"\0" * (end - c - len(o))
+                        changed = True; stats["ccob_rewritten"] += 1
+                    else:
+                        stats["ccob_skipped"] += 1
+                        print("  compressed bundle at 0x%x: re-bundled blob (%d B) does not fit in %d B - rebuild" % (c, min(map(len, outs)), end - c))
+                pos = end
                 continue
             try:
                 ch, end = patch_bundle_inplace(buf, a)
@@ -135,6 +209,7 @@ def process(path, dry):
                 shutil.copy2(path, path + ".orig")
             with open(path, "r+b") as f:
                 f.write(buf)
+                f.truncate()
             stats["files_changed"] += 1
 
 

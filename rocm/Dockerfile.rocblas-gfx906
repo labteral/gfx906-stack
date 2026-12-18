@@ -1,45 +1,44 @@
-# Dockerfile.rocblas-gfx906 - rebuild rocBLAS (+ Tensile kernels) for the
-# feature-agnostic target `gfx906` and overlay it on a ROCm image whose rocBLAS
-# has no/sramecc+-only gfx906 code objects (ROCm 6.4+, TheRock nightlies,
-# see ROCm/TheRock#9127).  Feature-agnostic objects load on BOTH
-# gfx906:sramecc+ (Radeon Pro VII, MI50/60) and gfx906:sramecc- (Radeon VII).
+# Dockerfile.rocblas-gfx906 - rebuild rocBLAS (+ its Tensile kernels) for the
+# feature-agnostic target `gfx906` and overlay it on an upstream ROCm image whose
+# rocBLAS has no gfx906 code at all (ROCm 6.4+, e.g. the official 7.1 packages:
+# no gfx906 Tensile library and no gfx906 entry in librocblas' fat binary) or
+# only sramecc+ objects (ROCm/TheRock#9127).  Feature-agnostic objects load on
+# both gfx906:sramecc+ (Radeon Pro VII, MI50/60) and gfx906:sramecc- (Radeon VII).
 #
-#   docker build -f Dockerfile.rocblas-gfx906 \
+#   flock /tmp/gfx906-gpu.lock nice -n 19 docker buildx build --load -f rocm/Dockerfile.rocblas-gfx906 \
 #       --build-arg BASE=rocm/dev-ubuntu-24.04:7.1-complete --build-arg ROCM_TAG=rocm-7.1.0 \
-#       -t local/rocm-gfx906-rocblas:7.1 .
+#       -t local/rocm-gfx906-rocblas:7.1 rocm/
 #
-# Build cost: ~1-2 h on 8 cores (Tensile codegen for one arch).  On the shared
-# VM run it as:  flock /tmp/gfx906-gpu.lock nice -n 19 docker build --cpuset-cpus=16-29 ...
-# NOTE: not exercised end-to-end in this session (our ROCm 10.1 image does not
-# need it); the retarget layer (Dockerfile.retarget) was validated instead.
+# Every compile step is pinned to $CPUS, niced, with at most $JOBS jobs (Tensile's
+# own process pool included).  rocm/test_rocblas_image.sh verifies the result.
 ARG BASE=rocm/dev-ubuntu-24.04:7.1-complete
+
 FROM ${BASE} AS build
 ARG ROCM_TAG=rocm-7.1.0
 ARG JOBS=8
+ARG CPUS=16-29
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends git cmake ninja-build python3-venv python3-pip \
-        libmsgpack-cxx-dev libmsgpack-dev gfortran && rm -rf /var/lib/apt/lists/*
-# rocBLAS moved into the rocm-libraries monorepo; older tags live in ROCm/rocBLAS.
+        python3-dev libmsgpack-cxx-dev libmsgpack-dev gfortran ca-certificates && rm -rf /var/lib/apt/lists/*
+# rocBLAS and Tensile live in the rocm-libraries monorepo (sparse checkout of the two projects).
 RUN git clone --depth 1 --branch ${ROCM_TAG} --filter=blob:none --sparse https://github.com/ROCm/rocm-libraries /src \
-      && cd /src && git sparse-checkout set projects/rocblas shared/tensile \
-    || git clone --depth 1 --branch ${ROCM_TAG} https://github.com/ROCm/rocBLAS /src/projects/rocblas
+ && cd /src && git sparse-checkout set projects/rocblas shared/tensile && git rev-parse HEAD > /src/SOURCE_COMMIT
 WORKDIR /src/projects/rocblas
-# GPU_TARGETS=gfx906 (no :sramecc / :xnack suffix) => code objects with
-# EF_AMDGPU_FEATURE_SRAMECC_ANY, TensileLibrary_*_gfx906.{co,dat}.
-RUN cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=/opt/rocm/llvm/bin/amdclang++ \
-        -DCMAKE_C_COMPILER=/opt/rocm/llvm/bin/amdclang -DCMAKE_BUILD_TYPE=Release \
-        -DGPU_TARGETS=gfx906 -DAMDGPU_TARGETS=gfx906 -DBUILD_WITH_HIPBLASLT=OFF \
+# GPU_TARGETS=gfx906 (no :sramecc / :xnack suffix) => EF_AMDGPU_FEATURE_SRAMECC_ANY
+# code objects and TensileLibrary_*_gfx906.{co,dat}.
+RUN taskset -c ${CPUS} nice -n 19 cmake -S . -B build -G Ninja \
+        -DCMAKE_CXX_COMPILER=/opt/rocm/llvm/bin/amdclang++ -DCMAKE_C_COMPILER=/opt/rocm/llvm/bin/amdclang \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/opt/rocm \
+        -DGPU_TARGETS=gfx906 -DBUILD_WITH_HIPBLASLT=OFF -DBUILD_WITH_TENSILE=ON \
+        -DTensile_LIBRARY_FORMAT=msgpack -DTensile_LAZY_LIBRARY_LOADING=ON -DTensile_CPU_THREADS=${JOBS} \
         -DBUILD_CLIENTS_TESTS=OFF -DBUILD_CLIENTS_BENCHMARKS=OFF -DBUILD_CLIENTS_SAMPLES=OFF \
-        -DTensile_LIBRARY_FORMAT=msgpack -DTensile_LAZY_LIBRARY_LOADING=ON \
         -DCMAKE_INSTALL_PREFIX=/opt/rocblas-gfx906 \
- && cmake --build build -j ${JOBS} && cmake --install build
+ && taskset -c ${CPUS} nice -n 19 cmake --build build -j ${JOBS} \
+ && cmake --install build && cp /src/SOURCE_COMMIT /opt/rocblas-gfx906/SOURCE_COMMIT
 
 FROM ${BASE}
 COPY --from=build /opt/rocblas-gfx906 /opt/rocblas-gfx906
-# Prefer the rebuilt library; rocBLAS finds its Tensile files relative to the .so
-# (or via ROCBLAS_TENSILE_LIBPATH).
-ENV LD_LIBRARY_PATH=/opt/rocblas-gfx906/lib:${LD_LIBRARY_PATH} \
+# Prefer the rebuilt library (hipBLAS and every rocBLAS user resolve librocblas.so.5
+# here); rocBLAS finds its Tensile files next to the .so or via ROCBLAS_TENSILE_LIBPATH.
+ENV LD_LIBRARY_PATH=/opt/rocblas-gfx906/lib \
     ROCBLAS_TENSILE_LIBPATH=/opt/rocblas-gfx906/lib/rocblas/library
-COPY retarget_sramecc.py /opt/gfx906-retarget/retarget_sramecc.py
-# sanity: every gfx906 object of the overlay must be feature-agnostic
-RUN python3 /opt/gfx906-retarget/retarget_sramecc.py --dry-run /opt/rocblas-gfx906 | tail -1

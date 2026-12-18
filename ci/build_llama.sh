@@ -4,15 +4,16 @@
 # No GPU needed.  Usage: build_llama.sh [hip|vulkan|all]   (default all)
 # Env: WORK (default $HOME/gfx906-ci/work), LLAMA_REF (default origin/master),
 #      JOBS (default 8), CPUS (default 16-29), HIP_IMG, VK_IMG
-# House rule: every CPU-heavy phase runs under the shared GPU lock (flock), with
-# nice 19, at most -j8 and pinned to CPUs 16-29; the lock is released between phases.
+# House rule: every compile phase runs under the shared CPU lock /tmp/gfx906-cpu.lock
+# (flock; not the GPU lock), with nice 19, at most -j8 and pinned to CPUs 16-29; the
+# lock is released between phases.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=${WORK:-$HOME/gfx906-ci/work}
 REF=${LLAMA_REF:-origin/master}
 JOBS=${JOBS:-8}
-CPUS=${CPUS:-16-29}          # CPU set for builds (keeps 0-15 free for the benchmark agent)
-LOCK=${GFX906_GPU_LOCK:-/tmp/gfx906-gpu.lock}
+CPUS=${CPUS:-16-29}          # CPU set for builds (keeps 0-15 free for benchmark runs)
+LOCK=${GFX906_CPU_LOCK:-/tmp/gfx906-cpu.lock}
 HIP_IMG=${HIP_IMG:-local/strata-gfx906-build:rocm10.1}   # rocm-gfx906:10.1-complete + cmake/ninja/ccache
 VK_IMG=${VK_IMG:-local/gfx906-vulkan-build:u2604}
 WHAT=${1:-all}

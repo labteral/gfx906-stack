@@ -11,7 +11,7 @@
 #      (exercises rocBLAS/Tensile code objects from the .kpack archive)
 #   4. llama.cpp image (mixa3607 v1.2.0) and own master build: test-backend-ops
 #      subset (MUL_MAT, MUL_MAT_ID, FLASH_ATTN_EXT, GET_ROWS, ...) + llama-bench 8B
-#   5. Strata image v0.2.31 + own build (if present): engine starts and decodes
+#   5. Strata: community image, docker/strata-gfx906 image and own build (if present): engine starts and decodes
 #      a short prompt on that GPU (STRATA=0 to skip; needs the Qwen4 test models)
 #   6. MIOpen/rccl/rocFFT/rocRAND/rocSOLVER/rocSPARSE load test (one call each via
 #      their client-free smoke: library init on the device)  -- see step 6 notes
@@ -19,7 +19,8 @@
 # Output: $OUT (default $CI_ROOT/validate-<date>, CI_ROOT default $HOME/gfx906-ci)/VALIDATION.md ;
 # exit 0 if all passed.
 # Env: CI_ROOT, OUT, WORK, MODELS (default /models), BENCH_DIR (default ../bench),
-#      BUILD_DIR (own Strata build dir, default $HOME/gfx906-build), OWN_STRATA
+#      BUILD_DIR (own Strata build dir, default $HOME/gfx906-build), OWN_STRATA, OWN_STRATA_IMG,
+#      QWEN4_DIR/PACK/MODEL/PLE/MTPDIR (Strata model files, see bench/ab_run.sh)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/.." && pwd)   # repo root, mounted at /s in the build containers
 export PATH=$REPO/bench/bin:$REPO/ci:$PATH
@@ -30,7 +31,7 @@ LLAMA_IMG=${LLAMA_IMG:-mixa3607/llama.cpp-gfx906:v1.2.0-rocm-10.1}
 STRATA_IMG=${STRATA_IMG:-mixa3607/strata-gfx906:v0.2.31-rocm-10.1}
 export WORK=${WORK:-$CI_ROOT/work} MODELS=${MODELS:-/models} CPUS=${CPUS:-16-29}
 BENCH_DIR=${BENCH_DIR:-$REPO/bench}; BUILD_DIR=${BUILD_DIR:-$HOME/gfx906-build}
-LLAMA8B=${LLAMA8B:-test/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf}
+LLAMA8B=${LLAMA8B:-Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf}
 TBO_OPS=${TBO_OPS:-MUL_MAT,MUL_MAT_ID,FLASH_ATTN_EXT,GET_ROWS,CPY,SOFT_MAX,ROPE,RMS_NORM,ADD,MUL}
 U="$(id -u):$(id -g)"
 KFD="--device=/dev/kfd --device=/dev/dri --group-add 44 --group-add 990 --ipc=host --ulimit memlock=-1 --security-opt seccomp=unconfined"
@@ -68,8 +69,8 @@ done
 
 # ---- 2. sramecc probe (own code objects) ------------------------------------------------
 P=$OUT/probe; mkdir -p "$P"
-flock /tmp/gfx906-gpu.lock nice -n 19 docker run --rm --cpuset-cpus="$CPUS" -u "$U" -v "$REPO":/s:ro -v "$P":/o -w /o --entrypoint bash "$ROCM_IMG" -c '
-  for t in gfx906 gfx906:sramecc+; do tag=$(echo $t | tr ":+-" "_pm")
+flock "${GFX906_CPU_LOCK:-/tmp/gfx906-cpu.lock}" nice -n 19 docker run --rm --cpuset-cpus="$CPUS" -u "$U" -v "$REPO":/s:ro -v "$P":/o -w /o --entrypoint bash "$ROCM_IMG" -c '
+  for t in gfx906 gfx906:sramecc+; do tag=$(echo $t | sed "s/:/_/g; s/+/_p/; s/-/_m/")
     hipcc -O3 -w --offload-arch=$t --no-offload-compress /s/rocm/sramecc_probe.hip -o probe_$tag
     hipcc -O3 -w --genco --offload-arch=$t --no-offload-compress /s/rocm/sramecc_probe.hip -o mod_$tag.co; done
   cp probe_gfx906_sramecc_p probe_retarget; cp mod_gfx906_sramecc_p.co mod_retarget.co
@@ -89,7 +90,7 @@ for i in $(seq 0 $((NG-1))); do
 done
 
 # ---- 3. rocm_smoke ----------------------------------------------------------------------
-[ -x "$REPO/ci/bin/rocm_smoke" ] || { mkdir -p "$REPO/ci/bin"; flock /tmp/gfx906-gpu.lock nice -n 19 docker run --rm --cpuset-cpus="$CPUS" -u "$U" -v "$REPO":/s --entrypoint hipcc "$ROCM_IMG" -O3 -w --offload-arch=gfx906 /s/ci/rocm_smoke.cpp -lhipblas -lrocblas -o /s/ci/bin/rocm_smoke; }
+[ -x "$REPO/ci/bin/rocm_smoke" ] || { mkdir -p "$REPO/ci/bin"; flock "${GFX906_CPU_LOCK:-/tmp/gfx906-cpu.lock}" nice -n 19 docker run --rm --cpuset-cpus="$CPUS" -u "$U" -v "$REPO":/s --entrypoint hipcc "$ROCM_IMG" -O3 -w --offload-arch=gfx906 /s/ci/rocm_smoke.cpp -lhipblas -lrocblas -o /s/ci/bin/rocm_smoke; }
 for i in $(seq 0 $((NG-1))); do
   a="[$i] ${NAMES[$i]:-?}"
   gpu-run -- timeout 300 docker run --rm $KFD -e ROCR_VISIBLE_DEVICES=$i -v "$REPO":/s:ro --entrypoint /s/ci/bin/rocm_smoke "$ROCM_IMG" > "$OUT/smoke-$i.txt" 2>&1
@@ -115,15 +116,26 @@ done
 
 # ---- 5. Strata (short decode) -------------------------------------------------------------
 if [ "${STRATA:-1}" = 1 ] && [ -f "$BENCH_DIR/ab_run.sh" ]; then
+  # variants: the community image, the image built by docker/strata-gfx906/build.sh (if present),
+  # and an own engine binary run inside the community image (if present)
+  pin=$(awk 'NF && $1 !~ /^#/ {print $1; exit}' "$REPO/engines/strata/UPSTREAM" 2>/dev/null)
+  OWN_IMG=${OWN_STRATA_IMG:-local/strata-gfx906:${pin}-p$(ls "$REPO"/engines/strata/patches/*.patch 2>/dev/null | wc -l)}
+  VARIANTS=("img:$STRATA_IMG")
+  docker image inspect "$OWN_IMG" >/dev/null 2>&1 && VARIANTS+=("img:$OWN_IMG")
+  [ -x "${OWN_STRATA:-$BUILD_DIR/strata.final}" ] && VARIANTS+=("bin:${OWN_STRATA:-$BUILD_DIR/strata.final}")
+  QENV=""; for v in QWEN4_DIR PACK MODEL PLE MTPDIR; do [ -n "${!v:-}" ] && QENV="$QENV -e $v=${!v}"; done
   for i in $(seq 0 $((NG-1))); do
     a="[$i] ${NAMES[$i]:-?}"
-    for b in image ${OWN_STRATA:-$BUILD_DIR/strata.final}; do
-      [ $b = image ] || [ -x "$b" ] || continue
-      extra=""; [ $b = image ] || extra="-v $(dirname $b):/b:ro -e BIN=/b/$(basename $b)"
-      gpu-run -- timeout 600 docker run --rm $KFD -e ROCR_VISIBLE_DEVICES=$i -e MAXNEW=32 $extra -v "$MODELS":/models -v "$BENCH_DIR":/work:ro -v "$OUT":/o \
-        --entrypoint bash "$STRATA_IMG" -c "sed 's#/work/logs/ab#/o/ab#g' /work/ab_run.sh > /tmp/ab.sh; bash /tmp/ab.sh strata-$i-$(basename $b) 1" > "$OUT/strata-$i-$(basename $b).txt" 2>&1
-      d=$(grep -oE 'decode=[0-9.]+' "$OUT/strata-$i-$(basename $b).txt" | head -1)
-      res "$a" "Strata $(basename $b)" $([ -n "$d" ] && [ "$d" != "decode=" ] && echo PASS || echo FAIL) "$d $(grep -oE 'rc=[0-9]+' $OUT/strata-$i-$(basename $b).txt | head -1)"
+    for var in "${VARIANTS[@]}"; do
+      kind=${var%%:*}; val=${var#*:}
+      if [ $kind = img ]; then img=$val; extra=""; lab=$(echo "${val##*/}" | tr ':' '_')
+      else img=$STRATA_IMG; extra="-v $(dirname $val):/b:ro -e BIN=/b/$(basename $val)"; lab=$(basename $val); fi
+      # GPU lock, then the CPU lock (the engine's expert pool runs on the CPU)
+      gpu-run -- flock "${GFX906_CPU_LOCK:-/tmp/gfx906-cpu.lock}" timeout 600 docker run --rm $KFD -e ROCR_VISIBLE_DEVICES=$i -e MAXNEW=32 $extra $QENV \
+        -v "$MODELS":/models -v "$BENCH_DIR":/work:ro -v "$OUT":/o \
+        --entrypoint bash "$img" -c "sed 's#/work/logs/ab#/o/ab#g' /work/ab_run.sh > /tmp/ab.sh; bash /tmp/ab.sh strata-$i-$lab 1" > "$OUT/strata-$i-$lab.txt" 2>&1
+      d=$(grep -oE 'decode=[0-9.]+' "$OUT/strata-$i-$lab.txt" | head -1)
+      res "$a" "Strata $lab" $([ -n "$d" ] && [ "$d" != "decode=" ] && echo PASS || echo FAIL) "$d $(grep -oE 'rc=[0-9]+' $OUT/strata-$i-$lab.txt | head -1)"
     done
   done
 fi

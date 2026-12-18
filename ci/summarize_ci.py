@@ -5,9 +5,12 @@ import collections, glob, os, re, sys
 R = sys.argv[1]
 
 
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def rd(name):
     p = os.path.join(R, name)
-    return open(p, errors="replace").read() if os.path.exists(p) else ""
+    return ANSI.sub("", open(p, errors="replace").read()) if os.path.exists(p) else ""
 
 
 def kv(text):
@@ -57,12 +60,14 @@ for be in ("hip", "vulkan"):
     t = rd("tbo-%s.txt" % be)
     if not t:
         continue
-    ok = len(re.findall(r"\bOK\b", t))
-    fails = [l.strip() for l in t.splitlines() if re.search(r"\bFAIL\b", l)]
+    ok = len(re.findall(r": OK$", t, re.M))
+    fails = [l.strip() for l in t.splitlines() if re.search(r": FAIL$", l)]
     crashed = [l for l in t.splitlines() if l.startswith("CHUNK_RC")]
-    unsupported = len(re.findall(r"not supported", t))
+    unsupported = len(re.findall(r": not supported", t))
+    summ = re.findall(r"(\d+)/(\d+) tests passed", t)
+    tp = sum(int(a) for a, b in summ); tt = sum(int(b) for a, b in summ)
     print("## test-backend-ops (%s)\n" % be)
-    print("- OK cases: %d, FAIL: %d, not supported (skipped): %d, aborted chunks: %d" % (ok, len(fails), unsupported, len(crashed)))
+    print("- OK cases: %d, FAIL: %d, not supported (skipped): %d, aborted chunks: %d; per-chunk summaries: %d/%d tests passed" % (ok, len(fails), unsupported, len(crashed), tp, tt))
     if fails:
         byop = collections.Counter(re.match(r"([A-Z_0-9]+)", f).group(1) if re.match(r"[A-Z_0-9]+", f) else "?" for f in fails)
         print("- FAIL per operation: " + ", ".join("%s x%d" % kv_ for kv_ in byop.most_common()))
@@ -81,3 +86,13 @@ for f in sorted(glob.glob(os.path.join(R, "bench-*.txt"))):
     else:
         err = [l for l in t.splitlines() if re.search(r"error|fail|unknown|out of memory", l, re.I)][:3]
         print("No results. %s\n" % (" / ".join("`%s`" % e.strip()[:160] for e in err)))
+
+runs = rd("strata/runs.txt")
+nl = rd("nightly.log")
+if runs or "strata" in nl:
+    print("## Strata (Qwen4-35B-A3B UD-IQ4_XS, bench/ab_run.sh)\n")
+    for l in nl.splitlines():
+        if "] strata" in l:
+            print("- " + l.split("] ", 1)[1])
+    if runs:
+        print("\n```\n%s\n```\n" % runs.strip())

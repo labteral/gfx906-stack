@@ -1,9 +1,7 @@
-# Prepared, NOT installed/enabled.  To use (user decision):
-#   sudo cp gfx906-ci-nightly.service gfx906-ci-nightly.timer /etc/systemd/system/
-#   sudo systemctl daemon-reload && sudo systemctl enable --now gfx906-ci-nightly.timer
-# Adjust User/Group, CI_ROOT, MODELS and the checkout path in ExecStart first.
+# Prepared, NOT installed/enabled.  Installation steps: ci/README.md.
+# Adjust User/Group, MODELS (and QWEN4_DIR etc. if needed) and the checkout path in ExecStart first.
 [Unit]
-Description=gfx906 correctness/perf CI (llama.cpp HIP+Vulkan, ROCm smoke, GPU health)
+Description=gfx906 correctness/perf CI (GPU health, ROCm smoke, llama.cpp HIP+Vulkan, Strata parity)
 After=docker.service network-online.target
 Wants=network-online.target
 Requires=docker.service
@@ -13,8 +11,10 @@ Type=oneshot
 User=CHANGEME
 Group=CHANGEME
 Environment=CI_ROOT=/var/lib/gfx906-ci
+# creates /var/lib/gfx906-ci owned by User
+StateDirectory=gfx906-ci
 Environment=MODELS=/models
-# the script takes /tmp/gfx906-gpu.lock per phase; give up if the GPU stays busy too long
+# the script takes /tmp/gfx906-gpu.lock per phase (shared with other users of the card)
 ExecStart=/opt/gfx906-stack/ci/nightly.sh
 Nice=19
 IOSchedulingClass=idle

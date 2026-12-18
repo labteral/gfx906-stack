@@ -11,8 +11,17 @@ Goal: make these cards run modern quantized MoE models well (Qwen4-35B-A3B, Qwen
 | `engines/strata/` | Patch series on top of the Strata commit pinned in `UPSTREAM`, one per change, each measured with A/B and parity |
 | `engines/strata-dsv41/` | DeepSeek V4.1 (ds4) engine recovered and built for gfx906 |
 | `bench/` | A/B harness, parity check (`--window-hashes`), server benchmarks and microbenchmarks (see `bench/README.md`) |
-| `ci/` | Nightly tests on real hardware: HIP and Vulkan correctness, GPU health, performance |
+| `docker/` | Reproducible Strata image for gfx906: pinned upstream + this patch series + strata-dsv41 (`docker/strata-gfx906/`) |
+| `profiling/` | Working rocprofv3 recipe for Strata, minimal deadlock reproducer and draft upstream bug report |
+| `ci/` | Nightly tests on real hardware: HIP and Vulkan correctness (`test-backend-ops`), Strata output parity, GPU health, performance (see `ci/README.md`) |
 | `docs/` | Reports |
+
+## Quick start
+
+1. Host: follow `host/proxmox/README.md` to pass the card through to a Linux VM (or use bare metal with the in-kernel `amdgpu` driver).
+2. Build the engine image: `docker/strata-gfx906/build.sh` (about 20 minutes with 8 jobs).
+3. Check the card and the stack: `host/validate-radeon-vii.sh` (works for Radeon VII and Radeon Pro VII / MI50).
+4. Benchmark and verify parity: see `bench/README.md`.
 
 ## Current results
 
@@ -35,6 +44,7 @@ Details and methodology are in `docs/`:
 - [Qwen4-35B-A3B on Radeon Pro VII with Strata: profiling, A/B and optimizations](docs/report-qwen4-gfx906.md)
 - [Phase 0: Qwen3.8-Flash-Next and DeepSeek-V4.1-Flash on Radeon Pro VII](docs/report-phase0-flash-deepseek.md)
 - [Phase 1: more kernels, Qwen4 variants that fit in 16 GB, single-RTX-3060 protocol, system knobs](docs/report-phase1-gfx906.md)
+- [Platform: target-ID compatibility (sramecc+ / sramecc-), CI on real hardware, rocprofv3, driver notes](docs/report-stack.md)
 
 ## Way of working
 
