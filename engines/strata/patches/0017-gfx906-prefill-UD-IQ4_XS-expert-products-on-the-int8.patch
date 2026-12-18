@@ -1,0 +1,45 @@
+From 5e1643bb6dfd7b00b5b5415fae8775fbbd508f0a Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 18 Dec 2026 08:18:22 +0000
+Subject: [PATCH] gfx906 prefill: UD-IQ4_XS expert products on the int8 kernels
+ (Q4_K down; not bitwise, STRATA_GFX906_I8_Q4K=0 to turn off)
+
+On gfx906 (a build without MMQ) the prompt's expert products of Qwen4-35B-A3B UD-IQ4_XS ran on dequantize + FP16 GEMM:
+the int8 kernels (native_expert_i8, v_dot4_i32_i8) cover IQ4_XS gate/up but took a Q4_K down only with the lossy
+q4_lite parts (q4_opt_lossy, STRATA_Q4_ARCH=1). gfx906 now allows that down type on its own. Only prompt chunks whose
+expert groups average 256+ entries take the int8 kernels (kI8MinGroupEntries; about 512+ tokens for 256 experts, top 8):
+shorter prompts and decode keep their bits. Radeon Pro VII, --prefill auto:16384: 512-token prompt 195 -> 444 tok/s,
+4K 628 -> 888 tok/s, 32K 807 -> 892 tok/s (2 runs each). Not bitwise (the int8
+kernels quantize the SwiGLU output to q8_1): teacher-forced argmax agreement over 64 tokens after the prompt 48/64 at
+4K - the same prompt gives 44/64 with patch 0015 turned off and 50/64 with --kv int8, so this prompt is near-tied - and
+65/65 at 32K.
+---
+ engine/src/kernels/cuda/iq_kernels.cu | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/engine/src/kernels/cuda/iq_kernels.cu b/engine/src/kernels/cuda/iq_kernels.cu
+index 0b0c0b155..fe3bea9eb 100644
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -7374,7 +7374,17 @@ bool native_expert_i8_supported(const NativeExpertLayout& L) noexcept {
+ #if defined(__HIPCC__)
+     static const bool explicit_q4_opt = std::getenv("STRATA_Q4_OPT") != nullptr;
+     // (q4_opt_lossy: q4_opt_enabled() but not under STRATA_HALO_Q4_EXACT=1 on the Strix Halo)
+-    const bool q4_d12_ok = strata::core::q4_opt_lossy() && (!strata::core::rdna23_exact() || explicit_q4_opt);
++    bool q4_d12_ok = strata::core::q4_opt_lossy() && (!strata::core::rdna23_exact() || explicit_q4_opt);
++#if defined(STRATA_HIP_GFX906)
++    // gfx906: the Q4_K down of UD-IQ4_XS on the int8 prompt kernels (v_dot4) without the rest of the lossy q4_lite parts,
++    // in place of dequantize + FP16 GEMM.  Only prompt chunks whose expert groups average 256+ entries take the int8
++    // kernels (kI8MinGroupEntries; ~512+ tokens), so shorter prompts and decode keep their bits.  Radeon Pro VII, Qwen4-35B-A3B
++    // UD-IQ4_XS: 4K-token prompt 625 -> 890 tok/s, 32K 813 -> 893; not bitwise (the int8 kernels quantize the SwiGLU
++    // output to q8_1): teacher-forced argmax agreement after the prompt 48/64 at 4K (the same prompt gives 44/64 with
++    // the BF16 GEMMs left on BF16 and 50/64 with --kv int8) and 65/65 at 32K.  STRATA_GFX906_I8_Q4K=0 turns it off.
++    static const bool gfx906_i8_q4k = [] { const char* v = std::getenv("STRATA_GFX906_I8_Q4K"); return v == nullptr || std::atoi(v) != 0; }();
++    q4_d12_ok = q4_d12_ok || gfx906_i8_q4k;
++#endif
+ #else
+     const bool q4_d12_ok = strata::core::q4_opt_lossy();
+ #endif
+-- 
+2.53.0
+

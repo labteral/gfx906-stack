@@ -1,0 +1,88 @@
+From 52fe41f85f1d577d5e39420309256be3debe4363 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 18 Dec 2026 09:18:13 +0000
+Subject: [PATCH] gfx906 prefill: IQ grid formats as the down of the int8
+ expert kernels (not bitwise, STRATA_GFX906_I8_IQDOWN=0 to turn off)
+
+Qwen4-35B-A3B GSQ-RCO IQ2_S has IQ2_XXS / IQ2_XS / IQ3_XXS / IQ3_S / IQ2_S downs, which native_expert_i8 did not
+take, so its prompt experts ran on dequantize + FP16 GEMM on gfx906. The int8 tile kernel is generic in its format
+(the same template the gate/up of these formats runs); gfx906 now instantiates it for these downs (n_ff a whole number
+of 256-value super-blocks). native_i8_parity gets the file's 17 gate/up x down pairs at 2048 x 512 plus UD-IQ4_XS's
+IQ4_XS / Q4_K (patch 0017): all ok, worst relative RMS against the grouped kernels 2.05e-3 .. 2.35e-3 (the other
+formats: 1.9e-3 .. 2.6e-3).
+Radeon Pro VII, --prefill auto:16384: 512-token prompt 187 -> 503 tok/s, 4K 617 -> 886, 32K 804 -> 932. Teacher-forced
+argmax agreement over 64 tokens after the prompt: 47/65 at 512 (the same prompt gives 49/65 with --kv int8), 50/64 at 4K.
+Only chunks whose expert groups average 256+ entries take the int8 kernels; decode keeps its bits.
+---
+ engine/src/kernels/cuda/i8_expert.cuh   |  4 +++-
+ engine/src/kernels/cuda/iq_kernels.cu   | 13 +++++++++++++
+ engine/src/kernels/native_i8_parity.cpp |  7 +++++++
+ 3 files changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/engine/src/kernels/cuda/i8_expert.cuh b/engine/src/kernels/cuda/i8_expert.cuh
+index d2381c1fd..b1de8d867 100644
+--- a/engine/src/kernels/cuda/i8_expert.cuh
++++ b/engine/src/kernels/cuda/i8_expert.cuh
+@@ -59,7 +59,9 @@ __host__ __device__ constexpr bool i8_unit_scale(int t) { return t == 20 || t ==
+ __host__ __device__ constexpr bool i8_wide_scale(int t) { return t == 23; }   // scale -32..31: |sum x scale| can pass 2^23, plain 32-bit multiply
+ __host__ __device__ constexpr bool i8_sign_type(int t) { return t == 16 || t == 17 || t == 18 || t == 21 || t == 22; }
+ __host__ __device__ constexpr bool i8_gu_type(int t) { return t == 16 || t == 17 || t == 18 || t == 19 || t == 21 || t == 22 || t == 23 || t == 29 || t == 42 || t == 12 || t == 13 || t == 14 || t == 8; }   // (42: the Q2_0 pack gate/up; 8: Q8_0 gate/up of the Qwen3.6 Q8_0 set and the one Q8_0 layer of UD-Q6_K_XL)
+-#ifdef STRATA_Q4_OPT   // qwen4-opt: Q4_K down (type 12, UD-IQ4_XS / UD-IQ4_NL of Qwen4-35B-A3B) in the q4_lite build only
++#if defined(STRATA_Q4_OPT) && defined(STRATA_HIP_GFX906)   // gfx906 also: the IQ2_XXS / IQ2_XS / IQ3_XXS / IQ3_S / IQ2_S downs of the GSQ-RCO IQ2_S file
++__host__ __device__ constexpr bool i8_d_type(int t) { return t == 12 || t == 20 || t == 42 || t == 6 || t == 8 || t == 7 || t == 13 || t == 14 || t == 16 || t == 17 || t == 18 || t == 21 || t == 22; }
++#elif defined(STRATA_Q4_OPT)   // qwen4-opt: Q4_K down (type 12, UD-IQ4_XS / UD-IQ4_NL of Qwen4-35B-A3B) in the q4_lite build only
+ __host__ __device__ constexpr bool i8_d_type(int t) { return t == 12 || t == 20 || t == 42 || t == 6 || t == 8 || t == 7 || t == 13 || t == 14; }
+ #else
+ __host__ __device__ constexpr bool i8_d_type(int t) { return t == 20 || t == 42 || t == 6 || t == 8 || t == 7 || t == 13 || t == 14; }
+diff --git a/engine/src/kernels/cuda/iq_kernels.cu b/engine/src/kernels/cuda/iq_kernels.cu
+index fe3bea9eb..57d14bbca 100644
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -7387,6 +7387,12 @@ bool native_expert_i8_supported(const NativeExpertLayout& L) noexcept {
+ #endif
+ #else
+     const bool q4_d12_ok = strata::core::q4_opt_lossy();
++#endif
++#if defined(STRATA_HIP_GFX906)
++    // gfx906: the 256-value IQ grid formats as the down (STRATA_GFX906_I8_IQDOWN=0 turns them off): n_ff a whole number of super-blocks
++    static const bool iq_down = [] { const char* v = std::getenv("STRATA_GFX906_I8_IQDOWN"); return v == nullptr || std::atoi(v) != 0; }();
++    const bool iq_d = L.d_type == 16 || L.d_type == 17 || L.d_type == 18 || L.d_type == 21 || L.d_type == 22;
++    if (iq_d && (!iq_down || L.n_ff % 256 != 0)) return false;
+ #endif
+     return i8_gu_type(L.gu_type) && i8_d_type(L.d_type) && (L.d_type != 12 || q4_d12_ok) && !L.gu_nib && L.tail_off == 0 && L.had_block == 0 && L.n_embd % 256 == 0 &&
+            L.n_ff % 128 == 0 && ((L.d_type != 12 && L.d_type != 13 && L.d_type != 14) || L.n_ff % 256 == 0) && L.n_embd % 64 == 0 && L.bytes < ((size_t) 1 << 32) &&   // 32-bit byte offsets inside one expert's blob
+@@ -7513,6 +7519,13 @@ void native_expert_i8(const NativeExpertLayout& L, const unsigned long long* grp
+ #endif
+     else if (L.d_type == 13) i8_launch<13, false>(tm, a, s);
+     else if (L.d_type == 14) i8_launch<14, false>(tm, a, s);
++#if defined(STRATA_Q4_OPT) && defined(STRATA_HIP_GFX906)
++    else if (L.d_type == 16) i8_launch<16, false>(tm, a, s);
++    else if (L.d_type == 17) i8_launch<17, false>(tm, a, s);
++    else if (L.d_type == 18) i8_launch<18, false>(tm, a, s);
++    else if (L.d_type == 21) i8_launch<21, false>(tm, a, s);
++    else if (L.d_type == 22) i8_launch<22, false>(tm, a, s);
++#endif
+     else i8_launch<42, false>(tm, a, s);
+     check("native_expert_i8/down");
+ }
+diff --git a/engine/src/kernels/native_i8_parity.cpp b/engine/src/kernels/native_i8_parity.cpp
+index 816f29a0d..6c48feedc 100644
+--- a/engine/src/kernels/native_i8_parity.cpp
++++ b/engine/src/kernels/native_i8_parity.cpp
+@@ -447,6 +447,13 @@ int main() {
+         check(pr.first, pr.second, 512, 256, s, rng);
+         check(pr.first, pr.second, 2048, 512, s, rng);
+     }
++#if defined(STRATA_HIP_GFX906)
++    // gfx906: the IQ downs of Qwen4-35B-A3B GSQ-RCO IQ2_S (n_embd 2048, n_ff 512), its gate/up x down pairs
++    for (const auto& pr : std::vector<std::pair<int, int>>{{16, 17}, {16, 21}, {16, 22}, {17, 17}, {17, 18}, {17, 21}, {19, 16}, {19, 22}, {21, 17}, {21, 18}, {21, 21}, {21, 22}, {22, 21}, {22, 22}, {29, 16}, {29, 17}, {29, 22}}) {
++        check(pr.first, pr.second, 2048, 512, s, rng);
++    }
++    check(23, 12, 2048, 512, s, rng);   // UD-IQ4_XS: IQ4_XS gate/up, Q4_K down (patch 0017)
++#endif
+     if (g_run == 0) { std::printf("native_i8_parity: nothing ran (%d skipped: not covered on this device)\n", g_skipped); return 77; }
+     if (g_skipped) std::printf("native_i8_parity: %d format rows skipped: not covered on this device\n", g_skipped);
+     std::printf("native_i8_parity: %s\n", g_fail ? "FAILED" : "all ok");
+-- 
+2.53.0
+

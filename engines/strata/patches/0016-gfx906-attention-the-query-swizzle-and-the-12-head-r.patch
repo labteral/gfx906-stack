@@ -1,0 +1,57 @@
+From b5f21eba1c1d21c7d49fae21df9df7192160e138 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 18 Dec 2026 07:42:18 +0000
+Subject: [PATCH] gfx906 attention: the query swizzle and the 12-head reduction
+ by default for INT8 KV (bitwise)
+
+STRATA_GFX906_ATTN_QUERY_SWIZZLE and STRATA_GFX906_ATTN_REDUCE12 (community gfx906 work, opt-in so far) keep every
+operand and the order of every operation of attn_chunk_kernel<1>; they were measured bitwise here before
+(--window-hashes under --deterministic). The QSA prompt attention was the largest kernel of a 32K-token Flash-Next Q2_0
+prompt on a Radeon Pro VII (17.5 % of GPU time, rocprofv3 with DEBUG_HIP_FORCE_GRAPH_QUEUES=1). With both on by default:
+32K prompt 507.6 / 507.5 -> 533.8 / 532.8 tok/s (bench mode, 2+2 interleaved), same output; Flash-Next Q2_0 decode
+window hashes unchanged. =0 turns either off. Only INT8 KV pools take them (kv_mode 1).
+---
+ engine/src/kernels/cuda/qsa_decode_attn.cu | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/engine/src/kernels/cuda/qsa_decode_attn.cu b/engine/src/kernels/cuda/qsa_decode_attn.cu
+index e76c17a2c..0e651d607 100644
+--- a/engine/src/kernels/cuda/qsa_decode_attn.cu
++++ b/engine/src/kernels/cuda/qsa_decode_attn.cu
+@@ -1138,8 +1138,11 @@ void launch_chunks_batch(const float* q, const QsaAttnPools& pools, const int32_
+     // S25: STRATA_ATTN_LANECELL=1 - the score phase one cell per thread (bit-identical scores, no shuffle reductions)
+     const bool lane_cell = kernel < 0 && lane_cell_attn();
+ #if defined(STRATA_HIP_GFX906)
++    // On by default (=0 turns it off): with STRATA_GFX906_ATTN_REDUCE12 below, Flash-Next Q2_0 with INT8 KV reads a
++    // 32K-token prompt at 532 tok/s instead of 505 on a Radeon Pro VII (bench mode), the same output; the decode
++    // window hashes of the INT8-pool models are unchanged (both switches keep every operand and operation order).
+     static const bool query_swizzle = [] {
+-        const char* v = std::getenv("STRATA_GFX906_ATTN_QUERY_SWIZZLE"); return v && v[0] == '1';
++        const char* v = std::getenv("STRATA_GFX906_ATTN_QUERY_SWIZZLE"); return v == nullptr || v[0] != '0';
+     }();
+     const bool use_query_swizzle = kernel < 0 && query_swizzle && !lane_cell && kv_mode == 1 &&
+                                    query_swizzle_gfx906_device();
+@@ -1166,9 +1169,9 @@ void launch_chunks_batch(const float* q, const QsaAttnPools& pools, const int32_
+     if (use_query_swizzle) {
+         // use_query_swizzle already requires INT8, warp scoring, and the calling
+         // thread's current device to be exactly gfx906 with a 64-lane wavefront.
+-        static const bool reduce12 = [] {
++        static const bool reduce12 = [] {   // on by default with the swizzle (=0 turns it off)
+             const char* v = std::getenv("STRATA_GFX906_ATTN_REDUCE12");
+-            return v && v[0] == '1' && v[1] == '\0';
++            return v == nullptr || v[0] != '0';
+         }();
+         if (reduce12) {
+             launch_pdl(attn_chunk_kernel<1, false, true, true>, grid, dim3(THREADS), 0, st, q, pools, ids, steps,
+@@ -1291,7 +1294,7 @@ bool qsa_decode_attn_slots(const float* q, const QsaAttnSlotPools& pools, const
+ #endif
+ #if defined(STRATA_HIP_GFX906)
+     static const bool query_swizzle = [] {
+-        const char* v = std::getenv("STRATA_GFX906_ATTN_QUERY_SWIZZLE"); return v && v[0] == '1';
++        const char* v = std::getenv("STRATA_GFX906_ATTN_QUERY_SWIZZLE"); return v == nullptr || v[0] != '0';   // default on (see launch_chunks_batch)
+     }();
+     if (query_swizzle && !lane_cell && kv_mode == 1 && query_swizzle_gfx906_device()) return false;
+ #endif
+-- 
+2.53.0
+

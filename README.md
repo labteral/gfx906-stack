@@ -26,7 +26,7 @@ Goal: make these cards run modern quantized MoE models well (Qwen4-35B-A3B, Qwen
 
 ## Current results
 
-One Radeon Pro VII (16 GB HBM2), Strata v0.2.31 with patches 0001-0015 ("own build"; Flash-Next and DeepSeek rows were measured with 0001-0007) against the released image (engine 0.1.80). Decode in tok/s, single user.
+One Radeon Pro VII (16 GB HBM2), Strata v0.2.31 with patches 0001-0018 ("own build"; Flash-Next and DeepSeek rows were measured with 0001-0007) against the released image (engine 0.1.80). Decode in tok/s, single user.
 
 | Model | Harness | Image | Own build | Reference | Output |
 |---|---|---:|---:|---|---|
@@ -37,6 +37,7 @@ One Radeon Pro VII (16 GB HBM2), Strata v0.2.31 with patches 0001-0015 ("own bui
 | Qwen3.8-Flash-Next Q2_0 | single-RTX-3060 community protocol, 512 / 4096 / 32768 prompt | 38.7 / 37.9 / 35.4 | 53.1 / 52.4 / 48.8 | 1x RTX 3060: 44.6 / 42.9 / 41.8 | - |
 | DeepSeek-V4.1-Flash Mix-128G (experts on the CPU) | 256 tokens | llama.cpp 6.1 | strata-dsv41 (gfx906 port) 13.1 | RTX 3090 strata-dsv41: 13.5 | - |
 
+- Phase 3 (server, single-RTX-3060 protocol at 512 / 4K / 32K): Flash-Next Q2_0 decode 58.6 / 57.4 / 52.4 tok/s against 44.6 / 42.9 / 41.8 on one RTX 3060 (+31-37 %); prefill 150 / 491 / 528 against 418 / 882 / 981. Qwen4 UD-IQ4_XS prefill 447 / 915 / 920 and IQ2_S 464 / 915 / 943 tok/s with the int8 expert paths (0017, 0018: not bitwise, switchable).
 - Prefill: Qwen4 32K prompt 426 -> 811 tok/s with `--prefill auto:16384` and patch 0015 (long-prompt BF16 GEMMs through FP16; not bitwise, top-1 agreement 61/64 after a 32K prompt). On Flash-Next Q2_0 the RTX 3060 still wins prefill by 2-3x (418 / 882 / 981 against 148-152 / 431 / 459 tok/s at 512 / 4096 / 32768 tokens): gfx906 has no tensor cores.
 - llama.cpp master + `engines/llama.cpp` patch 0001 (HIP): Qwen4-35B-A3B decode 60-63 tok/s for IQ2-class GGUFs fully in VRAM (+9-16 %), 42-47 tok/s for UD-Q4_K_XL with experts on the CPU; public single-RTX-3060 figures for the same model class are 20-28 tok/s (30-35 with MTP), see `docs/report-llamacpp.md`.
 - With the own build (patches 0001-0007 for this model), Flash-Next Q2_0 decode on the Pro VII beats one RTX 3060 by 19-24 %.
@@ -48,6 +49,7 @@ Details and methodology are in `docs/`:
 - [Phase 1: more kernels, Qwen4 variants that fit in 16 GB, single-RTX-3060 protocol, system knobs](docs/report-phase1-gfx906.md)
 - [Phase 2: Q6_K and Q5_K head kernels, IQ2_XXS experts on the fused kernel, long-prompt GEMMs, DFlash2 diagnosis](docs/report-phase2-gfx906.md)
 - [llama.cpp on gfx906: HIP vs Vulkan, MoE expert MMVQ patch, single-RTX-3060 references](docs/report-llamacpp.md)
+- [Phase 3: int8 prefill for IQ4_XS and IQ2/IQ3 experts, QSA attention defaults, CPU pool analysis](docs/report-phase3-gfx906.md)
 - [Platform: target-ID compatibility (sramecc+ / sramecc-), CI on real hardware, rocprofv3, driver notes](docs/report-stack.md)
 
 ## Way of working

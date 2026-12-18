@@ -29,7 +29,11 @@ for r in rows:
     # block row per used expert (grid y = n_expert_used), plain MUL_MAT has grid y = 1
     ids = int(r.get("Grid_Size_Y", 1)) // max(1, int(r.get("Workgroup_Size_Y", 1))) > 1
     mr = re.match(r"mul_mat_vec_q_rpw<\(ggml_type\)(\d+), (true|false), (\d+)>", n)
-    if mr:
+    mm = re.match(r"mul_mat_vec_q_moe<\(ggml_type\)(\d+), (\d+), (true|false)", n)
+    if mm:
+        key = "mmvq_moe %s rows/block=%s%s (multi-token experts)" % (GT.get(int(mm.group(1)), mm.group(1)), mm.group(2),
+                                                                     " gate+up" if mm.group(3) == "true" else "")
+    elif mr:
         key = "mmvq %s ncols=1 %s%s rpw L=%s" % (GT.get(int(mr.group(1)), mr.group(1)), "ids(experts)" if ids else "dense",
                                                 " gate+up" if mr.group(2) == "true" else "", mr.group(3))
     elif m:
