@@ -1,8 +1,8 @@
-From bdd8ec821e9f5f1541bfc0104676d268277abc08 Mon Sep 17 00:00:00 2001
+From fac70571d15c3e64995762ec7bcf8d12e74b351c Mon Sep 17 00:00:00 2001
 From: brunneis <dev@brunneis.com>
-Date: Thu, 17 Dec 2026 20:26:20 +0000
-Subject: [PATCH 3/7] q4_opt: one definition of q4_opt_enabled() in the gfx906
- build (ODR)
+Date: Fri, 18 Dec 2026 02:36:02 +0000
+Subject: [PATCH 03/11] q4_opt: one definition of q4_opt_enabled() in the
+ gfx906 build (ODR)
 
 The gfx906 toolchain compiles .cu files as HIP and .cpp files as plain C++, so q4_opt.hpp gave the inline
 q4_opt_enabled() two different bodies in one program: the HIP one (off on gfx906 unless STRATA_Q4_ARCH=1) and

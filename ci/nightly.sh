@@ -3,7 +3,7 @@
 #
 # Produces $CI_ROOT/<YYYYmmdd-HHMM>/ with raw logs and SUMMARY.md (+ symlink latest).
 # Every GPU- or CPU-heavy step takes the shared lock /tmp/gfx906-gpu.lock through
-# bin/gpu-run and releases it afterwards (other users can measure in between);
+# bench/bin/gpu-run and releases it afterwards (other users can measure in between);
 # containers are niced and pinned to $CPUS.
 #   0. health snapshot (read-only)                      ci/gpu_health.sh
 #   1. ROCm smoke: rocminfo + rocm_smoke (hipBLAS/rocBLAS SGEMM/HGEMM, HBM BW)
@@ -15,7 +15,7 @@
 #      CPUS (16-29), THREADS (14), TBO_OPS (regex filter of ops), TBO_CHUNK (10)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SUP=$(cd "$HERE/.." && pwd)
-export PATH=$SUP/bin:$HERE:$PATH
+export PATH=$SUP/bench/bin:$HERE:$PATH
 CI_ROOT=${CI_ROOT:-$HOME/gfx906-ci}
 R=$CI_ROOT/$(date +%Y%m%d-%H%M); mkdir -p "$R"
 export WORK=${WORK:-$CI_ROOT/work} MODELS=${MODELS:-/models} CPUS=${CPUS:-16-29}

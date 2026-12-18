@@ -1,7 +1,7 @@
-From af586275804fd9dc6eccb564e41e4f15112245db Mon Sep 17 00:00:00 2001
+From 7e5fb5c1393ea865bf4fbaa05ad2a652cb806d31 Mon Sep 17 00:00:00 2001
 From: brunneis <dev@brunneis.com>
-Date: Thu, 17 Dec 2026 21:41:40 +0000
-Subject: [PATCH 6/7] gfx906: q4_lite exact paths on by default, lossy parts
+Date: Fri, 18 Dec 2026 02:36:02 +0000
+Subject: [PATCH 06/11] gfx906: q4_lite exact paths on by default, lossy parts
  opt-in
 
 On top of the one-definition fix: in the gfx906 build q4_opt_enabled() is on unless STRATA_Q4_OPT=0, and

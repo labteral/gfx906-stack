@@ -1,7 +1,7 @@
-From ded2b959c7b149dfdac7ce1e43507dcc2dd95c21 Mon Sep 17 00:00:00 2001
+From f8151bdd7bba3e949b117561be81a7a1293a4958 Mon Sep 17 00:00:00 2001
 From: brunneis <dev@brunneis.com>
-Date: Fri, 18 Dec 2026 00:43:40 +0000
-Subject: [PATCH] gfx906 hc read: the register split norm
+Date: Fri, 18 Dec 2026 02:36:02 +0000
+Subject: [PATCH 09/11] gfx906 hc read: the register split norm
  (gr_norm_split_fast_kernel) by default
 
 norm_fast_on() was on by default only on gfx12; gfx906 now takes it too (STRATA_GR_NORM_FAST=0 restores the split

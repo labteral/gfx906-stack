@@ -13,7 +13,7 @@ preserve the unused high 16 bits.  So code built for `sramecc+` makes exactly
 the same assumption as feature-agnostic `gfx906` code, and is correct on both
 variants; only the ELF header / bundle entry ID forbid loading it on sramecc-.
 (The reverse - relabelling sramecc- code as any/+ - is NOT safe and refused.)
-`verify_isa_identical.sh` in this directory checks the claim empirically by
+Step 2 of `test_retarget.sh` in this directory checks the claim empirically by
 compiling the same sources for both targets and diffing the disassembly.
 
 What is rewritten (in place, file size unchanged; a .orig backup is kept)

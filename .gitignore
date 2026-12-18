@@ -6,3 +6,11 @@
 build*/
 results/raw/
 __pycache__/
+ci/bin/
+# bench working files (WORK_DIR defaults to bench/)
+bench/logs/
+bench/flash/
+bench/ds/
+bench/quality/
+bench/*.tok
+bench/chat7.txt

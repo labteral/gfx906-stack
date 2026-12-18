@@ -2,7 +2,7 @@
 # run_in.sh hip|vulkan|rocm "<shell command>"
 # Run a command in the HIP build image (with /dev/kfd), the Vulkan image (RADV,
 # /dev/dri only) or the plain ROCm image, CPU-pinned and niced.  Does NOT take
-# the GPU lock: wrap with bin/gpu-run.
+# the GPU lock: wrap with bench/bin/gpu-run.
 # Mounts: $WORK -> /w (ro), $MODELS -> /models (ro), support repo -> /s (ro)
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd); SUP=$(cd "$HERE/.." && pwd)

@@ -1,7 +1,7 @@
 #!/bin/bash
 # matrix.sh TAG REPS "name|binary|ENV=.. ENV=..|engine args" ...   interleaved arms, then window-hash parity per arm
 # Env: WORK_DIR (default: this script's directory), BUILD_DIR (host dir with the engine binaries, default $HOME/gfx906-build)
-# (gdrun = drun run under bin/gpu-run)
+# gdrun = drun under the shared GPU lock.  WH_BASE: baseline window-hash file for whcmp.py (default logs/wh_m1_base.txt)
 WORK_DIR=${WORK_DIR:-$(cd "$(dirname "$0")" && pwd)}; BUILD_DIR=${BUILD_DIR:-$HOME/gfx906-build}
 cd "$WORK_DIR"
 tag=$1; reps=$2; shift 2
@@ -15,6 +15,6 @@ if [ "${WH:-1}" = 1 ]; then
 for arm in "$@"; do
   n=${arm%%|*}
   run_arm "$arm" "wh_" --spec-follow /work/follow.tok --window-hashes /work/logs/wh_${tag}_$n.txt --adapt-every 0
-  echo "  wh $n: $(md5sum < logs/wh_${tag}_$n.txt | cut -c1-8) $(python3 whcmp.py logs/wh_m1_base.txt logs/wh_${tag}_$n.txt | sed 's/.*argmax/argmax/')"
+  echo "  wh $n: $(md5sum < logs/wh_${tag}_$n.txt | cut -c1-8) $(python3 whcmp.py ${WH_BASE:-logs/wh_m1_base.txt} logs/wh_${tag}_$n.txt | sed 's/.*argmax/argmax/')"
 done
 fi

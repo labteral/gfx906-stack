@@ -9,7 +9,7 @@
 #
 # Our current images (mixa3607 rocm-gfx906:10.1, llama.cpp v1.2.0, strata v0.2.31)
 # do NOT need this: all their gfx906 objects are already feature-agnostic
-# (matrix/MATRIX.md); the layer is then a no-op ("files_changed": 0).
+# (inventory with tgtid_scan.py); the layer is then a no-op ("files_changed": 0).
 ARG BASE=mixa3607/rocm-gfx906:10.1-complete
 FROM ${BASE}
 ARG SCAN_PATHS="/opt/rocm/lib /opt/rocm/core-10.1/lib /app /opt/strata/components"

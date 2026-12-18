@@ -21,21 +21,21 @@
 # Env: CI_ROOT, OUT, WORK, MODELS (default /models), BENCH_DIR (default ../bench),
 #      BUILD_DIR (own Strata build dir, default $HOME/gfx906-build), OWN_STRATA
 set -uo pipefail
-HERE=$(cd "$(dirname "$0")" && pwd)
-export PATH=$HERE/bin:$HERE/ci:$PATH
+HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/.." && pwd)   # repo root, mounted at /s in the build containers
+export PATH=$REPO/bench/bin:$REPO/ci:$PATH
 CI_ROOT=${CI_ROOT:-$HOME/gfx906-ci}
 OUT=${OUT:-$CI_ROOT/validate-$(date +%Y%m%d-%H%M)}; mkdir -p "$OUT"
 ROCM_IMG=${ROCM_IMG:-mixa3607/rocm-gfx906:10.1-complete}
 LLAMA_IMG=${LLAMA_IMG:-mixa3607/llama.cpp-gfx906:v1.2.0-rocm-10.1}
 STRATA_IMG=${STRATA_IMG:-mixa3607/strata-gfx906:v0.2.31-rocm-10.1}
 export WORK=${WORK:-$CI_ROOT/work} MODELS=${MODELS:-/models} CPUS=${CPUS:-16-29}
-BENCH_DIR=${BENCH_DIR:-$HERE/../bench}; BUILD_DIR=${BUILD_DIR:-$HOME/gfx906-build}
+BENCH_DIR=${BENCH_DIR:-$REPO/bench}; BUILD_DIR=${BUILD_DIR:-$HOME/gfx906-build}
 LLAMA8B=${LLAMA8B:-test/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf}
 TBO_OPS=${TBO_OPS:-MUL_MAT,MUL_MAT_ID,FLASH_ATTN_EXT,GET_ROWS,CPY,SOFT_MAX,ROPE,RMS_NORM,ADD,MUL}
 U="$(id -u):$(id -g)"
 KFD="--device=/dev/kfd --device=/dev/dri --group-add 44 --group-add 990 --ipc=host --ulimit memlock=-1 --security-opt seccomp=unconfined"
 # Dress rehearsal without a Radeon VII: FAKE_SRAMECC_MINUS=1 presents every card
-# as sramecc- through a doctored KFD topology (bin/fake-kfd-topology); the
+# as sramecc- through a doctored KFD topology (bench/bin/fake-kfd-topology); the
 # hardware keeps ECC on, so this validates code-object selection/loading only.
 if [ "${FAKE_SRAMECC_MINUS:-0}" = 1 ]; then
   fake-kfd-topology --sramecc - "$OUT/fake-topo" 2>>"$OUT/fake-topo.log"
@@ -68,12 +68,12 @@ done
 
 # ---- 2. sramecc probe (own code objects) ------------------------------------------------
 P=$OUT/probe; mkdir -p "$P"
-flock /tmp/gfx906-gpu.lock nice -n 19 docker run --rm --cpuset-cpus="$CPUS" -u "$U" -v "$HERE":/s:ro -v "$P":/o -w /o --entrypoint bash "$ROCM_IMG" -c '
+flock /tmp/gfx906-gpu.lock nice -n 19 docker run --rm --cpuset-cpus="$CPUS" -u "$U" -v "$REPO":/s:ro -v "$P":/o -w /o --entrypoint bash "$ROCM_IMG" -c '
   for t in gfx906 gfx906:sramecc+; do tag=$(echo $t | tr ":+-" "_pm")
-    hipcc -O3 -w --offload-arch=$t --no-offload-compress /s/fix/sramecc_probe.hip -o probe_$tag
-    hipcc -O3 -w --genco --offload-arch=$t --no-offload-compress /s/fix/sramecc_probe.hip -o mod_$tag.co; done
+    hipcc -O3 -w --offload-arch=$t --no-offload-compress /s/rocm/sramecc_probe.hip -o probe_$tag
+    hipcc -O3 -w --genco --offload-arch=$t --no-offload-compress /s/rocm/sramecc_probe.hip -o mod_$tag.co; done
   cp probe_gfx906_sramecc_p probe_retarget; cp mod_gfx906_sramecc_p.co mod_retarget.co
-  python3 /s/fix/retarget_sramecc.py probe_retarget mod_retarget.co >/dev/null; rm -f *.orig' > "$P/build.log" 2>&1
+  python3 /s/rocm/retarget_sramecc.py probe_retarget mod_retarget.co >/dev/null; rm -f *.orig' > "$P/build.log" 2>&1
 for i in $(seq 0 $((NG-1))); do
   a="[$i] ${NAMES[$i]:-?}"
   for v in "gfx906:probe_gfx906:mod_gfx906.co" "sramecc+:probe_gfx906_sramecc_p:mod_gfx906_sramecc_p.co" "retarget:probe_retarget:mod_retarget.co"; do
@@ -89,10 +89,10 @@ for i in $(seq 0 $((NG-1))); do
 done
 
 # ---- 3. rocm_smoke ----------------------------------------------------------------------
-[ -x "$HERE/ci/bin/rocm_smoke" ] || flock /tmp/gfx906-gpu.lock nice -n 19 docker run --rm --cpuset-cpus="$CPUS" -u "$U" -v "$HERE":/s --entrypoint hipcc "$ROCM_IMG" -O3 -w --offload-arch=gfx906 /s/ci/rocm_smoke.cpp -lhipblas -lrocblas -o /s/ci/bin/rocm_smoke
+[ -x "$REPO/ci/bin/rocm_smoke" ] || { mkdir -p "$REPO/ci/bin"; flock /tmp/gfx906-gpu.lock nice -n 19 docker run --rm --cpuset-cpus="$CPUS" -u "$U" -v "$REPO":/s --entrypoint hipcc "$ROCM_IMG" -O3 -w --offload-arch=gfx906 /s/ci/rocm_smoke.cpp -lhipblas -lrocblas -o /s/ci/bin/rocm_smoke; }
 for i in $(seq 0 $((NG-1))); do
   a="[$i] ${NAMES[$i]:-?}"
-  gpu-run -- timeout 300 docker run --rm $KFD -e ROCR_VISIBLE_DEVICES=$i -v "$HERE":/s:ro --entrypoint /s/ci/bin/rocm_smoke "$ROCM_IMG" > "$OUT/smoke-$i.txt" 2>&1
+  gpu-run -- timeout 300 docker run --rm $KFD -e ROCR_VISIBLE_DEVICES=$i -v "$REPO":/s:ro --entrypoint /s/ci/bin/rocm_smoke "$ROCM_IMG" > "$OUT/smoke-$i.txt" 2>&1
   rc=$?
   res "$a" "rocm_smoke (rocBLAS/hipBLAS/HBM)" $([ $rc = 0 ] && echo PASS || echo FAIL) "rc=$rc $(grep -E 'sgemm_4096|hbm_copy|smoke_failures' $OUT/smoke-$i.txt | tr '\n' ' ')"
 done

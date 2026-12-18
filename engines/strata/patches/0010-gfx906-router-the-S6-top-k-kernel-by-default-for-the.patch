@@ -1,8 +1,8 @@
-From f07f793ba84d48c4343ab55d7d0498e71212d454 Mon Sep 17 00:00:00 2001
+From 69b47a9828825c720f95ced63920da32c5ba3601 Mon Sep 17 00:00:00 2001
 From: brunneis <dev@brunneis.com>
-Date: Fri, 18 Dec 2026 00:46:00 +0000
-Subject: [PATCH] gfx906 router: the S6 top-k kernel by default for the 256 x 8
- shape
+Date: Fri, 18 Dec 2026 02:36:02 +0000
+Subject: [PATCH 10/11] gfx906 router: the S6 top-k kernel by default for the
+ 256 x 8 shape
 
 On gfx906 the S6 router kernel only ran with STRATA_HIP_ROUTER_FAST=1 "until it is measured on this card".
 Measured on a Radeon Pro VII for Qwen4-35B-A3B (256 experts, top 8): the same routing and weights

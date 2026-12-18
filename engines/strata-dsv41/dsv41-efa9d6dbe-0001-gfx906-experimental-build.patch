@@ -1,6 +1,6 @@
-From 7423c1cd1e7e6b3f707c67321c5aced78eb59a94 Mon Sep 17 00:00:00 2001
+From 65e8dd2b6bbba96320c2ab136030d5bc093a6843 Mon Sep 17 00:00:00 2001
 From: brunneis <dev@brunneis.com>
-Date: Fri, 18 Dec 2026 00:11:42 +0000
+Date: Fri, 18 Dec 2026 02:36:03 +0000
 Subject: [PATCH] dsv41 on gfx906 (experiment): build strata-dsv41 with the
  gfx906 toolchain
 

@@ -1,7 +1,7 @@
-From 1c466f8f64467a6064e11a01b9d8fdb5454d4d4f Mon Sep 17 00:00:00 2001
+From a7f94ede8e72848a5f5a5d201efc515dea4ba7ad Mon Sep 17 00:00:00 2001
 From: brunneis <dev@brunneis.com>
-Date: Thu, 17 Dec 2026 20:30:42 +0000
-Subject: [PATCH 4/7] gfx906 MMVQ: two rows per wavefront, two wavefronts per
+Date: Fri, 18 Dec 2026 02:36:02 +0000
+Subject: [PATCH 04/11] gfx906 MMVQ: two rows per wavefront, two wavefronts per
  block (bitwise, +bench)
 
 native_mmvq_wave_kernel ran one row per wavefront in 256-thread blocks. On a Radeon Pro VII that layout has two

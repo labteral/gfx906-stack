@@ -1,7 +1,7 @@
-From 45d8e418f592b9d443b2f1c63cf60a61c039ab42 Mon Sep 17 00:00:00 2001
+From 72ac78d00bdb46560cec3cc2579aef6123e78fee Mon Sep 17 00:00:00 2001
 From: brunneis <dev@brunneis.com>
-Date: Fri, 18 Dec 2026 01:10:21 +0000
-Subject: [PATCH] gfx906: STRATA_LFUSE out of the default 9.0 table (not
+Date: Fri, 18 Dec 2026 02:36:03 +0000
+Subject: [PATCH 11/11] gfx906: STRATA_LFUSE out of the default 9.0 table (not
  bitwise with every expert resident)
 
 With Qwen4-35B-A3B GSQ-RCO IQ2_S (13.4 GB: all 10240 experts in VRAM, the zero-doorbell verify graph) the 9.0 table

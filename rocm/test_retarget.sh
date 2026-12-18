@@ -4,7 +4,7 @@
 # retarget_sramecc.py fixes it.  Also checks that gfx906 and gfx906:sramecc+
 # produce identical ISA (the soundness argument of the retarget).
 # Steps 1-2 need no GPU; step 3 takes the GPU lock and uses the fake KFD
-# topology (bin/fake-kfd-topology) to present the Pro VII as sramecc-.
+# topology (bench/bin/fake-kfd-topology) to present the Pro VII as sramecc-.
 # Env: OUT (default $CI_ROOT/retarget-<date>, CI_ROOT default $HOME/gfx906-ci), IMG,
 #      LLAMA_SRC (llama.cpp checkout, default $CI_ROOT/work/llama.cpp), DRUN (default ../bench/drun)
 set -uo pipefail
@@ -16,13 +16,13 @@ LLAMA_SRC=${LLAMA_SRC:-$CI_ROOT/work/llama.cpp}
 export DRUN=${DRUN:-$SUP/bench/drun}
 mkdir -p "$OUT"
 U="$(id -u):$(id -g)"
-export PATH=$SUP/bin:$PATH
+export PATH=$SUP/bench/bin:$PATH
 LOCK=${GFX906_GPU_LOCK:-/tmp/gfx906-gpu.lock}   # CPU-heavy steps also take the shared lock
 
 echo "== 1. build probe variants"
 flock "$LOCK" nice -n 19 docker run --rm --cpuset-cpus=16-29 -u "$U" -v "$SUP":/s:ro -v "$OUT":/o -w /o --entrypoint bash "$IMG" -c '
   set -e
-  src=/s/fix/sramecc_probe.hip
+  src=/s/rocm/sramecc_probe.hip
   for t in "gfx906" "gfx906:sramecc+" "gfx906:sramecc-"; do
     tag=$(echo $t | tr ":+-" "_pm")
     hipcc -O3 -w --offload-arch=$t --no-offload-compress $src -o probe_$tag
@@ -32,9 +32,9 @@ flock "$LOCK" nice -n 19 docker run --rm --cpuset-cpus=16-29 -u "$U" -v "$SUP":/
   # retargeted copies of the sramecc+ binaries
   cp probe_gfx906_sramecc_p probe_gfx906_sramecc_p_retarget; cp mod_gfx906_sramecc_p.co mod_gfx906_sramecc_p_retarget.co
   cp probe_gfx906_sramecc_p_compressed probe_gfx906_sramecc_p_compressed_retarget
-  python3 /s/fix/retarget_sramecc.py probe_gfx906_sramecc_p_retarget mod_gfx906_sramecc_p_retarget.co probe_gfx906_sramecc_p_compressed_retarget
+  python3 /s/rocm/retarget_sramecc.py probe_gfx906_sramecc_p_retarget mod_gfx906_sramecc_p_retarget.co probe_gfx906_sramecc_p_compressed_retarget
   rm -f *.orig
-  python3 /s/matrix/tgtid_scan.py probe_* mod_* > scan.jsonl
+  python3 /s/rocm/tgtid_scan.py probe_* mod_* > scan.jsonl
 ' 2>&1 | tee "$OUT/build.log"
 python3 - "$OUT/scan.jsonl" <<'EOF' | tee "$OUT/scan.txt"
 import json, sys, os
@@ -60,7 +60,7 @@ flock "$LOCK" nice -n 19 docker run --rm --cpuset-cpus=16-29 -u "$U" -v "$SUP":/
     d2=$(diff isa_${n}_gfx906.s isa_${n}_gfx906_sramecc_m.s | grep -c "^[<>]")
     echo "$n: $a ISA lines; diff(any vs sramecc+)=$d1 lines; diff(any vs sramecc-)=$d2 lines"
   }
-  cmp_src probe /s/fix/sramecc_probe.hip
+  cmp_src probe /s/rocm/sramecc_probe.hip
   if [ -d /l/ggml/src/ggml-cuda ]; then
     F="-DGGML_USE_HIP -DGGML_CUDA_NO_VMM -I/l/ggml/include -I/l/ggml/src -I/l/ggml/src/ggml-cuda -std=c++17"
     for f in mmvq mmq convert getrows fattn-tile; do

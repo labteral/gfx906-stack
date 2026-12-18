@@ -1,0 +1,4 @@
+#!/bin/sh
+# gdrun [docker run args...] - bench/drun under the shared GPU lock (flock), so runs from several users/agents never overlap
+# Env: GFX906_GPU_LOCK (default /tmp/gfx906-gpu.lock), plus the drun variables (MODELS, WORK_DIR)
+exec flock "${GFX906_GPU_LOCK:-/tmp/gfx906-gpu.lock}" "$(cd "$(dirname "$0")" && pwd)/drun" "$@"

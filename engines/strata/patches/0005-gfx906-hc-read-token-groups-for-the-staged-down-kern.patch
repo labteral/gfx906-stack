@@ -1,7 +1,7 @@
-From b3ff4a1d90f4b0e11d5f75bcdb4bbde128863147 Mon Sep 17 00:00:00 2001
+From 417e942fb542df79c3c834c8da810517d3b95324 Mon Sep 17 00:00:00 2001
 From: brunneis <dev@brunneis.com>
-Date: Thu, 17 Dec 2026 21:41:40 +0000
-Subject: [PATCH 5/7] gfx906 hc read: token groups for the staged down kernel
+Date: Fri, 18 Dec 2026 02:36:02 +0000
+Subject: [PATCH 05/11] gfx906 hc read: token groups for the staged down kernel
  (bitwise)
 
 The staged down projection of the hyper-connection read is 33 blocks of 8 rows at LR 256: fewer blocks than the

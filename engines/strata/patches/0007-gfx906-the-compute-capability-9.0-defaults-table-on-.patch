@@ -1,7 +1,7 @@
-From 7d4baf1181f41905e0f8b130a47c72df0b879e9b Mon Sep 17 00:00:00 2001
+From c887f8423f0a431359d4cf98fe1579e1b09bfc2b Mon Sep 17 00:00:00 2001
 From: brunneis <dev@brunneis.com>
-Date: Thu, 17 Dec 2026 21:41:40 +0000
-Subject: [PATCH 7/7] gfx906: the compute-capability-9.0 defaults table on by
+Date: Fri, 18 Dec 2026 02:36:02 +0000
+Subject: [PATCH 07/11] gfx906: the compute-capability-9.0 defaults table on by
  default
 
 HIP reports gfx906 as compute capability 9.0, so apply_nv_defaults() already reaches the Hopper table on this

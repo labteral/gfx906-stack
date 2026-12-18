@@ -1,8 +1,8 @@
-From f3b8fa62454357697d9ae6fef5ad1de749bf8352 Mon Sep 17 00:00:00 2001
+From e80b996f026ee6d4aaebd8dffd5d5a3bb90537ea Mon Sep 17 00:00:00 2001
 From: brunneis <dev@brunneis.com>
-Date: Fri, 18 Dec 2026 00:33:42 +0000
-Subject: [PATCH] gfx906 hc read: up kernel reads each token's activations once
- for both rows, xor tree on ds_swizzle (bitwise)
+Date: Fri, 18 Dec 2026 02:36:02 +0000
+Subject: [PATCH 08/11] gfx906 hc read: up kernel reads each token's
+ activations once for both rows, xor tree on ds_swizzle (bitwise)
 
 gr_up_fast_kernel (128 blocks x 256 threads, 2 rows per 8-lane group) is latency bound on a Radeon Pro VII: 512
 wavefronts, MemUnitBusy 29%, VALUBusy 9% (rocprofv3 counters, fused_gr_bench cold). A standalone replica showed the
