@@ -1,0 +1,1 @@
+8142a9c766  # ggml-org/llama.cpp master 2026-12-18 (CUDA: split gate and up weight reads for small-k MMVQ, #33019)

@@ -32,6 +32,7 @@ GPU lock and then the CPU lock.  Containers are niced (`nice 19`) and pinned to 
 | `STRATA_IMG` | `local/strata-gfx906:<UPSTREAM>-p<N>` if built (`docker/strata-gfx906/build.sh`), else the community image | image whose engine is benchmarked |
 | `STRATA_REF` | `$CI_ROOT/strata-ref/qwen4-iq4xs-<tag>.wh` | reference window hashes; created on the first run; delete it to re-baseline |
 | `STRATA_WORK_DIR` | `bench/` | directory mounted at `/work` for the Strata runs (`ab_run.sh`, `qwen4_prompt.tok`, `follow.tok`) |
+| `LLAMA_PATCHES` | empty | directory of `*.patch` (e.g. `engines/llama.cpp/patches`) applied with `git am` by `build_llama.sh`; the patched build goes to `$WORK/build-{hip,vulkan}-p` |
 | `SKIP` | empty | space-separated phases to skip: `smoke build tbo bench strata` |
 | `CPUS`, `THREADS` | `16-29`, `14` | CPU set of the containers, llama.cpp CPU threads |
 

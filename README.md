@@ -9,6 +9,7 @@ Goal: make these cards run modern quantized MoE models well (Qwen4-35B-A3B, Qwen
 | `host/` | Passthrough on Proxmox (vfio, vendor-reset, framebuffer) and validation of the Radeon VII |
 | `rocm/` | ROCm for gfx906: `sramecc+` and `sramecc-` objects (TheRock#9127), rocBLAS rebuild |
 | `engines/strata/` | Patch series on top of the Strata commit pinned in `UPSTREAM`, one per change, each measured with A/B and parity |
+| `engines/llama.cpp/` | llama.cpp patches for GCN/gfx906 (multi-row MMVQ for MoE experts) and benchmark scripts |
 | `engines/strata-dsv41/` | DeepSeek V4.1 (ds4) engine recovered and built for gfx906 |
 | `bench/` | A/B harness, parity check (`--window-hashes`), server benchmarks and microbenchmarks (see `bench/README.md`) |
 | `docker/` | Reproducible Strata image for gfx906: pinned upstream + this patch series + strata-dsv41 (`docker/strata-gfx906/`) |
@@ -37,6 +38,7 @@ One Radeon Pro VII (16 GB HBM2), Strata v0.2.31 with patches 0001-0015 ("own bui
 | DeepSeek-V4.1-Flash Mix-128G (experts on the CPU) | 256 tokens | llama.cpp 6.1 | strata-dsv41 (gfx906 port) 13.1 | RTX 3090 strata-dsv41: 13.5 | - |
 
 - Prefill: Qwen4 32K prompt 426 -> 811 tok/s with `--prefill auto:16384` and patch 0015 (long-prompt BF16 GEMMs through FP16; not bitwise, top-1 agreement 61/64 after a 32K prompt). On Flash-Next Q2_0 the RTX 3060 still wins prefill by 2-3x (418 / 882 / 981 against 148-152 / 431 / 459 tok/s at 512 / 4096 / 32768 tokens): gfx906 has no tensor cores.
+- llama.cpp master + `engines/llama.cpp` patch 0001 (HIP): Qwen4-35B-A3B decode 60-63 tok/s for IQ2-class GGUFs fully in VRAM (+9-16 %), 42-47 tok/s for UD-Q4_K_XL with experts on the CPU; public single-RTX-3060 figures for the same model class are 20-28 tok/s (30-35 with MTP), see `docs/report-llamacpp.md`.
 - With the own build (patches 0001-0007 for this model), Flash-Next Q2_0 decode on the Pro VII beats one RTX 3060 by 19-24 %.
 
 Details and methodology are in `docs/`:
@@ -45,6 +47,7 @@ Details and methodology are in `docs/`:
 - [Phase 0: Qwen3.8-Flash-Next and DeepSeek-V4.1-Flash on Radeon Pro VII](docs/report-phase0-flash-deepseek.md)
 - [Phase 1: more kernels, Qwen4 variants that fit in 16 GB, single-RTX-3060 protocol, system knobs](docs/report-phase1-gfx906.md)
 - [Phase 2: Q6_K and Q5_K head kernels, IQ2_XXS experts on the fused kernel, long-prompt GEMMs, DFlash2 diagnosis](docs/report-phase2-gfx906.md)
+- [llama.cpp on gfx906: HIP vs Vulkan, MoE expert MMVQ patch, single-RTX-3060 references](docs/report-llamacpp.md)
 - [Platform: target-ID compatibility (sramecc+ / sramecc-), CI on real hardware, rocprofv3, driver notes](docs/report-stack.md)
 
 ## Way of working
