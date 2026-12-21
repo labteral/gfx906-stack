@@ -10,7 +10,9 @@ one patch per change, each with `test-backend-ops` green and an interleaved A/B
 | `0002` | HIP/GCN: the same kernel for multi-token MUL_MAT_ID (2-8 tokens: MTP verify, small batches; `GGML_HIP_MMVQ_RPW_MOE=0` disables) | chat 512 + MTP +12-14 %: UD-IQ2_XXS 66.2 -> 74.2, GSQ-RCO IQ2_S 61.8 -> 70.6 tok/s (Pro VII) |
 | `0003` | tests: IQ MUL_MAT_ID at K 512/2048 with 1-8 tokens (plain, fused gate/up, fused shared expert), small-batch dense MUL_MAT | test cases only |
 
-Upstream PR description drafts (not submitted): `PR-*.md`.
+Upstream PR description drafts (not submitted): `PR-*.md`.  `vulkan/`: reproducer, fix
+and issue draft for a Vulkan MUL_MAT failure on devices without cooperative matrix (not
+submitted).
 
 ## Build
 

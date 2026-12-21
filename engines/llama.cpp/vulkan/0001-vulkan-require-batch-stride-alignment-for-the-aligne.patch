@@ -1,0 +1,41 @@
+From 46d6fa1a66937962d34374723b5e5aff50c7cdec Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 08:32:39 +0000
+Subject: [PATCH] vulkan: require batch-stride alignment for the aligned
+ non-cm2 matmul pipelines
+
+The aligned mul_mm pipelines index A and B in LOAD_VEC units starting from
+batch_idx * (batch_stride / LOAD_VEC). batch_aligned only checked the batch
+strides for the cm1 f16 path, so the scalar path (devices without cooperative
+matrix, e.g. AMD Vega/gfx906 with RADV) took the aligned pipeline for a batched
+A view whose batch stride is not a multiple of the load vector width, truncated
+the batch offset and computed the wrong rows:
+
+  MUL_MAT(type_a=f16,type_b=f32,m=131,n=137,k=64,bs=[2,1],nr=[2,1],m_v=133,pad=4)
+  ERR = 1.01 > 0.0005 (Radeon VII, RADV)
+
+The case was added with #34424, which fixed the same issue in the cm2 shader.
+Require the alignment for every pipeline except cm2, which checks it itself.
+---
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index dee7b3496..456329120 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -8383,7 +8383,10 @@ static bool ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+ 
+     // The aligned F16 coopmat1 shader indexes each batch in vectors of up to eight elements.
+     const bool f16_cm1 = ctx->device->coopmat_support && !ctx->device->coopmat2 && mmp_type_a == GGML_TYPE_F16;
+-    const bool batch_aligned = !f16_cm1 ||
++    // The aligned scalar and cm1 shaders address A and B in LOAD_VEC units (up to matmul_fp16_vector_width
++    // elements) from the batch offset, so a batch stride that is not a multiple of it needs the unaligned
++    // pipeline as well; the cm2 shader checks the batch offsets itself.
++    const bool batch_aligned = ctx->device->coopmat2 ||
+         ((ne02*ne03 == 1 || stride_batch_x % matmul_fp16_vector_width == 0) &&
+          (ne12*ne13 == 1 || stride_batch_y % matmul_fp16_vector_width == 0));
+     const bool can_align = !quantize_y && ne01 > 8 && ne11 > 8 && batch_aligned;
+-- 
+2.53.0
+

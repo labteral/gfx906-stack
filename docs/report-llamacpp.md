@@ -320,13 +320,74 @@ MMQ change for small expert tiles (keep the dequantized IQ block in LDS across
 several `mmq_x` = 16 tiles of the same expert, or a wave64-specific `mmq_y`) is the next
 step; it was not attempted in this round.
 
+# 8. Prefill on HIP vs Vulkan: where the gap is (op level)
+
+Goal of this round: HIP >= Vulkan at pp512/pp4096.  **Not reached**; no prefill patch is
+proposed.  What was measured (Radeon VII, `test-backend-ops perf`, same session,
+`$CI_ROOT/llamacpp/r9`, `r10`, `r11`):
+
+**MoE expert products are not the problem.**  Isolated MUL_MAT_ID (128 experts, 8 used,
+m 768, k 2048, 32-512 tokens): HIP MMQ is 1.5-3x *faster* than Vulkan for every
+quantized type (IQ2_XS 2.1 vs 3.1 ms, IQ4_XS 1.7 vs 3.4 ms, Q4_K 1.4 vs 3.1 ms at 512
+tokens).  Varying the MMQ tile width for the experts (`mmq_x` 16-64 via a temporary
+override) changed nothing measurable.  (Only F16/F32 experts are slower on HIP: no MMQ.)
+
+**Dense products and the linear-attention recurrence are.**
+
+| op (512 tokens) | HIP | Vulkan | HIP / Vulkan |
+|---|---:|---:|---:|
+| MUL_MAT Q4_K, m 4096, k 14336 | 6.81 ms | 4.74 ms | **1.44** |
+| MUL_MAT Q2_K, same | 28.8 ms | 7.50 ms | **3.85** |
+| MUL_MAT Q5_K / Q6_K / Q8_0, same | 5.00 / 4.70 / 3.25 ms | 8.12 / 7.85 / 3.96 ms | 0.62 / 0.60 / 0.82 |
+| MUL_MAT IQ2_XXS / IQ3_S, same | 4.34 / 4.65 ms | 6.27 / 6.18 ms | 0.69 / 0.75 |
+| GATED_DELTA_NET f32, 32 heads x 128, 512 tokens | 0.85 ms | 0.59 ms | **1.44** |
+| same, 16 heads x 128, 4096 tokens | 4.15 ms | 3.50 ms | 1.19 |
+| same, 4 heads x 128, 512 tokens | 0.37 ms | 0.49 ms | 0.75 |
+
+Qwen4-35B-A3B UD-IQ2_XXS keeps most dense projections in Q4_K (the largest dense
+type in the file) and has 30 gated-delta-net layers, so these two account for the
+prefill gap.  Q4_K being *slower* than Q5_K on HIP (6.8 vs 5.0 ms) is an anomaly of
+the gfx906 MMQ path for Q4_K and the most promising lead.
+
+Tried and dropped (no effect, A/B in the same binary state, 3 rounds):
+
+- Q4_K GCN MMQ configurations for `mmq_x` = 64 (4 variants of threads/occupancy/`mmq_y`):
+  6.65 ms in all of them.  (A first sweep showed 4.5 ms for every variant and 6.65 for
+  the base - a different GPU state, see below; the control build settled it.)
+- Gated delta net: loading the inputs of token t+1 while computing token t (including
+  the rms-norm rows of the fused prologue): pp512 928 vs 928, pp4096 1057 vs 1057 tok/s,
+  op time unchanged - the recurrence is not load-latency bound on gfx906.  The chunked
+  (MMA) GDN path of master needs MFMA/WMMA and is off on gfx906; a dot2/fp32 chunked
+  variant for GCN would be the next attempt.
+
+**Measurement caveat.**  On the shared card, throughput was bimodal during this round
+(e.g. pp512 775 vs 960 tok/s, Q4_K 4.5 vs 6.7 ms) in phases of tens of minutes; the
+power profile was found set to COMPUTE by another user of the card.  All conclusions
+above come from interleaved arms or same-state control builds.
+
+# 9. Vulkan: MUL_MAT f16 with a misaligned batch stride (new test failure)
+
+The one Vulkan failure of the Radeon VII nightly is a llama.cpp bug, not RADV or the
+card.  The aligned non-cm2 matmul pipelines address A and B in load-vector units from
+`batch_idx * (batch_stride / LOAD_VEC)`, and `batch_aligned` in
+`ggml_vk_mul_mat_q_f16` checks the batch strides only for the cm1 f16 path, so on a
+device without cooperative matrix a batched f16 view with batch stride 8514 elements
+(`m_v = 133`, 4 bytes of padding; test case added by #34424, which fixed the cm2 shader
+only) reads the second batch from the wrong rows (NMSE ~1.0, deterministic).
+One-line fix (`batch_aligned = ctx->device->coopmat2 || ...`): the case passes and
+`test-backend-ops -b Vulkan0 -o MUL_MAT,MUL_MAT_ID` goes from 4836/4837 to 4837/4837.
+Reproducer, patch (on master `6a72ead811`) and issue draft (not submitted):
+`engines/llama.cpp/vulkan/`.
+
 # Not verified / next steps
 
 - Done: patch 0002 (MTP verify path), see section 5.
 - Fuse/shorten the launch chain on HIP (~1.5 us gap per launch, 2 013 launches per token):
   `quantize_q8_1` per mmvq, the hyper-connection pre/post, `k_bin_bcast`/`rms_norm`/`unary`
   chains.  HIP graphs do not help on gfx906 with ROCm 10.1.
-- Prefill: profiled (section 7); no patch yet.  Fusing `quantize_q8_1` into its
+- Prefill: profiled (sections 7-8); the gap to Vulkan is dense Q4_K/Q2_K MMQ and the
+  gated-delta-net recurrence; tile-width, MMQ config and GDN prefetch attempts had no
+  effect.  Fusing `quantize_q8_1` into its
   producers was not done either: the convert-scratch mechanism of master
   (`[TAG_CONVERT_SCRATCH]`, `rms_norm` writing q8_1 rows) already covers part of it,
   and the remaining launch overhead is spread over many small kernels (section 4).
