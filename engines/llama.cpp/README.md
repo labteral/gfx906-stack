@@ -7,6 +7,10 @@ one patch per change, each with `test-backend-ops` green and an interleaved A/B
 | patch | what | effect (Radeon Pro VII, Qwen4-35B-A3B) |
 |---|---|---|
 | `0001` | HIP/GCN: `mul_mat_vec_q_rpw`, several rows per wavefront for small-K matrix-vector products (MoE experts, IQ types; `GGML_HIP_MMVQ_RPW=0` disables) | tg128 +9 to +16 % on IQ2_S/IQ2_XXS/IQ1_M (all experts in VRAM); test-backend-ops 6643/6643 |
+| `0002` | HIP/GCN: the same kernel for multi-token MUL_MAT_ID (2-8 tokens: MTP verify, small batches; `GGML_HIP_MMVQ_RPW_MOE=0` disables) | chat 512 + MTP +12-14 %: UD-IQ2_XXS 66.2 -> 74.2, GSQ-RCO IQ2_S 61.8 -> 70.6 tok/s (Pro VII) |
+| `0003` | tests: IQ MUL_MAT_ID at K 512/2048 with 1-8 tokens (plain, fused gate/up, fused shared expert), small-batch dense MUL_MAT | test cases only |
+
+Upstream PR description drafts (not submitted): `PR-*.md`.
 
 ## Build
 
@@ -23,6 +27,7 @@ unpatched `build-hip` / `build-vulkan` (CPU lock, nice 19, -j8, CPUs 16-29).
 
 | file | what |
 |---|---|
+| `ab_server.sh` | interleaved A/B with llama-server and the 512-token chat (e.g. with MTP) |
 | `bench_qwen4.sh` | baseline: llama-bench pp512/tg128 and a 512-token llama-server chat (plain and MTP) per model and backend |
 | `chat512.py` | the chat client (greedy, `ignore_eos`, server timings) |
 | `ab.sh` | interleaved A/B of builds/env settings with llama-bench, median and range |

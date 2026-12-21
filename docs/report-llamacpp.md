@@ -23,8 +23,12 @@ lang: en
   GCN only, IQ types): expert kernels -41 % time, decode wall per token -11.7 %;
   `test-backend-ops` 6643/6643; A/B tg128 **+9 to +16 %** (GSQ IQ2_S 54.2 -> 60.5,
   UD-IQ2_XXS 54.5 -> 63.4, UD-IQ1_M 54.9 -> 59.9), which brings HIP to parity with
-  Vulkan on the all-in-VRAM models.  The MTP path (multi-column experts) is not covered
-  yet.
+  Vulkan on the all-in-VRAM models.
+- **Patch 0002** (same kernel for the multi-token MUL_MAT_ID of the MTP verify step):
+  chat 512 + MTP 66.2 -> **74.2** (UD-IQ2_XXS) and 61.8 -> **70.6** (GSQ-RCO IQ2_S) on
+  the Pro VII, **76.4 / 71.7** on the Radeon VII; test-backend-ops 6787/6787.
+- **Prefill** is 63 % MMQ, half of it routed IQ experts with ~16 tokens per tile;
+  `-ub 2048` gives +11 % (HIP) / +30 % (Vulkan) at pp4096; no prefill patch yet.
 
 # Setup
 
@@ -237,15 +241,95 @@ is the obvious next patch.
   int8 dot coopmat-less matmul shaders vs the HIP MMQ path for IQ types on gfx906);
   not addressed here.
 
+# 5. MTP: patch 0002 (multi-token experts)
+
+With MTP the verify step runs each expert with 2-4 tokens through `mul_mat_vec_q_moe`
+(one wavefront per token, two rows per block), which wastes lanes exactly like the
+single-token kernel did.  Patch 0002 sends these calls (GCN, IQ types) to
+`mul_mat_vec_q_rpw` with one token per block (grid z).  Patch 0003 adds
+`test-backend-ops` cases for all IQ types at K = 512/2048 with 1-8 tokens (plain,
+fused gate/up, fused shared expert, skipped experts) and small-batch dense MUL_MAT.
+A third kernel change (rows-per-wavefront for dense MUL_MAT with 2-4 columns) was
+measured and **dropped**: no gain on UD-IQ2_XXS (74.5 vs 74.2) and -10 % on GSQ-RCO
+IQ2_S chat + MTP (63.5 vs 70.6).
+
+`llama-server`, 512-token chat + MTP (`--spec-draft-n-max 3`), 3 interleaved rounds,
+same binary with the runtime switches (`$CI_ROOT/llamacpp/abs-mtp2`, `.../rvii/abs-mtp`):
+
+| card | model | master | +0001 | +0001+0002 | acceptance |
+|---|---|---:|---:|---:|---:|
+| Pro VII | GSQ-RCO IQ2_S | 61.8 [60.0-61.9] | 61.6 | **70.6** [70.3-70.6] | 0.48 |
+| Pro VII | UD-IQ2_XXS | 66.2 [64.6-66.5] | 66.2 | **74.2** [74.0-74.7] | 0.57 |
+| Radeon VII | GSQ-RCO IQ2_S | 61.6 [60.7-63.4] | 63.6 | **71.7** [71.2-71.7] | 0.48 |
+| Radeon VII | UD-IQ2_XXS | 66.9 [66.4-68.3] | 68.0 | **76.4** [76.0-76.7] | 0.57 |
+
+The >= 70 tok/s chat + MTP target is reached on both models and both cards.
+`test-backend-ops` (MUL_MAT, MUL_MAT_ID, the fusion and shared-expert ops) with the
+final series: 6787/6787 on the Radeon VII.
+
+# 6. Radeon VII: key numbers again
+
+Same harness, llama.cpp master of 2026-12-20 for HIP/Vulkan (`$CI_ROOT/llamacpp/rvii/baseline-master`):
+
+| model | backend | pp512 | tg128 |
+|---|---|---:|---:|
+| UD-IQ2_XXS | HIP master | 777 | 56.5 |
+| UD-IQ2_XXS | HIP + 0001-0002 | - | 65.2-65.5 |
+| UD-IQ2_XXS | Vulkan | 1070 | **69.2** |
+| UD-Q4_K_XL `--n-cpu-moe 16` | HIP | 516 | 33.9 (CPU-bound; host shared with three other agents) |
+| UD-Q4_K_XL `--n-cpu-moe 16` | Vulkan | 229 | 27.2 |
+
+Plain decode with every expert in VRAM: Vulkan is still ~6 % ahead of patched HIP on
+the Radeon VII; with MTP, patched HIP (76.4) is the fastest configuration (Vulkan loses
+with MTP, section 1).
+
+# 7. Prefill (MoE, HIP)
+
+rocprofv3 of pp512 (UD-IQ2_XXS, Radeon VII, 943 tok/s under tracing): 5 742 kernels,
+1.44 s wall / 1.02 s GPU busy.
+
+| kernel | % GPU time |
+|---|---:|
+| `mul_mat_q` (MMQ, int8 dot4) | **63.0** |
+| - of which routed IQ experts (`mmq_x` = 16: ~16 tokens per expert) | ~33 |
+| - dense Q4_K / Q6_K / Q8_0 (`mmq_x` 64-128) | ~30 |
+| `gated_delta_net_cuda` (linear-attention layers) | 12.8 |
+| `quantize_mmq_q8_1` | 3.3 |
+| `concat_non_cont`, `moe_weighted_reduction`, hyper-connection post | 8.2 |
+| rocBLAS Tensile (BF16/F32 GEMMs) | 2.6 |
+
+The expert MMQ tiles see only ~16 tokens each at `-ub 512` (512 x 8 / 256 experts),
+so every tile dequantizes a weight block of an IQ grid type for 16 columns; with an
+int8 dot4 peak of ~27 TOPS the expert MMQ runs at ~3 TOPS (~12 %).  Larger ubatches
+put more tokens on each expert (`n_ubatch` sweep, 3 rounds, median tok/s):
+
+| backend | n_ubatch | pp512 | pp4096 |
+|---|---:|---:|---:|
+| HIP | 512 | 956 | 978 |
+| HIP | 1024 | 969 | 1073 |
+| HIP | 2048 | 968 | **1090** (+11 %) |
+| Vulkan | 512 | 1077 | 1063 |
+| Vulkan | 1024 | 1079 | 1239 |
+| Vulkan | 2048 | 1069 | **1380** (+30 %) |
+
+(The first round of each was 15-20 % lower: GPU shared with other agents; medians
+of the three rounds.)  Recommendation: `-ub 2048 -b 4096` for long prompts on gfx906.
+Vulkan is ahead at prefill (+12 % at pp512, +27 % at pp4096 with `-ub 2048`): its
+MoE matmul shaders gain more from the larger expert batches than HIP's MMQ.  A gfx906
+MMQ change for small expert tiles (keep the dequantized IQ block in LDS across
+several `mmq_x` = 16 tiles of the same expert, or a wave64-specific `mmq_y`) is the next
+step; it was not attempted in this round.
+
 # Not verified / next steps
 
-- Extend patch 0001 to `ncols_dst` 2-4 (MTP verify, small batches) - the MTP gain on top
-  of the patch is currently ~0-9 % instead of 11-20 %.
+- Done: patch 0002 (MTP verify path), see section 5.
 - Fuse/shorten the launch chain on HIP (~1.5 us gap per launch, 2 013 launches per token):
   `quantize_q8_1` per mmvq, the hyper-connection pre/post, `k_bin_bcast`/`rms_norm`/`unary`
   chains.  HIP graphs do not help on gfx906 with ROCm 10.1.
-- Prefill: Vulkan is ahead at pp512 for the IQ types; the 3060 is far ahead at long
-  prompts.  Not investigated.
+- Prefill: profiled (section 7); no patch yet.  Fusing `quantize_q8_1` into its
+  producers was not done either: the convert-scratch mechanism of master
+  (`[TAG_CONVERT_SCRATCH]`, `rms_norm` writing q8_1 rows) already covers part of it,
+  and the remaining launch overhead is spread over many small kernels (section 4).
 - Not verified: Vulkan with patch-equivalent changes (none made), multi-GPU, long
   contexts (> 8K), quality (all runs greedy with `ignore_eos`; MTP acceptance 0.50-0.59
   shows the drafts match), `--n-cpu-moe` A/B on an idle host (the A/B of the Q4_K_XL arm

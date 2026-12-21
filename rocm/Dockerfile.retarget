@@ -1,5 +1,5 @@
 # Dockerfile.retarget - fix layer for an image whose gfx906 code objects are
-# sramecc+-only (TheRock#9127 failure mode on Radeon VII / sramecc- cards).
+# sramecc+-only (TheRock#9127 failure mode on sramecc- cards, e.g. Radeon VII boards outside the amdgpu GFX-RAS VBIOS quirk).
 # Every gfx906:sramecc+ code object / bundle entry under FIX_PATH is rewritten to
 # feature-agnostic gfx906 (see retarget_sramecc.py for why this is sound):
 # raw ELF, uncompressed bundles, compressed (CCOB) bundles - standalone (e.g.

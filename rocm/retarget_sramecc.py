@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """retarget_sramecc.py - make gfx906 code objects built for `gfx906:sramecc+`
-loadable on sramecc- agents (Radeon VII, MI50 with ECC off) by turning them
+loadable on sramecc- agents (Radeon VII boards whose VBIOS is not in the amdgpu GFX-RAS
+quirk list, MI50 with ECC off) by turning them
 into feature-agnostic `gfx906` objects (SRAMECC = "any").
 
 Why this is sound

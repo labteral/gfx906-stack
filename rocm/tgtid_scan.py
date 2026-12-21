@@ -5,7 +5,9 @@ Walks files/directories and, for every GPU code object found, records the
 offload target ID (e.g. gfx906:sramecc+:xnack-) and decides whether it can be
 loaded on each gfx906 variant:
 
-  * Radeon VII        (1002:66af)  -> agent ISA gfx906:sramecc-:xnack-
+  * sramecc- agents: Radeon VII (1002:66af) whose VBIOS is not matched by the amdgpu
+    GFX-RAS quirk (part numbers D16406*/D36002* get GFX RAS forced on and then report
+    sramecc+, e.g. 113-D3600200-105), MI50 with ECC off
   * Radeon Pro VII/MI50 (1002:66a1) -> agent ISA gfx906:sramecc+:xnack-
 
 Handles:
@@ -28,7 +30,7 @@ import argparse, json, os, re, struct, subprocess, sys, tempfile
 
 BUNDLER = os.environ.get("BUNDLER", "/opt/rocm/llvm/bin/clang-offload-bundler")
 OBJDUMP = os.environ.get("OBJDUMP", "/opt/rocm/llvm/bin/llvm-objdump")
-AGENTS = {"sramecc-": {"sramecc": "-", "xnack": "-"},   # Radeon VII
+AGENTS = {"sramecc-": {"sramecc": "-", "xnack": "-"},   # e.g. a Radeon VII without the RAS quirk
           "sramecc+": {"sramecc": "+", "xnack": "-"}}   # Radeon Pro VII / MI50
 
 # EF_AMDGPU_MACH values (subset + everything gfx9 generic-compatible)

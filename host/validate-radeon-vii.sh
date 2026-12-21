@@ -1,10 +1,12 @@
 #!/bin/bash
 # validate-radeon-vii.sh - one command to run after the Radeon VII (1002:66af,
-# gfx906:sramecc-:xnack-) has been passed through to this VM.
+# gfx906:sramecc-:xnack-, or sramecc+ with a D36002 VBIOS) has been passed through to this VM.
 #
 # For EVERY gfx906 agent found (Radeon VII and Pro VII) it checks, under the
 # shared GPU lock, that each software stack we use loads and computes correctly:
-#   1. KFD/rocminfo: agent target ID (expects sramecc- on 66af, sramecc+ on 66a1)
+#   1. KFD/rocminfo: agent target ID, recorded (sramecc+ on 66a1; on 66af it depends on the VBIOS:
+#      amdgpu force-enables GFX RAS for VBIOS part numbers D16406*/D36002* - our Radeon VII,
+#      113-D3600200-105, therefore reports sramecc+ although "SRAM ECC is not presented")
 #   2. sramecc_probe built for gfx906 / gfx906:sramecc+ / retargeted sramecc+
 #      (shows the TheRock#9127 failure mode and the fix on the real card)
 #   3. rocm_smoke: hipBLAS/rocBLAS SGEMM/HGEMM/GemmEx correctness + HBM bandwidth
@@ -15,7 +17,7 @@
 #      a short prompt on that GPU (STRATA=0 to skip; needs the Qwen4 test models)
 #   6. MIOpen/rccl/rocFFT/rocRAND/rocSOLVER/rocSPARSE load test (one call each via
 #      their client-free smoke: library init on the device)  -- see step 6 notes
-#   7. health snapshot (RAS must be absent on the Radeon VII; ECC on Pro VII)
+#   7. health snapshot (Radeon VII: no UMC/memory ECC, at most GFX RAS; Pro VII: ECC)
 # Output: $OUT (default $CI_ROOT/validate-<date>, CI_ROOT default $HOME/gfx906-ci)/VALIDATION.md ;
 # exit 0 if all passed.
 # Env: CI_ROOT, OUT, WORK, MODELS (default /models), BENCH_DIR (default ../bench),
@@ -58,32 +60,36 @@ for i in $(seq 0 $((NG-1))); do
   a="[$i] ${NAMES[$i]:-?}"
   case "${NAMES[$i]:-}" in
     *"Pro VII"*|*MI50*|*MI60*) want="sramecc+";;
-    *"Radeon VII"*) want="sramecc-";;
+    *"Radeon VII"*) want="?";;   # sramecc+ or sramecc- depending on the VBIOS (see the header)
     *) want="?";;
   esac
   [ "${FAKE_SRAMECC_MINUS:-0}" = 1 ] && want="sramecc-"
   [[ ${ISAS[$i]} == *sramecc-* ]] && have_minus=1
   if [ "$want" = "?" ] || [[ ${ISAS[$i]} == *$want* ]]; then res "$a" "target ID" PASS "${ISAS[$i]}"; else res "$a" "target ID" FAIL "${ISAS[$i]} (expected $want)"; fi
 done
-[ $have_minus = 1 ] || echo "WARNING: no sramecc- agent found - is the Radeon VII passed through? (continuing with what is there)"
+[ $have_minus = 1 ] || echo "note: no sramecc- agent (a Radeon VII with a D36002 VBIOS reports sramecc+); continuing"
 
 # ---- 2. sramecc probe (own code objects) ------------------------------------------------
 P=$OUT/probe; mkdir -p "$P"
 flock "${GFX906_CPU_LOCK:-/tmp/gfx906-cpu.lock}" nice -n 19 docker run --rm --cpuset-cpus="$CPUS" -u "$U" -v "$REPO":/s:ro -v "$P":/o -w /o --entrypoint bash "$ROCM_IMG" -c '
-  for t in gfx906 gfx906:sramecc+; do tag=$(echo $t | sed "s/:/_/g; s/+/_p/; s/-/_m/")
+  for t in gfx906 gfx906:sramecc+ gfx906:sramecc-; do tag=$(echo $t | sed "s/:/_/g; s/+/_p/; s/-/_m/")
     hipcc -O3 -w --offload-arch=$t --no-offload-compress /s/rocm/sramecc_probe.hip -o probe_$tag
     hipcc -O3 -w --genco --offload-arch=$t --no-offload-compress /s/rocm/sramecc_probe.hip -o mod_$tag.co; done
   cp probe_gfx906_sramecc_p probe_retarget; cp mod_gfx906_sramecc_p.co mod_retarget.co
   python3 /s/rocm/retarget_sramecc.py probe_retarget mod_retarget.co >/dev/null; rm -f *.orig' > "$P/build.log" 2>&1
 for i in $(seq 0 $((NG-1))); do
   a="[$i] ${NAMES[$i]:-?}"
-  for v in "gfx906:probe_gfx906:mod_gfx906.co" "sramecc+:probe_gfx906_sramecc_p:mod_gfx906_sramecc_p.co" "retarget:probe_retarget:mod_retarget.co"; do
+  for v in "gfx906:probe_gfx906:mod_gfx906.co" "sramecc+:probe_gfx906_sramecc_p:mod_gfx906_sramecc_p.co" "sramecc-:probe_gfx906_sramecc_m:mod_gfx906_sramecc_m.co" "retarget:probe_retarget:mod_retarget.co"; do
     IFS=: read -r lab bin mod <<<"$v"
     r=$(gpu-run -- timeout 60 docker run --rm $KFD -e ROCR_VISIBLE_DEVICES=$i -v "$P":/o -w /o --entrypoint bash "$ROCM_IMG" -c "./$bin /o/$mod" 2>&1 | tr '\n' ' ')
     ok=FAIL; [[ $r == *"fatbin_kernel=OK"*"module_kernel=OK"* ]] && ok=PASS
     # expected failure: sramecc+-only objects on a sramecc- agent
     if [ $lab = sramecc+ ] && [[ ${ISAS[$i]} == *sramecc-* ]]; then
       [ $ok = FAIL ] && ok=INFO && r="expected failure (TheRock#9127): $r"
+    fi
+    # and the reverse: sramecc--only objects on a sramecc+ agent
+    if [ $lab = sramecc- ] && [[ ${ISAS[$i]} == *sramecc+* ]]; then
+      [ $ok = FAIL ] && ok=INFO && r="expected failure (sramecc- object on a sramecc+ agent): $r"
     fi
     res "$a" "probe $lab" $ok "$(echo $r | cut -c1-160)"
   done

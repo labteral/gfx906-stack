@@ -1,0 +1,45 @@
+From a03f71a2a15ba62bfaccc2ede3b9c8cd16e873e4 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 18 Dec 2026 09:17:11 +0000
+Subject: [PATCH 3/3] tests: small-K IQ MoE and small-batch dense mat-vec cases
+
+MUL_MAT_ID with every IQ type at the K of small MoE experts (512, 2048) and 1-8 tokens:
+plain, with the gate/up/GLU fusion and with the fused shared expert, some with skipped
+experts (these cover the GCN rows-per-wavefront mat-vec paths); MUL_MAT with 2-4
+columns at K = 256 and 512 (small-batch dense mat-vec).
+---
+ tests/test-backend-ops.cpp | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
+index 5a621e9c9..7f3b93aa1 100644
+--- a/tests/test-backend-ops.cpp
++++ b/tests/test-backend-ops.cpp
+@@ -16106,6 +16106,24 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+             test_cases.emplace_back(new test_mul_mat_id_shared(type, n, true));
+         }
+     }
++    // small-K IQ experts (MoE down projections K = 512, gate/up K = 2048) with 1-8 tokens: plain, with the
++    // gate/up/GLU fusion and with the fused shared expert (the GCN rows-per-wavefront mat-vec paths)
++    for (ggml_type type : { GGML_TYPE_IQ1_S, GGML_TYPE_IQ1_M, GGML_TYPE_IQ2_XXS, GGML_TYPE_IQ2_XS, GGML_TYPE_IQ2_S,
++                            GGML_TYPE_IQ3_XXS, GGML_TYPE_IQ3_S, GGML_TYPE_IQ4_XS }) {
++        for (int64_t n : { 1, 2, 3, 4, 8 }) {
++            test_cases.emplace_back(new test_mul_mat_id(type, GGML_TYPE_F32, 32, 8, false, 96, n, 512, 0, false, n == 3));
++            test_cases.emplace_back(new test_mul_mat_id_fusion(type, GGML_TYPE_F32, 32, 8, false, 96, n, 2048, 1, false, n == 2));
++            test_cases.emplace_back(new test_mul_mat_id_shared(type, n, n == 4));
++        }
++    }
++    // small-K dense mat-vec with 2-4 columns (MTP verify batches)
++    for (ggml_type type : { GGML_TYPE_Q8_0, GGML_TYPE_Q4_K, GGML_TYPE_Q5_K, GGML_TYPE_IQ4_XS }) {
++        for (int64_t n : { 2, 3, 4 }) {
++            for (int64_t k : { 256, 512 }) {
++                test_cases.emplace_back(new test_mul_mat(type, GGML_TYPE_F32, 300, n, k, {1, 1}, {1, 1}));
++            }
++        }
++    }
+ 
+     // gpt-oss issue with Vulkan mmq_id
+     test_cases.emplace_back(new test_mul_mat_id(GGML_TYPE_MXFP4, GGML_TYPE_F32, 32, 2, false, 2880, 32, 2880));
+-- 
+2.53.0
+

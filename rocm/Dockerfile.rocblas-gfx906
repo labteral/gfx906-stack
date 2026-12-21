@@ -3,7 +3,7 @@
 # rocBLAS has no gfx906 code at all (ROCm 6.4+, e.g. the official 7.1 packages:
 # no gfx906 Tensile library and no gfx906 entry in librocblas' fat binary) or
 # only sramecc+ objects (ROCm/TheRock#9127).  Feature-agnostic objects load on
-# both gfx906:sramecc+ (Radeon Pro VII, MI50/60) and gfx906:sramecc- (Radeon VII).
+# both gfx906:sramecc+ (Radeon Pro VII, MI50/60) and gfx906:sramecc- (e.g. Radeon VII without the GFX-RAS VBIOS quirk).
 #
 #   flock /tmp/gfx906-gpu.lock nice -n 19 docker buildx build --load -f rocm/Dockerfile.rocblas-gfx906 \
 #       --build-arg BASE=rocm/dev-ubuntu-24.04:7.1-complete --build-arg ROCM_TAG=rocm-7.1.0 \

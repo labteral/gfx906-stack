@@ -12,9 +12,11 @@ lang: en
   rocSOLVER, rocSPARSE, hipSPARSELt -> 835 code objects in 7 `.kpack` archives, plus
   42 Tensile `.co` bundles and 74 `.hsaco`), llama.cpp image `libggml-hip.so`
   (160/160 bundles), the 3 Strata engines of image v0.2.31 and all 14 own Strata
-  builds in `$BUILD_DIR`.  **None is sramecc+-only, so all of them load on the
-  Radeon VII (`gfx906:sramecc-`)**; the TheRock#9127 failure mode does not apply to
-  our images.  Verified at runtime by presenting the Pro VII as `sramecc-` to ROCr
+  builds in `$BUILD_DIR`.  **None is sramecc+-only, so all of them load on
+  `gfx906:sramecc-` agents** as well as on `sramecc+` ones; the TheRock#9127 failure
+  mode does not apply to our images.  (Correction after installing the real card:
+  our Radeon VII reports **`sramecc+`**, not `sramecc-` - see "Radeon VII on real
+  hardware"; whether a Radeon VII is `sramecc-` depends on its VBIOS.)  Verified at runtime by presenting the Pro VII as `sramecc-` to ROCr
   (doctored KFD topology): rocBLAS/hipBLAS SGEMM/HGEMM/GemmEx, own kernels - all OK.
   For images that *are* affected, a retarget tool + image recipes + a one-command
   validation script are ready - both recipes now **built and verified**:
@@ -94,7 +96,7 @@ under these rules (ccache kept the finished objects).
 
 ## Result
 
-| component | where the gfx906 code lives | target ID(s) | loads on Radeon VII (sramecc-) | loads on Pro VII (sramecc+) |
+| component | where the gfx906 code lives | target ID(s) | loads on sramecc- agents | loads on sramecc+ agents (Pro VII, our Radeon VII) |
 |---|---|---|---|---|
 | rocBLAS (+hipBLAS, hipBLASLt host lib) | `blas_lib_gfx906.kpack` (66 objects) | `gfx906` (sramecc any, xnack any, COV6) | yes | yes |
 | rocBLAS Tensile kernels | `lib/rocblas/library/gfx906/*.co` (42 CCOB v3 bundles, entry `hipv4-amdgcn-amd-amdhsa--gfx906`), 74 `.hsaco` (COV4/COV6), `TensileLibrary_lazy_gfx906.dat` | `gfx906` | yes | yes |
@@ -213,6 +215,10 @@ high half) and must never be relabelled to run on ECC-enabled Pro VII/MI50.
   health).  `FAKE_SRAMECC_MINUS=1` runs it as a dress rehearsal on the Pro VII.
 
 ## Dress rehearsal of the Radeon VII validation (fake `sramecc-` agent)
+
+(Done before the card arrived, on the assumption - from public reports - that a Radeon
+VII is `sramecc-`.  The real card turned out to report `sramecc+`; the rehearsal stays
+valid for `sramecc-` boards.)
 
 `FAKE_SRAMECC_MINUS=1 host/validate-radeon-vii.sh` on the Pro VII presented as
 `gfx906:sramecc-:xnack-` (`$CI_ROOT/validate-rehearsal/VALIDATION.md`):
@@ -509,6 +515,85 @@ the zero-build fallback.  A clean re-run of `test_newer_sdk.sh` (rebuilt image)
 reproduced it: reproducer OK with the new SDK in all three variants (3.3-3.4 ms/iter),
 image SDK HANG; Strata rc 0, 50 809 dispatches, output `0a7e8c84`, 51.6 tok/s.
 
+# Radeon VII on real hardware
+
+The Radeon VII was installed on 2026-12-20 in place of the Pro VII (host PCI 04:00.0,
+VM 01:00.0, `1002:66af` rev c1, subsystem `1002:081e`, VBIOS **113-D3600200-105**);
+VFIO passthrough and vendor-reset work unattended (`reset result = 0`).  Measurements
+on 2026-12-21 (kernel 7.0, ROCm 10.1 image, llama.cpp master `6a72ead811`).
+
+## Target ID: `sramecc+`, not `sramecc-`
+
+| what | observed |
+|---|---|
+| amdgpu kernel log | `MEM ECC is not presented.`, `SRAM ECC is not presented.`, `RAS INFO: ras initialized successfully, hardware ability[4] ras_mask[4]`, `Failed to read EEPROM table header, res:-5` |
+| `/sys/.../ras/` | `features` = `feature mask: 0x4` (bit 2 = GFX only; the Pro VII had `0x105`: UMC + GFX + MMHUB), `gfx_err_count` = `ue: 0 ce: 0`, `gpu_vram_bad_pages` empty, no `umc_err_count` |
+| KFD topology | `capability 0xac63a280`: `HSA_CAP_SRAM_EDCSUPPORTED` (`0x04000000`) set, as on the Pro VII (`0xac73a280`; the two differ only in bit `0x00100000`) |
+| rocminfo / HIP | **`amdgcn-amd-amdhsa--gfx906:sramecc+:xnack-`**, `gcnArchName=gfx906:sramecc+:xnack-` |
+
+Why: KFD sets `HSA_CAP_SRAM_EDCSUPPORTED` when `adev->ras_enabled` has the GFX block
+(`kfd_topology.c`), and amdgpu force-enables GFX RAS for VBIOS part numbers containing
+`D16406` or `D36002` (`amdgpu_ras.c`, `amdgpu_ras_get_quirks`) - ours is
+`113-D3600200-105`.  So ROCr presents this Radeon VII exactly like a Pro VII / MI50,
+although the hardware reports neither SRAM nor memory ECC.  Whether a given Radeon VII
+is `sramecc+` or `sramecc-` therefore **depends on its VBIOS (and on the amdgpu quirk
+list of the running kernel)**, not on the board model; the "Radeon VII = sramecc-"
+assumption of the earlier sections (taken from public reports) does not hold for this
+card.  Consequences:
+
+- For this card the TheRock#9127 failure mode is moot: `sramecc+`-only objects load
+  (probe: `gfx906`, `gfx906:sramecc+` and the retargeted object PASS); objects built
+  for `gfx906:sramecc-` now **fail** with "device kernel image is invalid" (reported
+  as INFO by `host/validate-radeon-vii.sh`).
+- The feature-agnostic `gfx906` builds (all our images) remain the right choice: they
+  load on both variants.  The retarget tooling stays useful for `sramecc-` boards
+  (other VBIOSes, MI50 with ECC off).
+- No memory ECC: `ras/` has no UMC counters, so the CI's UMC/bad-page checks are
+  empty on this card; the RAS EEPROM read fails as on the Pro VII (nothing to persist).
+
+## Clocks, power, link
+
+| item | Radeon VII | Pro VII (before) |
+|---|---|---|
+| `pp_dpm_sclk` | 9 levels 700-**1801** MHz | 859-1700 MHz |
+| `pp_dpm_mclk` | 350 / 800 / 1000 MHz | same |
+| `power1_cap` | **250 W** (= default = max; min 0) | 190 W |
+| crit temps edge / junction / mem | 100 / 110 / 94 C | 100 / 105 / 94 C |
+| PCIe link | **8.0 GT/s x16** (max 8.0: the slot/riser gives PCIe 3.0) | 16 GT/s x16 |
+| pinned H2D / D2H | 12.8 / 13.5 GB/s | 12.6 / 12.9 GB/s |
+| `ppfeaturemask` | `0xfff7bfff` (overdrive off) | same |
+
+Under load (prefill benchmark, 1.5 s samples) the card ran at sclk 1749-1801 MHz,
+mclk 1000 MHz, 184-243 W, junction 71-73 C: no throttling, and it can use its 250 W.
+
+## Results (validation script + nightly CI)
+
+`host/validate-radeon-vii.sh` on the real card: **0 failures** (13 checks: target ID,
+four probes, rocm_smoke, llama.cpp image bench, master test-backend-ops subset 11 299/11 299,
+three Strata variants, MIOpen convolution with verification, health).  `ci/nightly.sh`:
+
+| metric | Radeon VII | Pro VII (2026-12-18) |
+|---|---:|---:|
+| HBM STREAM copy / triad | **811.7-824.0 / 745 GB/s** | 765 / 693 GB/s |
+| device-to-device memcpy | 821 GB/s | 795 GB/s |
+| SGEMM / HGEMM / GemmEx f16->f32 (4096) | **12.6 / 19.4 / 13.0 TFLOPS** | 11.2 / 17.0 / 11.3 |
+| test-backend-ops HIP (master `6a72ead811`) | **19 743 OK / 0 FAIL** | 19 552 / 0 (`3ea58b123c`) |
+| test-backend-ops Vulkan (RADV) | 22 622 OK / **1 FAIL** (see below), 1 aborted chunk | 22 461 / 0 |
+| llama-bench Llama-3.1-8B Q4_K_M HIP pp512 / tg128 | 712-720 / 90.4-95.2 | 647 / 84.1 |
+| same, Vulkan | 855-870 / 101-105 | 729 / 92.4 |
+| Qwen4-35B-A3B UD-Q4_K_XL `--n-cpu-moe 16`, HIP / Vulkan tg128 | 33.4 / 26.7 (CPU-bound, host shared with 3 other agents) | 34.6 / 25.5 |
+| Strata (own image `53f58154d-p11`) parity | **window hashes identical** to the reference `ba3c82ef` | identical |
+| Strata decode (Qwen4 UD-IQ4_XS bench arm) | **95.0 tok/s** | 92.0 |
+| health | RAS 0/0, no resets, no VM faults, 0 new amdgpu kernel lines | same |
+
+The single Vulkan failure is `MUL_MAT(type_a=f16, m=131, n=137, k=64, bs=[2,1],
+nr=[2,1], m_v=133, pad=4)` (NMSE 1.02): a padded/strided f16 case added upstream after
+our Pro VII run, so it is a new llama.cpp master / RADV issue rather than a card issue
+(HIP passes it).  Not investigated further.
+
+The Radeon VII is 6-8 % faster than the Pro VII on HBM-bound work (higher sustained
+HBM throughput) and 10-14 % on compute (1801 vs 1700 MHz, 250 vs 190 W).
+
 # Task 4 - driver-level observations
 
 | observation | evidence | assessment / recommendation |
@@ -524,11 +609,10 @@ image SDK HANG; Strata rc 0, 50 809 dispatches, output `0a7e8c84`, 51.6 tok/s.
 
 # Not verified
 
-- **Real Radeon VII silicon.**  All `sramecc-` conclusions come from (1) the
-  static target-ID analysis and (2) a doctored KFD topology on the Pro VII.  That
-  proves code-object selection/loading; it does not exercise the Radeon VII's
-  VBIOS, power management, its non-ECC HBM, or the `d16` high-half behaviour on
-  real `sramecc-` hardware.  Run `host/validate-radeon-vii.sh` once it is installed.
+- **Real `sramecc-` silicon.**  The Radeon VII we got reports `sramecc+` (VBIOS
+  quirk), so the `sramecc-` conclusions still come from the static target-ID analysis
+  and the doctored KFD topology; the `d16` high-half behaviour on hardware without
+  SRAM ECC was not exercised.
 - **Upstream images with sramecc+-only objects**: the official ROCm 7.1 rocBLAS has
   no gfx906 code at all (verified); an upstream build that ships *sramecc+-only*
   gfx906 objects was not found/downloaded, so the retarget recipe was verified on a
