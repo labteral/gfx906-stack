@@ -209,3 +209,39 @@ What this shows:
 
 The six rewrites so far did not get into that gap. The data says the gap is the dot-product work and synchronisation
 after the loads (the activation staging, the per-row LDS codebook lookups and the epilogue), not the weight reads.
+
+# 6. Last attempt at the gate/up kernel (phase 9, base `phase6-integ` + the FNV hash) - closed
+
+The hash commit is now on `sdf-p7` (`813bc3780`, cherry-pick of `patches2/0002`), so every variant below was
+checked bitwise against the default kernel (same FNV hash at T = 1..4). Gate/up us:
+
+| Variant | IQ2_XXS T1 / T4 | IQ2_S T1 / T4 |
+|---|---|---|
+| default `native_gu_fused_kernel` | 23.6 / 48.6 | 27.3 / 56.5 |
+| W2: 64-lane wave a row, activations in registers (no LDS staging), raw weight words of all 8 rows of a wave loaded first, one barrier per chunk | 150 / 344 (128 VGPRs, 528 B scratch) | 149 / 345 |
+| W2 + raw words by shifts (no address taken) | 150 / 343 | 149 / 345 |
+| W2 + a ring of 4 rows of raw words | 36.9 / 75.8 | 71.5 / 158.4 |
+| default kernel with `__launch_bounds__(256, 3)` | 23.6 / 49.4 | 27.9 / 57.7 |
+| default kernel with `__launch_bounds__(256, 4)` (<= 64 VGPRs) | 26.2 / 50.8 | 29.8 / 62.1 |
+
+None reaches 1.2x, so per the instructions the work on this kernel stops here.
+
+Across the nine layouts tried (sections 3, 4 and 6), each of these alone made no difference:
+
+- removing the activation staging and its LDS reads;
+- fewer barriers;
+- loading the weights earlier (into registers, LDS or L2);
+- more waves, or more occupancy at fewer VGPRs;
+- one wavefront per row.
+
+Neither did the expert pool's paging (section 5). The default kernel, with 8 rows a warp, 2 calls a lane and the
+activations in LDS, is the fastest of the layouts measured.
+
+What is left, not tried:
+
+- the instruction-level view (SQ thread trace / ATT is not available on gfx906 with this rocprofiler; a
+  `--save-temps` ISA read of `native_gu_fused_kernel<16>` against the variants would be the next step);
+- fusing the SwiGLU + q8_1 epilogue into the down kernel (it is 1 300 of 25 000 cycles of a block: at most ~5 %).
+
+The patch scripts of the variants are in `bench/` (`gu_wave_patch.py`; `gu_w2.py` and the MINB knob are described
+here). `iq_kernels.cu` on `sdf-p7` is unchanged from `phase6-integ`.
