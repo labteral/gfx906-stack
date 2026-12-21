@@ -18,7 +18,9 @@ Locks (shared with other users of the machine): every step that uses the GPU goe
 through `bench/bin/gpu-run` (`flock /tmp/gfx906-gpu.lock`) and releases it afterwards,
 so others can measure in between; compiles take only the CPU lock
 `/tmp/gfx906-cpu.lock`; the Strata runs (whose expert pool runs on the CPU) take the
-GPU lock and then the CPU lock.  Containers are niced (`nice 19`) and pinned to `CPUS`
+GPU lock and then the CPU lock.  On a machine that also serves a model from the same card,
+set `SERVICE`: the GPU phases then run in one batch with the service stopped (see the
+table below), instead of competing with it for the VRAM.  Containers are niced (`nice 19`) and pinned to `CPUS`
 (default `16-29`), builds use at most 8 jobs.  A full run takes about 70-90 min when the card is shared.
 
 ## Configuration (environment)
@@ -33,6 +35,7 @@ GPU lock and then the CPU lock.  Containers are niced (`nice 19`) and pinned to 
 | `STRATA_REF` | `$CI_ROOT/strata-ref/qwen4-iq4xs-<tag>.wh` | reference window hashes; created on the first run; delete it to re-baseline |
 | `STRATA_WORK_DIR` | `bench/` | directory mounted at `/work` for the Strata runs (`ab_run.sh`, `qwen4_prompt.tok`, `follow.tok`) |
 | `LLAMA_PATCHES` | empty | directory of `*.patch` (e.g. `engines/llama.cpp/patches`) applied with `git am` by `build_llama.sh`; the patched build goes to `$WORK/build-{hip,vulkan}-p` |
+| `SERVICE` | empty | systemd unit of a server that holds the VRAM (e.g. `serve/strata.service` installed as `qwen4-gfx906.service`).  When set, the llama.cpp build runs first while the service keeps serving, then all GPU phases run in one batch under `serve/gpu-exclusive.sh` (GPU lock taken once, service stopped, restarted at the end; the user needs `sudo -n systemctl stop/start` for it) |
 | `SKIP` | empty | space-separated phases to skip: `smoke build tbo bench strata` |
 | `CPUS`, `THREADS` | `16-29`, `14` | CPU set of the containers, llama.cpp CPU threads |
 

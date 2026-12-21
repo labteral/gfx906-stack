@@ -346,24 +346,49 @@ override) changed nothing measurable.  (Only F16/F32 experts are slower on HIP: 
 
 Qwen4-35B-A3B UD-IQ2_XXS keeps most dense projections in Q4_K (the largest dense
 type in the file) and has 30 gated-delta-net layers, so these two account for the
-prefill gap.  Q4_K being *slower* than Q5_K on HIP (6.8 vs 5.0 ms) is an anomaly of
-the gfx906 MMQ path for Q4_K and the most promising lead.
+prefill gap.  Q4_K being *slower* than Q5_K on HIP (6.8 vs 5.0 ms) turned out to be
+register spilling (below).
 
-Tried and dropped (no effect, A/B in the same binary state, 3 rounds):
+**Register spills (rocprofv3 + code-object metadata).**  The anomaly is spilling.
+`rocprofv3 --kernel-trace` reports `Scratch_Size` 208 B for the Q4_K and 568 B for the
+Q2_K dense MMQ kernel; the code-object notes of `libggml-hip.so` (`.vgpr_spill_count`)
+give, for the GCN MMQ configuration table of master:
 
-- Q4_K GCN MMQ configurations for `mmq_x` = 64 (4 variants of threads/occupancy/`mmq_y`):
-  6.65 ms in all of them.  (A first sweep showed 4.5 ms for every variant and 6.65 for
-  the base - a different GPU state, see below; the control build settled it.)
-- Gated delta net: loading the inputs of token t+1 while computing token t (including
-  the rms-norm rows of the fused prologue): pp512 928 vs 928, pp4096 1057 vs 1057 tok/s,
-  op time unchanged - the recurrence is not load-latency bound on gfx906.  The chunked
-  (MMA) GDN path of master needs MFMA/WMMA and is off on gfx906; a dot2/fp32 chunked
-  variant for GCN would be the next attempt.
+| kernel (`mmq_x`) | VGPRs | VGPRs spilled |
+|---|---:|---:|
+| Q2_K J = 64 / 48 | 128 | **297-304 / 139-290** |
+| Q4_K J = 64 / 48 / 40 | 128 | **70-91 / 19-73 / 60** |
+| Q5_K J = 40 | 128 | 70 |
+| Q5_K J = 64, Q6_K, Q8_0 | 84-128 | 0 |
+| IQ2_XS / IQ2_S / IQ4_NL J = 16 (MoE experts) | 128 | 31-34 |
 
-**Measurement caveat.**  On the shared card, throughput was bimodal during this round
-(e.g. pp512 775 vs 960 tok/s, Q4_K 4.5 vs 6.7 ms) in phases of tens of minutes; the
-power profile was found set to COMPUTE by another user of the card.  All conclusions
-above come from interleaved arms or same-state control builds.
+The table's `occupancy` 2 becomes HIP `__launch_bounds__(nthreads, 2)` = at least 2
+waves per SIMD = at most 128 VGPRs per lane.
+
+- **Patch 0004 (Q2_K)**: drop the Q2_K tiles with `mmq_x` 48 and 64 on GCN (`J_best` then
+  picks 40).  MUL_MAT q2_K m 4096 n 512 k 14336: **28.9 -> 6.96 ms** (interleaved, 3
+  rounds), now faster than Vulkan on the same card (7.5 ms).  Giving the J = 64 kernel
+  256 VGPRs instead (256 threads, occupancy 1) does not help: it still spills 553
+  and runs at 44.7 ms.  `test-backend-ops` MUL_MAT + MUL_MAT_ID (all types) 4707/4707,
+  q2_K incl. fusion ops 87/87.
+- **Q4_K**: 512 threads with occupancy 1 for J >= 40 (123 VGPRs, no spill) measured
+  **6.81 -> 5.57 ms (-18 %)** for the dense product; 256 threads with occupancy 1 (230
+  VGPRs, no spill) is *slower* (7.09 ms).  Not shipped yet: only one interleaved series,
+  no test-backend-ops run and no end-to-end A/B of this variant (interrupted).
+- **Gated delta net prefetch**: no conclusion.  The earlier "no effect" A/B (pp512 928 vs
+  928) is invalid, see the caveat below; to be repeated.
+
+**Measurement caveats.**  (1) Copies of a llama.cpp build directory are *not*
+independent binaries: the executables carry `RUNPATH=<original build dir>/bin`, so a
+copied "base" or "variant" loads whatever `libggml-hip.so` was built last in the
+original directory.  Several arms of this round compared the same library that way
+(the GDN prefetch A/B, the first Q4_K configuration sweep); they are discarded, and
+the results above were re-derived from arms whose library is known.  Snapshot arms
+must run with `LD_LIBRARY_PATH=<snapshot>/bin`.  (A/Bs that switch code paths with
+environment variables in one binary - all earlier sections - are not affected.)
+(2) On the shared card, throughput was bimodal in phases of tens of minutes (pp512
+775 vs 960 tok/s); the power profile was found switched between BOOTUP_DEFAULT and
+COMPUTE by other users of the card.
 
 # 9. Vulkan: MUL_MAT f16 with a misaligned batch stride (new test failure)
 
@@ -385,9 +410,11 @@ Reproducer, patch (on master `6a72ead811`) and issue draft (not submitted):
 - Fuse/shorten the launch chain on HIP (~1.5 us gap per launch, 2 013 launches per token):
   `quantize_q8_1` per mmvq, the hyper-connection pre/post, `k_bin_bcast`/`rms_norm`/`unary`
   chains.  HIP graphs do not help on gfx906 with ROCm 10.1.
-- Prefill: profiled (sections 7-8); the gap to Vulkan is dense Q4_K/Q2_K MMQ and the
-  gated-delta-net recurrence; tile-width, MMQ config and GDN prefetch attempts had no
-  effect.  Fusing `quantize_q8_1` into its
+- Prefill: profiled (sections 7-8); the gap to Vulkan is dense Q4_K/Q2_K MMQ (register
+  spills of the GCN MMQ table) and the gated-delta-net recurrence.  Q2_K fixed (0004);
+  next: validate the Q4_K occupancy-1 / 512-thread configuration end to end (and the
+  other spilling entries: Q5_K J 40, IQ J 16), repeat the GDN prefetch A/B with
+  independent snapshots, then pp512 HIP vs Vulkan again.  Fusing `quantize_q8_1` into its
   producers was not done either: the convert-scratch mechanism of master
   (`[TAG_CONVERT_SCRATCH]`, `rms_norm` writing q8_1 rows) already covers part of it,
   and the remaining launch overhead is spread over many small kernels (section 4).

@@ -1,7 +1,7 @@
 From e2faaf75f2df697ae8a086ca9eb8185ca655572f Mon Sep 17 00:00:00 2001
 From: brunneis <dev@brunneis.com>
 Date: Fri, 18 Dec 2026 08:59:27 +0000
-Subject: [PATCH 2/3] HIP: GCN rows-per-wavefront mmvq for multi-token
+Subject: [PATCH 2/4] HIP: GCN rows-per-wavefront mmvq for multi-token
  MUL_MAT_ID (ncols_dst 2-8)
 
 The MUL_MAT_ID path with several tokens per expert call (MTP verify, small batches)

@@ -1,7 +1,7 @@
 From a03f71a2a15ba62bfaccc2ede3b9c8cd16e873e4 Mon Sep 17 00:00:00 2001
 From: brunneis <dev@brunneis.com>
 Date: Fri, 18 Dec 2026 09:17:11 +0000
-Subject: [PATCH 3/3] tests: small-K IQ MoE and small-batch dense mat-vec cases
+Subject: [PATCH 3/4] tests: small-K IQ MoE and small-batch dense mat-vec cases
 
 MUL_MAT_ID with every IQ type at the K of small MoE experts (512, 2048) and 1-8 tokens:
 plain, with the gate/up/GLU fusion and with the fused shared expert, some with skipped

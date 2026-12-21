@@ -1,0 +1,49 @@
+From 044313ece4d746e3e72764ff7d5e54a567d153d2 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 21:34:31 +0000
+Subject: [PATCH 4/4] HIP: GCN MMQ, no Q2_K tiles wider than 40 columns
+
+On gfx906 the Q2_K mul_mat_q kernels for J = 48 and 64 are compiled with the
+128-VGPR budget of occupancy 2 and spill about 300 VGPRs (vgpr_spill_count 290-304,
+612 bytes of scratch per thread); with 256 threads and occupancy 1 they still spill
+(553). Every batch of 48 tokens or more used them, so dense Q2_K prompt processing
+ran at a quarter of the speed of the other K-quants. Drop these two tile widths for
+Q2_K on GCN; J_best then picks 40 or less.
+
+Radeon VII, test-backend-ops perf MUL_MAT q2_K m=4096 n=512 k=14336, interleaved,
+3 rounds: 28.9 ms -> 6.96 ms (Vulkan/RADV on the same card: 7.5 ms).
+test-backend-ops MUL_MAT, MUL_MAT_ID (+ fusion ops for q2_K): all passed.
+---
+ ggml/src/ggml-cuda/mmq-config-gcn.cuh | 6 ++----
+ 1 file changed, 2 insertions(+), 4 deletions(-)
+
+diff --git a/ggml/src/ggml-cuda/mmq-config-gcn.cuh b/ggml/src/ggml-cuda/mmq-config-gcn.cuh
+index 4cf57f40a..815b5b935 100644
+--- a/ggml/src/ggml-cuda/mmq-config-gcn.cuh
++++ b/ggml/src/ggml-cuda/mmq-config-gcn.cuh
+@@ -103,20 +103,18 @@ static constexpr __host__ __device__ ggml_cuda_mmq_config ggml_cuda_mmq_get_conf
+ 
+ // ---------------------------------------------------------------------------------------------
+ 
++    // Q2_K: no J >= 48 tiles - with the 128 VGPRs of occupancy 2 they spill ~300 VGPRs (612 bytes of scratch per
++    // thread, 4x slower); J = 40 tiles still spill ~30.
+     CASE(GGML_TYPE_Q2_K, 256, 2,  64,   8, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, true, true);
+     CASE(GGML_TYPE_Q2_K, 256, 2,  64,  16, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, true, true);
+     CASE(GGML_TYPE_Q2_K, 512, 2,  64,  24, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, true, true);
+     CASE(GGML_TYPE_Q2_K, 512, 2,  64,  32, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, true, true);
+     CASE(GGML_TYPE_Q2_K, 512, 2,  64,  40, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, true, true);
+-    CASE(GGML_TYPE_Q2_K, 256, 2,  64,  48, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, false, true);
+-    CASE(GGML_TYPE_Q2_K, 512, 2,  64,  64, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, true, true);
+     CASE(GGML_TYPE_Q2_K, 256, 2,  64,   8, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, true, false);
+     CASE(GGML_TYPE_Q2_K, 256, 2,  64,  16, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, true, false);
+     CASE(GGML_TYPE_Q2_K, 512, 2,  64,  24, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, true, false);
+     CASE(GGML_TYPE_Q2_K, 512, 2,  64,  32, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, true, false);
+     CASE(GGML_TYPE_Q2_K, 512, 2,  64,  40, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, true, false);
+-    CASE(GGML_TYPE_Q2_K, 512, 2,  64,  48, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, true, false);
+-    CASE(GGML_TYPE_Q2_K, 512, 2,  64,  64, GGML_CUDA_MMQ_SRAM_LAYOUT_Q2_K, MMQ_ITER_K, true, false);
+ 
+     CASE(GGML_TYPE_Q3_K, 256, 2,  64,   8, GGML_CUDA_MMQ_SRAM_LAYOUT_Q3_K, MMQ_ITER_K, true, true);
+     CASE(GGML_TYPE_Q3_K, 256, 2, 128,  16, GGML_CUDA_MMQ_SRAM_LAYOUT_Q3_K, MMQ_ITER_K, false, true);
+-- 
+2.53.0
+

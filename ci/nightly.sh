@@ -21,12 +21,15 @@
 #      STRATA_BIN (engine inside the image; default: the image's q4_lite engine), STRATA_REPS (2),
 #      STRATA_REF (reference window hashes, default $CI_ROOT/strata-ref/qwen4-iq4xs-<image tag>.wh),
 #      QWEN4_DIR / PACK / MODEL / PLE / MTPDIR (passed to bench/ab_run.sh), STRATA_FOLLOW (/work/follow.tok),
-#      STRATA_WORK_DIR (bench dir mounted at /work: ab_run.sh, qwen4_prompt.tok, follow.tok; default bench/)
+#      STRATA_WORK_DIR (bench dir mounted at /work: ab_run.sh, qwen4_prompt.tok, follow.tok; default bench/),
+#      SERVICE (optional systemd unit of a server that holds the VRAM, e.g. the one of serve/: the llama.cpp
+#      build runs first, then everything else runs in one batch under serve/gpu-exclusive.sh - GPU lock
+#      taken once, the service stopped and restarted at the end - instead of per-step locks)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SUP=$(cd "$HERE/.." && pwd)
 export PATH=$SUP/bench/bin:$HERE:$PATH
 CI_ROOT=${CI_ROOT:-$HOME/gfx906-ci}
-R=$CI_ROOT/$(date +%Y%m%d-%H%M); mkdir -p "$R"
+R=${NIGHTLY_R:-$CI_ROOT/$(date +%Y%m%d-%H%M)}; mkdir -p "$R"
 export WORK=${WORK:-$CI_ROOT/work} MODELS=${MODELS:-/models} CPUS=${CPUS:-16-29}
 THREADS=${THREADS:-14}; SKIP=" ${SKIP:-} "; CHUNK=${TBO_CHUNK:-10}
 LLAMA8B=${LLAMA8B:-Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf}
@@ -34,6 +37,21 @@ QWEN35=${QWEN35:-Qwen4-35B-A3B-UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-0000
 QWEN_NCMOE=${QWEN_NCMOE:-"16 20 28 99"}   # --n-cpu-moe values tried in order; first that runs is kept (16 = most expert layers that fit in 16 GB at llama-bench defaults; 12 OOMs)
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$R/nightly.log"; }
 skip() { [[ "$SKIP" == *" $1 "* ]]; }
+
+# SERVICE: build without the GPU first (the service keeps serving), then rerun this script for the
+# GPU phases in one batch with the GPU to itself; inside that batch the lock is already held, so the
+# per-step gpu-run becomes a plain call.
+if [ -n "${SERVICE:-}" ] && [ -z "${GFX906_GPU_EXCLUSIVE:-}" ]; then
+  if ! skip build; then
+    log "building llama.cpp (${LLAMA_REF:-origin/master}) before taking the GPU from $SERVICE"
+    build_llama.sh all > "$R/build.txt" 2>&1; log "build rc=$? $(head -1 $R/build.txt)"
+  fi
+  log "GPU phases under serve/gpu-exclusive.sh (SERVICE=$SERVICE)"
+  GFX906_GPU_EXCLUSIVE=1 NIGHTLY_R="$R" SKIP="$SKIP build" SERVICE="$SERVICE" exec "$SUP/serve/gpu-exclusive.sh" "$0"
+fi
+if [ -n "${GFX906_GPU_EXCLUSIVE:-}" ]; then
+  gpu-run() { [ "${1:-}" = "--" ] && shift; "$@"; }
+fi
 KLOG0=$(sudo -n journalctl -k -b --no-pager 2>/dev/null | wc -l)
 
 log "results in $R"
