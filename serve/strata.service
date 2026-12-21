@@ -1,0 +1,19 @@
+[Unit]
+Description=Qwen4-35B-A3B on a gfx906 card (Strata with the gfx906-stack patch series, OpenAI API on :8080)
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+# Edit: a user in the docker group, and a mode-600 file with STRATA_API_KEY=..., MODELS=..., SERVE_DIR=...
+User=CHANGEME
+EnvironmentFile=/etc/gfx906-serve.env
+ExecStart=/opt/gfx906-serve/run-strata.sh
+ExecStop=/usr/bin/docker stop -t 30 qwen4-gfx906
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=infinity
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target
