@@ -41,6 +41,7 @@ One Radeon Pro VII (16 GB HBM2), Strata v0.2.31 with patches 0001-0018 ("own bui
 - Prefill: Qwen4 32K prompt 426 -> 811 tok/s with `--prefill auto:16384` and patch 0015 (long-prompt BF16 GEMMs through FP16; not bitwise, top-1 agreement 61/64 after a 32K prompt). On Flash-Next Q2_0 the RTX 3060 still wins prefill by 2-3x (418 / 882 / 981 against 148-152 / 431 / 459 tok/s at 512 / 4096 / 32768 tokens): gfx906 has no tensor cores.
 - llama.cpp master + `engines/llama.cpp` patch 0001 (HIP): Qwen4-35B-A3B decode 60-63 tok/s for IQ2-class GGUFs fully in VRAM (+9-16 %), 42-47 tok/s for UD-Q4_K_XL with experts on the CPU; public single-RTX-3060 figures for the same model class are 20-28 tok/s (30-35 with MTP), see `docs/report-llamacpp.md`.
 - With the own build (patches 0001-0007 for this model), Flash-Next Q2_0 decode on the Pro VII beats one RTX 3060 by 19-24 %.
+- Energy (Radeon VII, board power at 10 Hz, `docs/report-serving-power.md`): Qwen4-35B-A3B IQ2_S decode gives 0.60 tok/J at the default settings, 0.71 tok/J with sclk state 5 + a 190 W cap at 95 % of the speed, and 1.14 tok/J with 4 concurrent clients (Strata `"parallel": 4`). On Flash-Next Q2_0 the Radeon VII decodes at 51.4 tok/s and 0.32 tok/J against 45.3 tok/s and >= 0.30 tok/J for the published RTX 3060 run; for prefill the RTX 3060 is about 2x more efficient per joule.
 
 Details and methodology are in `docs/`:
 
@@ -51,6 +52,7 @@ Details and methodology are in `docs/`:
 - [llama.cpp on gfx906: HIP vs Vulkan, MoE expert MMVQ patch, single-RTX-3060 references](docs/report-llamacpp.md)
 - [Phase 3: int8 prefill for IQ4_XS and IQ2/IQ3 experts, QSA attention defaults, CPU pool analysis](docs/report-phase3-gfx906.md)
 - [Platform: target-ID compatibility (sramecc+ / sramecc-), CI on real hardware, rocprofv3, driver notes](docs/report-stack.md)
+- [Serving and energy: tokens per joule vs power cap and clocks, concurrency with Strata batch slots and llama.cpp -np](docs/report-serving-power.md)
 
 ## Way of working
 

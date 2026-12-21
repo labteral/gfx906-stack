@@ -66,6 +66,8 @@ Servers and system knobs:
 | `hp_ab.sh` | hugepages A/B around any runner (`vm.nr_hugepages`, restored to 0) |
 | `pwr_ab.sh` | `power_dpm_force_performance_level` A/B (restored to `auto`) |
 
+Serving and energy (`serving-power/`, see its README): power-knob sweeps with tokens per joule, concurrent serving with Strata batch slots and `llama-server -np`, one-hold GPU-lock runner.
+
 Tools (`tools/`):
 
 | Script | What it does |
