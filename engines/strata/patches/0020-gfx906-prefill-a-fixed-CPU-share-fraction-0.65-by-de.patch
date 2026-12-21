@@ -1,0 +1,41 @@
+From f63595dc038d7e19bbbdf2fbcb421c246aabf850 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 08:01:10 +0000
+Subject: [PATCH] gfx906 prefill: a fixed CPU-share fraction (0.65) by default,
+ so short prompts repeat their output
+
+The default share of 0019 was the measured balance (auto), which learns from timings: which experts the CPU took,
+and so the greedy text, changed from run to run (Radeon VII, UD-IQ4_XS bench: three runs, three texts, acceptance
+2.78-3.21 tokens per round). gfx906 now uses a fixed 0.65 (the fraction auto settled on for Flash-Next Q2_0).
+Radeon VII, bench mode, prompt tok/s (fixed run 1 / run 2 / auto): Flash-Next Q2_0 512 260.5 / 261.9 / 253.4,
+1K 352.8 / 354.3 / 367.0; Qwen4-35B-A3B UD-IQ4_XS 512 585.0 / 597.7 / 588.2, 1K 803.2 / 795.7 / 794.9. Both fixed
+runs give the same text; the UD-IQ4_XS decode bench repeats too (112.6 / 113.0 tok/s, same text and acceptance).
+Share sweep, Flash-Next Q2_0, 511 tokens: off 176, 0.65 260, 0.85 188 tok/s (the CPU becomes the long pole).
+STRATA_GFX906_SHARE_FIXED=auto restores the measured balance, a number sets another fraction;
+STRATA_PREFILL_CPU_SHARE=0 turns the share off.
+---
+ engine/src/prefill/prefill.cpp | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/engine/src/prefill/prefill.cpp b/engine/src/prefill/prefill.cpp
+index c248867e8..45039f5d2 100644
+--- a/engine/src/prefill/prefill.cpp
++++ b/engine/src/prefill/prefill.cpp
+@@ -4161,6 +4161,14 @@ void Prefill::arm_cpu_share(bool applies, bool by_default) {
+     if (applies && by_default && cpu_share_explicit() == -2.0 && !g_share_default) {
+         g_share_default = true;
+         g_share_limit_arch = strata::prefill::share_rules::default_share_limit();
++        // A fixed fraction, not the measured balance: the measured one learns from timings, so which experts the CPU takes (and the
++        // greedy text) changed from run to run.  Radeon VII, Flash-Next Q2_0, 511 tokens: off 176, auto 252 (share 0.66), fixed 0.65
++        // 260, 0.85 188 tok/s.  STRATA_GFX906_SHARE_FIXED=auto keeps the measured balance; a number sets another fraction.
++        if (g_share_fixed < 0.0) {
++            const char* f = std::getenv("STRATA_GFX906_SHARE_FIXED");
++            if (f == nullptr) g_share_fixed = 0.65;
++            else if (std::strcmp(f, "auto") != 0) g_share_fixed = std::clamp(std::atof(f), 0.0, 1.0);
++        }
+         std::fprintf(stderr, "prefill: the CPU share is ON by default for prompt chunks up to %lld tokens on this gfx906 card (the idle CPU "
+                              "takes some of the experts the GPU would stream; answers can differ slightly). STRATA_PREFILL_CPU_SHARE=0 turns it off.\n",
+                      (long long) cpu_share_max());
+-- 
+2.53.0
+
