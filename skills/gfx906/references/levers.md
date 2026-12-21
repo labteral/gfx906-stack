@@ -1,0 +1,33 @@
+# Levers, ordered by measured payoff
+
+## Worked
+
+| Lever | Effect | Notes |
+|---|---|---|
+| Fit all experts in VRAM (Qwen4 GSQ-RCO IQ2_S, 13.4 GB) | decode ~+25 % against UD-IQ4_XS with a CPU pool | no measurable quality loss on the small set |
+| Own prefill GEMM: W8A8 `v_dot4` + tiled QSA attention (patches 0027-0032) | prefill +34-41 % at 4K-32K | not bitwise; switches restore FP16 or rocBLAS |
+| int8 expert prefill paths (0017, 0018) | short-prompt prefill 2.2-2.6x | not bitwise; switches |
+| `--prefill auto:16384` | 32K prompt 426 -> 764 tok/s | chunk size changes rounding slightly |
+| Prefill CPU share (0019, 0020) | 512-token prompts 1.5x on CPU-offloaded models | fixed fraction 0.65 for reproducibility |
+| MMVQ two rows per wavefront (0004) | decode +7 % | avoids a gfx906 pathology with thousands of one-row wavefronts |
+| Compute-capability-9.0 defaults table on gfx906 (0006, 0007) | decode +6 % | each switch checked bitwise |
+| Q6_K / Q5_K head and IQ2_XXS fused expert kernels (0012-0014) | decode +2-4 % each | bitwise |
+| Decode launch fusion (0021-0026) | 1249 -> 784 nodes per window, decode +3 % | bitwise |
+| llama.cpp rows-per-wavefront MMVQ (llama.cpp 0001-0002) | decode +9-16 %, MTP chat +12-16 % | test-backend-ops green |
+| Batch slots (`parallel 4-8`) | 163 tok/s aggregate with 8 users | `--batch-mtp` only for 2 users |
+| Lower sclk with mclk at 1000 MHz, 190 W cap | +18-21 % tok/J at 95 % speed | decode does not need full shader clock |
+
+## Did not help (do not repeat without a new idea)
+
+- hugepages for the expert arena, `HIP_FORCE_DEV_KERNARG=1`, `GPU_MAX_HW_QUEUES`, `power_dpm_force_performance_level=high` (+1 % at most) or `profile_peak` (slower, 140 W).
+- rocBLAS/Tensile solution search: the default solution is already the best of 59 for every prefill shape.
+- More decode launch fusion: each graph node costs ~1.5 us; removing all launches would save at most ~1.9 ms of ~18 ms.
+- Nine bitwise rewrites of the IQ2/IQ3 grouped-expert gate/up kernel (wave per row, activations in registers, prefetch to LDS or L2, more waves, fewer VGPRs): all slower. Scattered vs contiguous expert reads cost the same (no TLB or fragment-size effect).
+- A faster CPU kernel for the expert pool: the GPU is on the critical path; the pool just waits longer.
+- `HSA_ENABLE_SDMA=0` saves ~2 ms per round but makes the text vary between runs.
+
+## Open gaps
+
+- Decode: the expert kernels run at 18-27 % of HBM bandwidth and are instruction-bound; a per-format rewrite that decodes a 32-weight sub-block per lane from 16-byte loads, sharing grid lookups across columns under 64 VGPRs, is the next idea.
+- Multi-user batch windows cost ~4.6 ms per row: expert weights are not reused across rows that hit the same expert.
+- Prefill: Flash-Next at 512 tokens is 0.53x of an RTX 3060 (expert streaming over PCIe 3.0); 4K-32K is 0.88x. llama.cpp HIP prefill trails Vulkan on dense Q4_K/Q2_K MMQ and the gated-delta-net recurrence.

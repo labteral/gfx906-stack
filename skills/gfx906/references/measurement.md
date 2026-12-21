@@ -1,0 +1,28 @@
+# Measurement on gfx906
+
+## A/B discipline
+
+- Interleave arms (A B A B A B), at least 3 repetitions, report median and range. Record sclk, mclk, power and temperature during each run (`bench/ab_run.sh` does this).
+- Keep one binary and flip switches when possible: two builds of the same source can differ (different defaults tables, different link order).
+- Strata `--stats` costs ~2 % decode; do not compare runs with and without it.
+- Speculative decoding changes the speed with the text: compare at equal acceptance, or force the same continuation with `--spec-follow`.
+- Without `--deterministic`, Strata's decode text can change between runs (stream and queue timing). Use `--deterministic --window-hashes` for parity checks, not for speed.
+- On a shared machine, CPU-heavy jobs (compilers) distort any run that uses the CPU expert pool. Use a lock (`flock /tmp/gfx906-gpu.lock`, then `/tmp/gfx906-cpu.lock`), and pin builds to separate cores with low priority. If a service holds the card, use `serve/gpu-exclusive.sh`.
+
+## Output parity
+
+1. Bitwise: identical window hashes (`bench/whcmp.py`) and identical text.
+2. Not bitwise (different summation order, int8 paths): teacher-forced top-1 agreement over 64 tokens after the prompt, compared with benign changes on the same prompts (`--kv int8` gives 75-93 % on near-tied prompts); KL of the first answer token on `bench/longqa.py` (8K and 17K documents, 20 questions) against the run-to-run noise of the reference; a short quality set (GSM8K, HumanEval, refusals).
+3. Keep any lossy change behind a switch.
+
+## Profiling
+
+- `rocprofv3 --kernel-trace` deadlocks with Strata in rocprofiler-sdk 1.4.1 (fixed upstream by #9984). Working recipe: `DEBUG_HIP_FORCE_GRAPH_QUEUES=1 rocprofv3 --kernel-trace --stats -d OUT -o run --output-format csv -- strata ... --serve`, send the requests, wait until the GPU is idle, then `kill -INT` the engine; the CSVs are written from the signal handler. The variable serializes the graph on one queue (decode -7.5 %): per-kernel durations are valid, overlap is not. `profiling/` in the repository has the scripts and a minimal reproducer.
+- llama.cpp works with rocprofv3 directly.
+- Hardware counters (`rocprofv3 --pmc`) work on microbenchmarks; `bench/tools/` has GEMM, launch-latency, workgroup and memory-layout microbenchmarks.
+
+## Energy
+
+- Sample `hwmon/power1_input` (or `power1_average`) at 4 Hz or faster and integrate; a slow sampler underestimates bursts badly (a 0.25 s reader reported ~55 W for a decode that really drew ~188 W).
+- Only board power is visible inside a VM (no RAPL), so CPU-offloaded runs understate their energy.
+- `bench/serving-power/` has the sweep and the knob script; always restore `power_dpm_force_performance_level=auto` and the default `power1_cap` afterwards.

@@ -6,6 +6,7 @@ Goal: make these cards run modern quantized MoE models well (Qwen4-35B-A3B, Qwen
 
 | Directory | Contents |
 |---|---|
+| `skills/gfx906/` | Agent skill (SKILL.md + references) that teaches a coding agent to set up, validate and optimise inference on gfx906 cards with this repository |
 | `host/` | Passthrough on Proxmox (vfio, vendor-reset, framebuffer) and validation of the Radeon VII |
 | `rocm/` | ROCm for gfx906: `sramecc+` and `sramecc-` objects (TheRock#9127), rocBLAS rebuild |
 | `engines/strata/` | Patch series on top of the Strata commit pinned in `UPSTREAM`, one per change, each measured with A/B and parity |
@@ -66,8 +67,24 @@ Details and methodology are in `docs/`:
 - [Platform: target-ID compatibility (sramecc+ / sramecc-), CI on real hardware, rocprofv3, driver notes](docs/report-stack.md)
 - [Serving and energy: tokens per joule vs power cap and clocks, concurrency with Strata batch slots and llama.cpp -np](docs/report-serving-power.md)
 
+## Use it as an agent skill
+
+`skills/gfx906/` is a skill for coding agents (Claude Code and other agents that read `SKILL.md`). With it, an agent on a machine with a Radeon VII, Radeon Pro VII, MI50 or MI60 knows how to validate the card, pick and build the engine, apply the patch series, serve a model and run measured A/B optimisations, and it knows what was already tried.
+
+```sh
+git clone https://github.com/labteral/gfx906-stack
+mkdir -p ~/.claude/skills
+cp -r gfx906-stack/skills/gfx906 ~/.claude/skills/
+```
+
+Then ask the agent, for example: "I have a Radeon VII; set up Qwen4-35B-A3B and make it as fast as possible."
+
 ## Way of working
 
 - No diverging forks: patches on top of a pinned commit. When moving to a new version the series is rebased and the patches accepted upstream are dropped.
 - Each patch carries its measurement (before, after and repetitions) and the parity test.
 - Whatever is useful to everyone is sent to Strata, llama.cpp or ML-gfx906.
+
+## License
+
+MIT (see `LICENSE`). Patches under `engines/` modify third-party projects and follow their licenses.
