@@ -19,7 +19,7 @@ Tag `phase6-integ` = `df37ca3ca`. Patches are exported to `engines/strata/patche
 | 0032 | W8A8 (`v_dot4`) dense prefill GEMMs by default (`STRATA_GFX906_GEMM=1` for FP16, `=0` for rocBLAS) | no |
 | 0033 | MMVQ: IQ4_XS rows with the activations in LDS, 16 lanes a row (`STRATA_GFX906_IQ4XS_MC=0` off) | yes |
 
-**Build check:** each of 0030-0033 builds the q4_lite engine on its own, and the Flash-Next geometry builds at 0032 and 0033. Final binaries: `<BUILD_DIR>/strata.phase6` (Qwen4, q4_lite) and `strata-flash.phase6` (Flash-Next). How to rebuild and serve them is in `<WORK_DIR>/NOTES-resume.md`, section "FINAL SERVING BINARY".
+**Build check:** each of 0030-0033 builds the q4_lite engine on its own, and the Flash-Next geometry builds at 0032 and 0033. Final binaries: `<BUILD_DIR>/strata.phase6` (Qwen4, q4_lite) and `strata-flash.phase6` (Flash-Next). To rebuild them from source use `docker/strata-gfx906/build.sh` (it applies `engines/strata/patches/` on the pinned upstream commit).
 
 # Bits (Radeon VII, `--deterministic --spec-follow --adapt-every 0`)
 

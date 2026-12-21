@@ -1,4 +1,4 @@
-// poolbench.hip - streaming-read rooflines for the expert pool layout (gfx906 swarm-decode-fusion).
+// poolbench.hip - streaming-read rooflines for the expert pool layout (gfx906).
 //
 //   poolbench [reps=200]
 //
