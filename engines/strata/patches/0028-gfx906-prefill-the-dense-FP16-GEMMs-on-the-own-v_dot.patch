@@ -1,0 +1,160 @@
+From 6b2b126758dcb3e66dc48786f0ab7714e23cadc4 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 08:48:02 +0000
+Subject: [PATCH 28/29] gfx906 prefill: the dense FP16 GEMMs on the own v_dot2
+ kernel (not bitwise; STRATA_GFX906_GEMM=0 to turn off, =2 for W8A8)
+
+Gemm::f16 on gfx906 takes gfx906_gemm.hip.h for products of 1024 or more
+rows of X (STRATA_GFX906_GEMM_MIN_T): the dense projections of long prompt
+chunks, including the BF16 products 0015 routes through FP16.  Per-expert
+products, short prompts and decode stay on rocBLAS.
+- STRATA_GFX906_GEMM=1 (default): FP16 v_dot2 kernel, products with 1024+
+  output columns (STRATA_GFX906_GEMM_MIN_N; the narrow ones are faster on
+  rocBLAS).  Not bitwise rocBLAS (another FP32 summation order), deterministic.
+- STRATA_GFX906_GEMM=2 (opt-in, lossy): W8A8, weight and activations rounded
+  to int8 with per-row scales (int8 copies in a buffer grown on demand,
+  activations in slices of 16 MiB), every product of 1024+ rows.
+- STRATA_GFX906_GEMM=0: rocBLAS as before.
+
+Bench mode (--prefill auto / auto:16384, INT8 KV, 16 new tokens), Radeon VII,
+prompt tok/s, 2 interleaved runs per arm (0 / 1 / 2):
+  Flash-Next Q2_0, 4K:     563, 566 / 600, 600 (+6.5 %) / 704, 703 (+24.6 %)
+  Flash-Next Q2_0, 32K:    616, 617 / 664, 664 (+7.6 %) / 800, 800 (+29.8 %)
+  Qwen4 GSQ-RCO IQ2_S, 4K: 1035, 1042 / 1096, 1096 (+5.5 %) / 1290, 1302 (+24.8 %)
+  Qwen4 GSQ-RCO IQ2_S, 32K: 1107, 1109 / 1173, 1174 (+6.0 %) / 1407, 1409 (+27.1 %)
+  Qwen4 UD-IQ4_XS, 4K:     1034, 1037 / 1090, 1097 (+5.7 %) / 1279, 1274 (+23.3 %)
+
+Decode is untouched: no decode product reaches 1024 rows; --window-hashes
+of the 62-token prompt, 256 tokens, --deterministic (IQ2_S) are identical in
+all three modes (8ba27ecc).  Teacher-forced argmax agreement over 64 tokens
+after the 4K prompt, against mode 0: Flash 59/66 (mode 1), 55/66 (mode 2);
+IQ2_S 49/65 (mode 1), 48/66 (mode 2); mode 2 against mode 1: 59/66 and
+51/65.  These synthetic code prompts are near-tied: a pure change of the
+FP32 summation order (mode 1) already moves them that much.
+---
+ engine/include/strata/prefill/gemm.hpp |  4 ++
+ engine/src/prefill/gemm.cu             | 79 ++++++++++++++++++++++++++
+ 2 files changed, 83 insertions(+)
+
+diff --git a/engine/include/strata/prefill/gemm.hpp b/engine/include/strata/prefill/gemm.hpp
+index 08c07ed05..5f457acdd 100644
+--- a/engine/include/strata/prefill/gemm.hpp
++++ b/engine/include/strata/prefill/gemm.hpp
+@@ -141,6 +141,10 @@ private:
+     const uint16_t* unpad_x(const uint16_t* X, int64_t T, int64_t K, int64_t ldx);
+     uint16_t* unpadded_x_ = nullptr;
+     int64_t unpadded_x_elems_ = 0;
++    // gfx906 W8A8 prompt GEMM (STRATA_GFX906_GEMM=2): int8 copies of the weight and of an activation slice with their
++    // per-row scales (gemm.cu, gfx906_gemm_f16), grown on demand, never shrunk
++    void* g906_buf_ = nullptr;
++    size_t g906_bytes_ = 0;
+     void* mmq_ctx_ = nullptr;
+     void* mmq_buf_ = nullptr;
+     bool mmq_failed_ = false;
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index 39247dd75..9c645eabe 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -767,6 +767,7 @@ Gemm::~Gemm() {
+     if (tc_w_) cudaFree(tc_w_);
+     if (tc_x_) cudaFree(tc_x_);
+     if (unpadded_x_) cudaFree(unpadded_x_);
++    if (g906_buf_) cudaFree(g906_buf_);
+     if (!external_) {
+         if (scratch_) cudaFree(scratch_);
+         if (workspace_) cudaFree(workspace_);
+@@ -1330,6 +1331,81 @@ void Gemm::bf16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64
+     STRATA_ABSORB_HIPBLAS_STICKY("cublasGemmEx");
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++// gfx906 (Vega 20: no matrix cores) - the prompt's FP16 products on gfx906_gemm.hip.h instead of rocBLAS
++// (rocBLAS's best Tensile kernels, Cijk_..._HSS_MT128x64x16, run these shapes at 10-11.5 TFLOPS):
++//   STRATA_GFX906_GEMM=1 (default): FP16 x FP16 on v_dot2_f32_f16 with FP32 sums, a 256 x 128 output tile per
++//     256-thread workgroup (16 x 8 outputs a thread), K in steps of 32 through double-buffered LDS: 13-14.7 TFLOPS
++//     on the wide shapes (x1.25-1.31, pgemm_bench).  Not bitwise rocBLAS (each output is one FP32 v_dot2 chain over K
++//     in order); deterministic.  Wide products only (N >= STRATA_GFX906_GEMM_MIN_N = 1024 output columns); the narrow
++//     ones stay with rocBLAS, faster there.
++//   STRATA_GFX906_GEMM=2: W8A8 on v_dot4_i32_i8: the weight and the activations rounded to int8 with one scale per
++//     row (symmetric, amax / 127), int32 sums over all of K, scaled once at the end: 24-30 TOPS (x2.4-2.7).  Lossy
++//     (relative RMS error ~5e-3 on uniform data), every product of STRATA_GFX906_GEMM_MIN_T+ rows.
++//   STRATA_GFX906_GEMM=0: rocBLAS as before.
++// Products of fewer than STRATA_GFX906_GEMM_MIN_T = 1024 rows (decode, short prompts, the per-expert products) keep rocBLAS.
++#include "gfx906_gemm.hip.h"
++namespace {
++int gfx906_gemm_mode() {
++    static const int mode = [] { const char* v = std::getenv("STRATA_GFX906_GEMM"); return v ? std::atoi(v) : 1; }();
++    return mode;
++}
++bool gfx906_gemm_f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64_t N, int64_t K, int64_t ldy,
++                     float beta, void* stream, void*& buf, size_t& buf_bytes) {
++    const int mode = gfx906_gemm_mode();
++    static const int64_t min_t = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_T"); return v ? std::atoll(v) : 1024ll; }();
++    static const int64_t min_n = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_N"); return v ? std::atoll(v) : 1024ll; }();
++    if (mode <= 0 || T < min_t || K < 32 || (K & 31) != 0 || (N & 3) != 0 || (ldy & 3) != 0 ||
++        (beta != 0.0f && beta != 1.0f) || T > INT_MAX || N > INT_MAX || K > INT_MAX || ldy > INT_MAX)
++        return false;
++    if ((((uintptr_t) X | (uintptr_t) W | (uintptr_t) Y) & 15) != 0) return false;
++    hipStream_t st = (hipStream_t) stream;
++    static std::atomic<bool> said{false};
++    if (!said.exchange(true))
++        std::fprintf(stderr, "strata prefill: gfx906 GEMM mode %d (%s) for products of %lld+ rows "
++                             "(STRATA_GFX906_GEMM=0: rocBLAS)\n", mode, mode == 2 ? "W8A8 v_dot4, per-row scales" : "FP16 v_dot2",
++                     (long long) min_t);
++    if (mode == 2 && beta == 0.0f && (K & 63) == 0 && N >= 4) {
++        // int8 weight + N scales, then X in slices of up to 16 MiB of int8 + their scales
++        const int64_t rows = std::max<int64_t>(1, std::min<int64_t>(T, (16ll << 20) / K));
++        const auto up = [](size_t v) { return (v + 255) & ~(size_t) 255; };
++        const size_t w_off = 0, sw_off = up((size_t) N * K), x_off = sw_off + up((size_t) N * 4),
++                     sx_off = x_off + up((size_t) rows * K), need = sx_off + up((size_t) rows * 4);
++        bool ok = true;
++        if (buf_bytes < need) {
++            (void) hipStreamSynchronize(st);   // an earlier product on this stream may still read the old buffer
++            if (buf) (void) hipFree(buf);
++            buf = nullptr;
++            buf_bytes = 0;
++            if (hipMalloc(&buf, need) == hipSuccess) buf_bytes = need;
++            else { (void) hipGetLastError(); buf = nullptr; ok = false; }
++        }
++        if (ok) {
++            uint8_t* b = (uint8_t*) buf;
++            int8_t* wq = (int8_t*) (b + w_off);
++            float* sw = (float*) (b + sw_off);
++            int8_t* xq = (int8_t*) (b + x_off);
++            float* sx = (float*) (b + sx_off);
++            ok = gfx906_gemm::quantize<0>(W, (int) N, (int) K, wq, sw, st) == hipSuccess;
++            for (int64_t t0 = 0; ok && t0 < T; t0 += rows) {
++                const int64_t n = std::min<int64_t>(rows, T - t0);
++                ok = gfx906_gemm::quantize<0>(X + t0 * K, (int) n, (int) K, xq, sx, st) == hipSuccess &&
++                     gfx906_gemm::launch_i8<8, 8, 0>(xq, sx, wq, sw, Y + t0 * ldy, (int) n, (int) N, (int) K, (int) ldy,
++                                                    st) == hipSuccess;
++            }
++            if (ok) return true;
++            // a launch failed part-way: the FP16 kernels below rewrite every row (beta = 0)
++        }
++    }
++    if (N < min_n) return false;
++    const hipError_t e = beta == 0.0f
++        ? gfx906_gemm::launch<16, 8, 0, false>(X, W, Y, (int) T, (int) N, (int) K, (int) ldy, st)
++        : gfx906_gemm::launch<16, 8, 0, true>(X, W, Y, (int) T, (int) N, (int) K, (int) ldy, st);
++    return e == hipSuccess;
++}
++}  // namespace
++#endif
++
+ void Gemm::f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64_t N, int64_t K, int64_t ldy,
+                float beta) {
+     if (T <= 0 || N <= 0) return;
+@@ -1345,6 +1421,9 @@ void Gemm::f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64_
+         return;
+     }
+ #endif
++#if defined(STRATA_HIP_GFX906)
++    if (gfx906_gemm_f16(X, W, Y, T, N, K, ldy, beta, stream_, g906_buf_, g906_bytes_)) return;
++#endif
+ #if defined(__HIPCC__)
+     if (f16_io_ && beta == 0.0f) { f16_inplace(X, W, Y, T, N, K, ldy); return; }
+ #endif
+-- 
+2.53.0
+

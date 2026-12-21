@@ -1,0 +1,194 @@
+From b1e8b6ec75eec8213c29acccbbf2b0273a66686a Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 13:59:02 +0000
+Subject: [PATCH 25/29] gfx906 hc read: the norm in the same launch as the down
+ and the up (bitwise)
+
+gr_read_one_kernel now also runs gr_norm_split_fast_kernel's (token, stream) blocks: they hold the lowest
+tickets and count themselves done; the staged-down blocks load their first weight chunks, wait for every
+norm block (xn, rs), then stage and reduce exactly as before; the up blocks wait for the down blocks as in
+the previous commit. A block only waits on lower tickets (already running blocks). Four counters, reset by
+the last up block. The hyper-connection read is one launch instead of three (two before this commit), and
+the down's and up's weight loads overlap the stage before them.
+Radeon VII, Qwen4-35B-A3B IQ2_S, every expert in VRAM: 4-token verify graph 864 -> 784 nodes (1249 before
+the series, -37 %); --window-hashes identical under --deterministic (8d028ea4).
+Decode, bench mode, interleaved 3 reps, median [range]: previous commit (two launches) 135.0 [134.8-135.6],
+this commit with STRATA_GFX906_GR_ONE=0 (three launches) 135.5 [134.7-135.9], this commit 137.5
+[137.4-138.1] tok/s (+1.9 % over the previous commit, every rep higher).
+---
+ engine/include/strata/kernels/fused_gr.hpp |  2 +-
+ engine/src/kernels/cuda/fused_gr.cu        | 70 ++++++++++++++--------
+ 2 files changed, 46 insertions(+), 26 deletions(-)
+
+diff --git a/engine/include/strata/kernels/fused_gr.hpp b/engine/include/strata/kernels/fused_gr.hpp
+index 480cee768..849f12577 100644
+--- a/engine/include/strata/kernels/fused_gr.hpp
++++ b/engine/include/strata/kernels/fused_gr.hpp
+@@ -47,7 +47,7 @@ struct FusedGrArgs {
+     /// bytes native_quantize_q8_1 would write); q8_cnt = n_embd / 32 zeroed counters owned by the caller (token 0's)
+     uint8_t* q8_mixed = nullptr;
+     unsigned* q8_cnt = nullptr;
+-    // gfx906 STRATA_GFX906_GR_ONE: three zeroed device counters (left zero by each launch) for the one-launch read; null:
++    // gfx906 STRATA_GFX906_GR_ONE: four zeroed device counters (left zero by each launch) for the one-launch read; null:
+     // the read keeps its separate launches
+     unsigned* one_cnt = nullptr;
+     /// STRATA_HC_Q8: non-null when w_down / w_up hold int8 codes (same [row][col] layout) with one fp32 scale per
+diff --git a/engine/src/kernels/cuda/fused_gr.cu b/engine/src/kernels/cuda/fused_gr.cu
+index a79fa77fd..72ba315e3 100644
+--- a/engine/src/kernels/cuda/fused_gr.cu
++++ b/engine/src/kernels/cuda/fused_gr.cu
+@@ -1228,12 +1228,12 @@ __global__ void __launch_bounds__(THREADS) gr_norm_split_kernel(GrMulti m) {
+ // thread's own sum of squares ascends in k; the warp sum, part[] sum and rsqrt are the kernel's), so rs and xn are
+ // bitwise the same; what goes is the loop's one-iteration-at-a-time loads and the second pass that read xn back from
+ // global memory (a write, a barrier, a read: two memory latencies).
+-__global__ void __launch_bounds__(THREADS) gr_norm_split_fast_kernel(GrMulti m) {
++__device__ __forceinline__ void gr_norm_split_fast_body(const GrMulti& m, const int bx, const int by) {
+     __shared__ float part[WARPS];
+     __shared__ float s_rs;
+-    const FusedGrArgs& a = m.a[blockIdx.x];
+-    const int c = blockIdx.y;
+-    float* xn = m.xn + (size_t) blockIdx.x * D;
++    const FusedGrArgs& a = m.a[bx];
++    const int c = by;
++    float* xn = m.xn + (size_t) bx * D;
+     const int t = threadIdx.x, lane = t & 31, warp = t >> 5;
+     const float gw = a.apply ? 2.0f * sigmoidf_(a.inj_prev[c] / (float) HC) : 0.0f;
+     // the thread's float4 of stream c: i = 4 t + 1024 k in [c N, (c + 1) N), ascending k; N / 1024 = 2.5 -> at most 3
+@@ -1282,6 +1282,9 @@ __global__ void __launch_bounds__(THREADS) gr_norm_split_fast_kernel(GrMulti m)
+             *reinterpret_cast<float4*>(xn + t * 4 + (k0 + j) * THREADS * 4) =
+                 make_float4(r[j].x * rs, r[j].y * rs, r[j].z * rs, r[j].w * rs);
+ }
++__global__ void __launch_bounds__(THREADS) gr_norm_split_fast_kernel(GrMulti m) {
++    gr_norm_split_fast_body(m, (int) blockIdx.x, (int) blockIdx.y);
++}
+ 
+ #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800 && !defined(__HIPCC__)
+ #define STRATA_GR_CP_ASYNC 1
+@@ -1413,7 +1416,8 @@ __global__ void __launch_bounds__(THREADS) gr_down_staged_kernel(GrMulti m) {
+ // parameters and the inactive warps' early return turned into a branch (gr_read_one_kernel needs every thread at its
+ // counter): the same tiles, dots, order and epilogue.
+ template <int MAX_T>
+-__device__ __forceinline__ void gr_down_staged_body(const GrMulti& m, const int bx, const int by, float4* hbuf) {
++__device__ __forceinline__ void gr_down_staged_body(const GrMulti& m, const int bx, const int by, float4* hbuf,
++                                                    unsigned* wait_cnt = nullptr, unsigned wait_target = 0) {
+     const int t = threadIdx.x, lane = t & 31, warp = t >> 5;
+     const int T = MAX_T;
+     const int k0 = by * MAX_T;
+@@ -1431,6 +1435,12 @@ __device__ __forceinline__ void gr_down_staged_body(const GrMulti& m, const int
+ #pragma unroll
+         for (int q = 0; q < HQ; ++q) wv[q] = __ldg(w4 + lane + 32 * q);
+     }
++    if (wait_cnt != nullptr) {   // gr_read_one_kernel: xn comes from the norm blocks of the same launch
++        if (threadIdx.x == 0)
++            while (__hip_atomic_load(wait_cnt, __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT) < wait_target) __builtin_amdgcn_s_sleep(1);
++        __syncthreads();
++        __threadfence();
++    }
+     stage_htile(m, T, 0, hbuf, t, k0);
+     cp_async_commit();
+     stage_htile(m, T, 1, hbuf + buf_f4, t, k0);
+@@ -1598,7 +1608,7 @@ __global__ void __launch_bounds__(THREADS) gr_norm_fast_kernel(GrMulti m);   //
+ __global__ void __launch_bounds__(THREADS) gr_up_fast_kernel(GrMulti m);
+ #if defined(STRATA_HIP_GFX906)
+ template <int TG>
+-__global__ void __launch_bounds__(THREADS) gr_read_one_kernel(GrMulti m, unsigned* cnt, int n_down, int n_up);
++__global__ void __launch_bounds__(THREADS) gr_read_one_kernel(GrMulti m, unsigned* cnt, int n_norm, int n_down, int n_up);
+ bool gr_one_on();
+ #endif
+ }  // namespace
+@@ -1882,7 +1892,7 @@ void launch_multi(const GrMulti& m, int variant, cudaStream_t st, unsigned long
+     const int n_tok = m.T;
+     const bool q8w = m.a[0].s_down != nullptr;   // STRATA_HC_REQ8: w_down / w_up hold int8 codes
+ #if defined(STRATA_HIP_GFX906)
+-    // gfx906 (STRATA_GFX906_GR_ONE): the staged down and the up in one launch (gr_read_one_kernel) after the norm kernel
++    // gfx906 (STRATA_GFX906_GR_ONE): the norm, the staged down and the up in one launch (gr_read_one_kernel)
+     static const bool nd_no_multi = [] { const char* no = std::getenv("STRATA_NO_MULTI_GR"); return no != nullptr && no[0] != '\0' && no[0] != '0'; }();
+     int ndt = 0;
+     if (variant >= kHcStaged && !q8w && !nd_no_multi && gr_one_on() && m.a[0].one_cnt != nullptr && norm_fast_on() &&
+@@ -1894,17 +1904,16 @@ void launch_multi(const GrMulti& m, int variant, cudaStream_t st, unsigned long
+         }
+     }
+     if (ndt > 0) {
+-        gr_norm_split_fast_kernel<<<dim3((unsigned) n_tok, HC), THREADS, 0, st>>>(m);
+-        if (stamp_buf) gpu_stamp(stamp_buf, stamp_i0, (void*) st);
++        const int n_norm = n_tok * HC;   // the norm's (token, stream) blocks ride in the same launch
+         const int n_down = (DOWN_BLOCKS + 1) * (n_tok / ndt), n_up = UPM_BLOCKS;
+         size_t sm = (size_t) ndt * 2 * H_TILE * sizeof(float);
+         const size_t sm_up = (size_t) (kFusedGrMaxT * LR + kFusedGrMaxT * HC * UPM_COLS) * sizeof(float);
+         if (sm < sm_up) sm = sm_up;
+-        unsigned* cnt = m.a[0].one_cnt;   // three zeroed counters (each launch leaves them zero)
+-        if (ndt == 1) gr_read_one_kernel<1><<<n_down + n_up, THREADS, sm, st>>>(m, cnt, n_down, n_up);
+-        else if (ndt == 2) gr_read_one_kernel<2><<<n_down + n_up, THREADS, sm, st>>>(m, cnt, n_down, n_up);
+-        else gr_read_one_kernel<3><<<n_down + n_up, THREADS, sm, st>>>(m, cnt, n_down, n_up);
+-        if (stamp_buf) gpu_stamp(stamp_buf, stamp_i0 + 1, (void*) st);
++        unsigned* cnt = m.a[0].one_cnt;   // four zeroed counters (each launch leaves them zero)
++        if (ndt == 1) gr_read_one_kernel<1><<<n_norm + n_down + n_up, THREADS, sm, st>>>(m, cnt, n_norm, n_down, n_up);
++        else if (ndt == 2) gr_read_one_kernel<2><<<n_norm + n_down + n_up, THREADS, sm, st>>>(m, cnt, n_norm, n_down, n_up);
++        else gr_read_one_kernel<3><<<n_norm + n_down + n_up, THREADS, sm, st>>>(m, cnt, n_norm, n_down, n_up);
++        if (stamp_buf) { gpu_stamp(stamp_buf, stamp_i0, (void*) st); gpu_stamp(stamp_buf, stamp_i0 + 1, (void*) st); }
+         strata::dispatch::kernel(strata::dispatch::kHc, variant, 0, N, n_tok, n_tok);
+         return;
+     }
+@@ -2277,22 +2286,32 @@ __global__ void __launch_bounds__(THREADS) gr_up_fast_kernel(GrMulti m) {
+     if (m.a[0].q8_mixed != nullptr) gr_q8_tail(m, d0);   // S26 STRATA_QFUSE, as gr_up_multi_kernel
+ }
+ #if defined(STRATA_HIP_GFX906)
+-// gfx906 (STRATA_GFX906_GR_ONE, default on): the hyper-connection read's down and up in ONE launch.  Each block
+-// takes a ticket (cnt[0]); tickets 0 .. n_down - 1 run gr_down_staged_body (the down and inject rows of a token group, after the norm kernel) and count themselves done in cnt[1]; the others run gr_up_fast_kernel for up block (ticket - n_down): its
+-// weights and the R / w_norm / bo_prev / inj_prev values are loaded first, THEN thread 0 waits until every down block is
+-// done (they hold the lower tickets, so they are already running: no block waits on one that is not scheduled), and the
+-// block reads rs and lo (volatile, after a fence) and goes on exactly as gr_up_fast_kernel.  The last up block resets the
+-// three counters.  The same arithmetic in the same order as the two launches: the same bits; one launch and one gap fewer,
+-// and the up weights' load latency is hidden behind the down.
++// gfx906 (STRATA_GFX906_GR_ONE, default on): the whole hyper-connection read (norm, staged down, up) in ONE launch.
++// Each block takes a ticket (cnt[0]).  Tickets 0 .. n_norm - 1 run gr_norm_split_fast_kernel's (token, stream) block and
++// count themselves in cnt[3]; the next n_down run gr_down_staged_kernel's body (the same tiles, dots and order): they load
++// their first weight chunks, wait until every norm block is done (xn and rs), then go on and count themselves in cnt[1];
++// the rest run gr_up_fast_kernel for up block (ticket - n_norm - n_down): weights and R / w_norm / bo_prev / inj_prev
++// loaded first, then a wait for every down block, then rs and lo (volatile, after a fence) and the kernel's own code.
++// A block only waits on lower tickets, whose blocks are already running: no wait on an unscheduled block.  The last up
++// block resets the four counters.  The same arithmetic in the same order as the three launches: the same bits; two
++// launches and two gaps fewer per read, and the down / up weight loads overlap the stage before them.
+ template <int TG>
+-__global__ void __launch_bounds__(THREADS) gr_read_one_kernel(GrMulti m, unsigned* cnt, int n_down, int n_up) {
++__global__ void __launch_bounds__(THREADS) gr_read_one_kernel(GrMulti m, unsigned* cnt, int n_norm, int n_down, int n_up) {
+     extern __shared__ __align__(16) float4 dyn[];
+     __shared__ int s_ticket;
+     if (threadIdx.x == 0) s_ticket = (int) atomicAdd(&cnt[0], 1u);
+     __syncthreads();
+-    const int tk = s_ticket;
++    int tk = s_ticket;
++    if (tk < n_norm) {   // gr_norm_split_fast_kernel's block (token tk / HC, stream tk % HC)
++        gr_norm_split_fast_body(m, tk / HC, tk % HC);
++        __threadfence();
++        __syncthreads();
++        if (threadIdx.x == 0) atomicAdd(&cnt[3], 1u);
++        return;
++    }
++    tk -= n_norm;
+     if (tk < n_down) {
+-        gr_down_staged_body<TG>(m, tk % (DOWN_BLOCKS + 1), tk / (DOWN_BLOCKS + 1), dyn);
++        gr_down_staged_body<TG>(m, tk % (DOWN_BLOCKS + 1), tk / (DOWN_BLOCKS + 1), dyn, &cnt[3], (unsigned) n_norm);
+         __threadfence();
+         __syncthreads();
+         if (threadIdx.x == 0) atomicAdd(&cnt[1], 1u);
+@@ -2302,7 +2321,7 @@ __global__ void __launch_bounds__(THREADS) gr_read_one_kernel(GrMulti m, unsigne
+     float (*g)[HC][UPM_COLS] = reinterpret_cast<float (*)[HC][UPM_COLS]>(reinterpret_cast<float*>(dyn) + kFusedGrMaxT * LR);
+     const int t = threadIdx.x, j = t & 7, grp = t >> 3;
+     const int T = m.T;
+-    const int d0 = (tk - n_down) * UPM_COLS;
++    const int d0 = (tk - n_down) * UPM_COLS;   // (tk already less n_norm)
+     constexpr int TM = (LR / 8 - 32) / 8;
+     uint4 w[2][4 + TM + (TM == 0)];
+     float rv[2] = {0.0f, 0.0f}, wn[2] = {0.0f, 0.0f}, rsc[2] = {0.0f, 0.0f}, bo[2] = {0.0f, 0.0f}, ip[2] = {0.0f, 0.0f};
+@@ -2388,6 +2407,7 @@ __global__ void __launch_bounds__(THREADS) gr_read_one_kernel(GrMulti m, unsigne
+     if (threadIdx.x == 0 && atomicAdd(&cnt[2], 1u) == (unsigned) (n_up - 1)) {
+         atomicExch(&cnt[1], 0u);
+         atomicExch(&cnt[2], 0u);
++        atomicExch(&cnt[3], 0u);
+         atomicExch(&cnt[0], 0u);
+     }
+ }
+-- 
+2.53.0
+

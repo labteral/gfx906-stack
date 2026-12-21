@@ -1,0 +1,46 @@
+From 5e6bafca907b9d55581f61cb27e4533fb0d0371d Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 13:59:02 +0000
+Subject: [PATCH 26/29] gfx906: batch windows keep their rows themselves by
+ default (STRATA_BATCH_SELF_COMMIT, bitwise)
+
+STRATA_BATCH_SELF_COMMIT (an existing opt-in: a batch window whose rows are each another slot's one token
+advances the GDN states and conv histories inside the window graph, and no commit graph runs after it) is
+on by default on gfx906; STRATA_BATCH_SELF_COMMIT=0 turns it off, and a requested STRATA_PIPED_MTP keeps
+setting it to 0 in main() as before.
+Radeon VII, Qwen4-35B-A3B GSQ-RCO IQ2_S, server "parallel": 8 (--batch 8), 8 concurrent temperature-0
+chats of 256 tokens: under STRATA_DETERMINISTIC=1 the same eight answers with and without it; the
+commit graph's 5.1 ms per window goes (50.2 -> 47.5 ms per window of 7.8 rows), aggregate 132.4 ->
+138.7 tok/s (+4.8 %). Single-request decode is not affected (no batch windows).
+---
+ engine/src/core/verify.cpp | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+index aad07acd0..3ef14df28 100644
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -397,7 +397,20 @@ const bool g_no_batch_kv = env_on("STRATA_NO_BATCH_KV_STEP");   // #783 PR-d: pe
+ // same rows, the PLE histories are put back to the window's own snapshot.
+ // Read at the first use, not at program start: the engine sets the Windows gfx1151 parallel-request defaults (arch_defaults.cpp) in main(),
+ // after namespace-scope constants are initialised, so a constant here would never see them.
++#if defined(STRATA_HIP_GFX906)
++// gfx906: on by default (STRATA_BATCH_SELF_COMMIT=0 turns it off; a requested STRATA_PIPED_MTP sets it to 0 in main()).
++// Radeon VII, Qwen4-35B-A3B IQ2_S, --batch 8 with 8 concurrent temperature-0 chats: under STRATA_DETERMINISTIC=1 the same
++// eight answers with and without it; the commit graph's 5.1 ms per window goes, aggregate 132.4 -> 138.7 tok/s
++bool batch_self_commit_on() {
++    static const bool v = [] {
++        const char* e = std::getenv("STRATA_BATCH_SELF_COMMIT");
++        return e == nullptr || (e[0] != 0 && e[0] != '0');
++    }();
++    return v;
++}
++#else
+ bool batch_self_commit_on() { static const bool v = env_on("STRATA_BATCH_SELF_COMMIT"); return v; }
++#endif
+ #define g_batch_self_commit (batch_self_commit_on())
+ // STRATA_QSA_SLOTS=1 (opt-in): in a batch window, a QSA layer's block scores, top-k and attention run as one launch
+ // each over the window's rows (up to 8 per launch, each row reading its own slot's indexer keys and K/V) instead of
+-- 
+2.53.0
+

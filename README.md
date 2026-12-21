@@ -26,7 +26,7 @@ Goal: make these cards run modern quantized MoE models well (Qwen4-35B-A3B, Qwen
 
 ## Current results
 
-One Radeon Pro VII (16 GB HBM2), Strata v0.2.31 with patches 0001-0020 ("own build"; Flash-Next and DeepSeek rows were measured with 0001-0007) against the released image (engine 0.1.80). Decode in tok/s, single user.
+One Radeon Pro VII (16 GB HBM2), Strata v0.2.31 with patches 0001-0029 ("own build"; Flash-Next and DeepSeek rows were measured with 0001-0007) against the released image (engine 0.1.80). Decode in tok/s, single user.
 
 | Model | Harness | Image | Own build | Reference | Output |
 |---|---|---:|---:|---|---|
@@ -38,6 +38,7 @@ One Radeon Pro VII (16 GB HBM2), Strata v0.2.31 with patches 0001-0020 ("own bui
 | DeepSeek-V4.1-Flash Mix-128G (experts on the CPU) | 256 tokens | llama.cpp 6.1 | strata-dsv41 (gfx906 port) 13.1 | RTX 3090 strata-dsv41: 13.5 | - |
 
 - Phase 3 (server, single-RTX-3060 protocol at 512 / 4K / 32K): Flash-Next Q2_0 decode 58.6 / 57.4 / 52.4 tok/s against 44.6 / 42.9 / 41.8 on one RTX 3060 (+31-37 %); prefill 150 / 491 / 528 against 418 / 882 / 981. Qwen4 UD-IQ4_XS prefill 447 / 915 / 920 and IQ2_S 464 / 915 / 943 tok/s with the int8 expert paths (0017, 0018: not bitwise, switchable).
+- Phase 5 (Radeon VII, patches 0021-0029, decode bitwise against 0020): Qwen4 GSQ-RCO IQ2_S decode 133.4 -> 137.9 tok/s, UD-IQ4_XS 112.4 -> 114.0; prefill +5-7 % at 4K and 32K on Qwen4 and +10 % on Flash-Next Q2_0 (620 / 679 tok/s at 4K / 32K) with the own FP16 GEMM. The opt-in W8A8 path (`STRATA_GFX906_GEMM=2`) adds +23-30 % prompt speed and is not on by default until its long-prompt quality is measured.
 - Phase 4 (Radeon VII): short-prompt prefill on Flash-Next Q2_0 rises from 176 to 260 tok/s at 512 tokens and on Qwen4 UD-IQ4_XS from 437 to about 590 (experts used by few tokens are computed on the CPU instead of being copied over PCIe 3.0; `STRATA_PREFILL_CPU_SHARE=0` disables it). Single-RTX-3060 protocol on Flash-Next Q2_0 at 512 / 4K / 32K: decode 56.0 / 58.9 / 53.0 tok/s against 44.6 / 42.9 / 41.8; prefill 224 / 565 / 616 against 418 / 882 / 981. Long-document QA (8K and 17K tokens, 20 questions): 20/20 correct, KL against the community image within its own run-to-run noise.
 - Correction: patches 0017 and 0018 also change the path of short prompts (window hashes differ from the image; top-1 agreement 92-93 %, the same range as `--kv int8`). Their switches `STRATA_GFX906_I8_Q4K=0` and `STRATA_GFX906_I8_IQDOWN=0` restore the bitwise image behaviour.
 - Prefill: Qwen4 32K prompt 426 -> 811 tok/s with `--prefill auto:16384` and patch 0015 (long-prompt BF16 GEMMs through FP16; not bitwise, top-1 agreement 61/64 after a 32K prompt). On Flash-Next Q2_0 the RTX 3060 still wins prefill by 2-3x (418 / 882 / 981 against 148-152 / 431 / 459 tok/s at 512 / 4096 / 32768 tokens): gfx906 has no tensor cores.
@@ -54,6 +55,9 @@ Details and methodology are in `docs/`:
 - [llama.cpp on gfx906: HIP vs Vulkan, MoE expert MMVQ patch, single-RTX-3060 references](docs/report-llamacpp.md)
 - [Phase 3: int8 prefill for IQ4_XS and IQ2/IQ3 experts, QSA attention defaults, CPU pool analysis](docs/report-phase3-gfx906.md)
 - [Phase 4: prefill CPU share on gfx906, long-document quality check, Radeon VII vs Radeon Pro VII](docs/report-phase4-gfx906.md)
+- [Phase 5: integration of decode kernel fusion and the own prefill GEMM (patches 0021-0029)](docs/report-phase5-gfx906.md)
+- [Decode kernel fusion: 1249 -> 784 graph nodes per verify window, bitwise](docs/report-decode-fusion.md)
+- [Prefill GEMM for gfx906: FP16 v_dot2 (1.36-1.43x rocBLAS) and opt-in W8A8 v_dot4 (2.5-2.6x)](docs/report-prefill-gemm.md)
 - [Platform: target-ID compatibility (sramecc+ / sramecc-), CI on real hardware, rocprofv3, driver notes](docs/report-stack.md)
 - [Serving and energy: tokens per joule vs power cap and clocks, concurrency with Strata batch slots and llama.cpp -np](docs/report-serving-power.md)
 

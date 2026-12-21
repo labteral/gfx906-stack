@@ -1,0 +1,56 @@
+From ba29a5a2dd7f862701ea66d4f4aff020ed2931dd Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 13:59:02 +0000
+Subject: [PATCH 23/29] gfx906: QSA norm+RoPE and the PLE post-ops in one
+ launch each by default (bitwise)
+
+Two existing opt-in fusions measured bitwise on gfx906 and turned on there:
+- native_qsa_rms_norm_rope (STRATA_NORM_ROPE; =0 turns it off): 40 launches fewer per 4-token window;
+- the PLE post-ops in one pass (STRATA_DF_PLE; =0 turns it off): 25 launches fewer.
+Radeon VII, Qwen4-35B-A3B IQ2_S: --window-hashes identical under --deterministic with and without
+each; 4-token verify graph 1009 -> 944 nodes. Decode, interleaved 3 reps, median [range]:
+134.0 [133.8-134.7] -> 134.8 [134.3-135.7] tok/s (+0.6 %).
+---
+ engine/src/core/verify.cpp             | 6 ++++++
+ engine/src/kernels/cuda/native_rope.cu | 7 ++++++-
+ 2 files changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+index 8685e9369..d25b66e05 100644
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -2185,7 +2185,13 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+             // hyper-connection read's `lo_`, which the read below rewrites.
+             static const bool ple_post_env = [] {
+                 const char* e = std::getenv("STRATA_DF_PLE");
++#if defined(STRATA_HIP_GFX906)
++                // gfx906: on by default (STRATA_DF_PLE=0 turns it off).  Radeon VII, Qwen4-35B-A3B IQ2_S: --window-hashes
++                // identical under --deterministic, 25 launches fewer per 4-token window
++                return e == nullptr || std::atoi(e) != 0;
++#else
+                 return e != nullptr && std::atoi(e) != 0;
++#endif
+             }();
+ #if !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL)
+             const bool ple_post = (ple_batch_kv || (batched && (ple_native_postops_enabled() || tree_rec_))) &&
+diff --git a/engine/src/kernels/cuda/native_rope.cu b/engine/src/kernels/cuda/native_rope.cu
+index 000a3e1ac..51c145770 100644
+--- a/engine/src/kernels/cuda/native_rope.cu
++++ b/engine/src/kernels/cuda/native_rope.cu
+@@ -181,7 +181,12 @@ bool native_norm_rope_usable(int head_dim, int n_rot) {
+     static const bool on = [] {
+         const char* off = std::getenv("STRATA_NO_NORM_ROPE");
+         if (off != nullptr && off[0] != '\0' && off[0] != '0') return false;
+-#if defined(__HIPCC__)
++#if defined(STRATA_HIP_GFX906)
++        // gfx906: on by default (STRATA_NORM_ROPE=0 turns it off).  Radeon VII, Qwen4-35B-A3B IQ2_S, 256-token teacher-forced
++        // run under --deterministic: --window-hashes identical with and without it; 30 launches fewer per 4-token window
++        const char* v = std::getenv("STRATA_NORM_ROPE");
++        return v == nullptr || v[0] == '\0' || v[0] != '0';
++#elif defined(__HIPCC__)
+         const char* v = std::getenv("STRATA_NORM_ROPE");   // AMD: opt in until rope_parity check 6 passes there
+         return v != nullptr && v[0] != '\0' && v[0] != '0';
+ #else
+-- 
+2.53.0
+

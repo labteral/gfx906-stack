@@ -1,0 +1,664 @@
+From 5ed90ee56d141872284fb110807e0497a3cddb49 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 13:59:01 +0000
+Subject: [PATCH 21/29] gfx906 shared expert: seven launches a layer to two
+ (bitwise)
+
+The Qwen4 shared expert of the verify window ran quantize_q8_1, gate MMVQ, up MMVQ, SwiGLU + q8_1,
+down MMVQ, the one-row gate GEMV and the sigmoid scale: seven launches a layer. On gfx906 now:
+- STRATA_GFX906_SH_REUSE_Q8: the shared expert reads the MoE input's q8_1 image that the FFN-side
+  hyper-connection read already wrote (STRATA_QFUSE, gr_q8_tail: native_quantize_q8_1's bytes) instead
+  of quantizing the same rows again (the shared expert's forked stream starts after that write).
+- STRATA_GFX906_SH_GU: native_shared_gu_swiglu_q8 runs the gate and up rows with the wave kernel's
+  per-row arithmetic (R = 4) into LDS and applies native_swiglu_quantize_q8_1_kernel's SwiGLU and
+  quantizer in the same launch (gfx906_mmvq_bench --shgu: bytes equal at 1-6 columns).
+- STRATA_GFX906_SH_GATE (all-resident windows): the shared gate row rides as one more block in the
+  router projection (bf16_f32_mmvf_multi_aux_g906_kernel, the multi kernel's text), the shared expert
+  skips its gate GEMV and sigmoid scale, and native_moe_combine_multi_gated applies sigmoid(g) in the
+  combine (the same rounded product, then the same add).
+Radeon VII, Qwen4-35B-A3B GSQ-RCO IQ2_S, every expert in VRAM: 4-token verify graph 1249 -> 1049
+nodes; --window-hashes identical under --deterministic (8d028ea4 with and without the switches).
+Decode (bench mode, 62-token prompt, 256 tokens, MTP --spec 4, same binary with the switches off / on,
+interleaved, 3 reps, median [range]): 133.6 [133.5-134.5] -> 133.4 [133.1-133.5] tok/s, within noise
+(an earlier 2-rep series: 131.8 -> 133.9). UD-IQ4_XS (CPU expert pool): window hashes identical
+(b15bb384), round time unchanged.
+---
+ engine/include/strata/core/layer.hpp          |   6 +
+ engine/include/strata/kernels/bf16_gemv.hpp   |   5 +
+ engine/include/strata/kernels/native_mmvq.hpp |   6 +
+ engine/include/strata/kernels/native_moe.hpp  |   5 +
+ engine/src/core/layer.cpp                     |  24 ++++
+ engine/src/core/verify.cpp                    |  37 +++++
+ engine/src/kernels/cuda/native_bf16.cu        | 128 ++++++++++++++++++
+ engine/src/kernels/cuda/native_mmvq.cu        | 102 ++++++++++++++
+ engine/src/kernels/cuda/native_moe.cu         |  21 +++
+ engine/src/kernels/cuda/shared_expert.cu      |  32 ++++-
+ engine/src/kernels/gfx906_mmvq_bench.cpp      |  69 +++++++++-
+ 11 files changed, 428 insertions(+), 7 deletions(-)
+
+diff --git a/engine/include/strata/core/layer.hpp b/engine/include/strata/core/layer.hpp
+index faee28a80..c0242541e 100644
+--- a/engine/include/strata/core/layer.hpp
++++ b/engine/include/strata/core/layer.hpp
+@@ -175,6 +175,12 @@ bool moe_route(const WeightTable& tables, const ModelGeometry& g, int64_t layer,
+ /// The verify window's n tokens routed at once (see layer.cpp); bitwise per token what `moe_route` gives.
+ bool moe_route_window(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k, const MoEBuffers& b,
+                       const float* x, float* logits, int32_t* ids, float* weights, int n, void* stream, std::string& err);
++/// gfx906: moe_route_window's batched path (bitwise the same logits, ids and weights) with the shared expert's gate row
++/// w_sgi computed in the router's projection launch into sg[t] (sg_done; bitwise its own one-row launch).  Returns false
++/// and launches nothing where the batched path does not apply (the caller then routes as before).
++bool moe_route_window_g906(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k, const float* x,
++                           float* logits, int32_t* ids, float* weights, int n, const uint16_t* w_sgi, float* sg,
++                           bool& sg_done, void* stream);
+ 
+ /// The finishing half: the shared expert and the combination.
+ ///
+diff --git a/engine/include/strata/kernels/bf16_gemv.hpp b/engine/include/strata/kernels/bf16_gemv.hpp
+index 19c4207f3..476c1bbb7 100644
+--- a/engine/include/strata/kernels/bf16_gemv.hpp
++++ b/engine/include/strata/kernels/bf16_gemv.hpp
+@@ -66,5 +66,10 @@ void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, f
+ bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* w, float* y, int64_t ldy,
+                                    int64_t n_in, int64_t n_out, int n_tok, const uint16_t* w_aux, float* y_aux,
+                                    int64_t ldy_aux, void* stream);
++/// gfx906: the same pair in ONE launch through the multi kernel's own layout (bitwise both calls where they take
++/// bf16_f32_mmvf_multi_kernel<256, n_tok>: 2-6 rows); false (nothing launched) elsewhere.
++bool bf16_gemv_fp32_mmvf_multi_aux_gfx906(const float* x, int64_t ldx, const uint16_t* w, float* y, int64_t ldy,
++                                          int64_t n_in, int64_t n_out, int n_tok, const uint16_t* w_aux, float* y_aux,
++                                          int64_t ldy_aux, void* stream);
+ 
+ }  // namespace strata::kernels
+diff --git a/engine/include/strata/kernels/native_mmvq.hpp b/engine/include/strata/kernels/native_mmvq.hpp
+index a5a47c99b..5d2b1e931 100644
+--- a/engine/include/strata/kernels/native_mmvq.hpp
++++ b/engine/include/strata/kernels/native_mmvq.hpp
+@@ -158,6 +158,12 @@ void native_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float*
+ /// bitwise the two calls. Returns false (nothing launched) where that is not the case (Q8_0, 2-8 columns only).
+ bool native_mmvq_pair(int ggml_type, const void* w1, const void* w2, const void* x_q8_1, float* y1, float* y2,
+                       int n_in, int n_out, int ncols, void* stream);
++/// gfx906 (wave64 MMVQ build): native_mmvq(gate), native_mmvq(up) and native_swiglu_quantize_q8_1 in ONE launch - the
++/// shared expert's first half.  Writes only the q8_1 image of silu(gate) * up (h_q8_1, ncols x n_ff / 32 blocks), the
++/// bytes the three launches write.  Returns false (nothing launched) where it does not apply (Q8_0 gate and up, n_ff a
++/// multiple of 32, 1-8 columns, STRATA_GFX906_SH_GU=0 turns it off).
++bool native_shared_gu_swiglu_q8(int gate_type, const void* w_gate, int up_type, const void* w_up, const void* x_q8_1,
++                                void* h_q8_1, int n_in, int n_ff, int ncols, void* stream);
+ 
+ // Fork F4 (Eddoursul): 2..4 columns also INTERLEAVED, so one 16-byte load reads a position of every column: CP = 2 (2
+ // columns) or 4 (3-4), zero-padded; nb = n_in / 32 blocks; int32 bm[nb][8][CP] (block-major), int32 pm[8][nb][CP]
+diff --git a/engine/include/strata/kernels/native_moe.hpp b/engine/include/strata/kernels/native_moe.hpp
+index 2bb2923e7..189f6b9a9 100644
+--- a/engine/include/strata/kernels/native_moe.hpp
++++ b/engine/include/strata/kernels/native_moe.hpp
+@@ -34,4 +34,9 @@ void native_moe_combine_multi_hits(const float* hits, const float* weights, cons
+ void native_moe_combine_multi_hits_gated(const float* hits, const float* weights, const float* shared,
+                                          const float* shared_gate, float* output, int64_t n_embd, int64_t k, int n_tok,
+                                          void* stream);
++/// native_moe_combine_multi (no zero-add) with `shared` unscaled and scaled by sigmoid(shared_gate[t]) here: bitwise
++/// shared_expert_multi's sigmoid scale followed by native_moe_combine_multi (gfx906 STRATA_GFX906_SH_GATE).
++void native_moe_combine_multi_gated(const float* parts, const float* weights, const float* shared,
++                                    const float* shared_gate, float* output, int64_t n_embd, int64_t k, int n_tok,
++                                    void* stream);
+ }
+diff --git a/engine/src/core/layer.cpp b/engine/src/core/layer.cpp
+index c94c70bc5..3cc2b88c4 100644
+--- a/engine/src/core/layer.cpp
++++ b/engine/src/core/layer.cpp
+@@ -476,6 +476,30 @@ bool moe_route_window(const WeightTable& tables, const ModelGeometry& g, int64_t
+     router_top10(logits, n, (int) g.n_expert, (int) k, ids, weights, stream);
+     return true;
+ }
++bool moe_route_window_g906(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k, const float* x,
++                           float* logits, int32_t* ids, float* weights, int n, const uint16_t* w_sgi, float* sg,
++                           bool& sg_done, void* stream) {
++    using namespace strata::kernels;
++    sg_done = false;
++    const bool batched = native_bf16_projections && !(native_router_enabled() && g.n_expert == 512 && k == 10) &&
++#ifdef STRATA_Q4_OPT
++                         !(native_router_enabled() && strata::core::q4_router_fast(g.n_expert, k)) &&
++#endif
++                         !std::getenv("STRATA_ROUTE_PER_TOKEN") && !std::getenv("STRATA_ROUTE_PROJ_PER_TOKEN");
++    if (!batched || n < 2 || n > 8) return false;
++    const LayerView v(tables, layer);
++    const WeightRef* w_router = v.get("ffn_gate_inp.weight");
++    if (w_router == nullptr) return false;
++    // moe_route_window's projection (bf16_gemv_fp32_mmvf_cols: one multi launch for n <= 8 columns), with the aux row
++    if (w_sgi != nullptr && sg != nullptr &&
++        bf16_gemv_fp32_mmvf_multi_aux_gfx906(x, g.n_embd, (const uint16_t*) w_router->data, logits, g.n_expert, g.n_embd,
++                                             g.n_expert, n, w_sgi, sg, 1, stream))
++        sg_done = true;
++    else
++        bf16_gemv_fp32_mmvf_cols(x, (const uint16_t*) w_router->data, logits, g.n_embd, g.n_expert, n, stream);
++    router_top10(logits, n, (int) g.n_expert, (int) k, ids, weights, stream);
++    return true;
++}
+ bool moe_shared(const WeightTable& tables, const ModelGeometry& g, int64_t layer, const MoEBuffers& b,                const float* x, void* stream, std::string& err) {    using namespace strata::kernels;    const LayerView v(tables, layer);    const WeightRef* w_ginp = v.get("ffn_gate_inp_shexp.weight");    const WeightRef* w_sgate = v.get("ffn_gate_shexp.weight");    const WeightRef* w_sup = v.get("ffn_up_shexp.weight");    const WeightRef* w_sdown = v.get("ffn_down_shexp.weight");    const char* missing = !w_ginp ? "ffn_gate_inp_shexp.weight" : !w_sgate ? "ffn_gate_shexp.weight"                          : !w_sup ? "ffn_up_shexp.weight" : !w_sdown ? "ffn_down_shexp.weight" : nullptr;    if (missing) { err = v.name(missing) + " is missing"; return false; }
+ // ---- the shared expert.  Its three weights are quantized, so they need their planes.
+ SForm f_gate, f_up, f_down;    if (!sform_of(*w_sgate, f_gate, v.name("ffn_gate_shexp.weight"), err)) return false;    if (!sform_of(*w_sup, f_up, v.name("ffn_up_shexp.weight"), err)) return false;    if (!sform_of(*w_sdown, f_down, v.name("ffn_down_shexp.weight"), err)) return false;    Planes p_gate, p_up, p_down;    if (!plane_ptrs(*w_sgate, v.name("ffn_gate_shexp.weight"), p_gate, err)) return false;    if (!plane_ptrs(*w_sup, v.name("ffn_up_shexp.weight"), p_up, err)) return false;    if (!plane_ptrs(*w_sdown, v.name("ffn_down_shexp.weight"), p_down, err)) return false;
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+index 538bd2ea2..fec7270c9 100644
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -456,6 +456,16 @@ bool batch_self_commits(const int* rows, int S) { return g_batch_self_commit &&
+ // at 8K, ids identical), so the gfx1151 arch table sets STRATA_SH_STREAM=1 on Linux.  On Windows gfx1151 the fork is slower (0.2.7,
+ // Qwen IQ3_S: decode -6.4% with it, ids identical), so there the table leaves it out and this default (off on HIP) applies.
+ // Read on first use, after that table ran.
++#if defined(STRATA_HIP_GFX906)
++bool gfx906_sh_reuse_q8_on() {
++    static const bool on = [] { const char* v = std::getenv("STRATA_GFX906_SH_REUSE_Q8"); return v == nullptr || v[0] != '0'; }();
++    return on;
++}
++bool gfx906_sh_gate_on() {
++    static const bool on = [] { const char* v = std::getenv("STRATA_GFX906_SH_GATE"); return v == nullptr || v[0] != '0'; }();
++    return on;
++}
++#endif
+ bool sh_stream_on() {
+     static const bool on = [] {
+         if (const char* v = std::getenv("STRATA_SH_STREAM")) return v[0] != '0';
+@@ -3515,6 +3525,21 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+             // (route_window_parity).  gfx906: ~3 ms of a ~55 ms verify window on 2x MI50; gfx1201 (R9700, Coder
+             // IQ1_M, --spec 4): the routing 3.34 -> 1.39 ms a window, decode +9%.  STRATA_ROUTE_PER_TOKEN=1 or
+             // STRATA_ROUTE_WIN=0: the per-token calls.
++#if defined(STRATA_HIP_GFX906)
++            // gfx906 (STRATA_GFX906_SH_GATE, default on; all-resident windows): the shared expert's gate row rides in the
++            // router's projection launch (bitwise its own launch), the shared expert skips its gate GEMV and sigmoid scale,
++            // and the combine applies sigmoid(g) to the shared row (native_moe_combine_multi_gated: the same rounded
++            // product, then the same add) - two launches fewer a layer
++            const WeightRef* w_sg = gfx906_sh_gate_on() && ar_on() && shared_expert_native_bf16_enabled()
++                                        ? v.get("ffn_gate_inp_shexp.weight") : nullptr;
++            const uint16_t* w_sgd = (w_sg != nullptr && w_sg->kind == WeightKind::Bf16InF32 && w_sg->data != nullptr)
++                                        ? (const uint16_t*) w_sg->data : nullptr;
++            bool sg_done = false;
++            if (w_sgd != nullptr && moe_route_window_g906(wt, g, l, K, mixed_ + tb * N, logits_ + tb * NE, ids_ + tb * K,
++                                                          w_ + tb * K, n, w_sgd, sh_g_ + tb, sg_done, cs)) {
++                sg_ready = sg_done;
++            } else
++#endif
+             if (!moe_route_window(wt, g, l, K, ss.moe, mixed_ + tb * N, logits_ + tb * NE, ids_ + tb * K, w_ + tb * K, n,
+                                   cs, err))
+                 return false;
+@@ -3634,6 +3659,14 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+                 (size_t) l < strata::kernels::cpu::expert_layout().fmt.size() &&
+                 !strata::kernels::cpu::expert_layout().fmt[(size_t) l].had_gu &&
+                 strata::kernels::shared_expert_w64_tc_enabled();
++#elif defined(STRATA_HIP_GFX906)
++                // gfx906: every window width.  The MoE input's q8_1 image that the FFN-side read wrote (STRATA_QFUSE, gr_q8_tail:
++                // native_quantize_q8_1's bytes) is the shared expert's input too: it reads it instead of quantizing xm again
++                // (one launch fewer a layer, the same bytes).  nat_xq_ is written on cs before the shared expert's fork and is
++                // read-only until the join (a Hadamard-folded layer rewrites it: excluded).  STRATA_GFX906_SH_REUSE_Q8=0: off.
++                gfx906_sh_reuse_q8_on() && q8_ffn && strata::kernels::cpu::expert_layout().native &&
++                (size_t) l < strata::kernels::cpu::expert_layout().fmt.size() &&
++                !strata::kernels::cpu::expert_layout().fmt[(size_t) l].had_gu;
+ #else
+                 false;
+ #endif
+@@ -3938,7 +3971,11 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+         strata::dispatch::notef("combine layer: kind %ld (0 per-token, 1 multi, 2 multi+hits, 3 multi+hits gated)", (long) (sg_gated_[grp] ? 3 : hits_in_combine ? 2 : (dec_batch && n > 1 && native_moe_combine_enabled()) ? 1 : 0));
+         if (sg_gated_[grp]) {   // STRATA_LFUSE: the shared expert's gate was not applied: the combine applies it (all rows are hits)
+             try {
++#if defined(STRATA_HIP_GFX906)
++                native_moe_combine_multi_gated(parts_out, w_ + tb * K, shared_ + tb * N, sh_g_ + tb, bo_ + tb * N, N, K, n, cs);
++#else
+                 native_moe_combine_multi_hits_gated(parts_out, w_ + tb * K, shared_ + tb * N, sh_g_ + tb, bo_ + tb * N, N, K, n, cs);
++#endif
+             } catch (const std::exception& e) { err = "verify combine: " + std::string(e.what()); return false; }
+         } else
+         if (hits_in_combine) {
+diff --git a/engine/src/kernels/cuda/native_bf16.cu b/engine/src/kernels/cuda/native_bf16.cu
+index 469a454c6..2e53aac95 100644
+--- a/engine/src/kernels/cuda/native_bf16.cu
++++ b/engine/src/kernels/cuda/native_bf16.cu
+@@ -274,6 +274,103 @@ __global__ void bf16_f32_mmvf_multi_kernel(const float* x_, int64_t ldx, const u
+             if (EXACT_T || k < n_tok) y[(size_t) k * ldy + blockIdx.x] = acc[k];
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++// gfx906: bf16_f32_mmvf_multi_kernel<BLOCK_SIZE, NT, true, false> with one more block: block n_out computes the single
++// row w_aux into y_aux[k * ldy_aux] (the shared expert's gate beside the router's logits).  The body is the multi
++// kernel's, line for line (its PDL prefetch is off on HIP: kPdlPrefetch is false): every output is bitwise its own
++// launch's, the aux row's included (a one-row bf16_f32_mmvf_multi_kernel launch computes it with the same code).
++template <int BLOCK_SIZE, int NT>
++__global__ void bf16_f32_mmvf_multi_aux_g906_kernel(const float* x, int64_t ldx, const uint16_t* __restrict__ w,
++                                                    float* y, int64_t ldy, int n_in, int n_tok, int fast, int n_out,
++                                                    const uint16_t* __restrict__ w_aux, float* y_aux, int64_t ldy_aux) {
++    const int t = threadIdx.x;
++    const bool is_aux = (int) blockIdx.x >= n_out;
++    const uint16_t* row = is_aux ? w_aux : w + (size_t) blockIdx.x * n_in;
++    const uint32_t* weights2 = reinterpret_cast<const uint32_t*>(row);
++    __shared__ float partials[NT][32];
++    if (t < 32) {
++#pragma unroll
++        for (int k = 0; k < NT; ++k) partials[k][t] = 0.0f;
++    }
++    __syncthreads();
++    float acc[NT];
++#pragma unroll
++    for (int k = 0; k < NT; ++k) acc[k] = 0.0f;
++    bool ran_fast = false;
++    if constexpr (BLOCK_SIZE == 256 && NT <= 8) {
++#ifdef STRATA_Q4_OPT
++    if (STRATA_MMVF_Q4W(fast) && n_in == 2048) {
++        ran_fast = true;
++        float2 xin[NT][4];
++#pragma unroll
++        for (int qq = 0; qq < 4; ++qq)
++#pragma unroll
++            for (int k = 0; k < NT; ++k)
++                xin[k][qq] = *(reinterpret_cast<const float2*>(x + (size_t) k * ldx) + (t + qq * BLOCK_SIZE));
++#pragma unroll
++        for (int qq = 0; qq < 4; ++qq) {
++            const uint32_t weight = __ldg(weights2 + t + qq * BLOCK_SIZE);
++            const float w0 = f32_from_bf16((uint16_t) weight), w1 = f32_from_bf16((uint16_t) (weight >> 16));
++#pragma unroll
++            for (int k = 0; k < NT; ++k) {
++                acc[k] = __fmaf_rn(w0, xin[k][qq].x, acc[k]);
++                acc[k] = __fmaf_rn(w1, xin[k][qq].y, acc[k]);
++            }
++        }
++    } else
++#endif
++    if (fast != 0 && n_in == 2560) {
++        ran_fast = true;
++        float2 xin[NT][5];
++#pragma unroll
++        for (int qq = 0; qq < 5; ++qq)
++#pragma unroll
++            for (int k = 0; k < NT; ++k)
++                xin[k][qq] = *(reinterpret_cast<const float2*>(x + (size_t) k * ldx) + (t + qq * BLOCK_SIZE));
++#pragma unroll
++        for (int qq = 0; qq < 5; ++qq) {
++            const uint32_t weight = __ldg(weights2 + t + qq * BLOCK_SIZE);
++            const float w0 = f32_from_bf16((uint16_t) weight), w1 = f32_from_bf16((uint16_t) (weight >> 16));
++#pragma unroll
++            for (int k = 0; k < NT; ++k) {
++                acc[k] = __fmaf_rn(w0, xin[k][qq].x, acc[k]);
++                acc[k] = __fmaf_rn(w1, xin[k][qq].y, acc[k]);
++            }
++        }
++    }
++    }
++    if (!ran_fast) {
++    for (int pair = t; pair < n_in / 2; pair += BLOCK_SIZE) {
++        const uint32_t weight = __ldg(weights2 + pair);
++        const float w0 = f32_from_bf16((uint16_t) weight), w1 = f32_from_bf16((uint16_t) (weight >> 16));
++#pragma unroll
++        for (int k = 0; k < NT; ++k) {
++            const float2 input = *(reinterpret_cast<const float2*>(x + (size_t) k * ldx) + pair);
++            acc[k] = __fmaf_rn(w0, input.x, acc[k]);
++            acc[k] = __fmaf_rn(w1, input.y, acc[k]);
++        }
++    }
++    }
++#pragma unroll
++    for (int k = 0; k < NT; ++k) acc[k] = mmvf_warp_sum(acc[k]);
++    if constexpr (BLOCK_SIZE > 32) {
++        if ((t & 31) == 0)
++#pragma unroll
++            for (int k = 0; k < NT; ++k) partials[k][t / 32] = acc[k];
++        __syncthreads();
++        if (t < 32)
++#pragma unroll
++            for (int k = 0; k < NT; ++k) acc[k] = mmvf_warp_sum(partials[k][t]);
++    }
++    if (t == 0)
++#pragma unroll
++        for (int k = 0; k < NT; ++k) {
++            if (is_aux) y_aux[(size_t) k * ldy_aux] = acc[k];
++            else y[(size_t) k * ldy + blockIdx.x] = acc[k];
++        }
++}
++#endif
++
+ // S25 (STRATA_MMVF_ROWS=1): RPB output rows per block. Each block read its row's weights once but all T activation
+ // rows again (n_out blocks x T x n_in floats through L2 - the part that grew with T); here a block reads the
+ // activations once for RPB rows. Per output, thread t still walks pairs t, t + BLOCK_SIZE, ... with the same two
+@@ -577,6 +674,37 @@ __global__ void bf16_f32_mmvf_multi_aux_cta_kernel(const float* __restrict__ x,
+ }
+ #endif   // STRATA_Q4_OPT
+ 
++bool bf16_gemv_fp32_mmvf_multi_aux_gfx906(const float* x, int64_t ldx, const uint16_t* w, float* y, int64_t ldy,
++                                          int64_t n_in, int64_t n_out, int n_tok, const uint16_t* w_aux, float* y_aux,
++                                          int64_t ldy_aux, void* stream) {
++#if defined(STRATA_HIP_GFX906)
++    // exactly where bf16_gemv_fp32_mmvf_multi takes bf16_f32_mmvf_multi_kernel<256, n_tok, true> for both the matrix and
++    // the one-row aux (2..6 rows, a 256-thread block size, not the opt-in rows kernels)
++    static const bool rows = [] { const char* v = std::getenv("STRATA_MMVF_ROWS"); return v && v[0] == '1'; }();
++    if (n_tok < 2 || n_tok > 6 || n_in <= 0 || (n_in & 1) != 0 || n_out <= 0 || (ldx & 1) != 0 || x == nullptr ||
++        w == nullptr || y == nullptr || w_aux == nullptr || y_aux == nullptr || (reinterpret_cast<uintptr_t>(x) & 7u) != 0 ||
++        mmvf_block_size(n_in) != 256 || (rows && n_out >= 64))
++        return false;
++    const cudaStream_t st = (cudaStream_t) stream;
++    const int ni = (int) n_in, no = (int) n_out, f = mmvf_fast();
++    switch (n_tok) {
++        case 2: bf16_f32_mmvf_multi_aux_g906_kernel<256, 2><<<(unsigned) (no + 1), 256, 0, st>>>(x, ldx, w, y, ldy, ni, n_tok, f, no, w_aux, y_aux, ldy_aux); break;
++        case 3: bf16_f32_mmvf_multi_aux_g906_kernel<256, 3><<<(unsigned) (no + 1), 256, 0, st>>>(x, ldx, w, y, ldy, ni, n_tok, f, no, w_aux, y_aux, ldy_aux); break;
++        case 4: bf16_f32_mmvf_multi_aux_g906_kernel<256, 4><<<(unsigned) (no + 1), 256, 0, st>>>(x, ldx, w, y, ldy, ni, n_tok, f, no, w_aux, y_aux, ldy_aux); break;
++        case 5: bf16_f32_mmvf_multi_aux_g906_kernel<256, 5><<<(unsigned) (no + 1), 256, 0, st>>>(x, ldx, w, y, ldy, ni, n_tok, f, no, w_aux, y_aux, ldy_aux); break;
++        default: bf16_f32_mmvf_multi_aux_g906_kernel<256, 6><<<(unsigned) (no + 1), 256, 0, st>>>(x, ldx, w, y, ldy, ni, n_tok, f, no, w_aux, y_aux, ldy_aux); break;
++    }
++    const cudaError_t result = cudaGetLastError();
++    if (result != cudaSuccess)
++        throw std::runtime_error(std::string("bf16_gemv_fp32_mmvf_multi_aux_gfx906 launch: ") + cudaGetErrorString(result));
++    return true;
++#else
++    (void) x; (void) ldx; (void) w; (void) y; (void) ldy; (void) n_in; (void) n_out; (void) n_tok; (void) w_aux; (void) y_aux;
++    (void) ldy_aux; (void) stream;
++    return false;
++#endif
++}
++
+ bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* w, float* y, int64_t ldy,
+                                    int64_t n_in, int64_t n_out, int n_tok, const uint16_t* w_aux, float* y_aux,
+                                    int64_t ldy_aux, void* stream) {
+diff --git a/engine/src/kernels/cuda/native_mmvq.cu b/engine/src/kernels/cuda/native_mmvq.cu
+index aac54db1e..630f39259 100644
+--- a/engine/src/kernels/cuda/native_mmvq.cu
++++ b/engine/src/kernels/cuda/native_mmvq.cu
+@@ -3985,6 +3985,108 @@ bool native_mmvq_pair(int ggml_type, const void* w1, const void* w2, const void*
+     return true;
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++namespace {
++// gfx906: the shared expert's gate and up projections (Q8_0, the wave kernel's per-row arithmetic) and the SwiGLU +
++// q8_1 quantization of native_swiglu_quantize_q8_1_kernel in one launch.  Block b: 16 wavefronts, waves 0-7 the gate
++// rows 32 b .. 32 b + 31 (4 a wave, as native_mmvq_wave_kernel<F, NCOLS, 4, .>: each row its own lane-strided sums
++// and 64-lane butterfly, so the same bits as the R = 2 launch the engine made), waves 8-15 the same up rows; the
++// values go to LDS instead of global memory, then one 32-lane group a column applies the SwiGLU and the quantizer
++// (the same expressions, XOR trees and q8_1 helpers) to its q8_1 block.  Three launches and two round trips through
++// global memory become one.
++template<int NCOLS>
++__launch_bounds__(1024)
++__global__ void sh_gu_swiglu_q8_kernel(const Q80Block* __restrict__ wg, const Q80Block* __restrict__ wu,
++                                       const Q81Block* __restrict__ x, Q81Block* __restrict__ h, int n_in, int n_ff) {
++    using F = SmallTraits<Q80Block, 8>;
++    constexpr int R = 4, BPIW = 64 / F::T;
++    __shared__ float s_v[2][NCOLS][32];
++    // blockIdx.y: a chunk of NCOLS columns (a column's sums do not depend on the columns beside it)
++    x += std::size_t(blockIdx.y) * NCOLS * std::size_t(n_in / Q8K);
++    h += std::size_t(blockIdx.y) * NCOLS * std::size_t(n_ff / Q8K);
++    const int lane = int(threadIdx.x) & 63, wave = int(threadIdx.x) >> 6;
++    const int which = wave >> 3;
++    const int rl0 = (wave & 7) * R, row0 = int(blockIdx.x) * 32 + rl0;
++    const Q80Block* w = which ? wu : wg;
++    const int blocks_per_row = n_in / F::DIV;
++    const int x_stride = n_in / Q8K;
++    const int kqs = F::kqs(lane);
++    float tmp[NCOLS][R] = {};
++    for (int kbx = lane / F::T; kbx < blocks_per_row; kbx += BPIW) {
++        const int kby = kbx * F::KBY;
++#pragma unroll
++        for (int i = 0; i < R; ++i) {
++            const typename F::W wv = F::load(w + std::size_t(row0 + i) * blocks_per_row + kbx, kqs);
++#pragma unroll
++            for (int j = 0; j < NCOLS; ++j) tmp[j][i] += F::apply(wv, x + std::size_t(j) * x_stride + kby, kqs);
++        }
++    }
++#pragma unroll
++    for (int j = 0; j < NCOLS; ++j)
++#pragma unroll
++        for (int i = 0; i < R; ++i) {
++            float v = tmp[j][i];
++#pragma unroll
++            for (int off = 32; off > 0; off >>= 1) v += __shfl_xor(v, off, 64);
++            if (lane == 0) s_v[which][j][rl0 + i] = v;
++        }
++    __syncthreads();
++    const int t = int(threadIdx.x);
++    if (t < NCOLS * 32) {   // whole 32-lane groups: column j = t / 32, element i of the block's 32
++        const int j = t >> 5, i = t & 31;
++        static_assert(NCOLS <= 8, "");
++        const float gi = s_v[0][j][i];
++        const float xi = __fmul_rn(__fdividef(gi, __fadd_rn(1.0f, __expf(-gi))), s_v[1][j][i]);
++        const float amax = warp_max(fabsf(xi));
++        const float sum = warp_sum(xi);
++        const float d = q8_1_finite(amax / 127.0f);
++        const int8_t q = q8_1_quant(xi, d, amax);
++        Q81Block* yb = h + std::size_t(j) * (n_ff / Q8K) + blockIdx.x;
++        yb->qs[i] = q;
++        if (i == 0) yb->ds = q8_1_ds(d, sum);
++    }
++}
++}  // namespace
++#endif
++
++bool native_shared_gu_swiglu_q8(int gate_type, const void* w_gate, int up_type, const void* w_up, const void* x_q8_1,
++                                void* h_q8_1, int n_in, int n_ff, int ncols, void* stream) {
++#if defined(STRATA_HIP_GFX906)
++    static const bool on = [] { const char* v = std::getenv("STRATA_GFX906_SH_GU"); return v == nullptr || v[0] != '0'; }();
++    if (!on || g_wave_off || gate_type != 8 || up_type != 8 || ncols < 1 || ncols > 8 || n_ff <= 0 || n_ff % Q8K != 0 ||
++        n_in <= 0 || n_in % Q8K != 0 || !w_gate || !w_up || !x_q8_1 || !h_q8_1 || !stream)
++        return false;
++    const auto& reg = q8_packed_registry();
++    if (reg.count(w_gate) || reg.count(w_up)) return false;   // STRATA_Q8_PACKED tensors run another kernel
++    const auto* a = static_cast<const Q80Block*>(w_gate);
++    const auto* b = static_cast<const Q80Block*>(w_up);
++    const auto* x = static_cast<const Q81Block*>(x_q8_1);
++    auto* hq = static_cast<Q81Block*>(h_q8_1);
++    const auto s = static_cast<cudaStream_t>(stream);
++    // columns a block (STRATA_GFX906_SH_GU_CPB, default 1: one block row per column, n_ff / 32 x ncols blocks)
++    static const int cpb_env = [] { const char* v = std::getenv("STRATA_GFX906_SH_GU_CPB"); return v ? std::atoi(v) : 1; }();
++    int cpb = cpb_env >= 1 && cpb_env <= 8 ? cpb_env : 1;
++    if (ncols % cpb != 0) cpb = 1;
++    const dim3 grid(unsigned(n_ff / Q8K), unsigned(ncols / cpb));
++    switch (cpb) {
++        case 1: sh_gu_swiglu_q8_kernel<1><<<grid, 1024, 0, s>>>(a, b, x, hq, n_in, n_ff); break;
++        case 2: sh_gu_swiglu_q8_kernel<2><<<grid, 1024, 0, s>>>(a, b, x, hq, n_in, n_ff); break;
++        case 3: sh_gu_swiglu_q8_kernel<3><<<grid, 1024, 0, s>>>(a, b, x, hq, n_in, n_ff); break;
++        case 4: sh_gu_swiglu_q8_kernel<4><<<grid, 1024, 0, s>>>(a, b, x, hq, n_in, n_ff); break;
++        case 5: sh_gu_swiglu_q8_kernel<5><<<grid, 1024, 0, s>>>(a, b, x, hq, n_in, n_ff); break;
++        case 6: sh_gu_swiglu_q8_kernel<6><<<grid, 1024, 0, s>>>(a, b, x, hq, n_in, n_ff); break;
++        case 7: sh_gu_swiglu_q8_kernel<7><<<grid, 1024, 0, s>>>(a, b, x, hq, n_in, n_ff); break;
++        default: sh_gu_swiglu_q8_kernel<8><<<grid, 1024, 0, s>>>(a, b, x, hq, n_in, n_ff); break;
++    }
++    launch_check();
++    return true;
++#else
++    (void) gate_type; (void) w_gate; (void) up_type; (void) w_up; (void) x_q8_1; (void) h_q8_1; (void) n_in; (void) n_ff;
++    (void) ncols; (void) stream;
++    return false;
++#endif
++}
++
+ void native_q8_0_mmvq(const void* weights, const void* x_q8_1, float* y,
+                        int n_in, int n_out, int ncols, void* stream) {
+ #if defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
+diff --git a/engine/src/kernels/cuda/native_moe.cu b/engine/src/kernels/cuda/native_moe.cu
+index 81944d76a..a84014708 100644
+--- a/engine/src/kernels/cuda/native_moe.cu
++++ b/engine/src/kernels/cuda/native_moe.cu
+@@ -295,6 +295,27 @@ void native_moe_combine_multi_hits_gated(const float* hits, const float* weights
+     const auto error = cudaGetLastError();
+     if (error != cudaSuccess) throw std::runtime_error(cudaGetErrorString(error));
+ }
++void native_moe_combine_multi_gated(const float* parts, const float* weights, const float* shared,
++                                    const float* shared_gate, float* output, int64_t n_embd, int64_t k, int n_tok,
++                                    void* stream) {
++    if (!stream || n_embd <= 0 || k < 1 || k > 15 || n_tok < 1 || !shared || !shared_gate)
++        throw std::invalid_argument("native MoE combine (gated) requires a stream, width, 1..15 experts, tokens");
++    cudaStream_t s = static_cast<cudaStream_t>(stream);
++    // native_moe_combine_multi's kernel (combine_k_vec4, no zero-add) with the shared row scaled by sigmoid(g) in its
++    // epilogue: the product rounded alone (sigmoid_scale_rows' store), then added - the bits of the scale launch + the
++    // plain combine
++    if (vec4_combine_supported(parts, shared, output, n_embd, k)) {
++        const int64_t n4 = n_embd >> 2;
++        launch_pdl(combine_k_vec4<false, true>, dim3(unsigned((n4 + 127) / 128), (unsigned) n_tok), dim3(128), 0, s,
++                   reinterpret_cast<const float4*>(parts), weights, reinterpret_cast<const float4*>(shared),
++                   reinterpret_cast<float4*>(output), n4, shared_gate);
++    } else {
++        launch_pdl(combine<false, true>, dim3(unsigned((n_embd + 255) / 256), (unsigned) n_tok), dim3(256), 0, s,
++                   parts, weights, shared, output, n_embd, int(k), shared_gate);
++    }
++    const auto error = cudaGetLastError();
++    if (error != cudaSuccess) throw std::runtime_error(cudaGetErrorString(error));
++}
+ void native_moe_combine_multi_hits(const float* hits, const float* weights, const float* shared, float* output,
+                                    int64_t n_embd, int64_t k, int n_tok, void* stream) {
+     if (!stream || n_embd <= 0 || k < 1 || k > 15 || n_tok < 1)
+diff --git a/engine/src/kernels/cuda/shared_expert.cu b/engine/src/kernels/cuda/shared_expert.cu
+index c369460c7..c64e56673 100644
+--- a/engine/src/kernels/cuda/shared_expert.cu
++++ b/engine/src/kernels/cuda/shared_expert.cu
+@@ -734,14 +734,33 @@ void shared_expert_multi(int n_tok, const float* x, const uint16_t* x_bf16, cons
+     // S26 STRATA_LFUSE (gate_deferred): gate and up in one launch where the pair applies (bitwise the two calls).
+     // When interleaved MMVQ covers gate/up (e.g. IQ4_XS / Q4_K / Q5_K / Q6_K) and q8_1_il scratch is provided,
+     // use bit-exact native_mmvq_il instead of plain native_mmvq for much higher memory bandwidth.
+-    const bool use_gu_il = (nw.q8_1_il != nullptr) && (n_tok >= 2) &&
++    // gfx906: gate, up and the SwiGLU + q8_1 quantization in one launch (native_shared_gu_swiglu_q8: the same bytes in
++    // nw.q8_1; the f32 gate / up scratch rows are not written - nothing after this reads them)
++    // (where x_q8_1 is nw.q8_1 itself - quantized above - the image goes to the f32 gate scratch instead: the launch reads
++    // x while it writes h)
++    bool gu_fused = false;
++    void* h_q8 = nw.q8_1;
++    {
++        const uintptr_t xa = reinterpret_cast<uintptr_t>(x_q8_1), ha = reinterpret_cast<uintptr_t>(nw.q8_1);
++        const uintptr_t xn = (uintptr_t) n_tok * (uintptr_t) (n_embd / 32) * 36u, hn = (uintptr_t) n_tok * (uintptr_t) (n_ff / 32) * 36u;
++        if (xa < ha + hn && ha < xa + xn) h_q8 = gate;
++    }
++#ifdef STRATA_WITH_LOOP
++    if (!has_sh_lora && fused_swiglu_q81_enabled())
++#else
++    if (fused_swiglu_q81_enabled())
++#endif
++        gu_fused = native_shared_gu_swiglu_q8(nw.gate_type, nw.gate_data, nw.up_type, nw.up_data, x_q8_1, h_q8,
++                                              (int) n_embd, (int) n_ff, n_tok, stream);
++    if (!gu_fused) h_q8 = nw.q8_1;
++    const bool use_gu_il = !gu_fused && (nw.q8_1_il != nullptr) && (n_tok >= 2) &&
+                            (native_mmvq_il_supported(nw.gate_type, n_tok, (int) n_ff) ||
+                             native_mmvq_il_supported(nw.up_type, n_tok, (int) n_ff));
+     if (use_gu_il) {
+         native_q8_1_interleave(x_q8_1, nw.q8_1_il, (int) n_embd, n_tok, stream);
+         native_mmvq_il(nw.gate_type, nw.gate_data, x_q8_1, nw.q8_1_il, gate, (int) n_embd, (int) n_ff, n_tok, stream);
+         native_mmvq_il(nw.up_type, nw.up_data, x_q8_1, nw.q8_1_il, up, (int) n_embd, (int) n_ff, n_tok, stream);
+-    } else if (!(pair && nw.gate_type == nw.up_type &&
++    } else if (!gu_fused && !(pair && nw.gate_type == nw.up_type &&
+                  native_mmvq_pair(nw.gate_type, nw.gate_data, nw.up_data, x_q8_1, gate, up, (int) n_embd, (int) n_ff,
+                                   n_tok, stream))) {
+         native_mmvq(nw.gate_type, nw.gate_data, x_q8_1, gate, (int) n_embd, (int) n_ff, n_tok, stream);
+@@ -756,6 +775,9 @@ void shared_expert_multi(int n_tok, const float* x, const uint16_t* x_bf16, cons
+         has_sh_lora && loop_adapter().has_lora(loop_pass, loop_layer, LoopTarget::kShDown);
+ #endif
+     const int n = (int) (n_ff * n_tok);
++    if (gu_fused) {
++        // nw.q8_1 holds the SwiGLU's q8_1 image already
++    } else
+ #ifdef STRATA_WITH_LOOP
+     if (fused_swiglu_q81_enabled() && !has_down_lora) {
+ #else
+@@ -767,10 +789,10 @@ void shared_expert_multi(int n_tok, const float* x, const uint16_t* x_bf16, cons
+         native_quantize_q8_1(gate, nw.q8_1, (int) n_ff, n_tok, stream);
+     }
+     if (nw.q8_1_il != nullptr && n_tok >= 2 && native_mmvq_il_supported(nw.down_type, n_tok, (int) n_embd)) {
+-        native_q8_1_interleave(nw.q8_1, nw.q8_1_il, (int) n_ff, n_tok, stream);
+-        native_mmvq_il(nw.down_type, nw.down_data, nw.q8_1, nw.q8_1_il, out, (int) n_ff, (int) n_embd, n_tok, stream);
++        native_q8_1_interleave(h_q8, nw.q8_1_il, (int) n_ff, n_tok, stream);
++        native_mmvq_il(nw.down_type, nw.down_data, h_q8, nw.q8_1_il, out, (int) n_ff, (int) n_embd, n_tok, stream);
+     } else {
+-        native_mmvq(nw.down_type, nw.down_data, nw.q8_1, out, (int) n_ff, (int) n_embd, n_tok, stream);
++        native_mmvq(nw.down_type, nw.down_data, h_q8, out, (int) n_ff, (int) n_embd, n_tok, stream);
+     }
+ #ifdef STRATA_WITH_LOOP
+     if (has_down_lora) {
+diff --git a/engine/src/kernels/gfx906_mmvq_bench.cpp b/engine/src/kernels/gfx906_mmvq_bench.cpp
+index fb29a1064..a051a8c28 100644
+--- a/engine/src/kernels/gfx906_mmvq_bench.cpp
++++ b/engine/src/kernels/gfx906_mmvq_bench.cpp
+@@ -28,6 +28,8 @@ const Shape SHAPES[] = {
+     {"QSA k/v Q8_0 2048->512", 8, 2048, 512},      {"QSA out Q8_0 4096->2048", 8, 4096, 2048},
+     {"shared gate/up Q8_0 2048->512", 8, 2048, 512}, {"shared down Q8_0 512->2048", 8, 512, 2048},
+     {"head Q6_K 2048->248320", 14, 2048, 248320},
++    {"GDN qkv IQ4_XS 2048->8192", 23, 2048, 8192}, {"GDN gate IQ4_XS 2048->4096", 23, 2048, 4096},
++    {"out IQ4_XS 4096->2048", 23, 4096, 2048},     {"out Q4_K 4096->2048", 12, 4096, 2048},
+ };
+ void ck(cudaError_t e, const char* w) {
+     if (e != cudaSuccess) { std::fprintf(stderr, "%s: %s\n", w, cudaGetErrorString(e)); std::exit(1); }
+@@ -66,6 +68,66 @@ int main(int argc, char** argv) {
+             if (v.size() == 3) extra.push_back({"custom", v[0], v[1], v[2]});
+         }
+     }
++    // --shgu: the shared expert's gate + up + SwiGLU q8_1 (Q8_0 2048 -> 512): three launches against
++    // native_shared_gu_swiglu_q8, bytes compared and both timed
++    for (int i = 1; i < argc; ++i) {
++        if (std::string(argv[i]) != "--shgu") continue;
++        const int n_in = 2048, n_ff = 512, bb = 34;
++        const size_t bytes = (size_t) n_ff * (n_in / 32) * bb;
++        std::mt19937 rng(11);
++        std::vector<uint8_t> hg(bytes), hu(bytes);
++        for (auto& v : hg) v = (uint8_t) (rng() & 0xff);
++        for (auto& v : hu) v = (uint8_t) (rng() & 0xff);
++        for (size_t b = 0; b < bytes; b += bb) { hg[b] = 0x1f; hg[b + 1] = 0x1d; hu[b] = 0x1f; hu[b + 1] = 0x1d; }
++        void *wg, *wu, *xq, *h1, *h2;
++        float *x, *g, *u;
++        ck(cudaMalloc(&wg, bytes), "wg"); ck(cudaMalloc(&wu, bytes), "wu");
++        ck(cudaMemcpy(wg, hg.data(), bytes, cudaMemcpyHostToDevice), "cg");
++        ck(cudaMemcpy(wu, hu.data(), bytes, cudaMemcpyHostToDevice), "cu");
++        std::vector<float> xh((size_t) n_in * 8);
++        for (auto& v : xh) v = std::normal_distribution<float>(0.f, 1.f)(rng);
++        ck(cudaMalloc((void**) &x, xh.size() * 4), "x");
++        ck(cudaMemcpy(x, xh.data(), xh.size() * 4, cudaMemcpyHostToDevice), "xc");
++        ck(cudaMalloc(&xq, K::native_q8_1_bytes(n_in, 8)), "xq");
++        ck(cudaMalloc((void**) &g, (size_t) n_ff * 8 * 4), "g"); ck(cudaMalloc((void**) &u, (size_t) n_ff * 8 * 4), "u");
++        const size_t hb = K::native_q8_1_bytes(n_ff, 8);
++        ck(cudaMalloc(&h1, hb), "h1"); ck(cudaMalloc(&h2, hb), "h2");
++        cudaStream_t st;
++        ck(cudaStreamCreate(&st), "stream");
++        cudaEvent_t e0, e1;
++        cudaEventCreate(&e0); cudaEventCreate(&e1);
++        std::printf("shared gate/up/swiglu q8_1, Q8_0 %d -> %d\n", n_in, n_ff);
++        for (int c : cols) {
++            K::native_quantize_q8_1(x, xq, n_in, c, st);
++            cudaMemsetAsync(h1, 0, hb, st); cudaMemsetAsync(h2, 0, hb, st);
++            auto ref = [&] {
++                K::native_mmvq(8, wg, xq, g, n_in, n_ff, c, st);
++                K::native_mmvq(8, wu, xq, u, n_in, n_ff, c, st);
++                K::native_swiglu_quantize_q8_1(g, u, h1, n_ff, c, st);
++            };
++            ref();
++            const bool ok = K::native_shared_gu_swiglu_q8(8, wg, 8, wu, xq, h2, n_in, n_ff, c, st);
++            std::vector<uint8_t> b1(K::native_q8_1_bytes(n_ff, c)), b2(b1.size());
++            ck(cudaMemcpy(b1.data(), h1, b1.size(), cudaMemcpyDeviceToHost), "b1");
++            ck(cudaMemcpy(b2.data(), h2, b2.size(), cudaMemcpyDeviceToHost), "b2");
++            cudaEventRecord(e0, st);
++            for (int it = 0; it < iters; ++it) ref();
++            cudaEventRecord(e1, st);
++            ck(cudaEventSynchronize(e1), "sync");
++            float ms1 = 0, ms2 = 0;
++            cudaEventElapsedTime(&ms1, e0, e1);
++            cudaEventRecord(e0, st);
++            for (int it = 0; it < iters; ++it) K::native_shared_gu_swiglu_q8(8, wg, 8, wu, xq, h2, n_in, n_ff, c, st);
++            cudaEventRecord(e1, st);
++            ck(cudaEventSynchronize(e1), "sync");
++            cudaEventElapsedTime(&ms2, e0, e1);
++            std::printf("  %d cols: 3 launches %7.1f us, fused %7.1f us (%s), bytes %s (%016llx / %016llx)\n", c,
++                        1000.0 * ms1 / iters, 1000.0 * ms2 / iters, ok ? "ran" : "DECLINED",
++                        b1 == b2 ? "EQUAL" : "DIFFER", (unsigned long long) fnv(b1.data(), b1.size()),
++                        (unsigned long long) fnv(b2.data(), b2.size()));
++        }
++        return 0;
++    }
+     std::vector<Shape> shapes;
+     if (extra.empty()) shapes.assign(std::begin(SHAPES), std::end(SHAPES));
+     else shapes = extra;
+@@ -75,14 +137,17 @@ int main(int argc, char** argv) {
+     for (const Shape& s : shapes) {
+         if (!only.empty() && std::string(s.what).find(only) == std::string::npos) continue;
+         std::mt19937 rng(7);
+-        const int qk = s.type == 8 ? 32 : 256, bb = s.type == 8 ? 34 : s.type == 13 ? 176 : 210;
++        // 12 = Q4_K (256 el, 144 B), 23 = IQ4_XS (256 el, 136 B)
++        const int qk = s.type == 8 ? 32 : 256,
++                  bb = s.type == 8 ? 34 : s.type == 13 ? 176 : s.type == 12 ? 144 : s.type == 23 ? 136 : 210;
+         const size_t bytes = (size_t) s.n_out * (s.n_in / qk) * bb;
+         const int copies = (int) std::max<size_t>(1, std::min<size_t>(16, ((size_t) 512 << 20) / bytes));
+         std::vector<uint8_t> host(bytes);
+         for (auto& v : host) v = (uint8_t) (rng() & 0xff);
+         for (size_t b = 0; b < bytes; b += bb) {   // sane fp16 scales (0.01 = 0x211f) where each format keeps them
+             if (s.type == 8) { host[b] = 0x1f; host[b + 1] = 0x21; }
+-            if (s.type == 13) { host[b] = 0x1f; host[b + 1] = 0x21; host[b + 2] = 0x1f; host[b + 3] = 0x1d; }
++            if (s.type == 13 || s.type == 12) { host[b] = 0x1f; host[b + 1] = 0x21; host[b + 2] = 0x1f; host[b + 3] = 0x1d; }
++            if (s.type == 23) { host[b] = 0x1f; host[b + 1] = 0x21; }
+             if (s.type == 14) { host[b + 208] = 0x1f; host[b + 209] = 0x21; }
+         }
+         std::vector<void*> w(copies);
+-- 
+2.53.0
+

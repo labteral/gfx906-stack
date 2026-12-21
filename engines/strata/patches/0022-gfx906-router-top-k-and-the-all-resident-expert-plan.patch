@@ -1,0 +1,427 @@
+From d02b07de6ee29f91e0648720c1d6ed2c76a1645e Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 13:59:01 +0000
+Subject: [PATCH 22/29] gfx906 router: top-k and the all-resident expert plan
+ in one launch (bitwise)
+
+router_top10_plan_gfx906: each token's block runs router_top10_fast_kernel<false>'s top-k (the same
+text; the early return of waves 1.. becomes a branch), the last block to finish (a zeroed counter
+the verifier keeps after its QFUSE counters, reset by that block) runs resident_plan_kernel's body
+over every token's ids: the same ids, weights and plan, one launch fewer a layer.
+STRATA_GFX906_ROUTE_PLAN=0 turns it off.
+Radeon VII, Qwen4-35B-A3B IQ2_S all resident: 4-token verify graph 1049 -> 1009 nodes;
+--window-hashes identical under --deterministic. Decode, interleaved 3 reps,
+median [range]: 133.4 [133.1-133.5] -> 134.0 [133.8-134.7] tok/s (+0.4 %).
+---
+ engine/include/strata/core/layer.hpp          |  20 +-
+ .../include/strata/kernels/router_top10.hpp   |  10 +
+ engine/src/core/layer.cpp                     |  11 +-
+ engine/src/core/verify.cpp                    |  23 +-
+ engine/src/kernels/cuda/router_top10.cu       | 242 ++++++++++++++++++
+ 5 files changed, 294 insertions(+), 12 deletions(-)
+
+diff --git a/engine/include/strata/core/layer.hpp b/engine/include/strata/core/layer.hpp
+index c0242541e..d84e088e9 100644
+--- a/engine/include/strata/core/layer.hpp
++++ b/engine/include/strata/core/layer.hpp
+@@ -175,12 +175,24 @@ bool moe_route(const WeightTable& tables, const ModelGeometry& g, int64_t layer,
+ /// The verify window's n tokens routed at once (see layer.cpp); bitwise per token what `moe_route` gives.
+ bool moe_route_window(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k, const MoEBuffers& b,
+                       const float* x, float* logits, int32_t* ids, float* weights, int n, void* stream, std::string& err);
+-/// gfx906: moe_route_window's batched path (bitwise the same logits, ids and weights) with the shared expert's gate row
+-/// w_sgi computed in the router's projection launch into sg[t] (sg_done; bitwise its own one-row launch).  Returns false
+-/// and launches nothing where the batched path does not apply (the caller then routes as before).
++/// gfx906: the all-resident window's plan inputs for moe_route_window_g906 (verify_kernels' resident_plan arguments)
++struct RoutePlanArgs {
++    const int32_t* res_layer = nullptr;
++    const uint8_t* cache_base = nullptr;
++    const unsigned long long* slot_off = nullptr;
++    long long blob = 0;
++    int32_t* plan = nullptr;
++    long long capx = 0;
++    uint32_t* plan_err = nullptr;
++    unsigned* counter = nullptr;   // a zeroed device counter (left zero by each launch)
++};
++/// gfx906: moe_route_window's batched path (bitwise the same logits, ids and weights) with, where they apply, the shared
++/// expert's gate row w_sgi computed in the router's projection launch into sg[t] (sg_done; bitwise its own launch) and
++/// the all-resident plan made in the top-k launch (plan_done; rp non-null).  Returns false and launches nothing where the
++/// batched path does not apply (the caller then routes as before).
+ bool moe_route_window_g906(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k, const float* x,
+                            float* logits, int32_t* ids, float* weights, int n, const uint16_t* w_sgi, float* sg,
+-                           bool& sg_done, void* stream);
++                           const RoutePlanArgs* rp, bool& sg_done, bool& plan_done, void* stream);
+ 
+ /// The finishing half: the shared expert and the combination.
+ ///
+diff --git a/engine/include/strata/kernels/router_top10.hpp b/engine/include/strata/kernels/router_top10.hpp
+index 575a2c3c1..15239174d 100644
+--- a/engine/include/strata/kernels/router_top10.hpp
++++ b/engine/include/strata/kernels/router_top10.hpp
+@@ -22,4 +22,14 @@ void router_top10(const float* logits, int n_tokens, int n_expert, int k, int* i
+ bool router_top10_variant(const float* logits, int n_tokens, int n_expert, int k, int* ids, float* weights,
+                           void* stream, int variant);
+ 
++/// gfx906: router_top10 (the HIP fast kernel's path) and verify_kernels' all-resident resident_plan (no skip flag, no
++/// partial plan) in ONE launch: each token's block runs the top-k, the last block to finish (a counter in `counter`,
++/// zero before the first launch, reset by that block) runs the plan over every token's ids.  The same ids, weights and plan as the two launches.
++/// Returns false (nothing launched) where router_top10 would not take the fast kernel or n_tokens * k > 256
++/// (STRATA_GFX906_ROUTE_PLAN=0 turns it off).
++bool router_top10_plan_gfx906(const float* logits, int n_tokens, int n_expert, int k, int* ids, float* weights,
++                              const int32_t* res_layer, const uint8_t* cache_base, const unsigned long long* slot_off,
++                              long long blob, int32_t* plan, long long capx, uint32_t* plan_err, unsigned* counter,
++                              void* stream);
++
+ }  // namespace strata::kernels
+diff --git a/engine/src/core/layer.cpp b/engine/src/core/layer.cpp
+index 3cc2b88c4..82efc5bed 100644
+--- a/engine/src/core/layer.cpp
++++ b/engine/src/core/layer.cpp
+@@ -478,9 +478,9 @@ bool moe_route_window(const WeightTable& tables, const ModelGeometry& g, int64_t
+ }
+ bool moe_route_window_g906(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k, const float* x,
+                            float* logits, int32_t* ids, float* weights, int n, const uint16_t* w_sgi, float* sg,
+-                           bool& sg_done, void* stream) {
++                           const RoutePlanArgs* rp, bool& sg_done, bool& plan_done, void* stream) {
+     using namespace strata::kernels;
+-    sg_done = false;
++    sg_done = plan_done = false;
+     const bool batched = native_bf16_projections && !(native_router_enabled() && g.n_expert == 512 && k == 10) &&
+ #ifdef STRATA_Q4_OPT
+                          !(native_router_enabled() && strata::core::q4_router_fast(g.n_expert, k)) &&
+@@ -497,7 +497,12 @@ bool moe_route_window_g906(const WeightTable& tables, const ModelGeometry& g, in
+         sg_done = true;
+     else
+         bf16_gemv_fp32_mmvf_cols(x, (const uint16_t*) w_router->data, logits, g.n_embd, g.n_expert, n, stream);
+-    router_top10(logits, n, (int) g.n_expert, (int) k, ids, weights, stream);
++    if (rp != nullptr &&
++        router_top10_plan_gfx906(logits, n, (int) g.n_expert, (int) k, ids, weights, rp->res_layer, rp->cache_base, rp->slot_off,
++                                 rp->blob, rp->plan, rp->capx, rp->plan_err, rp->counter, stream))
++        plan_done = true;
++    else
++        router_top10(logits, n, (int) g.n_expert, (int) k, ids, weights, stream);
+     return true;
+ }
+ bool moe_shared(const WeightTable& tables, const ModelGeometry& g, int64_t layer, const MoEBuffers& b,                const float* x, void* stream, std::string& err) {    using namespace strata::kernels;    const LayerView v(tables, layer);    const WeightRef* w_ginp = v.get("ffn_gate_inp_shexp.weight");    const WeightRef* w_sgate = v.get("ffn_gate_shexp.weight");    const WeightRef* w_sup = v.get("ffn_up_shexp.weight");    const WeightRef* w_sdown = v.get("ffn_down_shexp.weight");    const char* missing = !w_ginp ? "ffn_gate_inp_shexp.weight" : !w_sgate ? "ffn_gate_shexp.weight"                          : !w_sup ? "ffn_up_shexp.weight" : !w_sdown ? "ffn_down_shexp.weight" : nullptr;    if (missing) { err = v.name(missing) + " is missing"; return false; }
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+index fec7270c9..8685e9369 100644
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -1683,8 +1683,10 @@ bool Verifier::init(const WeightTable& wt, const ModelGeometry& g, SessionState&
+     }
+     // (halo's STRATA_VERIFY_RESIDENT=1 is this window's all_resident_ graph above, which 0.1.39 has on by default)
+     if (g_qfuse() || g_qfuse_hc()) {   // S26: the HC read's q8_1 group counters, zeroed once (each launch leaves them zero)
+-        if (cudaMalloc((void**) &qcnt_, sizeof(unsigned) * (size_t) (g.n_embd / 32)) != cudaSuccess ||
+-            cudaMemset(qcnt_, 0, sizeof(unsigned) * (size_t) (g.n_embd / 32)) != cudaSuccess) {
++        // (gfx906: 16 more after them, the fused router + plan launch's per-group counters: router_top10_plan_gfx906)
++        const size_t ncnt = (size_t) (g.n_embd / 32) + 16;
++        if (cudaMalloc((void**) &qcnt_, sizeof(unsigned) * ncnt) != cudaSuccess ||
++            cudaMemset(qcnt_, 0, sizeof(unsigned) * ncnt) != cudaSuccess) {
+             cudaGetLastError();
+             if (qcnt_) cudaFree(qcnt_);
+             qcnt_ = nullptr;
+@@ -3457,6 +3459,7 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+         const WeightRef* w_sgi = lfuse_on(n) && g_lfuse_gate() ? v.get("ffn_gate_inp_shexp.weight") : nullptr;
+ #endif
+         bool sg_ready = false;
++        bool plan_fused_g906 = false;   // gfx906: the plan was made in the routing launch (router_top10_plan_gfx906)
+ #ifdef STRATA_Q4_OPT
+         bool plan_fused = false;
+         // the batched native router: Flash-Next's 512 x 10 for 2+ rows; on the q4_lite shape (qwen4-opt) the 256 x 8 for 1+ rows
+@@ -3530,14 +3533,23 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+             // router's projection launch (bitwise its own launch), the shared expert skips its gate GEMV and sigmoid scale,
+             // and the combine applies sigmoid(g) to the shared row (native_moe_combine_multi_gated: the same rounded
+             // product, then the same add) - two launches fewer a layer
++            // ... and (STRATA_GFX906_ROUTE_PLAN, default on; all-resident) the top-k and the expert plan in one launch
++            // (router_top10_plan_gfx906: the same ids, weights and plan)
+             const WeightRef* w_sg = gfx906_sh_gate_on() && ar_on() && shared_expert_native_bf16_enabled()
+                                         ? v.get("ffn_gate_inp_shexp.weight") : nullptr;
+             const uint16_t* w_sgd = (w_sg != nullptr && w_sg->kind == WeightKind::Bf16InF32 && w_sg->data != nullptr)
+                                         ? (const uint16_t*) w_sg->data : nullptr;
+-            bool sg_done = false;
+-            if (w_sgd != nullptr && moe_route_window_g906(wt, g, l, K, mixed_ + tb * N, logits_ + tb * NE, ids_ + tb * K,
+-                                                          w_ + tb * K, n, w_sgd, sh_g_ + tb, sg_done, cs)) {
++            RoutePlanArgs rpa;
++            rpa.res_layer = hits_.d_res != nullptr ? hits_.d_res + l * g.n_expert : nullptr;
++            rpa.cache_base = hits_.cache_base; rpa.slot_off = slot_off_d_; rpa.blob = (long long) hits_.blob;
++            rpa.plan = plan_ + (size_t) grp * (size_t) (plan_i32_ + 16); rpa.capx = (long long) max_t_ * K;
++            rpa.plan_err = m_plan_err_; rpa.counter = qcnt_ != nullptr ? qcnt_ + N / 32 + grp : nullptr;
++            const bool want_plan = ar_on() && !rs_on_ && rpa.res_layer != nullptr && rpa.counter != nullptr;
++            bool sg_done = false, plan_done = false;
++            if (moe_route_window_g906(wt, g, l, K, mixed_ + tb * N, logits_ + tb * NE, ids_ + tb * K, w_ + tb * K, n, w_sgd,
++                                      sh_g_ + tb, want_plan ? &rpa : nullptr, sg_done, plan_done, cs)) {
+                 sg_ready = sg_done;
++                plan_fused_g906 = plan_done;
+             } else
+ #endif
+             if (!moe_route_window(wt, g, l, K, ss.moe, mixed_ + tb * N, logits_ + tb * NE, ids_ + tb * K, w_ + tb * K, n,
+@@ -3577,6 +3589,7 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+ #ifdef STRATA_Q4_OPT
+             if (!plan_fused)
+ #endif
++            if (!plan_fused_g906)
+             resident_plan(ids_ + tb * K, n * (int) K, (int) K, hits_.d_res + l * g.n_expert, (int) g.n_expert,
+                           hits_.cache_base, slot_off_d_, (long long) hits_.blob,
+                           plan_ + (size_t) grp * (size_t) (plan_i32_ + 16), (long long) max_t_ * K, nullptr, 0, cs, m_plan_err_);
+diff --git a/engine/src/kernels/cuda/router_top10.cu b/engine/src/kernels/cuda/router_top10.cu
+index 7f95116f1..7f9835421 100644
+--- a/engine/src/kernels/cuda/router_top10.cu
++++ b/engine/src/kernels/cuda/router_top10.cu
+@@ -405,6 +405,216 @@ void launch_generic(const float* logits, int n_tokens, int n_expert, int k, int*
+     router_top10_kernel<<<(unsigned) n_tokens, threads, smem, (cudaStream_t) stream>>>(
+         logits, n_tokens, n_expert, k, ids, weights);
+ }
++#if defined(STRATA_HIP_GFX906)
++// gfx906: router_top10_fast_kernel<false> per token block, then the last block runs resident_plan_kernel<NT, false>'s body
++// (verify_kernels.cu; skip == nullptr, ring 0) over all n_tokens * k entries with NT = the block's 256 threads (the plan is
++// integer prefix sums in entry order: the same plan at any NT >= the entries).  The top-k part is the fast kernel's text
++// with its early return of waves 1.. turned into a branch, so every thread reaches the counter.
++constexpr int RTP_NT = 256;
++__global__ void __launch_bounds__(RTP_NT) router_top10_plan_kernel(
++    const float* __restrict__ logits, int n_tokens, int n_expert, int k, int* __restrict__ ids, float* __restrict__ weights,
++    const int32_t* __restrict__ res, const uint8_t* cache_base, const unsigned long long* slot_off, long long blob,
++    int32_t* __restrict__ pl, long long capx, volatile uint32_t* plan_err, unsigned* counter) {
++    extern __shared__ unsigned char s_raw[];
++    const size_t taken_bytes = ((size_t) n_expert + 15u) & ~(size_t) 15u;
++    double* s_ex = (double*) (s_raw + taken_bytes);
++    __shared__ float s_red[RT_MAX_THREADS / 32];
++    __shared__ double s_dred[RT_MAX_THREADS / 32];
++    __shared__ float s_inv;
++    __shared__ int s_last;
++    {
++    const int t = blockIdx.x;
++    const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
++    const int nt = blockDim.x, nw = (nt + 31) >> 5;
++    const float* l = logits + (size_t) t * n_expert;
++    float mx = -INFINITY;
++    for (int e = tid; e < n_expert; e += nt) mx = fmaxf(mx, l[e]);
++    for (int off = 16; off > 0; off >>= 1) mx = fmaxf(mx, __shfl_down_sync(0xffffffffu, mx, off));
++    if (lane == 0) s_red[warp] = mx;
++    __syncthreads();
++    if (tid < 32) {
++        float v = (tid < nw) ? s_red[tid] : -INFINITY;
++        for (int off = 16; off > 0; off >>= 1) v = fmaxf(v, __shfl_down_sync(0xffffffffu, v, off));
++        if (tid == 0) s_red[0] = v;
++    }
++    __syncthreads();
++    mx = s_red[0];
++    double part = 0.0;
++    for (int e = tid; e < n_expert; e += nt) {
++        const double x = exp((double) l[e] - (double) mx);
++        s_ex[e] = x;
++        part += x;
++    }
++    for (int off = 16; off > 0; off >>= 1) part += __shfl_xor_sync(0xffffffffu, part, off);
++    if (lane == 0) s_dred[warp] = part;
++    __syncthreads();
++    double tot = 0.0;
++    for (int w = 0; w < nw; ++w) tot += s_dred[w];
++    const double lo = tot * (1.0 - 0x1p-40), hi = tot * (1.0 + 0x1p-40);
++    const float f_lo = (float) (1.0 / hi), f_hi = (float) (1.0 / lo);
++    float inv;
++    if (tot >= 1.0 && hi < 1e300 && f_lo == f_hi) {
++        inv = f_lo;
++    } else {
++        if (tid == 0) {
++            double sum = 0.0;
++            for (int e = 0; e < n_expert; ++e) sum += s_ex[e];
++            s_inv = (float) (1.0 / sum);
++        }
++        __syncthreads();
++        inv = s_inv;
++    }
++    if (warp == 0) {
++        constexpr int PER = 16;
++        float pv[PER];
++        unsigned live = 0;
++#pragma unroll
++        for (int j = 0; j < PER; ++j) {
++            const int e = lane + 32 * j;
++            pv[j] = -INFINITY;
++            if (e < n_expert) { pv[j] = (float) (s_ex[e] * inv); live |= 1u << j; }
++        }
++        float my_w = 0.0f;
++        int my_id = 0, nsel = 0;
++        for (int i = 0; i < k; ++i) {
++            float bv = -INFINITY;
++            int bi = n_expert;
++#pragma unroll
++            for (int j = 0; j < PER; ++j)
++                if (((live >> j) & 1u) && pv[j] > bv) { bv = pv[j]; bi = lane + 32 * j; }
++            for (int off = 16; off > 0; off >>= 1) {
++                const float ov = __shfl_xor_sync(0xffffffffu, bv, off);
++                const int oi = __shfl_xor_sync(0xffffffffu, bi, off);
++                if (ov > bv || (ov == bv && oi < bi)) { bv = ov; bi = oi; }
++            }
++            if (bi >= n_expert) break;
++            if ((bi & 31) == lane) live &= ~(1u << (bi >> 5));
++            if (lane == i) { my_w = bv; my_id = bi; }
++            nsel = i + 1;
++        }
++        if (nsel == k) {
++            double s = 0.0;
++            for (int i = 0; i < k; ++i) s += (double) __shfl_sync(0xffffffffu, my_w, i);
++            const double sc = fmax(s, 6.103515625e-05);
++            if (lane < k) {
++                ids[(size_t) t * k + lane] = my_id;
++                weights[(size_t) t * k + lane] = (float) ((double) my_w / sc);
++            }
++        } else {
++            if (lane < nsel) { ids[(size_t) t * k + lane] = my_id; weights[(size_t) t * k + lane] = my_w; }
++            __threadfence();
++            if (lane == 0) {
++                double s = 0.0;
++                for (int i = 0; i < k; ++i) s += (double) weights[(size_t) t * k + i];
++                const double sc = fmax(s, 6.103515625e-05);
++                for (int i = 0; i < k; ++i)
++                    weights[(size_t) t * k + i] = (float) ((double) weights[(size_t) t * k + i] / sc);
++            }
++        }
++    }
++    }
++    // ---- the last block to finish its token runs the plan
++    __threadfence();
++    __syncthreads();
++    if (threadIdx.x == 0) {
++        const unsigned done = atomicAdd(counter, 1u);
++        s_last = done == gridDim.x - 1;
++        if (s_last) atomicExch(counter, 0u);
++    }
++    __syncthreads();
++    if (!s_last) return;
++    __threadfence();
++    // resident_plan_kernel<RTP_NT, false> (verify_kernels.cu) on ids[0 .. n_tokens * k)
++    constexpr int NT = RTP_NT, NW = NT / 32;
++    const int n = n_tokens * k;
++    __shared__ int32_t s_ids[NT];
++    __shared__ int32_t s_excl[NT];
++    __shared__ int32_t s_wsum[NW];
++    __shared__ int s_bad;
++    const int tid = threadIdx.x;
++    if (tid == 0) s_bad = 0;
++    __syncthreads();
++    int32_t eid = -1;
++    int32_t slot = -1;
++    if (tid < n) {
++        eid = *(volatile const int32_t*) (ids + tid);
++        s_ids[tid] = eid;
++        slot = (eid >= 0 && eid < n_expert) ? res[eid] : -1;
++        if (slot < 0) atomicOr(&s_bad, 1);
++    }
++    __syncthreads();
++    if (s_bad) {
++        if (tid == 0) {
++            pl[0] = 0; pl[1] = 0; pl[2] = 0;
++            if (plan_err != nullptr) { *plan_err = 1; __threadfence_system(); }
++        }
++        return;
++    }
++    int first_j = tid;
++    int rank_in_group = 0;
++    int count_same = 0;
++    if (tid < n) {
++        for (int j = 0; j < n; ++j) {
++            if (s_ids[j] == eid) {
++                if (j < first_j) first_j = j;
++                if (j < tid) ++rank_in_group;
++                ++count_same;
++            }
++        }
++    }
++    const bool is_first = (tid < n && first_j == tid && slot >= 0);
++    const int my_cnt = is_first ? count_same : 0;
++    const int my_pack = (my_cnt << 16) | (is_first ? 1 : 0);
++    const int lane = tid & 31;
++    const int warp = tid >> 5;
++    int pref = my_pack;
++#pragma unroll
++    for (int d = 1; d < 32; d <<= 1) {
++        const int up = __shfl_up_sync(0xffffffffu, pref, d);
++        if (lane >= d) pref += up;
++    }
++    s_excl[tid] = pref - my_pack;
++    if (lane == 31) s_wsum[warp] = pref;
++    __syncthreads();
++    int32_t* counts = pl;
++    int32_t* start = pl + 4;
++    int32_t* dst = start + capx + 1;
++    int32_t* tok = dst + capx;
++    const long long ptr_off = ((4 + (capx + 1) + 2 * capx) + 1) & ~1ll;
++    unsigned long long* ptr = (unsigned long long*) (pl + ptr_off);
++    int32_t* start2 = pl + ptr_off + 4 * capx;
++    if (is_first) {
++        int tot = s_excl[tid];
++#pragma unroll
++        for (int w = 0; w < NW; ++w)
++            if (w < warp) tot += s_wsum[w];
++        const int grp_idx = tot & 0xffff;
++        const int ent_start = tot >> 16;
++        ptr[grp_idx] = (unsigned long long) (cache_base + (slot_off ? (size_t) slot_off[slot] : (size_t) slot * (size_t) blob));
++        start[grp_idx] = ent_start;
++    }
++    if (tid < n) {
++        const int fj_warp = first_j >> 5;
++        int fj_tot = s_excl[first_j];
++#pragma unroll
++        for (int w = 0; w < NW; ++w)
++            if (w < fj_warp) fj_tot += s_wsum[w];
++        const int out_idx = (fj_tot >> 16) + rank_in_group;
++        dst[out_idx] = tid;
++        tok[out_idx] = tid / k;
++    }
++    if (tid == 0) {
++        int groups = 0;
++#pragma unroll
++        for (int w = 0; w < NW; ++w) groups += (s_wsum[w] & 0xffff);
++        start[groups] = n;
++        start2[0] = n;
++        counts[0] = groups;
++        counts[1] = n;
++        counts[2] = 0;
++    }
++}
++#endif
+ #endif
+ 
+ }  // namespace
+@@ -423,6 +633,38 @@ bool router_top10_variant(const float* logits, int n_tokens, int n_expert, int k
+ #endif
+ }
+ 
++bool router_top10_plan_gfx906(const float* logits, int n_tokens, int n_expert, int k, int* ids, float* weights,
++                              const int32_t* res_layer, const uint8_t* cache_base, const unsigned long long* slot_off,
++                              long long blob, int32_t* plan, long long capx, uint32_t* plan_err, unsigned* counter,
++                              void* stream) {
++#if defined(STRATA_HIP_GFX906)
++    static const bool on = [] { const char* v = std::getenv("STRATA_GFX906_ROUTE_PLAN"); return v == nullptr || v[0] != '0'; }();
++    // router_top10's choice on gfx906: the fast kernel for 256 x 8 unless STRATA_HIP_ROUTER_FAST=0
++    static const char* const rf = std::getenv("STRATA_HIP_ROUTER_FAST");
++    const bool old = rf != nullptr ? rf[0] == '0' : !(n_expert == 256 && k == 8);
++    int threads = n_expert < RT_MAX_THREADS ? n_expert : RT_MAX_THREADS;
++    threads = (threads + 31) & ~31;
++    if (!on || old || n_tokens < 1 || n_expert != 256 || k < 1 || k > 32 || n_tokens * k > RTP_NT || threads != RTP_NT ||
++        counter == nullptr || plan == nullptr || res_layer == nullptr || stream == nullptr)
++        return false;
++    const size_t taken_bytes = ((size_t) n_expert + 15u) & ~(size_t) 15u;
++    const size_t smem = taken_bytes + (size_t) n_expert * sizeof(double) + (size_t) n_expert * sizeof(float);
++    router_top10_plan_kernel<<<(unsigned) n_tokens, RTP_NT, smem, (cudaStream_t) stream>>>(
++        logits, n_tokens, n_expert, k, ids, weights, res_layer, cache_base, slot_off, blob, plan, capx,
++        (volatile uint32_t*) plan_err, counter);
++    const cudaError_t e = cudaGetLastError();
++    if (e != cudaSuccess) {
++        std::fprintf(stderr, "router_top10_plan launch: %s\n", cudaGetErrorString(e));
++        std::exit(1);
++    }
++    return true;
++#else
++    (void) logits; (void) n_tokens; (void) n_expert; (void) k; (void) ids; (void) weights; (void) res_layer; (void) cache_base;
++    (void) slot_off; (void) blob; (void) plan; (void) capx; (void) plan_err; (void) counter; (void) stream;
++    return false;
++#endif
++}
++
+ void router_top10(const float* logits, int n_tokens, int n_expert, int k, int* ids, float* weights,
+                   void* stream) {
+ #if !defined(__HIPCC__)
+-- 
+2.53.0
+
