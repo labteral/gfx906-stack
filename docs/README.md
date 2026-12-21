@@ -1,0 +1,26 @@
+# Reports
+
+Read in this order for the full story; each report states its method, repetitions and what was not verified.
+
+## Platform
+
+- [Platform](report-stack.md): target-ID compatibility (`sramecc+` / `sramecc-`), the Radeon VII on real hardware, CI, rocprofv3, driver notes.
+- [Serving and energy](report-serving-power.md): tokens per joule against power cap and clocks, concurrency with Strata batch slots and llama.cpp `-np`.
+
+## Strata
+
+- [Qwen4-35B-A3B on a Radeon Pro VII](report-qwen4-gfx906.md): first profile, roofline and patches 0001-0007.
+- [Phase 0](report-phase0-flash-deepseek.md): baselines for Qwen3.8-Flash-Next and DeepSeek V4.1 Flash; the DeepSeek engine recovered for gfx906.
+- [Phase 1](report-phase1-gfx906.md): patches 0008-0011, Qwen4 variants that fit in 16 GB, the single-RTX-3060 protocol, system knobs.
+- [Phase 2](report-phase2-gfx906.md): patches 0012-0015 (Q6_K and Q5_K head kernels, IQ2_XXS experts, long-prompt GEMMs), DFlash2 diagnosis.
+- [Phase 3](report-phase3-gfx906.md): patches 0016-0018 (int8 prefill for experts, QSA defaults), CPU pool analysis.
+- [Phase 4](report-phase4-gfx906.md): patches 0019-0020 (prefill CPU share), long-document quality check, Radeon VII against Radeon Pro VII.
+- [Decode kernel fusion](report-decode-fusion.md): 1249 -> 784 graph nodes per verify window, bitwise.
+- [Prefill GEMM](report-prefill-gemm.md): own FP16 `v_dot2` and W8A8 `v_dot4` GEMMs, tiled QSA attention.
+- [Phase 5](report-phase5-gfx906.md): integration of the two series above as patches 0021-0029.
+- [Phase 6](report-phase6-gfx906.md): patches 0030-0033, W8A8 and tiled attention by default, quality checks.
+- [Decode kernels](report-decode-kernels.md): multi-column IQ4_XS GEMV; nine grouped-expert kernel designs that did not win; memory-layout microbenchmark.
+
+## llama.cpp
+
+- [llama.cpp on gfx906](report-llamacpp.md): HIP against Vulkan, the rows-per-wavefront MMVQ series, single-RTX-3060 references, prefill analysis, the Vulkan batch-stride bug.

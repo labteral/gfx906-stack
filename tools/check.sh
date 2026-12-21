@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# check.sh [--patches] - repository checks that need no GPU.
+#   default:    shell and Python syntax of every tracked script, patch files well-formed, no private data patterns
+#   --patches:  also fetch each pinned upstream commit and check that its patch series applies with `git am`
+# Environment: GITHUB_TOKEN (optional, raises the API rate limit used to resolve the short pins).
+set -uo pipefail
+cd "$(dirname "$0")/.."
+fail=0
+note() { printf '%s\n' "$*"; }
+bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
+
+# 1. syntax
+while IFS= read -r f; do
+  case "$(head -c 64 "$f" | head -1)" in
+    '#!'*bash*|'#!'*/sh*) bash -n "$f" || bad "bash -n $f" ;;
+    '#!'*python*) python3 -m py_compile "$f" || bad "py_compile $f" ;;
+    *) case "$f" in
+         *.sh) bash -n "$f" || bad "bash -n $f" ;;
+         *.py) python3 -m py_compile "$f" || bad "py_compile $f" ;;
+       esac ;;
+  esac
+done < <(git ls-files | grep -vE '\.(md|patch|json|txt|hip|cpp|c|cu|rules|conf|service|timer|Dockerfile)$|Dockerfile|LICENSE|UPSTREAM|\.gitignore')
+note "syntax: checked"
+
+# 2. patches: every hunk header matches its body
+python3 - <<'PY' || fail=1
+import re, subprocess, sys
+bad = 0
+for p in subprocess.check_output(["git", "ls-files", "*.patch"], text=True).split():
+    lines = open(p, encoding="utf-8", errors="replace").read().split("\n")
+    i = 0
+    while i < len(lines):
+        m = re.match(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@", lines[i])
+        if not m:
+            i += 1
+            continue
+        old = int(m.group(1) or 1)
+        new = int(m.group(2) or 1)
+        i += 1
+        while (old > 0 or new > 0) and i < len(lines):
+            c = lines[i][:1]
+            if c == " " or lines[i] == "":
+                old -= 1
+                new -= 1
+            elif c == "-":
+                old -= 1
+            elif c == "+":
+                new -= 1
+            elif c == "\\":
+                pass
+            else:
+                break
+            i += 1
+        if old or new:
+            print(f"FAIL: malformed hunk in {p} near line {i}")
+            bad = 1
+sys.exit(bad)
+PY
+note "patch hunks: checked"
+
+# 3. privacy: private address ranges, home directories and credentials must not be committed
+if git grep -nIE '(^|[^0-9.])(10\.[0-9]+\.[0-9]+\.[0-9]+|192\.168\.[0-9]+\.[0-9]+|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]+\.[0-9]+)([^0-9]|$)|/home/[a-z]|gh[opsu]_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY' -- . ':!tools/check.sh' | grep -vE '172\.17\.0\.[0-9]+'; then
+  bad "private data pattern found (see lines above)"
+fi
+note "privacy: checked"
+
+# 4. patch series apply on their pinned upstream commits
+if [ "${1:-}" = "--patches" ]; then
+  pin() { awk 'NF && $1 !~ /^#/ {print $1; exit}' "$1"; }
+  full_sha() {  # repo short-sha
+    local auth=()
+    [ -n "${GITHUB_TOKEN:-}" ] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+    curl -fsSL "${auth[@]}" "https://api.github.com/repos/$1/commits/$2" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])'
+  }
+  series() {  # name repo short-sha patch...
+    local name=$1 repo=$2 short=$3; shift 3
+    local sha w
+    sha=$(full_sha "$repo" "$short") || { bad "$name: cannot resolve $short"; return; }
+    w=$(mktemp -d)
+    git init -q "$w"
+    if ! git -C "$w" fetch -q --depth 1 "https://github.com/$repo.git" "$sha"; then bad "$name: fetch $sha"; rm -rf "$w"; return; fi
+    git -C "$w" checkout -q FETCH_HEAD
+    if git -C "$w" -c user.name=check -c user.email=check@example.invalid am -q "$@" >/dev/null 2>&1; then
+      note "$name: $# patch(es) apply on $short"
+    else
+      bad "$name: series does not apply on $short"
+    fi
+    rm -rf "$w"
+  }
+  root=$PWD
+  series strata Niko1221/Strata "$(pin engines/strata/UPSTREAM)" "$root"/engines/strata/patches/*.patch
+  series strata-dsv41 Niko1221/Strata "$(pin engines/strata-dsv41/UPSTREAM)" "$root"/engines/strata-dsv41/*.patch
+  series llama.cpp ggml-org/llama.cpp "$(pin engines/llama.cpp/UPSTREAM)" "$root"/engines/llama.cpp/patches/*.patch
+  if [ -f engines/llama.cpp/vulkan/UPSTREAM ]; then
+    series llama.cpp-vulkan ggml-org/llama.cpp "$(pin engines/llama.cpp/vulkan/UPSTREAM)" "$root"/engines/llama.cpp/vulkan/*.patch
+  fi
+fi
+
+[ $fail = 0 ] && note "all checks passed"
+exit $fail

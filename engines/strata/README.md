@@ -1,0 +1,41 @@
+# Strata patch series for gfx906
+
+Base: the commit in `UPSTREAM` (Niko1221/Strata v0.2.31, engine 0.1.80). Apply with `git am patches/*.patch`, or build the image with `docker/strata-gfx906/build.sh`. `tools/check.sh --patches` verifies that the series applies.
+
+"Bitwise" means identical `--deterministic --window-hashes` and identical text against the community image. Figures are tok/s on one card (P = Radeon Pro VII, R = Radeon VII), from interleaved A/B runs; details in `docs/`.
+
+| Patch | Change | Measured effect | Bitwise | Switch |
+|---|---|---|---|---|
+| 0001 | Community build recipe (ML-gfx906 `v0.2.29.patch`) | builds on gfx906 | yes | - |
+| 0002 | List the verify-window graph nodes on gfx906 | tooling | yes | `STRATA_VERIFY_NODES=1` |
+| 0003 | One definition of `q4_opt_enabled()` (ODR fix: a relink could enable lossy paths) | correctness | yes | - |
+| 0004 | MMVQ: two rows per wavefront, two wavefronts per block | decode 78.3 -> 83.8 (P) | yes | - |
+| 0005 | Hyper-connection read: token groups for the staged down kernel | 83.6 -> 85.4 (P) | yes | - |
+| 0006, 0007 | q4_lite exact paths and the compute-capability-9.0 defaults table on by default | 85.4 -> 90.6 (P) | yes | `STRATA_SM90_PERF=0` |
+| 0008 | Hyper-connection up kernel reads each token's activations once | 89.7 -> 90.8 (P) | yes | - |
+| 0009 | Register-split norm of the hyper-connection read by default | 90.4 -> 91.2 (P) | yes | - |
+| 0010 | Router: S6 top-k kernel by default for the 256 x 8 shape | 91.0 -> 92.1 (P) | yes | - |
+| 0011 | `STRATA_LFUSE` out of the default table | restores bitwise output with all experts resident | yes | - |
+| 0012 | MMVQ Q6_K kernel (output head), four-wide lanes, 16-byte loads | 92.5 -> 94.2 (P) | yes | - |
+| 0013 | MMVQ Q5_K kernel for 3+ columns | 94.4 -> 95.0 (P) | yes | - |
+| 0014 | IQ2_XXS gate/up experts on the fused LDS kernel | IQ2_S 128.7 -> 133.7 (P) | yes | - |
+| 0015 | Long-prompt BF16 GEMMs through FP16 (1024+ rows) | 32K prompt 751 -> 801-811 (P) | no | `STRATA_GFX906_BF16_VIA_F16=0` |
+| 0016 | QSA attention: query swizzle and 12-head reduction with INT8 KV | Flash-Next 32K prompt 507 -> 533 (P) | yes | - |
+| 0017 | Prefill: UD-IQ4_XS expert products on the int8 `v_dot4` kernels | prompt 195 / 628 / 807 -> 444 / 888 / 892 at 512 / 4K / 32K (P) | no | `STRATA_GFX906_I8_Q4K=0` |
+| 0018 | Prefill: IQ2/IQ3 grid formats as the down of the int8 expert kernels | IQ2_S prompt 187 / 617 / 804 -> 503 / 886 / 932 (P) | no | `STRATA_GFX906_I8_IQDOWN=0` |
+| 0019 | Prefill CPU share on gfx906 (rarely used experts computed on the CPU instead of copied over PCIe) | Flash-Next 512-token prompt 176 -> 260 (R) | no | `STRATA_PREFILL_CPU_SHARE=0` |
+| 0020 | Fixed CPU-share fraction (0.65) | repeatable output for short prompts | - | `STRATA_GFX906_SHARE_FIXED=auto` |
+| 0021 | Shared expert: seven launches per layer to two | graph nodes 1249 -> 1049 | yes | `STRATA_GFX906_SH_REUSE_Q8`, `_SH_GU`, `_SH_GATE` |
+| 0022 | Router top-k and the all-resident expert plan in one launch | 1049 -> 1009 nodes | yes | `STRATA_GFX906_ROUTE_PLAN=0` |
+| 0023 | QSA norm+RoPE and PLE post-ops in one launch each by default | 1009 -> 944 nodes | yes | `STRATA_NORM_ROPE=0`, `STRATA_DF_PLE=0` |
+| 0024, 0025 | Hyper-connection read: norm, down and up in one launch | 944 -> 784 nodes, IQ2_S 135.0 -> 137.5 (R) | yes | `STRATA_GFX906_GR_ONE=0` |
+| 0026 | Batch windows keep their rows themselves | 8 clients 131.2 -> 138.1 aggregate (R) | yes | `STRATA_BATCH_SELF_COMMIT=0` |
+| 0027 | Own GEMM kernels: FP16 `v_dot2` and W8A8 `v_dot4`, with a microbenchmark | 1.36-1.43x and 2.5-2.6x rocBLAS | - | - |
+| 0028-0030 | Dense prefill GEMMs on the own FP16 kernel; 128 x 128 tile at two waves per SIMD | 1.39-1.76x rocBLAS, prompt +6-10 % | no | `STRATA_GFX906_GEMM=0` |
+| 0031 | Prompt QSA attention on tiles of 4 queries (int8 scores, FP16 values) | prompt +7-10 % | no | `STRATA_GFX906_QSA_TILE=0` |
+| 0032 | W8A8 dense GEMMs by default for prompt chunks of 1024+ tokens | prompt +23-30 % over rocBLAS | no | `STRATA_GFX906_GEMM=1` (FP16) or `=0` |
+| 0033 | Multi-column IQ4_XS GEMV with the activations in LDS | 192 -> 350 GB/s, IQ2_S 137.6 -> 140.1 (R) | yes | `STRATA_GFX906_IQ4XS_MC=0` |
+
+Quality of the non-bitwise prompt paths: long-document QA (8K and 17K tokens, 20 questions) 20/20, KL of the first answer token inside the image's run-to-run noise; GSM8K 0.95 and HumanEval 0.927 on the small set.
+
+Suggested order for upstream review: 0003 (bug fix), then the bitwise decode patches (0004, 0005, 0008-0014, 0016, 0021-0026, 0033), then the default changes (0006, 0007, 0011), then the prompt paths with their switches.
