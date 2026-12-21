@@ -10,7 +10,7 @@ On top of `phase5-integ` (`2233c5fab`, 0001-0029) I applied with `git am -3`, wi
 - a parallel work stream 0004-0006;
 - a parallel work stream patches2/0001 (branch sdf-p6).
 
-Tag `phase6-integ` = `df37ca3ca`. Patches are exported to `<WORK_DIR>/patches/0030-0033`, author brunneis <dev@brunneis.com>.
+Tag `phase6-integ` = `df37ca3ca`. Patches are exported to `engines/strata/patches/0030-0033`, author brunneis <dev@brunneis.com>.
 
 | Patch | Change | Bitwise |
 |---|---|---|

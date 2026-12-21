@@ -99,7 +99,113 @@ are read once per window instead of once per group of rows.
 
 # Files
 
-- `patches2/0001-gfx906-MMVQ-IQ4_XS-rows-with-the-activations-in-LDS-.patch` (branch `sdf-p6` of `strata2/`).
+- `patches2/0001` (IQ4_XS MC kernel) and `patches2/0002` (expdec_bench output hash), branch `sdf-p6` of `strata2/`.
 - `bin/strata.p6d` (engine with the commit), `bin/mmvq_bench.p6d`, `bin/expdec_bench.p6`.
 - `bench/pmc_mmvq.sh` (rocprofv3 counters on any bench), logs in `bench/logs/` (`s9.out`, `s9q.out`, `exp1.out`,
   `exp2.out`).
+
+# 3. Expert gate/up kernel: five bitwise variants, all slower (phase 7)
+
+Measured with `expdec_bench` (q4_lite geometry, `STRATA_EXP_MODE=8`, cold weights, 200 reps x 5 rounds). The bench
+now prints an FNV hash of every output (`patches2/0002`): every variant below gives the same hashes as the default
+kernel (bitwise). Gate/up time, in us, at T = 1 (8 groups) and T = 4 (20 groups, 32 entries):
+
+| Variant | IQ2_XXS T1 / T4 | IQ2_XS T1 / T4 | IQ2_S T1 / T4 | IQ3_S T1 / T4 |
+|---|---|---|---|---|
+| default `native_gu_fused_kernel` | 23.6 / 48.6 | 25.9 / 53.8 | 27.7 / 56.6 | 30.8 / 60.5 |
+| MLP: every weight of a warp's 4 passes loaded and decoded first | 44.5 / 98.9 | 60.9 / 134.0 | 69.1 / 142.5 | 109.8 / 244.6 |
+| PIPE: each pass's 16 rows copied to LDS with 16-byte loads, two passes ahead | 44.0 / 92.0 | 46.6 / 98.5 | 54.7 / 112.4 | 58.5 / 118.2 |
+| NT512: 16 warps a block, 2 passes each | 26.7 / 59.3 | 30.0 / 63.4 | 35.3 / 71.2 | 37.0 / 73.0 |
+| PF: every lane touches its 16 weight lines before the table / activation staging | 28.0 / 57.2 | 31.0 / 63.2 | 33.3 / 68.3 | 38.2 / 75.9 |
+| B2: `get_int_b2` as one unaligned dword load | 23.9 / 48.7 | 30.8 / 61.6 | 27.9 / 56.8 | 30.9 / 61.0 |
+
+In-kernel clocks (`clock64()` of thread 0, blocks (0, g), a `-DSTRATA_GU_STAMPS` diagnostic build, T = 1):
+
+- a gate/up block lives about 25 000 cycles:
+  - table + activation staging: ~5 000;
+  - the 4 passes: ~17 500 (~4 400 per pass of 2 items x 2 rows per lane);
+  - SwiGLU + q8_1 epilogue: ~1 300.
+- With 84 VGPRs a SIMD holds 3 of these waves.
+
+What the results say:
+
+- Memory latency is not what limits the kernel. Prefetching the lines into L2 (PF) or into LDS (PIPE) costs more
+  than it saves, and more waves (NT512) cut occupancy and slow it down.
+- The time is in each lane's per-item instruction chain: small loads, grid lookups from LDS, SWAR sign handling,
+  dp4a per column. Every added instruction or register makes it slower.
+- A >= 2x kernel therefore needs fewer instructions per weight byte, not latency hiding. Proposed for the next
+  attempt:
+  - a lane decodes a whole 32-weight sub-block from 16-byte loads;
+  - the grid lookup is shared across the 4 columns, as `iq4xs_mc_kernel` does for IQ4_XS;
+  - at most ~64 VGPRs (4 waves a SIMD).
+- This is a per-format rewrite (IQ2_XXS / IQ2_XS / IQ2_S / IQ3_S / IQ3_XXS gate/up and down) with bitwise parity
+  checked through the new bench hashes. It was not reached in this phase, and neither was the `--batch` reuse that
+  depends on it.
+
+The default kernels are unchanged. None of the variants was committed; their code is described here and in
+`NOTES-resume.md`.
+
+# 4. Gate/up rewritten with a 64-lane wave per row (phase 8, base `phase6-integ`)
+
+`gu_wave_kernel` (patch script `bench/gu_wave_patch.py`, not committed):
+
+- lane l owns call l (one 32-weight sub-block) of every row;
+- its entries' q8_1 blocks are read from global memory into registers once per chunk and serve all 64 rows, so
+  nothing is staged in LDS but the codebook;
+- each wave takes 16 rows;
+- the (row, entry) sums go through one transposed 64-lane butterfly that rebuilds the default warp's order
+  ((0 + a_k) + a_{k+32}, then xor 16 .. 1);
+- `__launch_bounds__(256, 2)`.
+
+Gate/up us, default -> wave (T=1 / T=4, `expdec_bench`, `STRATA_EXP_MODE=8`):
+
+| Format | T=1 | T=4 |
+|---|---|---|
+| IQ2_XXS | 23.9 -> 29.0 | 48.6 -> 54.7 |
+| IQ2_S | 27.8 -> 32.0 | 56.4 -> 60.9 |
+| IQ2_XS | 25.8 -> 30.6 | 53.7 -> 59.8 |
+| IQ3_S | 30.4 -> 33.5 | 60.8 -> 62.0 |
+| IQ3_XXS | 25.5 -> 36.5 | 51.4 -> 58.4 |
+
+Bitwise parity was not checked: the `phase6-integ` `expdec_bench` has no output hash (`patches2/0002` is not in it).
+No format reached 1.5x, so per the instructions none goes to the engine.
+
+This is the sixth layout of the IQ2 / IQ3 gate/up that runs no faster than the default kernel. Five of them cut either
+the instructions per weight or the latency in front of the loads, and none of those changes moved the time. The
+earlier in-kernel clocks (~2.4 us per pass of 16 rows, about one pass per new run of rows of the expert blob) fit a
+per-page cost better than a per-instruction one: GPU TLB misses on the expert pool (16 MB of weights per call spread over
+20 blobs in a 100 MB pool). This was not measured. The first step of the next attempt is a plain streaming-read kernel
+over the same blob layout (`expdec_bench`'s pool):
+
+- contiguous 16 MB versus 20 scattered 0.8 MB blobs;
+- 4 KB versus 2 MB fragments (`amdgpu.vm_fragment_size`, read-only check of the host);
+
+to tell whether the expert kernels can go faster at all before rewriting them per format.
+
+# 5. Expert pool: page / TLB hypothesis rejected (`bench/poolbench.hip`)
+
+VM driver parameters (`/sys/module/amdgpu/parameters`): `vm_fragment_size=-1`, `vm_block_size=-1`, `vm_size=-1`,
+`vm_update_mode=-1`, `noretry=-1`, `mtype_local=0`; all at the driver defaults. Kernel 7.0.0-48, command line without amdgpu
+options.
+
+Streaming-read rooflines on the expert-pool layout. Experts are 811 008 B (IQ2_XXS gate+up+down at 2048 / 512), the pool
+has 125 slots (cold reads, L2 8 MB), G = 8 (T=1) or 20 (T=4) experts a call, median over 195 calls:
+
+| Layout | Access | G=8 scattered | G=8 contiguous | G=20 scattered | G=20 contiguous |
+|---|---|---|---|---|---|
+| packed slots (`hipMalloc`) | whole experts, 16-byte loads | 16.7 us, 389 GB/s | 14.4 us, 449 GB/s | 24.1 us, 672 GB/s | 24.8 us, 653 GB/s |
+| packed slots | the gate/up kernel's own row / lane loads only | 16.3 us, 265 GB/s | 15.7 us, 276 GB/s | 23.0 us, 469 GB/s | 23.5 us, 459 GB/s |
+| 2 MB-aligned slots | whole experts | 16.1 us | 16.0 us | 29.3 us | 31.8 us |
+| `hipExtMallocWithFlags(hipDeviceMallocContiguous)` | whole experts | 15.4 us | 14.4 us | 25.9 us | 25.1 us |
+
+What this shows:
+
+- Scattered and contiguous experts read at the same speed, and 2 MB alignment or a contiguous allocation changes
+  nothing. Pages and the TLB are not the limit, and no driver parameter or reboot is needed.
+- With exactly the gate/up kernel's loads and no arithmetic, the gate/up reads take 16 us (T=1) and 23 us (T=4). The
+  kernel takes 23.9 / 48.6 us. So the gate/up kernel spends about 8 us (T=1) and 25 us (T=4) beyond its own loads,
+  and a whole expert streams at 650-670 GB/s when 20 are read together.
+- Room left: about 1.5x at T=1 and 2x at T=4 for gate/up.
+
+The six rewrites so far did not get into that gap. The data says the gap is the dot-product work and synchronisation
+after the loads (the activation staging, the per-row LDS codebook lookups and the epilogue), not the weight reads.
