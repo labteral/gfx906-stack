@@ -1,0 +1,65 @@
+From a4507056856c239428513e24439e063714799c85 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 15:59:33 +0000
+Subject: [PATCH 32/33] gfx906 prefill: W8A8 dense GEMMs by default (not
+ bitwise; STRATA_GFX906_GEMM=1 for FP16, =0 for rocBLAS)
+
+STRATA_GFX906_GEMM now defaults to 2: the dense products of prompt chunks
+of 1024+ tokens run on the int8 v_dot4 kernel with per-row scales.
+Long-document QA (longqa.py through the server: 8K and 16K tokens of real
+text with 10 planted facts, 20 questions, temperature 0; longqa_cmp.py:
+KL of the first answer token's top-20 against an everything-off run):
+                          Flash-Next Q2_0          Qwen4 IQ2_S
+  everything off, again   20/20, KL 0.0024/0.0032  20/20, KL 0.153/0.137
+  GEMM 1 (FP16)           20/20, KL 0.0035         20/20, KL 0.507 (one question 6.6)
+  GEMM 2 (W8A8)           20/20, KL 0.0051         20/20, KL 0.254
+  GEMM 2 + QSA tile       20/20, KL 0.0039         20/20, KL 0.516 (the same question 6.6)
+The server runs are not deterministic (MTP, CPU expert share): on IQ2_S
+the KL between two everything-off runs ranges 0.09-0.41 with other
+reference runs; the one outlier question moves under the FP16 mode too.
+
+Final defaults (W8A8 + QSA tile) against everything off, same binary,
+bench mode, prompt tok/s:
+  Flash-Next Q2_0, 4K:  566, 568 -> 760, 762 (+34 %)
+  Qwen4 IQ2_S, 4K:     1036, 1039 -> 1433, 1443 (+38 %)
+  512-token prompts:   251 -> 251 (Flash), 568 -> 567 (IQ2_S): same output
+Decode window hashes (IQ2_S, 62-token prompt, 256 tokens, --deterministic)
+with the defaults: 8ba27ecc, as with everything off.
+---
+ engine/src/prefill/gemm.cu | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index 2f330cd0a..692c49824 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -1334,21 +1334,23 @@ void Gemm::bf16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64
+ #if defined(STRATA_HIP_GFX906)
+ // gfx906 (Vega 20: no matrix cores) - the prompt's FP16 products on gfx906_gemm.hip.h instead of rocBLAS
+ // (rocBLAS's best Tensile kernels, Cijk_..._HSS_MT128x64x16, run these shapes at 10-11.5 TFLOPS):
+-//   STRATA_GFX906_GEMM=1 (default): FP16 x FP16 on v_dot2_f32_f16 with FP32 sums, a 128 x 128 output tile per
++//   STRATA_GFX906_GEMM=1: FP16 x FP16 on v_dot2_f32_f16 with FP32 sums, a 128 x 128 output tile per
+ //     256-thread workgroup (8 x 8 outputs a thread, 123 VGPRs: two waves per SIMD, the second hiding the LDS and
+ //     barrier latency the first waits on), K in steps of 32 through double-buffered LDS: 14.3-20.0 TFLOPS on the wide
+ //     shapes (x1.39-1.76, gfx906_pgemm_bench).  Not bitwise rocBLAS (each output is one FP32 v_dot2 chain over K in
+ //     order); deterministic.  Products of N >= 1024 output columns, and of N >= 512 when K is not a multiple of 1024
+ //     (STRATA_GFX906_GEMM_MIN_N = 512; a 512 x 2048 product is slower than rocBLAS's, 512 / 640 x 2560 are x1.5-1.6).
+-//   STRATA_GFX906_GEMM=2: W8A8 on v_dot4_i32_i8: the weight and the activations rounded to int8 with one scale per
++//   STRATA_GFX906_GEMM=2 (default): W8A8 on v_dot4_i32_i8: the weight and the activations rounded to int8 with one scale per
+ //     row (symmetric, amax / 127), int32 sums over all of K, scaled once at the end: 24-30 TOPS (x2.4-2.7).  Lossy
+ //     (relative RMS error ~5e-3 on uniform data), every product of STRATA_GFX906_GEMM_MIN_T+ rows.
++//     Default since the long-document QA (longqa.py, 8K and 16K, 20 questions; REPORT.md): 20/20 on Flash-Next Q2_0 and
++//     Qwen4 IQ2_S, first-answer-token KL against rocBLAS of the order of rocBLAS against itself.
+ //   STRATA_GFX906_GEMM=0: rocBLAS as before.
+ // Products of fewer than STRATA_GFX906_GEMM_MIN_T = 1024 rows (decode, short prompts, the per-expert products) keep rocBLAS.
+ #include "gfx906_gemm.hip.h"
+ namespace {
+ int gfx906_gemm_mode() {
+-    static const int mode = [] { const char* v = std::getenv("STRATA_GFX906_GEMM"); return v ? std::atoi(v) : 1; }();
++    static const int mode = [] { const char* v = std::getenv("STRATA_GFX906_GEMM"); return v ? std::atoi(v) : 2; }();
+     return mode;
+ }
+ bool gfx906_gemm_f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64_t N, int64_t K, int64_t ldy,
+-- 
+2.53.0
+

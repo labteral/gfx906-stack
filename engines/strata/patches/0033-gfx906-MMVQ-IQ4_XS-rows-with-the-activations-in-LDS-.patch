@@ -1,0 +1,195 @@
+From df37ca3ca817b33c361192ea3727e046a706272c Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 15:28:42 +0000
+Subject: [PATCH 33/33] gfx906 MMVQ: IQ4_XS rows with the activations in LDS,
+ 16 lanes a row (bitwise)
+
+iq4xs_mc_kernel (STRATA_GFX906_IQ4XS_MC; =0 keeps the wave kernel): a block stages the columns' q8_1
+activations in LDS once (qs as 16-byte pairs, the ds low halves as floats) instead of every lane reloading
+its column blocks for every row; 16 lanes take a row, lane (sub, kh) holding the wave kernel's lanes
+8 kbx + sub for kbx = 4 kh .. 4 kh + 3 of each step (16-byte qs loads, 8-byte headers); 120 blocks walk
+the rows grid-stride, the next row's first weights are loaded before the current row's butterfly, and
+__launch_bounds__(256, 2) keeps the VGPRs <= 128 (two blocks a CU; at 152 VGPRs, one block a CU, 4
+columns were slower than the wave kernel). Each wave-kernel lane's value uses IQ4XSTraits' operations and
+accumulation order; the 64-lane butterfly is rebuilt in its order (offset 32 a shuffle with the lane 8
+apart, offsets 16 and 8 in the lane, then 4, 2, 1): bench hashes equal at 1-8 columns.
+Taken for n_in 2048 at 1-6 columns and n_in 4096 at 1-4 columns (5-6 spill there).
+gfx906_mmvq_bench (Radeon VII, us, wave -> this): GDN qkv 2048 -> 8192: 1 col 26.6 -> 18.0, 3 cols
+33.8 -> 21.9, 4 cols 46.3 -> 25.5 (192 -> 350 GB/s), 6 cols 62.6 -> 38.9; GDN gate 2048 -> 4096: 4 cols
+25.7 -> 17.8; out 4096 -> 2048: 4 cols 22.9 -> 21.3.
+Engine, Qwen4-35B-A3B GSQ-RCO IQ2_S all in VRAM, bench mode, interleaved 3 reps, median [range]:
+137.6 [137.3-137.8] -> 140.1 [140.1-140.5] tok/s (+1.8 %); --window-hashes identical under
+--deterministic (8d028ea4).
+expdec_bench: the compiled geometry (n_embd, n_ff, top-k) instead of Flash-Next's constants.
+---
+ engine/src/kernels/cuda/native_mmvq.cu | 123 +++++++++++++++++++++++++
+ engine/src/kernels/expdec_bench.cpp    |   5 +-
+ 2 files changed, 127 insertions(+), 1 deletion(-)
+
+diff --git a/engine/src/kernels/cuda/native_mmvq.cu b/engine/src/kernels/cuda/native_mmvq.cu
+index 630f39259..2a8b77969 100644
+--- a/engine/src/kernels/cuda/native_mmvq.cu
++++ b/engine/src/kernels/cuda/native_mmvq.cu
+@@ -2776,6 +2776,109 @@ __global__ void q5k_wide_kernel(const Q5KBlock* __restrict__ w, const Q81Block*
+             if (g == 0 && row0 + r < n_out) y[std::size_t(j) * n_out + row0 + r] = (s4[0] + s4[2]) + (s4[1] + s4[3]);
+         }
+ }
++// gfx906: IQ4_XS rows for several columns (the GDN qkv / gate projections of Qwen4-35B-A3B IQ2_S).  The wave kernel spends
++// its time issuing global loads: every lane reloads its column activations (8 dwords + ds per column) for every row.  Here a
++// block stages the columns' q8_1 activations in LDS once (qs and the ds' low halves, split so the reads are 16-byte
++// aligned), and 8 lanes take a row: lane `sub` holds the wave kernel's lanes L = 8 kbx + sub for every 256-block kbx of
++// the row (its qs words in one 16-byte load a block, the block header in one 8-byte load), so 8 rows run per wavefront
++// and the rows are walked grid-stride.  Each wave-kernel lane's value is computed with IQ4XSTraits' operations (lookup,
++// dp4a chain, scale, d * sumi added to its own accumulator per step), and the 64-lane butterfly is rebuilt in its order:
++// offsets 32, 16, 8 combine the kbx values held by one lane, ((c0 + c4) + (c2 + c6)) + ((c1 + c5) + (c3 + c7)), then
++// offsets 4, 2, 1 are shuffles across the 8 lanes of the row: the same bits.  STRATA_GFX906_IQ4XS_MC=0 keeps the wave
++// kernel; for n_in a multiple of 2048 and n_in / 32 * NCOLS q8_1 blocks that fit in LDS.
++// LPR lanes a row: 8 (lane holds the kbx values k = 0..7 of its sub) or 16 (lane holds k = 4 kh .. 4 kh + 3; the butterfly's
++// offset-32 stage is then a shuffle with the lane 8 apart, the offsets 16 and 8 stay in the lane: (w0 + w2) + (w1 + w3)).
++// The first step's weight loads are issued before the activations are staged, so the two memory latencies overlap.
++template<int NCOLS, int LPR, int MINB = 2>
++__launch_bounds__(256, MINB)
++__global__ void iq4xs_mc_kernel(const IQ4XSBlock* __restrict__ w, const Q81Block* __restrict__ x, float* __restrict__ y,
++                                int n_in, int n_out) {
++    constexpr int KL = LPR == 8 ? 8 : 4;            // kbx values a lane holds per step
++    constexpr int RPW = 64 / LPR, RPB = 4 * RPW;    // rows a wavefront / a block
++    extern __shared__ __align__(16) int smc[];
++    const int xb = n_in / Q8K, bpr = n_in / 256, steps = bpr / 8;
++    int4* sq = reinterpret_cast<int4*>(smc);                     // [NCOLS][xb][2] int4: the qs of each q8_1 block
++    float* sd = reinterpret_cast<float*>(smc + NCOLS * xb * 8);   // [NCOLS][xb] __low2float(ds)
++    const int lane = int(threadIdx.x) & 63, wave = int(threadIdx.x) >> 6;
++    const int sub = lane & 7, kh = LPR == 16 ? (lane >> 3) & 1 : 0, grp = lane / LPR;
++    int r0 = int(blockIdx.x) * RPB;
++    int row = r0 + wave * RPW + grp;
++    int4 q[KL];
++    int2 hdr[KL];
++    auto load = [&](int rw, int st) {
++        const IQ4XSBlock* wr = w + std::size_t(rw < n_out ? rw : 0) * bpr + 8 * st + KL * kh;
++#pragma unroll
++        for (int k = 0; k < KL; ++k) {
++            q[k] = *reinterpret_cast<const int4*>(wr[k].qs + 16 * sub);
++            hdr[k] = *reinterpret_cast<const int2*>(wr + k);
++        }
++    };
++    load(row, 0);
++    for (int i = threadIdx.x; i < NCOLS * xb * 2; i += blockDim.x) {
++        const int b = i >> 1, h = i & 1;
++        sq[i] = *reinterpret_cast<const int4*>(x[b].qs + 16 * h);
++    }
++    for (int i = threadIdx.x; i < NCOLS * xb; i += blockDim.x) sd[i] = __low2float(x[i].ds);
++    __syncthreads();
++    for (; r0 < n_out; r0 += int(gridDim.x) * RPB, row += int(gridDim.x) * RPB) {
++        float acc[NCOLS][KL];
++#pragma unroll
++        for (int j = 0; j < NCOLS; ++j)
++#pragma unroll
++            for (int k = 0; k < KL; ++k) acc[j][k] = 0.0f;
++        for (int st = 0; st < steps; ++st) {
++            if (st > 0) load(row, st);
++#pragma unroll
++            for (int k = 0; k < KL; ++k) {
++                const int kbx = 8 * st + KL * kh + k, iqs = 4 * sub;
++                const int qa[4] = {q[k].x, q[k].y, q[k].z, q[k].w};
++                int2 v[4];
++#pragma unroll
++                for (int jj = 0; jj < 4; ++jj) v[jj] = iq4_table_lookup(qa[jj]);
++                const uint32_t sh = uint32_t(hdr[k].x) >> 16, sl = uint32_t(hdr[k].y);
++                const int sl8 = int((sl >> (8 * (iqs / 8))) & 0xffu);
++                const int ls = ((sl8 >> (iqs & 0x04)) & 0x0f) | (int((sh >> (iqs / 2)) & 0x03u) << 4);
++                const float dw = __half2float(__ushort_as_half((unsigned short) (uint32_t(hdr[k].x) & 0xffffu)));
++                const int xi = kbx * 8 + sub;   // the q8_1 block iqs / 4 of this 256-block
++#pragma unroll
++                for (int j = 0; j < NCOLS; ++j) {   // IQ4XSTraits::apply's operations in its order
++                    const int4 a = sq[(j * xb + xi) * 2], c = sq[(j * xb + xi) * 2 + 1];
++                    const int u0[4] = {a.x, a.y, a.z, a.w}, u1[4] = {c.x, c.y, c.z, c.w};
++                    int sumi = 0;
++#pragma unroll
++                    for (int jj = 0; jj < 4; ++jj) {
++                        sumi = STRATA_DP4A(v[jj].x, u0[jj], sumi);
++                        sumi = STRATA_DP4A(v[jj].y, u1[jj], sumi);
++                    }
++                    sumi *= ls - 32;
++                    const float d = dw * sd[j * xb + xi];
++                    acc[j][k] += d * sumi;
++                }
++            }
++        }
++        const int nrow = row + int(gridDim.x) * RPB;
++        if (nrow - grp - wave * RPW < n_out) load(nrow, 0);   // the next row's first step, before this row's butterfly
++#pragma unroll
++        for (int j = 0; j < NCOLS; ++j) {
++            float v;
++            if constexpr (LPR == 8) {
++                v = ((acc[j][0] + acc[j][4]) + (acc[j][2] + acc[j][6])) + ((acc[j][1] + acc[j][5]) + (acc[j][3] + acc[j][7]));
++            } else {
++                float w4[4];
++#pragma unroll
++                for (int k = 0; k < 4; ++k) w4[k] = acc[j][k] + __shfl_xor(acc[j][k], 8, 16);   // the offset-32 stage
++                v = (w4[0] + w4[2]) + (w4[1] + w4[3]);                                         // offsets 16, 8
++            }
++#pragma unroll
++            for (int off = 4; off > 0; off >>= 1) v += __shfl_xor(v, off, 8);
++            if (sub == 0 && kh == 0 && row < n_out) y[std::size_t(j) * n_out + row] = v;
++        }
++    }
++}
++bool iq4xs_mc_on() {
++    static const bool on = [] { const char* v = std::getenv("STRATA_GFX906_IQ4XS_MC"); return v == nullptr || std::atoi(v) != 0; }();
++    return on;
++}
+ bool q5k_wide_on() {
+     static const bool on = [] { const char* v = std::getenv("STRATA_GFX906_Q5K_WIDE"); return v == nullptr || std::atoi(v) != 0; }();
+     return on;
+@@ -2797,6 +2900,26 @@ void wave_launch_n(const void* weights, const void* x_q8_1, float* y, int n_in,
+             return;
+         }
+     }
++    if constexpr (std::is_same<F, IQ4XSTraits>::value) {
++        static const int minc = [] { const char* v = std::getenv("STRATA_GFX906_IQ4XS_MC_MINC"); return v ? std::atoi(v) : 1; }();
++        static const int maxg = [] { const char* v = std::getenv("STRATA_GFX906_IQ4XS_MC_GRID"); return v ? std::atoi(v) : 120; }();
++        const std::size_t smem = std::size_t(NCOLS) * (n_in / Q8K) * 36;
++        // measured (gfx906_mmvq_bench, 200 iterations): faster than the wave kernel at 1-6 columns for n_in 2048 (qkv 2048 -> 8192,
++        // 4 columns 46.3 -> 25.5 us), at 1-4 columns only for n_in 4096 (5-6 columns spill)
++        if (iq4xs_mc_on() && NCOLS >= minc && (n_in == 2048 || (n_in % 2048 == 0 && NCOLS <= 4)) && smem <= 64 * 1024) {
++            static const int lpr = [] { const char* v = std::getenv("STRATA_GFX906_IQ4XS_MC_LPR"); return v && std::atoi(v) == 8 ? 8 : 16; }();
++            const int rpb = lpr == 8 ? 32 : 16;
++            int grid = (n_out + rpb - 1) / rpb;
++            if (maxg > 0 && grid > maxg) grid = maxg;
++            // occupancy: 2 blocks a CU (<= 128 VGPRs) by default, 3 (<= 84) with STRATA_GFX906_IQ4XS_MC_OCC=3, 1 with =1
++            static const int occ = [] { const char* v = std::getenv("STRATA_GFX906_IQ4XS_MC_OCC"); return v ? std::atoi(v) : 2; }();
++            if (lpr == 8) iq4xs_mc_kernel<NCOLS, 8><<<unsigned(grid), 256, smem, s>>>(w, x, y, n_in, n_out);
++            else if (occ == 1) iq4xs_mc_kernel<NCOLS, 16, 1><<<unsigned(grid), 256, smem, s>>>(w, x, y, n_in, n_out);
++            else if (occ == 3) iq4xs_mc_kernel<NCOLS, 16, 3><<<unsigned(grid), 256, smem, s>>>(w, x, y, n_in, n_out);
++            else iq4xs_mc_kernel<NCOLS, 16, 2><<<unsigned(grid), 256, smem, s>>>(w, x, y, n_in, n_out);
++            return;
++        }
++    }
+     if constexpr (std::is_same<F, Q6KTraits>::value) {
+         if (q6k_wide_on()) {
+             static const int rr = [] { const char* v = std::getenv("STRATA_GFX906_Q6K_RR"); return v ? std::atoi(v) : 2; }();
+diff --git a/engine/src/kernels/expdec_bench.cpp b/engine/src/kernels/expdec_bench.cpp
+index 5519fcd60..af11f2fb8 100644
+--- a/engine/src/kernels/expdec_bench.cpp
++++ b/engine/src/kernels/expdec_bench.cpp
+@@ -28,6 +28,7 @@
+ // bytes / all_us; pct = of the peak DRAM bandwidth 2 x memory clock x bus width / 8).  Lines starting with '#' are
+ // context.  Exit code 1 if any choice differs or a CUDA error occurred.  GPU time only.
+ #include "strata/kernels/iq_kernels.hpp"
++#include "strata/core/geometry.hpp"
+ 
+ #include <cuda_runtime.h>
+ 
+@@ -48,7 +49,9 @@ namespace K = strata::kernels;
+ 
+ namespace {
+ 
+-constexpr int kEmbd = 2560, kFf = 640, kTop = 10, kMaxT = 4;
++// the compiled shape (Flash-Next 2560 / 640 / top 10; q4_lite 2048 / 512 / top 8)
++constexpr int kEmbd = (int) strata::core::kCompiledGeometry.n_embd, kFf = (int) strata::core::kCompiledGeometry.n_ff,
++              kTop = (int) strata::core::kCompiledGeometry.n_expert_used, kMaxT = 4;
+ constexpr int kMaxEntries = kMaxT * kTop;
+ 
+ struct Pair { int gu, d; };
+-- 
+2.53.0
+

@@ -1,0 +1,164 @@
+From 0bb3fd8f10070ef93fe717ce094bd2e3d591682d Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 14:00:21 +0000
+Subject: [PATCH 30/33] gfx906 prefill: FP16 GEMM on a 128 x 128 tile at two
+ waves per SIMD (same bits as before)
+
+The FP16 v_dot2 kernel now runs the 8 x 8-outputs-per-thread tile with one
+register set of fragments (no read-ahead of the next k-pair): 123 VGPRs, no
+spills, two waves per SIMD, so one wave's LDS reads and barrier waits are
+hidden by the other's math.  Each output is still one FP32 v_dot2 chain over
+K in order (bitwise the 0002/0003 kernels).  The 2-D grid is kept (the
+grouped order of 0003 does not help at this tile).  Products with 512-1023
+output columns now take it too when K is not a multiple of 1024 (Flash-Next
+640 / 512 x 2560: x1.5-1.6; Qwen4 512 x 2048 is slower than rocBLAS and
+stays there).
+
+gfx906_pgemm_bench, Radeon VII, TFLOPS (rocBLAS / 0003 128x256 grouped / this):
+  8192 x 4095 x 2048     11.13 / 15.04 / 17.13 (x1.54)
+  2048 x 4095 x 4096     10.15 / 13.80 / 14.31 (x1.41)
+  4096 x 4095 x 2048     11.01 / 14.88 / 15.24 (x1.39)
+  8192 x 4095 x 256      10.74 / 11.99 / 17.31 (x1.61)
+  2048 x 4095 x 512      11.00 / 13.50 / 16.44 (x1.49)
+  10240 x 4095 x 2560    11.33 / 15.98 / 19.69 (x1.74)
+  6144 x 4095 x 2560     11.47 / 16.19 / 19.43 (x1.69)
+  2560 x 4095 x 6144     10.28 / 14.72 / 16.24 (x1.58)
+  10240 x 4095 x 320     11.25 / 15.72 / 19.13 (x1.70)
+  640 x 4095 x 2560      10.14 / 11.65 / 16.50 (x1.63)
+  512 x 4095 x 2560       9.63 /  9.36 / 14.60 (x1.52)
+  2560 x 4095 x 640      11.27 / 14.48 / 18.96 (x1.68)
+  8192 x 8192 x 8192     10.72 / 16.01 / 17.82 (x1.66)
+---
+ engine/bench/gfx906_pgemm_bench.hip  |  7 +++----
+ engine/src/prefill/gemm.cu           | 20 ++++++++++----------
+ engine/src/prefill/gfx906_gemm.hip.h | 21 ++++++++++++++++++---
+ 3 files changed, 31 insertions(+), 17 deletions(-)
+
+diff --git a/engine/bench/gfx906_pgemm_bench.hip b/engine/bench/gfx906_pgemm_bench.hip
+index b8973d1be..34260f04d 100644
+--- a/engine/bench/gfx906_pgemm_bench.hip
++++ b/engine/bench/gfx906_pgemm_bench.hip
+@@ -48,13 +48,12 @@ typedef hipError_t (*LaunchI8)(const int8_t*, const float*, const int8_t*, const
+ struct VariantI8 { const char* name; LaunchI8 fn; int kb; };
+ static const VariantI8 kVariantsI8[] = {
+     {"i8r_128x128", gfx906_gemm::launch_i8<8, 8, 0, 0>, 0},
+-    {"i8b_128x128", gfx906_gemm::launch_i8<8, 8, 64, 0>, 64},
+ };
+ static const Variant kVariants[] = {
+-    {"d2_256x128", gfx906_gemm::launch<16, 8, 0>},
+-    {"d2_256x128s4", gfx906_gemm::launch<16, 8, 0, false, 4>},
+-    {"d2_128x256s4", gfx906_gemm::launch<8, 16, 0, false, 4>},
+     {"d2_128x256s8", gfx906_gemm::launch<8, 16, 0, false, 8>},
++    {"d2_128x128n", gfx906_gemm::launch<8, 8, 0, false, 0, false>},
++    {"d2_128x128ns8", gfx906_gemm::launch<8, 8, 0, false, 8, false>},
++    {"d2_128x128ns4", gfx906_gemm::launch<8, 8, 0, false, 4, false>},
+ };
+ 
+ __global__ void fill(uint16_t* p, size_t n, uint32_t seed, float scale) {
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index a285b117a..2f330cd0a 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -1334,12 +1334,12 @@ void Gemm::bf16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64
+ #if defined(STRATA_HIP_GFX906)
+ // gfx906 (Vega 20: no matrix cores) - the prompt's FP16 products on gfx906_gemm.hip.h instead of rocBLAS
+ // (rocBLAS's best Tensile kernels, Cijk_..._HSS_MT128x64x16, run these shapes at 10-11.5 TFLOPS):
+-//   STRATA_GFX906_GEMM=1 (default): FP16 x FP16 on v_dot2_f32_f16 with FP32 sums, a 128 x 256 output tile per
+-//     256-thread workgroup (8 x 16 outputs a thread), K in steps of 32 through double-buffered LDS, workgroups walked in
+-//     groups of 8 tile rows so the resident ones share W tiles in L2: 13.5-16.1 TFLOPS on the wide shapes (x1.24-1.43,
+-//     gfx906_pgemm_bench).  Not bitwise rocBLAS (each output is one FP32 v_dot2 chain over K in order); deterministic.
+-//     Wide products only (N >= STRATA_GFX906_GEMM_MIN_N = 1024 output columns); the narrow ones stay with rocBLAS,
+-//     faster there.
++//   STRATA_GFX906_GEMM=1 (default): FP16 x FP16 on v_dot2_f32_f16 with FP32 sums, a 128 x 128 output tile per
++//     256-thread workgroup (8 x 8 outputs a thread, 123 VGPRs: two waves per SIMD, the second hiding the LDS and
++//     barrier latency the first waits on), K in steps of 32 through double-buffered LDS: 14.3-20.0 TFLOPS on the wide
++//     shapes (x1.39-1.76, gfx906_pgemm_bench).  Not bitwise rocBLAS (each output is one FP32 v_dot2 chain over K in
++//     order); deterministic.  Products of N >= 1024 output columns, and of N >= 512 when K is not a multiple of 1024
++//     (STRATA_GFX906_GEMM_MIN_N = 512; a 512 x 2048 product is slower than rocBLAS's, 512 / 640 x 2560 are x1.5-1.6).
+ //   STRATA_GFX906_GEMM=2: W8A8 on v_dot4_i32_i8: the weight and the activations rounded to int8 with one scale per
+ //     row (symmetric, amax / 127), int32 sums over all of K, scaled once at the end: 24-30 TOPS (x2.4-2.7).  Lossy
+ //     (relative RMS error ~5e-3 on uniform data), every product of STRATA_GFX906_GEMM_MIN_T+ rows.
+@@ -1355,7 +1355,7 @@ bool gfx906_gemm_f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T,
+                      float beta, void* stream, void*& buf, size_t& buf_bytes) {
+     const int mode = gfx906_gemm_mode();
+     static const int64_t min_t = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_T"); return v ? std::atoll(v) : 1024ll; }();
+-    static const int64_t min_n = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_N"); return v ? std::atoll(v) : 1024ll; }();
++    static const int64_t min_n = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_N"); return v ? std::atoll(v) : 512ll; }();
+     if (mode <= 0 || T < min_t || K < 32 || (K & 31) != 0 || (N & 3) != 0 || (ldy & 3) != 0 ||
+         (beta != 0.0f && beta != 1.0f) || T > INT_MAX || N > INT_MAX || K > INT_MAX || ldy > INT_MAX)
+         return false;
+@@ -1398,10 +1398,10 @@ bool gfx906_gemm_f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T,
+             // a launch failed part-way: the FP16 kernels below rewrite every row (beta = 0)
+         }
+     }
+-    if (N < min_n) return false;
++    if (N < min_n || (N < 1024 && K % 1024 == 0)) return false;
+     const hipError_t e = beta == 0.0f
+-        ? gfx906_gemm::launch<8, 16, 0, false, 8>(X, W, Y, (int) T, (int) N, (int) K, (int) ldy, st)
+-        : gfx906_gemm::launch<8, 16, 0, true, 8>(X, W, Y, (int) T, (int) N, (int) K, (int) ldy, st);
++        ? gfx906_gemm::launch<8, 8, 0, false, 0, false>(X, W, Y, (int) T, (int) N, (int) K, (int) ldy, st)
++        : gfx906_gemm::launch<8, 8, 0, true, 0, false>(X, W, Y, (int) T, (int) N, (int) K, (int) ldy, st);
+     return e == hipSuccess;
+ }
+ }  // namespace
+diff --git a/engine/src/prefill/gfx906_gemm.hip.h b/engine/src/prefill/gfx906_gemm.hip.h
+index e4ea7c8f6..e4725cd3d 100644
+--- a/engine/src/prefill/gfx906_gemm.hip.h
++++ b/engine/src/prefill/gfx906_gemm.hip.h
+@@ -87,7 +87,9 @@ __device__ __forceinline__ void frag(const uint32_t* __restrict__ p, int t, uint
+ }
+ 
+ // ADD: Y += product (beta = 1) instead of Y = product
+-template <int TM, int TN, int ILV, bool ADD = false, int SW = 0>
++// PF: the next k-pair's fragments read while the current one is multiplied (two register sets).  PF = false: one set,
++// fewer registers (the 8 x 8 tile then fits two waves per SIMD without spilling) and the other wave hides the latency.
++template <int TM, int TN, int ILV, bool ADD = false, int SW = 0, bool PF = true>
+ __global__ __launch_bounds__(256) __attribute__((amdgpu_waves_per_eu(TM * TN > 64 ? 1 : 2, TM * TN > 64 ? 1 : 2)))
+ void gemm_f16_dot2(const uint16_t* __restrict__ X, const uint16_t* __restrict__ W, float* __restrict__ Y, int T,
+                    int N, int K, int ldy) {
+@@ -120,6 +122,18 @@ void gemm_f16_dot2(const uint16_t* __restrict__ X, const uint16_t* __restrict__
+         }
+         const uint32_t* px = sx[buf];
+         const uint32_t* pw = sw[buf];
++        if constexpr (!PF) {
++#pragma unroll 2
++            for (int kp = 0; kp < C::KP; ++kp) {
++                uint32_t a[TM], b[TN];
++                frag<TM, C::BT>(px + kp * C::BT, ty, a);
++                frag<TN, C::BN>(pw + kp * C::BN, tx, b);
++#pragma unroll
++                for (int i = 0; i < TM; ++i)
++#pragma unroll
++                    for (int j = 0; j < TN; ++j) acc[i][j] = dot2(a[i], b[j], acc[i][j]);
++            }
++        } else {
+         uint32_t a0[TM], b0[TN], a1[TM], b1[TN];
+         frag<TM, C::BT>(px, ty, a0);
+         frag<TN, C::BN>(pw, tx, b0);
+@@ -144,6 +158,7 @@ void gemm_f16_dot2(const uint16_t* __restrict__ X, const uint16_t* __restrict__
+                 for (int j = 0; j < TN; ++j) acc[i][j] = dot2(a1[i], b1[j], acc[i][j]);
+             if constexpr (ILV == 0) __builtin_amdgcn_sched_barrier(0);   // ILV 1: the compiler schedules freely
+         }
++        }
+         if (more) {
+             lstore<C::BT>(sx[buf ^ 1], rx);
+             lstore<C::BN>(sw[buf ^ 1], rw);
+@@ -181,13 +196,13 @@ void gemm_f16_dot2(const uint16_t* __restrict__ X, const uint16_t* __restrict__
+         }
+ }
+ 
+-template <int TM, int TN, int ILV = 0, bool ADD = false, int SW = 0>
++template <int TM, int TN, int ILV = 0, bool ADD = false, int SW = 0, bool PF = true>
+ inline hipError_t launch(const uint16_t* X, const uint16_t* W, float* Y, int T, int N, int K, int ldy,
+                          hipStream_t st) {
+     using C = Cfg<TM, TN>;
+     dim3 grid((N + C::BN - 1) / C::BN, (T + C::BT - 1) / C::BT);
+     if (SW > 0) grid = dim3(grid.x * grid.y, 1);
+-    hipLaunchKernelGGL((gemm_f16_dot2<TM, TN, ILV, ADD, SW>), grid, dim3(256), 0, st, X, W, Y, T, N, K, ldy);
++    hipLaunchKernelGGL((gemm_f16_dot2<TM, TN, ILV, ADD, SW, PF>), grid, dim3(256), 0, st, X, W, Y, T, N, K, ldy);
+     return hipGetLastError();
+ }
+ 
+-- 
+2.53.0
+

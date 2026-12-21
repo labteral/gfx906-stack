@@ -1,0 +1,687 @@
+From 47a686b8404513f1536e4b45356f898847350c62 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 15:30:08 +0000
+Subject: [PATCH 31/33] gfx906 prefill: QSA attention on tiles of 4 queries
+ sharing their K/V reads (not bitwise; STRATA_GFX906_QSA_TILE=0 to turn off)
+
+The prompt path ran the decode attention kernel once per query: one block
+per (64-cell chunk, KV head, query) over that query's ~2051 selected cells,
+FP32 math on the INT8 KV cache, plus a merge kernel.  New on gfx906
+(qsa_tile_gfx906.hip.h), for prompt chunks of 1024+ queries
+(STRATA_GFX906_QSA_MIN_T):
+- union_kernel: one wave per tile of 4 consecutive queries merges their
+  ascending selections into one list of distinct cells, each with a 4-bit
+  mask of the queries that selected it (into the caller's attention scratch,
+  as many tiles at a time as fit).
+- tile_kernel: per tile and KV head (4 queries x G heads), 16 union cells
+  at a time: K codes and V (dequantized to FP16 pairs) into LDS, scores on
+  v_dot4_i32_i8 with Q rounded to int8 per 64-value group, the cells a query
+  did not select scored -inf, online softmax in FP32, P (FP16) . V on
+  v_dot2_f32_f16 with FP32 sums.  The next step's union entries, pool rows
+  and K/V bytes are loaded while the current step is computed; Q/K rows
+  padded in LDS against bank conflicts; 128 / 125 VGPRs and under 32 KB of
+  LDS, so two workgroups per CU.
+Recorded selection of a 32K Flash-Next prompt (layer 5, its last 8191
+queries, qsa_tile_bench): a tile of 4 reads 4021 distinct cells for 4 x 2051
+selected (0.49x the K/V reads); 98 ms for the chunk (12.0 us a query, union
+kernel 9.4 ms of it); relative RMS 1.15e-3 against an FP32 reference.
+
+Bench mode, prompt tok/s, 2 interleaved runs per arm (GEMM mode 2 = W8A8):
+                      GEMM 0, QSA 0 | GEMM 1 | GEMM 1 + tile | GEMM 2 | GEMM 2 + tile
+  Flash-Next Q2_0 4K:   563, 562   | 655, 651 | 702, 702 | 702, 701 | 760, 761
+  Flash-Next Q2_0 32K:  615, 617   | 725, 723 | 780, 779 | 799, 799 | 869, 865
+  Qwen4 IQ2_S 4K:      1039, 1031  | 1156, 1159 | 1256, 1257 | 1306, 1301 | 1431, 1426
+  Qwen4 IQ2_S 32K:     1099, 1105  | 1247, 1247 | 1355, 1352 | 1406, 1405 | 1544, 1532
+The tile kernel adds +7.6-8.8 % (Flash) and +8.7-9.8 % (IQ2_S) at 32K,
++7-10 % at 4K.
+
+Parity: teacher-forced argmax agreement over 64 tokens after the 4K prompt
+against everything off: tile alone 58/66 (Flash), 47/66 (IQ2_S); GEMM 2 +
+tile 54/66, 46/66 (GEMM 2 alone 55/66, 48/66; GEMM 1 alone 59/66, 49/65:
+near-tied prompts).  Decode kernels are unchanged (the verify windows are
+far below 1024 rows); with STRATA_GFX906_QSA_MIN_T a 62-token prompt keeps
+its bits too.
+---
+ engine/bench/gfx906_qsa_tile_bench.hip        | 149 +++++++
+ .../strata/kernels/qsa_decode_attn.hpp        |   7 +
+ engine/src/kernels/cuda/qsa_decode_attn.cu    |  44 +++
+ engine/src/kernels/cuda/qsa_tile_gfx906.hip.h | 364 ++++++++++++++++++
+ engine/src/prefill/prefill.cpp                |   8 +
+ 5 files changed, 572 insertions(+)
+ create mode 100644 engine/bench/gfx906_qsa_tile_bench.hip
+ create mode 100644 engine/src/kernels/cuda/qsa_tile_gfx906.hip.h
+
+diff --git a/engine/bench/gfx906_qsa_tile_bench.hip b/engine/bench/gfx906_qsa_tile_bench.hip
+new file mode 100644
+index 000000000..202cbd29b
+--- /dev/null
++++ b/engine/bench/gfx906_qsa_tile_bench.hip
+@@ -0,0 +1,149 @@
++// qsa_tile_bench DUMP [G] : the gfx906 tiled QSA prompt attention on a recorded selection (STRATA_QSA_DUMP record
++// Build (ROCm toolchain image): hipcc -O3 --offload-arch=gfx906 -std=c++17 -o gfx906_qsa_tile_bench gfx906_qsa_tile_bench.hip
++// Record: STRATA_QSA_DUMP=dump.bin STRATA_QSA_DUMP_LAYER=5 STRATA_QSA_DUMP_STEPS=1 on a long prompt.
++// with STRATA_QSA_DUMP_STEPS=1: int32 {layer, p0, T, cap}, T*cap cells, T*4 steps), random q and int8 K/V, one page
++// per 4 cells.  Prints the union sizes per tile, the kernel times and the error against an FP32 reference
++// (q . dequantized K, softmax, . dequantized V: the decode kernel's math).
++#include <hip/hip_runtime.h>
++#include <hip/hip_fp16.h>
++#include <algorithm>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <random>
++#include <vector>
++#include "../src/kernels/cuda/qsa_tile_gfx906.hip.h"
++
++#define CK(x) do { hipError_t e_ = (x); if (e_ != hipSuccess) { fprintf(stderr, "%s:%d %s\n", __FILE__, __LINE__, hipGetErrorString(e_)); exit(1); } } while (0)
++using namespace gfx906_qsa;
++
++__global__ void ref_kernel(const float* q, Pools p, const int32_t* ids, const int32_t* steps, int cap, int G, float scale,
++                           float* out, float* sbuf) {
++    // one block per (query, head): 256 threads = dims; scores in sbuf[(query*n_head+head)*cap]
++    const int qi = blockIdx.x, h = blockIdx.y, n_head = gridDim.y, kvh = h / G, d = threadIdx.x;
++    const int w = steps[qi * 4 + 3];
++    const float* qr = q + ((size_t) qi * n_head + h) * HD;
++    float* s = sbuf + ((size_t) qi * n_head + h) * cap;
++    __shared__ float red[256];
++    for (int c = 0; c < w; ++c) {
++        const int cell = ids[(size_t) qi * cap + c];
++        const long long page = p.page_table[cell / p.page_size];
++        const long long row = (page * p.n_kv_heads + kvh) * p.page_size + cell % p.page_size;
++        const float kd = (float) p.k_q[row * HD + d] * __half2float(__ushort_as_half(p.k_scale[row * 4 + d / 64]));
++        red[d] = kd * qr[d];
++        __syncthreads();
++        for (int st = 128; st > 0; st >>= 1) { if (d < st) red[d] += red[d + st]; __syncthreads(); }
++        if (d == 0) s[c] = red[0] * scale;
++        __syncthreads();
++    }
++    float m = -FLT_MAX;
++    for (int c = 0; c < w; ++c) m = fmaxf(m, s[c]);
++    float l = 0, acc = 0;
++    for (int c = 0; c < w; ++c) {
++        const int cell = ids[(size_t) qi * cap + c];
++        const long long page = p.page_table[cell / p.page_size];
++        const long long row = (page * p.n_kv_heads + kvh) * p.page_size + cell % p.page_size;
++        const float e = __expf(s[c] - m);
++        l += e;
++        acc += e * (float) p.v_q[row * HD + d] * __half2float(__ushort_as_half(p.v_scale[row * 4 + d / 64]));
++    }
++    out[((size_t) qi * n_head + h) * HD + d] = acc / l;
++}
++
++template <int G, int QT, int NCH, int WPE = 2>
++float time_run(const float* q, const Pools& p, const int32_t* ids, const int32_t* steps, int cap, int T, int32_t* scr,
++               size_t scr_ints, float* out, hipStream_t st, bool uo = false) {
++    hipEvent_t a, b; CK(hipEventCreate(&a)); CK(hipEventCreate(&b));
++    run<G, QT, NCH, WPE>(q, p, ids, steps, cap, T, scr, scr_ints, out, st, uo);
++    CK(hipStreamSynchronize(st));
++    std::vector<float> ts;
++    for (int r = 0; r < 5; ++r) {
++        CK(hipEventRecord(a, st));
++        if (!run<G, QT, NCH, WPE>(q, p, ids, steps, cap, T, scr, scr_ints, out, st, uo)) { fprintf(stderr, "run refused\n"); exit(1); }
++        CK(hipEventRecord(b, st)); CK(hipEventSynchronize(b));
++        float ms; CK(hipEventElapsedTime(&ms, a, b)); ts.push_back(ms);
++    }
++    std::sort(ts.begin(), ts.end());
++    return ts[2];
++}
++
++int main(int argc, char** argv) {
++    setvbuf(stdout, nullptr, _IOLBF, 0);
++    if (argc < 2) { fprintf(stderr, "usage: qsa_tile_bench DUMP [G=12] [record index=last]\n"); return 2; }
++    const int G = argc > 2 ? atoi(argv[2]) : 12;
++    const int want = argc > 3 ? atoi(argv[3]) : -1;
++    FILE* f = fopen(argv[1], "rb");
++    if (!f) { perror(argv[1]); return 1; }
++    std::vector<int32_t> ids, steps; int32_t hdr[4]; int rec = 0, T = 0, cap = 0, p0 = 0;
++    for (;;) {
++        int32_t h[4];
++        if (fread(h, 4, 4, f) != 4) break;
++        std::vector<int32_t> i2((size_t) h[2] * h[3]), s2((size_t) h[2] * 4);
++        if (fread(i2.data(), 4, i2.size(), f) != i2.size() || fread(s2.data(), 4, s2.size(), f) != s2.size()) break;
++        if (want < 0 || rec == want) { memcpy(hdr, h, 16); ids.swap(i2); steps.swap(s2); }
++        ++rec;
++    }
++    fclose(f);
++    p0 = hdr[1]; T = hdr[2]; cap = hdr[3];
++    printf("records %d, using layer %d p0 %d T %d cap %d\n", rec, hdr[0], p0, T, cap);
++    int max_cell = 0;
++    for (int t = 0; t < T; ++t) for (int c = 0; c < steps[t * 4 + 3]; ++c) max_cell = std::max(max_cell, ids[(size_t) t * cap + c]);
++    // union sizes per tile, as the union kernel builds them
++    for (int qt : {4, 8}) {
++        double su = 0, sw = 0; int nt = 0;
++        for (int t0 = 0; t0 < T; t0 += qt, ++nt) {
++            std::vector<int32_t> u;
++            for (int t = t0; t < std::min(T, t0 + qt); ++t) { const int w = steps[t * 4 + 3]; u.insert(u.end(), &ids[(size_t) t * cap], &ids[(size_t) t * cap] + w); sw += w; }
++            std::sort(u.begin(), u.end()); su += std::unique(u.begin(), u.end()) - u.begin();
++        }
++        printf("QT %d: mean union %.0f cells per tile, mean width %.0f, K/V reads per query %.2fx of the decode kernel's\n", qt, su / nt, sw / T, su / sw);
++    }
++    const int n_kv = 2, n_head = n_kv * G, pages = max_cell / 4 + 1;
++    const size_t rows = (size_t) pages * n_kv * 4;
++    std::mt19937 rng(1); std::uniform_int_distribution<int> ci(-127, 127); std::normal_distribution<float> nd(0.f, 1.f);
++    std::vector<int8_t> kq(rows * HD), vq(rows * HD);
++    for (auto& x : kq) x = (int8_t) ci(rng);
++    for (auto& x : vq) x = (int8_t) ci(rng);
++    std::vector<uint16_t> ks(rows * 4), vs(rows * 4);
++    for (auto& x : ks) { __half hh = __float2half(0.004f + 0.002f * (rng() % 100) / 100.f); x = *(uint16_t*) &hh; }
++    for (auto& x : vs) { __half hh = __float2half(0.01f); x = *(uint16_t*) &hh; }
++    std::vector<int32_t> pt(pages); for (int i = 0; i < pages; ++i) pt[i] = i;
++    std::vector<float> hq((size_t) T * n_head * HD); for (auto& x : hq) x = nd(rng) * 0.5f;
++    int8_t *dk, *dv; uint16_t *dks, *dvs; int32_t *dpt, *dids, *dst, *scr; float *dq, *dout, *dref, *sbuf;
++    CK(hipMalloc(&dk, kq.size())); CK(hipMalloc(&dv, vq.size())); CK(hipMalloc(&dks, ks.size() * 2)); CK(hipMalloc(&dvs, vs.size() * 2));
++    CK(hipMalloc(&dpt, pt.size() * 4)); CK(hipMalloc(&dids, ids.size() * 4)); CK(hipMalloc(&dst, steps.size() * 4));
++    CK(hipMalloc(&dq, hq.size() * 4)); CK(hipMalloc(&dout, hq.size() * 4)); CK(hipMalloc(&dref, hq.size() * 4));
++    const int NREF = std::min(T, 1024);   // the reference covers the first NREF queries
++    CK(hipMalloc(&sbuf, (size_t) NREF * n_head * cap * 4));
++    const size_t scr_ints = (size_t) 26 * 1024 * 1024 / 4;   // about the engine's attention scratch (32 queries x 817 KB)
++    CK(hipMalloc(&scr, scr_ints * 4));
++    CK(hipMemcpy(dk, kq.data(), kq.size(), hipMemcpyHostToDevice)); CK(hipMemcpy(dv, vq.data(), vq.size(), hipMemcpyHostToDevice));
++    CK(hipMemcpy(dks, ks.data(), ks.size() * 2, hipMemcpyHostToDevice)); CK(hipMemcpy(dvs, vs.data(), vs.size() * 2, hipMemcpyHostToDevice));
++    CK(hipMemcpy(dpt, pt.data(), pt.size() * 4, hipMemcpyHostToDevice)); CK(hipMemcpy(dids, ids.data(), ids.size() * 4, hipMemcpyHostToDevice));
++    CK(hipMemcpy(dst, steps.data(), steps.size() * 4, hipMemcpyHostToDevice)); CK(hipMemcpy(dq, hq.data(), hq.size() * 4, hipMemcpyHostToDevice));
++    Pools p{dk, dv, dks, dvs, dpt, n_kv, 4};
++    hipStream_t st; CK(hipStreamCreate(&st));
++    hipEvent_t a, b; CK(hipEventCreate(&a)); CK(hipEventCreate(&b));
++    CK(hipEventRecord(a, st));
++    hipLaunchKernelGGL(ref_kernel, dim3(NREF, n_head), dim3(256), 0, st, dq, p, dids, dst, cap, G, 1.0f / 16.0f, dref, sbuf);
++    CK(hipEventRecord(b, st)); CK(hipEventSynchronize(b));
++    float ms_ref; CK(hipEventElapsedTime(&ms_ref, a, b));
++    std::vector<float> href(hq.size()), hout(hq.size());
++    CK(hipMemcpy(href.data(), dref, href.size() * 4, hipMemcpyDeviceToHost));
++    printf("reference (naive, one block per query and head) %.1f ms\n", ms_ref);
++    auto check = [&](const char* name, float ms) {
++        CK(hipMemcpy(hout.data(), dout, hout.size() * 4, hipMemcpyDeviceToHost));
++        double se = 0, sr = 0, mx = 0;
++        for (size_t i = 0; i < (size_t) NREF * n_head * HD; ++i) { double d = hout[i] - href[i]; if (!(std::fabs(d) < 1e30)) d = 1e30; se += d * d; sr += (double) href[i] * href[i]; mx = std::max(mx, std::fabs(d)); }
++        printf("%-16s %8.2f ms  (%.1f us per query)  relrms %.2e  maxabs %.2e\n", name, ms, 1000.0 * ms / T, std::sqrt(se / sr), mx);
++    };
++    if (G == 12) {
++        check("QT4 NCH16", time_run<12, 4, 16>(dq, p, dids, dst, cap, T, scr, scr_ints, dout, st));
++        printf("union kernel only: %.2f ms\n", time_run<12, 4, 16>(dq, p, dids, dst, cap, T, scr, scr_ints, dout, st, true));
++    } else {
++        check("QT4 NCH16", time_run<8, 4, 16>(dq, p, dids, dst, cap, T, scr, scr_ints, dout, st));
++        check("QT8 NCH16", time_run<8, 8, 16>(dq, p, dids, dst, cap, T, scr, scr_ints, dout, st));
++    }
++    return 0;
++}
+diff --git a/engine/include/strata/kernels/qsa_decode_attn.hpp b/engine/include/strata/kernels/qsa_decode_attn.hpp
+index 771824b66..f05f1e646 100644
+--- a/engine/include/strata/kernels/qsa_decode_attn.hpp
++++ b/engine/include/strata/kernels/qsa_decode_attn.hpp
+@@ -101,6 +101,13 @@ void qsa_decode_attn_batch_rows(const float* q, const QsaAttnPoolsRows& rows, co
+ bool qsa_prompt_attn_rx6700_batch(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps,
+                                   int64_t cap, const QsaShapes& s, float* attn, int64_t n_q, void* stream);
+ 
++/// gfx906 (STRATA_GFX906_QSA_TILE, on by default for chunks of 1024+ queries): the prompt chunk's attention on tiles of consecutive queries that read the union
++/// of their selections once (qsa_tile_gfx906.hip.h: int8 Q.K on v_dot4, FP16 P.V on v_dot2, online softmax in FP32).
++/// `scratch` / `scratch_floats`: the caller's attention scratch (it holds the per-tile unions).  False (nothing
++/// launched) on another build or card, another KV format, or when switched off: the caller runs its usual loop.
++bool qsa_prompt_attn_gfx906_tile(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps,
++                                 int64_t cap, const QsaShapes& s, float* scratch, uint64_t scratch_floats, float* attn,
++                                 int64_t n_q, void* stream);
+ /// PR 3.1 (STRATA_QSA_VERIFY_SHARE): QSA Anchor Block-Index Sharing across M = 2..9 verify rows.
+ /// Reads each selected KV page ONCE across all `n_q` verify rows over `shared_ids[0 .. *d_shared_n - 1]`,
+ /// applying exact per-row causal masking `cell <= steps[m][kStepPos]`. 100% CUDA-Graph capturable.
+diff --git a/engine/src/kernels/cuda/qsa_decode_attn.cu b/engine/src/kernels/cuda/qsa_decode_attn.cu
+index 0e651d607..32c2994d3 100644
+--- a/engine/src/kernels/cuda/qsa_decode_attn.cu
++++ b/engine/src/kernels/cuda/qsa_decode_attn.cu
+@@ -25,6 +25,8 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
++#include <atomic>
++#include <climits>
+ 
+ namespace strata::kernels {
+ namespace {
+@@ -1940,6 +1942,48 @@ __global__ void __launch_bounds__(THREADS) attn_prompt_rx6700_fast_kernel(
+ }  // namespace
+ #endif
+ 
++#if defined(STRATA_HIP_GFX906)
++}  // namespace strata::kernels
++#include "qsa_tile_gfx906.hip.h"
++namespace strata::kernels {
++#endif
++bool qsa_prompt_attn_gfx906_tile(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps,
++                                 int64_t cap, const QsaShapes& s, float* scratch, uint64_t scratch_floats, float* attn,
++                                 int64_t n_q, void* stream) {
++#if defined(STRATA_HIP_GFX906)
++    // STRATA_GFX906_QSA_TILE: 1 on (default), 0 off (the decode kernels, as before).  Chunks of fewer than
++    // STRATA_GFX906_QSA_MIN_T = 1024 queries keep the decode kernels, so short prompts (and the decode that follows them)
++    // keep the released engine's bits.
++    static const int mode = [] { const char* v = std::getenv("STRATA_GFX906_QSA_TILE"); return v ? std::atoi(v) : 1; }();
++    static const int64_t min_t = [] { const char* v = std::getenv("STRATA_GFX906_QSA_MIN_T"); return v ? std::atoll(v) : 1024ll; }();
++    if (mode <= 0 || n_q < 16 || n_q < min_t || qsa_pools_fp8(pools) || pools.k_q4 != nullptr || pools.v_q4 != nullptr || !pools.k_q ||
++        !pools.v_q || !pools.k_scale || !pools.v_scale || !pools.page_table || s.head_dim != HD ||
++        s.n_head != (int64_t) G * s.n_head_kv || cap <= 0 || cap * 4 >= (1 << 24) || !q || !ids || !steps || !attn ||
++        !scratch || n_q > INT_MAX)
++        return false;
++    static_assert(KV_Q8_GROUP == 64, "the tile kernel reads one K/V scale per 64 values");
++    static std::atomic<bool> said{false};
++    if (!said.exchange(true))
++        std::fprintf(stderr, "strata prefill: gfx906 QSA attention on tiles of 4 queries (STRATA_GFX906_QSA_TILE=0 turns it off)\n");
++    gfx906_qsa::Pools gp{pools.k_q, pools.v_q, pools.k_scale, pools.v_scale, pools.page_table, (int) s.n_head_kv,
++                         (int) s.page_size};
++    const bool ok = gfx906_qsa::run<G, 4, 16>(q, gp, ids, steps, (int) cap, (int) n_q, reinterpret_cast<int32_t*>(scratch),
++                                              (size_t) scratch_floats, attn, (hipStream_t) stream);
++    if (!ok) {
++        const cudaError_t e = cudaGetLastError();
++        if (e != cudaSuccess) {
++            std::fprintf(stderr, "qsa_prompt_attn_gfx906_tile: %s\n", cudaGetErrorString(e));
++            std::exit(1);
++        }
++    }
++    return ok;
++#else
++    (void) q; (void) pools; (void) ids; (void) steps; (void) cap; (void) s; (void) scratch; (void) scratch_floats;
++    (void) attn; (void) n_q; (void) stream;
++    return false;
++#endif
++}
++
+ bool qsa_prompt_attn_rx6700_batch(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps,
+                                   int64_t cap, const QsaShapes& s, float* attn, int64_t n_q, void* stream) {
+ #if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+diff --git a/engine/src/kernels/cuda/qsa_tile_gfx906.hip.h b/engine/src/kernels/cuda/qsa_tile_gfx906.hip.h
+new file mode 100644
+index 000000000..ca5a1f62d
+--- /dev/null
++++ b/engine/src/kernels/cuda/qsa_tile_gfx906.hip.h
+@@ -0,0 +1,364 @@
++// gfx906 (Vega 20, wave64, no matrix cores): the prompt's QSA attention on tiles of QT consecutive queries.
++//
++// The decode kernel the prompt path runs on gfx906 (attn_chunk_kernel) treats every query on its own: one block per
++// (64-cell chunk, KV head, query) over that query's selected cells, so the K/V rows a whole run of neighbouring
++// queries selected are read and dequantized once per query.  Here one workgroup owns QT queries x the G query heads
++// of one KV head (R = QT * G rows) and walks the UNION of the QT selections (all ascending): a cell is read once for
++// the tile and each query keeps only the cells it selected (a per-cell bit mask, the rest scored -inf).
++//
++//   union_kernel  one wave per tile: QT lanes walk their ascending id lists, wave-min merge, one packed entry per
++//                 distinct cell (cell | query mask << 24) into the caller's scratch
++//   tile_kernel   per tile and KV head, NCH union cells at a time: K codes + V (dequantized to FP16 pairs) into LDS,
++//                 S = Q.K^T on v_dot4_i32_i8 (Q rounded to int8 per 64-value group at the start, K int8 codes with
++//                 their per-64 scales), online softmax in FP32 per row, P (FP16) . V on v_dot2_f32_f16, FP32 sums.
++//
++// Not bitwise the decode kernel (int8 Q, FP16 P and V, another summation order).  KV: INT8 pools (codes + an FP16
++// scale per 64 values), head_dim 256.
++#pragma once
++#include <hip/hip_runtime.h>
++#include <hip/hip_fp16.h>
++#include <stdint.h>
++#include <float.h>
++
++namespace gfx906_qsa {
++
++constexpr int HD = 256;
++constexpr int kStepWidthIdx = 3, kStepCountN = 4;   // strata::kernels::kStepWidth / kStepCount
++
++typedef _Float16 h2_t __attribute__((ext_vector_type(2)));
++
++__device__ __forceinline__ int dot4(uint32_t a, uint32_t b, int c) { return __builtin_amdgcn_sdot4((int) a, (int) b, c, false); }
++__device__ __forceinline__ float dot2(uint32_t a, uint32_t b, float c) {
++    return __builtin_amdgcn_fdot2(__builtin_bit_cast(h2_t, a), __builtin_bit_cast(h2_t, b), c, false);
++}
++__device__ __forceinline__ uint32_t pack_h2(float lo, float hi) {
++    h2_t v; v[0] = (_Float16) lo; v[1] = (_Float16) hi;
++    return __builtin_bit_cast(uint32_t, v);
++}
++
++// A workgroup barrier that waits for this wave's LDS operations only (__syncthreads also waits for every global load
++// in flight, which would drain the next step's prefetch at the first barrier of the step).
++__device__ __forceinline__ void lds_barrier() { asm volatile("s_waitcnt lgkmcnt(0)\n\ts_barrier" ::: "memory"); }
++
++// ---- union of the QT selections of each tile ----
++template <int QT>
++__global__ void __launch_bounds__(256) union_kernel(const int32_t* __restrict__ ids, const int32_t* __restrict__ steps,
++                                                    int cap, int n_q, int n_tiles, int cap_u, int32_t* __restrict__ uni,
++                                                    int32_t* __restrict__ uni_n) {
++    static_assert(QT <= 8, "the query mask lives in the top 8 bits of an entry");
++    const int lane = threadIdx.x & 63;
++    const int tile = blockIdx.x * 4 + (threadIdx.x >> 6);
++    if (tile >= n_tiles) return;
++    const int q = tile * QT + lane;
++    const bool valid = lane < QT && q < n_q;
++    const int width = valid ? steps[(size_t) q * kStepCountN + kStepWidthIdx] : 0;
++    const int32_t* my = ids + (size_t) (valid ? q : 0) * cap;
++    int i = 0;
++    int head = width > 0 ? my[0] : INT_MAX;
++    int n = 0;
++    int32_t* out = uni + (size_t) tile * cap_u;
++    for (;;) {
++        int m = head;   // min over the QT lanes (lanes >= QT hold INT_MAX and only read)
++#pragma unroll
++        for (int s = 1; s < QT; s <<= 1) m = min(m, __shfl_xor(m, s));
++        m = __shfl(m, 0);
++        if (m == INT_MAX) break;
++        const bool take = valid && head == m;
++        const uint32_t mask = (uint32_t) (__ballot(take) & ((1ull << QT) - 1));
++        if (lane == 0 && n < cap_u) out[n] = (int32_t) ((uint32_t) m | (mask << 24));
++        ++n;
++        if (take) { ++i; head = i < width ? my[i] : INT_MAX; }
++    }
++    if (lane == 0) uni_n[tile] = n < cap_u ? n : cap_u;
++}
++
++struct Pools {
++    const int8_t* k_q; const int8_t* v_q;
++    const uint16_t* k_scale; const uint16_t* v_scale;   // fp16, one per 64 values of a row
++    const int32_t* page_table;
++    int n_kv_heads, page_size;
++};
++
++// ---- the attention of one tile and KV head ----
++// Threads: 256.  Scores: thread -> cell (tid % NCH), rows (tid / NCH) * RPT_S .. +RPT_S.  Softmax: TPR threads per row.
++// Values: thread -> 8 dims (tid % 32) and R / 8 rows (tid / 32).  The next step's union entries, pool rows and K/V
++// bytes are loaded into registers while the current step is computed (software pipelining, 3 barriers a step).
++// QT 4 x NCH 16 keeps the LDS under 32 KB and the registers under 128: two workgroups per CU.
++template <int G, int QT, int NCH, int WPE = 2>
++__global__ void __launch_bounds__(256) __attribute__((amdgpu_waves_per_eu(WPE, 2)))
++tile_kernel(const float* __restrict__ q, Pools p, const int32_t* __restrict__ uni, const int32_t* __restrict__ uni_n,
++            int cap_u, int n_q, int tile0, float scale, float* __restrict__ attn) {
++    constexpr int R = QT * G;
++    constexpr int NRB = 256 / NCH;               // row blocks of the score phase
++    static_assert(R % NRB == 0, "rows split over the score threads");
++    constexpr int RPT_S = R / NRB;
++    static_assert(R % 8 == 0, "rows split over the value threads");
++    constexpr int RPT_V = R / 8;
++    constexpr int TPR = 256 / R >= 4 ? 4 : (256 / R >= 2 ? 2 : 1);   // softmax threads per row
++    constexpr int CPT = NCH / TPR;                                     // cells per softmax thread
++    static_assert(CPT % 2 == 0, "cell pairs per softmax thread");
++    constexpr int KI = (NCH * 16 + 255) / 256;   // K uint4 per thread
++    constexpr int VI = NCH * 8;                  // V work items (cell pair, 16 dims)
++    // rows of Q and K padded by 16 bytes: the score phase reads 16-byte slices of up to 16 rows at once, which an
++    // unpadded 256-byte stride would put all in the same four banks
++    constexpr int HDP = HD + 16;
++    __shared__ __attribute__((aligned(16))) int8_t sq[R][HDP];
++    __shared__ float sqs[R][4];
++    __shared__ __attribute__((aligned(16))) int8_t sk[NCH][HDP];
++    __shared__ float sks[NCH][4];
++    __shared__ __attribute__((aligned(16))) uint32_t sv[NCH / 2][HD];
++    __shared__ float ss[R][NCH + 1];
++    __shared__ __attribute__((aligned(16))) uint32_t sp[R][NCH / 2];
++    __shared__ long long srow[2][NCH];
++    __shared__ uint32_t smask[2][NCH];
++    __shared__ float salpha[R];
++    __shared__ float sm[R], sl[R];
++
++    const int tile = tile0 + blockIdx.x, kvh = blockIdx.y, tid = threadIdx.x;
++    const int q0 = tile * QT;
++    const int n_head = p.n_kv_heads * G;
++    const int n_u = uni_n[tile];
++    const int32_t* ul = uni + (size_t) tile * cap_u;
++    const int n_steps = (n_u + NCH - 1) / NCH;
++    // the pool row and query mask of union entry j (row -1: past the union, or a page the streaming left out)
++    const auto meta = [&](int j, long long& row, uint32_t& mask) {
++        row = -1; mask = 0;
++        if (j < n_u) {
++            const uint32_t e = (uint32_t) ul[j];
++            const int cell = (int) (e & 0xFFFFFFu);
++            const long long page = (long long) p.page_table[cell / p.page_size];
++            if (page >= 0) { row = (page * p.n_kv_heads + kvh) * p.page_size + (cell % p.page_size); mask = e >> 24; }
++        }
++    };
++    // registers of the next step: K (KI uint4), V (two rows of 16 bytes + their scales), K scales
++    uint4 kr[KI], va, vb;
++    float vsa, vsb, ksr;
++    const auto load_step = [&](int b) {
++#pragma unroll
++        for (int i = 0; i < KI; ++i) {
++            const int w = tid + i * 256, c = w >> 4, part = w & 15;
++            kr[i] = make_uint4(0, 0, 0, 0);
++            if (w < NCH * 16) { const long long row = srow[b][c]; if (row >= 0) kr[i] = *(const uint4*) (p.k_q + row * HD + part * 16); }
++        }
++        va = vb = make_uint4(0, 0, 0, 0); vsa = vsb = 0.0f;
++        if (tid < VI) {
++            const int pc = tid >> 4, d0 = (tid & 15) * 16;
++            const long long r0 = srow[b][2 * pc], r1 = srow[b][2 * pc + 1];
++            if (r0 >= 0) { va = *(const uint4*) (p.v_q + r0 * HD + d0); vsa = __half2float(__ushort_as_half(p.v_scale[r0 * 4 + (d0 >> 6)])); }
++            if (r1 >= 0) { vb = *(const uint4*) (p.v_q + r1 * HD + d0); vsb = __half2float(__ushort_as_half(p.v_scale[r1 * 4 + (d0 >> 6)])); }
++        }
++        ksr = 0.0f;
++        if (tid < NCH * 4) { const long long row = srow[b][tid >> 2]; if (row >= 0) ksr = __half2float(__ushort_as_half(p.k_scale[row * 4 + (tid & 3)])); }
++    };
++    const auto store_step = [&]() {
++#pragma unroll
++        for (int i = 0; i < KI; ++i) {
++            const int w = tid + i * 256, c = w >> 4, part = w & 15;
++            if (w < NCH * 16) *(uint4*) &sk[c][part * 16] = kr[i];
++        }
++        if (tid < VI) {
++            const int pc = tid >> 4, d0 = (tid & 15) * 16;
++            const uint32_t aw[4] = {va.x, va.y, va.z, va.w}, bw[4] = {vb.x, vb.y, vb.z, vb.w};
++            uint32_t ow[16];
++#pragma unroll
++            for (int k = 0; k < 16; ++k)
++                ow[k] = pack_h2((float) (int8_t) (aw[k >> 2] >> (8 * (k & 3))) * vsa, (float) (int8_t) (bw[k >> 2] >> (8 * (k & 3))) * vsb);
++#pragma unroll
++            for (int k = 0; k < 16; k += 4) *(uint4*) &sv[pc][d0 + k] = make_uint4(ow[k], ow[k + 1], ow[k + 2], ow[k + 3]);
++        }
++        if (tid < NCH * 4) sks[tid >> 2][tid & 3] = ksr;
++    };
++
++    // Q rows (query qi, head h) -> int8 per 64-value group, scale amax / 127
++    for (int w = tid; w < R * 4; w += 256) {
++        const int r = w >> 2, g = w & 3, qi = r / G, h = r % G;
++        int8_t* dst = &sq[r][g * 64];
++        if (q0 + qi >= n_q) {
++            for (int i = 0; i < 64; i += 4) *(uint32_t*) (dst + i) = 0;
++            sqs[r][g] = 0.0f;
++            continue;
++        }
++        const float* src = q + ((size_t) (q0 + qi) * n_head + (size_t) (kvh * G + h)) * HD + g * 64;
++        float amax = 0.0f;
++        for (int i = 0; i < 64; i += 4) {
++            const float4 v = *(const float4*) (src + i);
++            amax = fmaxf(amax, fmaxf(fmaxf(fabsf(v.x), fabsf(v.y)), fmaxf(fabsf(v.z), fabsf(v.w))));
++        }
++        const float id = amax > 0.0f ? 127.0f / amax : 0.0f;
++        for (int i = 0; i < 64; i += 4) {
++            const float4 v = *(const float4*) (src + i);
++            const uint32_t b = (uint32_t) (uint8_t) (int8_t) __float2int_rn(v.x * id) |
++                               ((uint32_t) (uint8_t) (int8_t) __float2int_rn(v.y * id) << 8) |
++                               ((uint32_t) (uint8_t) (int8_t) __float2int_rn(v.z * id) << 16) |
++                               ((uint32_t) (uint8_t) (int8_t) __float2int_rn(v.w * id) << 24);
++            *(uint32_t*) (dst + i) = b;
++        }
++        sqs[r][g] = amax / 127.0f;
++    }
++    if (tid < R) { sm[tid] = -FLT_MAX; sl[tid] = 0.0f; }
++    // value dims of a thread: 4 at (tid % 32) * 4 and 4 at 128 + (tid % 32) * 4 (consecutive lanes, consecutive 16 bytes)
++    const int vd0 = (tid & 31) * 4, vr0 = (tid >> 5) * RPT_V;
++    float o[RPT_V][8];
++#pragma unroll
++    for (int i = 0; i < RPT_V; ++i)
++#pragma unroll
++        for (int j = 0; j < 8; ++j) o[i][j] = 0.0f;
++    // prologue: meta of steps 0 and 1, step 0's data into LDS
++    if (tid < NCH) {
++        long long r; uint32_t m;
++        meta(tid, r, m); srow[0][tid] = r; smask[0][tid] = m;
++        meta(NCH + tid, r, m); srow[1][tid] = r; smask[1][tid] = m;
++    }
++    __syncthreads();
++    load_step(0);
++    store_step();
++    __syncthreads();
++
++    for (int it = 0; it < n_steps; ++it) {
++        const int cur = it & 1, nxt = cur ^ 1;
++        const bool more = it + 1 < n_steps;
++        if (more) load_step(nxt);                 // step it+1's bytes, in flight during the math
++        int e2 = 0;
++        const int j2 = (it + 2) * NCH + tid;
++        if (tid < NCH && j2 < n_u) e2 = ul[j2];  // step it+2's union entry
++        // scores
++        {
++            const int c = tid % NCH, rb = (tid / NCH) * RPT_S;
++            float sacc[RPT_S];
++#pragma unroll
++            for (int i = 0; i < RPT_S; ++i) sacc[i] = 0.0f;
++#pragma unroll 1
++            for (int g = 0; g < 4; ++g) {
++                int is[RPT_S];
++#pragma unroll
++                for (int i = 0; i < RPT_S; ++i) is[i] = 0;
++#pragma unroll
++                for (int k = 0; k < 64; k += 16) {
++                    const uint4 kv = *(const uint4*) &sk[c][g * 64 + k];
++#pragma unroll
++                    for (int i = 0; i < RPT_S; ++i) {
++                        const uint4 qv = *(const uint4*) &sq[rb + i][g * 64 + k];
++                        is[i] = dot4(qv.x, kv.x, is[i]); is[i] = dot4(qv.y, kv.y, is[i]);
++                        is[i] = dot4(qv.z, kv.z, is[i]); is[i] = dot4(qv.w, kv.w, is[i]);
++                    }
++                }
++                const float ksc = sks[c][g];
++#pragma unroll
++                for (int i = 0; i < RPT_S; ++i) sacc[i] = __builtin_fmaf((float) is[i], sqs[rb + i][g] * ksc, sacc[i]);
++            }
++            const uint32_t mk = smask[cur][c];
++#pragma unroll
++            for (int i = 0; i < RPT_S; ++i) {
++                const int qi = (rb + i) / G;
++                ss[rb + i][c] = ((mk >> qi) & 1u) ? sacc[i] * scale : -FLT_MAX;
++            }
++        }
++        // step it+2's pool row (its union entry has arrived by now)
++        long long row2 = -1;
++        uint32_t mask2 = 0;
++        if (tid < NCH && j2 < n_u) {
++            const uint32_t e = (uint32_t) e2;
++            const int cell = (int) (e & 0xFFFFFFu);
++            const long long page = (long long) p.page_table[cell / p.page_size];
++            if (page >= 0) { row2 = (page * p.n_kv_heads + kvh) * p.page_size + (cell % p.page_size); mask2 = e >> 24; }
++        }
++        lds_barrier();
++        // online softmax: TPR threads per row, CPT cells each
++        if (tid < R * TPR) {
++            const int r = tid / TPR, part = tid % TPR, cb = part * CPT;
++            float mx = -FLT_MAX;
++#pragma unroll
++            for (int c = 0; c < CPT; ++c) mx = fmaxf(mx, ss[r][cb + c]);
++#pragma unroll
++            for (int sft = 1; sft < TPR; sft <<= 1) mx = fmaxf(mx, __shfl_xor(mx, sft));
++            const float mo = sm[r];
++            const float mn = fmaxf(mo, mx);
++            float alpha = 1.0f, lsum = 0.0f;
++            if (mn != -FLT_MAX) {
++                alpha = mo == -FLT_MAX ? 0.0f : __expf(mo - mn);
++#pragma unroll
++                for (int c = 0; c < CPT; c += 2) {
++                    const float a = ss[r][cb + c], b = ss[r][cb + c + 1];
++                    const float pa = a == -FLT_MAX ? 0.0f : __expf(a - mn);
++                    const float pb = b == -FLT_MAX ? 0.0f : __expf(b - mn);
++                    lsum += pa + pb;
++                    sp[r][(cb + c) >> 1] = pack_h2(pa, pb);
++                }
++            } else {
++#pragma unroll
++                for (int c = 0; c < CPT; c += 2) sp[r][(cb + c) >> 1] = 0u;
++            }
++#pragma unroll
++            for (int sft = 1; sft < TPR; sft <<= 1) lsum += __shfl_xor(lsum, sft);
++            if (part == 0) {
++                sl[r] = sl[r] * alpha + lsum;
++                if (mn != -FLT_MAX) sm[r] = mn;
++                salpha[r] = alpha;
++            }
++        }
++        lds_barrier();
++        // values
++#pragma unroll
++        for (int i = 0; i < RPT_V; ++i) {
++            const float a = salpha[vr0 + i];
++#pragma unroll
++            for (int j = 0; j < 8; ++j) o[i][j] *= a;
++        }
++#pragma unroll 2
++        for (int pc = 0; pc < NCH / 2; ++pc) {
++            const uint4 v0 = *(const uint4*) &sv[pc][vd0], v1 = *(const uint4*) &sv[pc][vd0 + 128];
++            const uint32_t vw[8] = {v0.x, v0.y, v0.z, v0.w, v1.x, v1.y, v1.z, v1.w};
++#pragma unroll
++            for (int i = 0; i < RPT_V; ++i) {
++                const uint32_t pw = sp[vr0 + i][pc];
++#pragma unroll
++                for (int j = 0; j < 8; ++j) o[i][j] = dot2(pw, vw[j], o[i][j]);
++            }
++        }
++        if (tid < NCH) { srow[cur][tid] = row2; smask[cur][tid] = mask2; }   // step it+2 (cur is free again)
++        lds_barrier();
++        if (more) store_step();
++        lds_barrier();
++    }
++    // out = o / l
++#pragma unroll
++    for (int i = 0; i < RPT_V; ++i) {
++        const int r = vr0 + i, qi = r / G, h = r % G;
++        if (q0 + qi >= n_q) continue;
++        const float l = sl[r];
++        const float inv = l > 0.0f ? 1.0f / l : 0.0f;
++        float* dst = attn + ((size_t) (q0 + qi) * n_head + (size_t) (kvh * G + h)) * HD + vd0;
++        *(float4*) dst = make_float4(o[i][0] * inv, o[i][1] * inv, o[i][2] * inv, o[i][3] * inv);
++        *(float4*) (dst + 128) = make_float4(o[i][4] * inv, o[i][5] * inv, o[i][6] * inv, o[i][7] * inv);
++    }
++}
++
++// Every query of a prompt chunk: `scratch` (int32 elements) holds the unions of as many tiles at a time as fit.
++// Returns false (nothing launched) when the scratch cannot hold one tile.
++template <int G, int QT, int NCH, int WPE = 2>
++inline bool run(const float* q, const Pools& p, const int32_t* ids, const int32_t* steps, int cap, int n_q,
++                int32_t* scratch, size_t scratch_ints, float* attn, hipStream_t st, bool union_only = false) {
++    const int cap_u = QT * cap;
++    const size_t per_tile = (size_t) cap_u + 1;
++    const int n_tiles = (n_q + QT - 1) / QT;
++    int batch = (int) (scratch_ints / per_tile);
++    if (batch <= 0) return false;
++    if (batch > n_tiles) batch = n_tiles;
++    int32_t* uni = scratch;
++    int32_t* uni_n = scratch + (size_t) batch * cap_u;
++    const float scale = 1.0f / sqrtf((float) HD);
++    for (int t0 = 0; t0 < n_tiles; t0 += batch) {
++        const int nt = n_tiles - t0 < batch ? n_tiles - t0 : batch;
++        // the union kernel sees the tiles of this batch as tiles 0 .. nt-1 of shifted ids / steps
++        const int qb = t0 * QT, nqb = (n_q - qb) < nt * QT ? (n_q - qb) : nt * QT;
++        hipLaunchKernelGGL((union_kernel<QT>), dim3((nt + 3) / 4), dim3(256), 0, st, ids + (size_t) qb * cap,
++                           steps + (size_t) qb * kStepCountN, cap, nqb, nt, cap_u, uni, uni_n);
++        if (!union_only) hipLaunchKernelGGL((tile_kernel<G, QT, NCH, WPE>), dim3(nt, p.n_kv_heads), dim3(256), 0, st,
++                           q + (size_t) qb * p.n_kv_heads * G * HD, p, uni, uni_n, cap_u, nqb, 0, scale,
++                           attn + (size_t) qb * p.n_kv_heads * G * HD);
++        if (hipGetLastError() != hipSuccess) return false;
++    }
++    return true;
++}
++
++}  // namespace gfx906_qsa
+diff --git a/engine/src/prefill/prefill.cpp b/engine/src/prefill/prefill.cpp
+index 45039f5d2..59bfd5a29 100644
+--- a/engine/src/prefill/prefill.cpp
++++ b/engine/src/prefill/prefill.cpp
+@@ -6151,6 +6151,10 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                     // queries a batch in the same scratch; any refusal or launch failure runs the loop below
+                     if (!gated && (old_attn || !strata::kernels::qsa_prompt_attn_batch(m.q, pools, m.sel_ids, m.steps_dev, m.cap, s,
+                                                                                         m.attn, T, m.cs)))
++                        if (!strata::kernels::qsa_prompt_attn_gfx906_tile(m.q, pools, m.sel_ids, m.steps_dev, m.cap, s, m.attn_scratch,
++                                                                           (uint64_t) m.attn_batch *
++                                                                               strata::kernels::qsa_decode_attn_scratch_floats(m.cap, s),
++                                                                           m.attn, T, m.cs))
+ #if !defined(STRATA_GPU_METAL)   // qsa_pattn.cu is in the CUDA / HIP kernel library only
+                         if (!(strata::kernels::pattn_mode() != 0 &&
+                               strata::kernels::qsa_pattn_batch(m.q, pools, m.sel_ids, m.steps_dev, m.cap, s, m.attn_scratch,
+@@ -10585,6 +10589,10 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
+                                                                                         m.Qf, m.attn_h, ZV, T, cs);
+                         if (!gated && (old_attn || !strata::kernels::qsa_prompt_attn_batch(m.q, pools, m.sel_ids, m.steps_dev, m.cap, s,
+                                                                                             m.attn, T, cs)))
++                          if (!strata::kernels::qsa_prompt_attn_gfx906_tile(m.q, pools, m.sel_ids, m.steps_dev, m.cap, s, m.attn_scratch,
++                                                                             (uint64_t) m.attn_batch *
++                                                                                 strata::kernels::qsa_decode_attn_scratch_floats(m.cap, s),
++                                                                             m.attn, T, cs))
+                             for (int64_t q0 = 0; q0 < T; q0 += m.attn_batch) {
+                                 const int64_t nb = std::min(m.attn_batch, T - q0);
+                                 strata::kernels::qsa_decode_attn_batch(m.q + q0 * kQW, pools, m.sel_ids + q0 * m.cap,
+-- 
+2.53.0
+

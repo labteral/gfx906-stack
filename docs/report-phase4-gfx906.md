@@ -14,7 +14,7 @@ lang: en
   - Teacher-forced argmax agreement against the image on the 62-token prompt: 237/259 (UD-IQ4_XS) and 239/257 (IQ2_S), the range of `--kv int8`.
   - The deterministic window hashes of patches 0001-0016 still equal the image's on both cards.
 - **Radeon VII:** the card was swapped (gfx906:sramecc+:xnack-, no HBM ECC, 250 W cap, sclk up to 1801 MHz, mclk 1000 MHz). With the same binaries it is 8-30 % faster than the Radeon Pro VII depending on the path, and it is bitwise identical where the paths do not depend on VRAM size or timing.
-- **Out of my scope from now on:** the dense prefill GEMM and decode fusion belong to the swarm agents (swarm-prefill-gemm, swarm-decode-fusion). My own rocBLAS check: the default solution is already the best of the 59 that `rocblas_gemm_ex_get_solutions` lists for every real shape (10.1-10.6 TFLOPS).
+- **Out of my scope from now on:** the dense prefill GEMM and decode fusion belong to separate work streams (docs/report-prefill-gemm.md, docs/report-decode-fusion.md). My own rocBLAS check: the default solution is already the best of the 59 that `rocblas_gemm_ex_get_solutions` lists for every real shape (10.1-10.6 TFLOPS).
 
 # Short prompts on Flash-Next Q2_0
 
