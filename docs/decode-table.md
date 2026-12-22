@@ -34,7 +34,7 @@ Harnesses:
 Notes:
 
 - UD-IQ4_XS keeps about 40 % of its experts in RAM and computes them on the CPU; IQ2_S holds all 10 240 experts in VRAM. Flash-Next Q2_0 and IQ3_S hold a minority of their experts in VRAM, so their decode depends mostly on the CPU expert pool and gains less from GPU kernel work.
-- UD-IQ4_XS after a 4K prompt is bimodal in the patched arms (63.5 and 84 tok/s at stock, 66.8 and 87.5 with overdrive): the text after a long prompt is not bitwise between runs of the patched prompt path, and the draft acceptance changes with it. The community image's lower figure is stable.
+- UD-IQ4_XS after a 4K prompt is bimodal in the patched arms (63.5 and 84 tok/s at stock, 66.8 and 87.5 with overdrive): the cause was not investigated. A likely one is that the generated text differs between runs after a long prompt (the patched prompt path includes a CPU share), which changes the draft acceptance. The community image's lower figure is stable.
 - Decode output of the patch series at stock clocks is bit-for-bit identical to the community image when the prompt-path switches are off; with overdrive the same hashes were verified (`docs/report-overdrive.md`).
 - Raw data: `docs/data/decode-table-2026-12-22.tsv` (one line per run); the table is produced by `bench/decode_table_summary.py`. The runs were driven by a site-specific wrapper around `bench/ab_run.sh`, `bench/serve_chat.sh` and `bench/run_flash.sh` with the three engine binaries.
 
