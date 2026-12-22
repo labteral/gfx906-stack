@@ -4,7 +4,7 @@ Read in this order for the full story; each report states its method, repetition
 
 ## Start here
 
-- [Decode speed with and without this work](decode-table.md): one session, three arms (community image, patch series, patch series + overdrive), four models.
+- [Decode and prompt speed with and without this work](decode-table.md): one session, three arms (community image, patch series, patch series + overdrive), four models.
 
 ## Platform
 

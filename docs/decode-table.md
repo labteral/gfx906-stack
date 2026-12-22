@@ -38,6 +38,21 @@ Notes:
 - Decode output of the patch series at stock clocks is bit-for-bit identical to the community image when the prompt-path switches are off; with overdrive the same hashes were verified (`docs/report-overdrive.md`).
 - Raw data: `docs/data/decode-table-2026-12-22.tsv` (one line per run); the table is produced by `bench/decode_table_summary.py`. The runs were driven by a site-specific wrapper around `bench/ab_run.sh`, `bench/serve_chat.sh` and `bench/run_flash.sh` with the three engine binaries.
 
+# Prompt processing, same three arms
+
+Bench mode, 2048-token chunks in every arm, two interleaved repetitions (not three), median and range in tokens per second.
+
+| Model | Prompt | Image | Series | Series + overdrive | Speed-up |
+|---|---|---:|---:|---:|---|
+| Qwen4-35B-A3B UD-IQ4_XS | 512 | 208 (208-208) | 582 (577-586) | 597 (594-600) | 2.80x / 2.87x |
+| Qwen4-35B-A3B UD-IQ4_XS | 4K | 507 (507-507) | 1274 (1273-1275) | 1346 (1344-1347) | 2.51x / 2.65x |
+| Qwen4-35B-A3B UD-IQ4_XS | 32K | 500 (500-501) | 1226 (1225-1227) | 1291 (1289-1294) | 2.45x / 2.58x |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | 512 | 201 (201-201) | 570 (569-572) | 598 (592-604) | 2.84x / 2.98x |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | 4K | 497 (496-498) | 1186 (1184-1187) | 1256 (1256-1256) | 2.38x / 2.53x |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | 32K | 490 (490-491) | 1179 (1178-1180) | 1252 (1252-1252) | 2.40x / 2.55x |
+
+The patched prompt paths are not bitwise; switches and quality checks are in `engines/strata/README.md`. Raw data: `docs/data/prefill-table-2026-12-22.tsv`. Earlier reports show other absolute values for the same models: they used other chunk sizes, another expert profile for IQ2_S, or the server protocol.
+
 # Other engines (measured in earlier sessions)
 
 | Model | Engine and harness | Without | With | Notes |

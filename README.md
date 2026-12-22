@@ -29,20 +29,25 @@ Tokens per second, median of three interleaved runs per arm. "Image" is the comm
 
 UD-IQ4_XS after a 4K prompt is bimodal with the series (63.5 or 84 tok/s; the table shows the median). Flash-Next keeps most experts in RAM, so its decode depends mostly on the CPU and gains less.
 
-### Qwen4-35B-A3B (Strata, Radeon VII)
+### Prompt processing with and without this work (Radeon VII, one session)
 
-| Measure | Image | Series | Reference |
-|---|---:|---:|---|
-| UD-IQ4_XS, decode, bench mode (MTP, 256 tokens) | 80.8 tok/s | 115 tok/s | - |
-| UD-IQ4_XS, served 512-token chat answers | 76-107 tok/s | 120-142 tok/s | same model on two RTX 3060: median 124 tok/s |
-| GSQ-RCO IQ2_S (all experts in VRAM), decode, bench mode | 114 tok/s | 140 tok/s | does not fit a 12 GB card |
-| Prompt, 4K / 32K tokens, UD-IQ4_XS | 594 / 702 tok/s (Pro VII) | 1244 / 1259 tok/s | - |
-| Prompt, 4K / 32K tokens, IQ2_S | 585 / 697 tok/s (Pro VII) | 1264 / 1343 tok/s | - |
-| 8 concurrent chats, IQ2_S (`"parallel": 8`) | - | 163 tok/s aggregate | - |
+Same three arms, 2048-token chunks, median of two interleaved runs, tokens per second.
 
-Served with the overdrive point below, six 512-token chat answers decode at a median of 139 tok/s on UD-IQ4_XS and 161 tok/s on IQ2_S.
+| Model | Prompt | Image | Series | Series + overdrive | Speed-up |
+|---|---|---:|---:|---:|---|
+| Qwen4-35B-A3B UD-IQ4_XS | 512 | 208 | 582 | 597 | 2.80x / 2.87x |
+| Qwen4-35B-A3B UD-IQ4_XS | 4K | 507 | 1274 | 1346 | 2.51x / 2.65x |
+| Qwen4-35B-A3B UD-IQ4_XS | 32K | 500 | 1226 | 1291 | 2.45x / 2.58x |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | 512 | 201 | 570 | 598 | 2.84x / 2.98x |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | 4K | 497 | 1186 | 1256 | 2.38x / 2.53x |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | 32K | 490 | 1179 | 1252 | 2.40x / 2.55x |
 
-Every decode kernel change is bit-for-bit identical to the image (window hashes). The prompt paths that are not bitwise (int8 experts, W8A8 GEMM, tiled attention, CPU share) each have a switch, and with them off the whole output matches the image; long-document QA is 20/20 with KL inside the image's own run-to-run noise, and GSM8K / HumanEval are unchanged (0.95 / 0.927).
+### Output, quality and concurrency (Qwen4)
+
+- Decode kernel changes are bit-for-bit identical to the image (window hashes). The prompt paths that are not bitwise (int8 experts, W8A8 GEMM, tiled attention, CPU share) each have a switch.
+- Quality with those paths on (measured on the phase 6 build, small sets): long-document QA 20/20 with KL inside the image's own run-to-run noise, GSM8K 0.95, HumanEval 0.927.
+- 8 concurrent chats on IQ2_S (`"parallel": 8`): 163 tok/s aggregate.
+- For context, the same UD-IQ4_XS model on two RTX 3060 served a production median of 124 tok/s (real traffic, another harness).
 
 ### Against one RTX 3060 12 GB (Qwen3.8-Flash-Next Q2_0, the published single-3060 Strata protocol)
 
@@ -56,7 +61,7 @@ Every decode kernel change is bit-for-bit identical to the image (window hashes)
 
 Decode is 20-27 % above the RTX 3060; prompt speed went from 0.37-0.56x to 0.67x / 0.94x / 0.96x of it.
 
-**Correction (2026-12-22).** Until patch 0034, an image built from scratch with `docker/strata-gfx906/build.sh` compiled the Qwen4 engine without its optimized paths because of a CMake configure-order bug: Qwen4 prompt speed was about half of the figures above (decode kernels were unaffected, two decode switches were off). The numbers in this README were measured with incrementally rebuilt binaries, which did not have the bug. Rebuild with the current series; a correct engine prints "11 exact speed switches" at start-up. Details: `docs/report-phase8-gfx906.md`.
+**Correction (2026-12-22).** Until patch 0034, an image built from scratch with `docker/strata-gfx906/build.sh` compiled the Qwen4 engine without its optimized paths because of a CMake configure-order bug: Qwen4 prompt speed was about half of what the series gives (decode kernels were unaffected, two decode switches were off). Results published here before that date came from incrementally rebuilt binaries, which did not have the bug; the three-arm tables above use from-scratch builds. Rebuild with the current series; a correct engine prints "11 exact speed switches" at start-up. Details: `docs/report-phase8-gfx906.md`.
 
 ### llama.cpp (HIP, `engines/llama.cpp/patches`)
 
@@ -87,7 +92,7 @@ A validated point (1900 MHz shader clock, 1200 MHz memory clock, 1130 mV) adds a
 
 ### What the hardware cannot do
 
-- No matrix cores, BF16 or FP8: prompt processing stays behind cards with tensor cores. The own int8 GEMM reaches 28-29 TOPS; an RTX 3060 has about 100.
+- No matrix cores, BF16 or FP8: prompt processing stays behind cards with tensor cores. The own int8 GEMM reaches 38 TOPS; an RTX 3060 has about 100.
 - Decode is at 20-30 % of the bandwidth ceiling. The remaining time is inside the expert kernels (instruction-bound), not in launches or paging; nine bitwise rewrites did not beat the current kernel (`docs/report-decode-kernels.md`). The realistic headroom is 1.5-2x on that phase, not orders of magnitude.
 
 ## Quick start
