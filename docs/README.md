@@ -20,6 +20,8 @@ Read in this order for the full story; each report states its method, repetition
 - [Prefill GEMM](report-prefill-gemm.md): own FP16 `v_dot2` and W8A8 `v_dot4` GEMMs, tiled QSA attention.
 - [Phase 5](report-phase5-gfx906.md): integration of the two series above as patches 0021-0029.
 - [Phase 6](report-phase6-gfx906.md): patches 0030-0033, W8A8 and tiled attention by default, quality checks.
+- [Phase 7](report-phase7-gfx906.md): real decode profile with the fixed rocprofiler-sdk (GPU busy 84 %, per-stage shares), speculation sweep, MTP drafter experiments.
+- [DeepSeek V4.1 Flash on a Radeon VII](report-dsv41-gfx906.md): baselines, where the time goes, int8 prompt sets (+36-42 % prompt speed).
 - [Decode kernels](report-decode-kernels.md): multi-column IQ4_XS GEMV; nine grouped-expert kernel designs that did not win; memory-layout microbenchmark.
 
 ## llama.cpp

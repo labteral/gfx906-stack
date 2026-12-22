@@ -1,0 +1,173 @@
+From 68b448ef267520880969c285f08cd9cf57394486 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Mon, 21 Dec 2026 22:02:28 +0000
+Subject: [PATCH] dsv41 on gfx906: the prompt sets on int8 (v_dot4_i32_i8)
+ instead of F32 FMAs (not bitwise; STRATA_DS4_SET_I8=0 to turn off)
+
+set_kernel (the prompt path's expert products for the formats without a tensor-core form) runs F32 FMAs on gfx906 (no
+matrix cores): with DeepSeek-V4.1-Flash Mix-128G (IQ1_S / IQ1_M experts) its IQ1_S instances were ~52 % of the GPU time
+of a 4K-token prompt on a Radeon VII (rocprofv3). set_i8_kernel keeps its tile (64 rows x 64 outputs, a 32-value
+sub-block of K a step, 4 x 4 outputs a thread) on int8: the weights dequantised as set_kernel does (deq8) and
+requantised with one scale per (output, 32 values), the activations likewise per (row, 32 values); 8 dp4a an output
+a step where set_kernel does 32 FMAs.
+Radeon VII, Mix-128G, --experts 6: 4384-token prompt 93.2 / 88.1 -> 128.6 / 128.0 tok/s, 30192 tokens 162.2 -> 221.3.
+--score on 8191 tokens of English text (chunked windows of 4096): perplexity 9.806 -> 9.750, top-1 51.61 % -> 51.68 %;
+against the F32 path: top-1 agreement 90.45 %, mean KL 0.032 (p99 0.26). Decode does not use these kernels.
+---
+ src/dsv41/ds4_iq.cu | 133 ++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 133 insertions(+)
+
+diff --git a/src/dsv41/ds4_iq.cu b/src/dsv41/ds4_iq.cu
+index 7d816d4aa..36e942c79 100644
+--- a/src/dsv41/ds4_iq.cu
++++ b/src/dsv41/ds4_iq.cu
+@@ -813,6 +813,133 @@ __global__ void __launch_bounds__(kThreads) set_kernel(const SetArgs a) {
+     }
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++// gfx906 (no matrix cores, the byte dot product v_dot4_i32_i8): set_kernel's tile (64 rows x 64 outputs, a 32-value sub-block of K
++// a step, each thread 4 x 4 outputs) on int8.  The weights are dequantised as set_kernel does (deq8) and requantised to int8 with
++// one scale per (output, 32 values), the activations likewise per (row, 32 values); a step is 8 dp4a an output where set_kernel
++// does 32 FMAs.  Not bitwise (two int8 roundings; the IQ1 values are 8 g +- 1 times a scale, so their int8 form is near exact).
++// STRATA_DS4_SET_I8=0 keeps set_kernel.
++template <int T, bool GATE_UP>
++__global__ void __launch_bounds__(kThreads) set_i8_kernel(const SetArgs a) {
++    constexpr int RM = BM, RT = RM / (kThreads / (BN / TN)), NG = GATE_UP ? 2 : 1;
++    __shared__ uint32_t tab[Ty<T>::TAB > 0 ? Ty<T>::TAB : 1];
++    __shared__ int wq[NG][BN][9];
++    __shared__ float wsc[NG][BN];
++    __shared__ int xq[RM][9];
++    __shared__ float xsc[RM];
++    __shared__ int src[RM];
++    const int e = blockIdx.z;
++    const int lo = a.bounds[e] - a.row0, hi = a.bounds[e + 1] - a.row0;
++    const int r0 = lo + blockIdx.x * RM;
++    if (r0 >= hi || hi - lo <= a.skip_le) return;
++    if (a.skip_ge > 0 && hi - lo >= a.skip_ge) return;
++    load_tab<T>(tab);
++    const int nr = min(RM, hi - r0);
++    const int c0 = blockIdx.y * BN;
++    const uint8_t* blob = a.wbase + (size_t) e * a.stride;
++    const int K = GATE_UP ? a.n_embd : a.n_ff;
++    const size_t rb = row_bytes_t<T>(K);
++    const int tid = (int) threadIdx.x;
++    if (tid < RM) src[tid] = tid < nr ? (GATE_UP ? a.idx[r0 + tid] : r0 + tid) : -1;
++    __syncthreads();
++    const int ty = tid / (BN / TN), tx = tid % (BN / TN);
++    const int tr = tid >> 2, tq = tid & 3;   // (a weight column / an activation row, and its quarter of the 32 values)
++    float ag[RT][TN], au[RT][TN];
++#pragma unroll
++    for (int i = 0; i < RT; ++i)
++#pragma unroll
++        for (int j = 0; j < TN; ++j) ag[i][j] = au[i][j] = 0.0f;
++    auto quant8 = [&](const float* v, int* dst, float* scale) {   // 8 values of a 32-value group of 4 adjacent lanes -> int8
++        float m = 0.0f;
++#pragma unroll
++        for (int j = 0; j < 8; ++j) m = fmaxf(m, fabsf(v[j]));
++        m = fmaxf(m, __shfl_xor(m, 1, 64));
++        m = fmaxf(m, __shfl_xor(m, 2, 64));
++        const float sc = m / 127.0f, inv = m > 0.0f ? 127.0f / m : 0.0f;
++        uint32_t w0 = 0, w1 = 0;
++#pragma unroll
++        for (int j = 0; j < 4; ++j) {
++            w0 |= ((uint32_t) (__float2int_rn(v[j] * inv) & 255)) << (8 * j);
++            w1 |= ((uint32_t) (__float2int_rn(v[4 + j] * inv) & 255)) << (8 * j);
++        }
++        dst[2 * tq] = (int) w0;
++        dst[2 * tq + 1] = (int) w1;
++        if (tq == 0) *scale = sc;
++    };
++    for (int kb = 0; kb < K / 32; ++kb) {
++        {
++            float w8[8];
++            deq8<T>(blob + a.tr[GATE_UP ? 0 : 2] + (size_t) (c0 + tr) * rb, kb, tq, tab, w8);
++            quant8(w8, wq[0][tr], &wsc[0][tr]);
++            if (GATE_UP) {
++                deq8<T>(blob + a.tr[1] + (size_t) (c0 + tr) * rb, kb, tq, tab, w8);
++                quant8(w8, wq[NG - 1][tr], &wsc[NG - 1][tr]);
++            }
++        }
++        {
++            float x8[8];
++            const int sr = src[tr];
++#pragma unroll
++            for (int j = 0; j < 8; ++j) {
++                float v = 0.0f;
++                if (sr >= 0) {
++                    const size_t at = (size_t) sr * a.ldx + (size_t) kb * 32 + tq * 8 + j;
++                    v = GATE_UP ? a.xf[at] : __half2float(__ushort_as_half(a.xh[at]));
++                }
++                x8[j] = v;
++            }
++            quant8(x8, xq[tr], &xsc[tr]);
++        }
++        __syncthreads();
++        int xr[RT][8];
++#pragma unroll
++        for (int i = 0; i < RT; ++i)
++#pragma unroll
++            for (int d = 0; d < 8; ++d) xr[i][d] = xq[ty * RT + i][d];
++#pragma unroll
++        for (int j = 0; j < TN; ++j) {
++            const int c = tx * TN + j;
++            int wg8[8], wu8[8];
++#pragma unroll
++            for (int d = 0; d < 8; ++d) {
++                wg8[d] = wq[0][c][d];
++                if (GATE_UP) wu8[d] = wq[NG - 1][c][d];
++            }
++            const float sg = wsc[0][c], su = wsc[NG - 1][c];
++#pragma unroll
++            for (int i = 0; i < RT; ++i) {
++                int sgi = 0, sui = 0;
++#pragma unroll
++                for (int d = 0; d < 8; ++d) {
++                    sgi = __dp4a(xr[i][d], wg8[d], sgi);
++                    if (GATE_UP) sui = __dp4a(xr[i][d], wu8[d], sui);
++                }
++                const float xs_ = xsc[ty * RT + i];
++                ag[i][j] = fmaf(xs_ * sg, (float) sgi, ag[i][j]);
++                if (GATE_UP) au[i][j] = fmaf(xs_ * su, (float) sui, au[i][j]);
++            }
++        }
++        __syncthreads();
++    }
++#pragma unroll
++    for (int i = 0; i < RT; ++i) {
++        const int r = ty * RT + i;
++        if (r >= nr) continue;
++        const size_t lr = (size_t) (r0 + r);
++#pragma unroll
++        for (int j = 0; j < TN; ++j) {
++            const int c = c0 + tx * TN + j;
++            if (GATE_UP) a.h[lr * a.ldo + c] = __half_as_ushort(__float2half_rn(swiglu(ag[i][j], au[i][j], a.limit)));
++            else a.y[lr * a.ldo + c] = ag[i][j];
++        }
++    }
++}
++inline bool set_i8_on() {
++    static const bool on = [] { const char* v = std::getenv("STRATA_DS4_SET_I8"); return v == nullptr || std::atoi(v) != 0; }();
++    return on;
++}
++#endif
++
+ #if !defined(STRATA_USE_HIP)
+ // the same on the tensor cores (sm_70+): 8 warps each 16 rows x 32 outputs, the tiles F16 in shared memory
+ namespace wm = nvcuda::wmma;
+@@ -1198,6 +1325,12 @@ void launch_set(const SetArgs& a, dim3 grid, cudaStream_t s) {
+         strata_ds4_launch(set_kernel<T, GU, 16>, grid, kThreads, 0, s, a);
+         return;
+     }
++#if defined(STRATA_HIP_GFX906)
++    if (set_i8_on()) {
++        strata_ds4_launch(set_i8_kernel<T, GU>, grid, kThreads, 0, s, a);
++        return;
++    }
++#endif
+     strata_ds4_launch(set_kernel<T, GU>, grid, kThreads, 0, s, a);
+ }
+ // the light sets' int8 rows, per stream (kLightMaxExp kLightRows rows of k)
+-- 
+2.53.0
+

@@ -46,7 +46,7 @@ Decode is 23-25 % above the RTX 3060; prompt speed went from 0.37-0.56x to 0.53x
 
 ### DeepSeek V4.1 Flash (Mix-128G, experts on the CPU)
 
-`strata-dsv41`, removed from upstream Strata, is recovered and built for gfx906: 13.1 tok/s decode on a Radeon Pro VII (llama.cpp with `--cpu-moe`: 6.1; an RTX 3090 with the same engine: 13.5). Decode is CPU-bound here.
+`strata-dsv41`, removed from upstream Strata, is recovered and built for gfx906. Radeon VII: decode 10.5-12.1 tok/s (CPU-bound: 51.6 ms per token on the CPU lane against 6.3 ms on the GPU; an RTX 3090 with the same engine: 13.5; llama.cpp with `--cpu-moe`: 6.4). The int8 prompt-set kernel in `engines/strata-dsv41` raises prompt speed from 93 to 128.6 tok/s at 4K and from 162 to 221 tok/s at 30K, with perplexity and top-1 agreement inside the FP32 path's own run-to-run noise.
 
 ### Energy (Radeon VII, Qwen4 IQ2_S, board power)
 
