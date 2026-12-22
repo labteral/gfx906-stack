@@ -92,8 +92,8 @@ always run with experts on the CPU:
 
 So a desktop RTX 3060 running the 35B-A3B class in llama.cpp decodes at about **20-28
 tok/s without MTP and 30-35 tok/s with MTP** (Q4-class quants, experts on the CPU).  An
-IQ2-class quant does not fit in 12 GB either (21-23 GiB), so the 3060 cannot run the
-all-in-VRAM configurations at all.
+IQ2-class quant does not fit whole in 12 GB with llama.cpp. (Correction, 2026-12-23: with Strata an
+RTX 3060 12 GB does run Qwen4 IQ2_S, with 8139 of its 10 240 experts in VRAM; see the README.)
 
 | comparison | RTX 3060 (public) | Pro VII, llama.cpp master | Pro VII, + patch 0001 |
 |---|---:|---:|---:|

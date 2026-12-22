@@ -89,9 +89,37 @@ These tables use patches 0001-0037. Patches 0038-0045 came later: one run per bu
 | Prompt, Radeon VII, community image (earlier session) | 154 | 497 | 533 |
 | Prompt, RTX 3060 | 418 | 882 | 981 |
 
-Medians of five interleaved server runs at stock clocks. Against the RTX 3060, decode is 1.20x / 1.24x / 1.20x and prompt speed 0.94x / 1.14x / 1.11x: ahead at 4K and 32K, still behind at 512 tokens. The RTX 3060 figures are the published community run (engine 0.1.41, October 2026; Core i7-12700, DDR4-3200, PCIe 4.0, Windows). Same Q2_0 quantization recipe, prompt lengths and launch settings, but the weights differ: the published run used the original ISTA-DASLab file, ours a fine-tuned derivative of it.
+Medians of five interleaved server runs at stock clocks. Against the RTX 3060, decode is 1.20x / 1.24x / 1.20x and prompt speed 0.94x / 1.14x / 1.11x: ahead at 4K and 32K, still behind at 512 tokens. The RTX 3060 figures are the published community run (engine 0.1.41, October 2026; Core i7-12700, DDR4-3200, PCIe 4.0, Windows). The Radeon table uses a fine-tuned derivative of the model.
 
 In two of the five runs of the new build the engine's start-up trial chose its slower expert-swapping mode and decode fell to 46-51 tok/s. Both sessions started just as another job on the machine ended, and a repeat on a quiet machine did not show it, but the cause is not proven. All ten runs are in `docs/data/flash-q20-3060-protocol-2026-12-22.tsv`.
+
+**Repeated with the original file** (same model file as the published run, checked by hash, same launch arguments; Radeon median and range of three server starts):
+
+| Tokens per second | RTX 3060 | Radeon VII | Difference |
+|---|---:|---:|---:|
+| Prompt, 512 tokens | 418 | 411 (406-420) | -2 % |
+| Prompt, 4K tokens | 882 | 1001 (1001-1001) | +13 % |
+| Prompt, 32K tokens | 981 | 1083 (1082-1084) | +10 % |
+| Decode after 512 / 4K / 32K | 44.6 / 42.9 / 41.8 | 53.5 / 52.9 / 49.1 | +20 / +23 / +17 % |
+
+The RTX 3060 ran an engine from October (0.1.41), ours is 0.1.80 with this repository's patches, so this compares two published setups, not only two cards.
+
+### Against one RTX 3060 12 GB (Qwen4-35B-A3B GSQ-RCO IQ2_S, same quantization and benchmark suite)
+
+| Measure | RTX 3060 | Radeon VII | Difference |
+|---|---:|---:|---:|
+| Chat decode, tok/s | 121.5 | 116.7 (116.6-118.6) | -4 % |
+| Agent session decode, tok/s | 113.6 | 107.6 (106.8-110.1) | -5 % |
+| Prompt, 4K tokens, tok/s | 2357 | 1681 | -29 % |
+| Prompt, 16K tokens, tok/s | 2466 | 1835 | -26 % |
+
+The RTX 3060 is clearly ahead at prompts. Chat decode is a tie within its published range (104.8-170.2 tok/s), although the Radeon VII holds all 10 240 experts in VRAM and the RTX 3060 holds 8139.
+
+- Source: [vmsysadm's test](https://github.com/Niko1221/Strata/pull/8211#issuecomment-7464478375) of an experimental NVIDIA-tuned Strata branch (pull request 8211, not merged as such), so each card runs an engine tuned for it.
+- Both use the DFlash2 drafter and a 256K context. The RTX 3060 host is faster (Ryzen 9 7950X, PCIe 4.0).
+- The published test does not state the PLE table type, the draft length or the file revision; we assumed IQ4_NL, 6 and the revision current on its date.
+
+Raw figures and the settings read back from the engine logs: `docs/data/matched/`.
 
 ### Rule for comparisons with other cards
 
