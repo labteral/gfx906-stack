@@ -67,7 +67,22 @@ In two of the five runs of the new build the engine's start-up trial chose its s
 
 ### Rule for comparisons with other cards
 
-A row compares two cards only if the model, the quantization and the protocol are the same; the host differs unless it says otherwise. An earlier version of this page (2026-12-22, for about an hour) had an RTX 3090 table that mixed quantizations and checkpoints, and a llama.cpp row that set Qwen4 on the Radeon against published RTX 3060 runs of Qwen3.6. Both are withdrawn. Matched measurements against published RTX 3090 results are in progress.
+A row compares two cards only if the model, the quantization and the protocol are the same; the host differs unless it says otherwise. An earlier version of this page (2026-12-22, for about an hour) had an RTX 3090 table that mixed quantizations and checkpoints, and a llama.cpp row that set Qwen4 on the Radeon against published RTX 3060 runs of Qwen3.6. Both are withdrawn. More matched pairs are being measured.
+
+### Against one RTX 3090 24 GB (Qwen4-35B-A3B UD-Q4_K_XL, same quantization and benchmark suite)
+
+| Measure | RTX 3090 | Radeon VII | Radeon / RTX 3090 |
+|---|---:|---:|---:|
+| Chat decode, tok/s | 165.0 | 84.9 (80.9-85.6) | 0.51x |
+| Agent session decode, tok/s | 161.9 | 96.3 (96.1-96.6) | 0.59x |
+| Prompt, 4K tokens, tok/s | 3216 | 1554 (1540-1559) | 0.48x |
+| Prompt, 16K tokens, tok/s | 3730 | 1643 (1639-1647) | 0.44x |
+
+The RTX 3090 is about twice as fast on this model. It holds 8056 of the 10 240 experts in VRAM, the Radeon VII 4394; the rest are computed on the CPU.
+
+- Same: `strata_bench.py` suite and document corpus, engine arguments (1M context, int8 KV, MTP `--spec 2`), MTP file.
+- Different: the RTX 3090 figures are the published Strata community run of 2026-12-04 (Ryzen 5 9600X, PCIe 4.0, engine 0.1.73, 280 W); ours use a Xeon E5-2697 v4, PCIe 3.0 and engine 0.1.80 with patches 0001-0045 at stock clocks. Our first model shard is the upload of 2026-12-07, which upstream states has the same layers.
+- Radeon figures are the median and range of three server starts with three suite runs each.
 
 **Correction (2026-12-22).** Until patch 0034, an image built from scratch with `docker/strata-gfx906/build.sh` compiled the Qwen4 engine without its optimized paths because of a CMake configure-order bug: Qwen4 prompt speed was about half of what the series gives (decode kernels were unaffected, two decode switches were off). Results published here before that date came from incrementally rebuilt binaries, which did not have the bug; the three-arm tables above use from-scratch builds. Rebuild with the current series; a correct engine prints "11 exact speed switches" at start-up. Details: `docs/report-phase8-gfx906.md`.
 
