@@ -18,7 +18,7 @@ A production recipe: the optimized Strata engine (this repository's patch series
 4. Install the unit: `sudo cp strata.service /etc/systemd/system/qwen4-gfx906.service && sudo systemctl daemon-reload && sudo systemctl enable --now qwen4-gfx906`.
 5. Check: `curl -H "Authorization: Bearer $STRATA_API_KEY" http://127.0.0.1:8080/v1/models`.
 
-The service holds most of the 16 GB of VRAM. Benchmarks or other GPU jobs on the same card must go through `gpu-exclusive.sh`.
+The service holds most of the 16 GB of VRAM. Benchmarks or other GPU jobs on the same card must go through `gpu-exclusive.sh`. With several serving units of which one runs at a time (for example two quantizations of the same model), list them in `SERVICES`; the one that was running is the one restarted.
 
 ## Settings used
 

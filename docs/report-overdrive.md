@@ -50,9 +50,9 @@ Lowest passing and highest failing voltage of curve point 2 (mclk 1200 MHz in th
 
 # Production setting
 
-`serve/od.sh` applies the point when the service starts and writes the stock values back when it stops (`ExecStartPre` and `ExecStopPost` in the unit), so benchmarks that stop the service run at stock. With the performance point the served 512-token chat answers of Qwen4 UD-IQ4_XS decode at 114-152 tok/s (median 139 over six prompts; the first two prompts went from 141.7 and 120.7 to 149.3 and 128.5 tok/s).
+`serve/od.sh` applies the point when the service starts and writes the stock values back when it stops (`ExecStartPre` and `ExecStopPost` in the unit), so benchmarks that stop the service run at stock. With the performance point the served 512-token chat answers of Qwen4 UD-IQ4_XS decode at 114-152 tok/s (median 139 over six prompts; the first two prompts went from 141.7 and 120.7 to 149.3 and 128.5 tok/s). The IQ2_S model served the same way (all 10 240 experts in VRAM) decodes at 125-171 tok/s, median 161.
 
-Risks, stated plainly: the Radeon VII has no memory ECC, model weights stay in VRAM for the life of the process, and a memory clock above stock cannot be given a measured margin. The mitigations are the bitwise gate above, the nightly parity run in `ci/`, and a one-line switch (`POINT=` empty in `od.env`).
+Risks, stated plainly: the Radeon VII has no memory ECC, model weights stay in VRAM for the life of the process, and a memory clock above stock cannot be given a measured margin. The mitigations are the bitwise gate above and a one-line switch (`POINT=` empty in `od.env`). A scheduled parity check at the production point is recommended (`ci/nightly.sh` has the parity stage); it is not scheduled in this installation.
 
 # Not verified
 

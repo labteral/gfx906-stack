@@ -4,8 +4,9 @@
 # again afterwards. When several callers queue on the lock, the service is restarted only after the last one, so
 # back-to-back batches do not reload the model in between.
 # CMD is killed after GPU_HOLD_MAX seconds (default 2700), so a hung job cannot keep the card and the service down.
-# Environment: SERVICE (default qwen4-gfx906.service), GPU_LOCK (default /tmp/gfx906-gpu.lock), GPU_HOLD_MAX.
-SERVICE=${SERVICE:-qwen4-gfx906.service}
+# Environment: SERVICES (space-separated units of which at most one runs; default qwen4-gfx906.service),
+#              GPU_LOCK (default /tmp/gfx906-gpu.lock), GPU_HOLD_MAX.
+SERVICES=${SERVICES:-${SERVICE:-qwen4-gfx906.service}}
 GPU_LOCK=${GPU_LOCK:-/tmp/gfx906-gpu.lock}
 STATE=${GPU_LOCK}.d
 mkdir -p "$STATE/waiters"
@@ -13,13 +14,15 @@ me=$STATE/waiters/$$
 : > "$me"
 trap 'rm -f "$me"' EXIT
 flock "$GPU_LOCK" bash -c '
-  svc=$1 state=$2 me=$3; shift 3
+  services=$1 state=$2 me=$3; shift 3
   rm -f "$me"
-  if systemctl is-active --quiet "$svc" || [ "$(systemctl show -p ActiveState --value "$svc")" = activating ]; then
-    : > "$state/wanted"
-    sudo -n systemctl stop "$svc"
-  fi
-  sudo -n systemctl reset-failed "$svc" 2>/dev/null
+  for svc in $services; do
+    if systemctl is-active --quiet "$svc" || [ "$(systemctl show -p ActiveState --value "$svc")" = activating ]; then
+      echo "$svc" > "$state/wanted"
+      sudo -n systemctl stop "$svc"
+    fi
+    sudo -n systemctl reset-failed "$svc" 2>/dev/null
+  done
   timeout --kill-after=30 "${GPU_HOLD_MAX:-2700}" "$@"; rc=$?
   if [ $rc = 124 ] || [ $rc = 137 ]; then echo "gpu-exclusive: command killed after ${GPU_HOLD_MAX:-2700} s" >&2; fi
   if [ -e "$state/wanted" ]; then
@@ -28,6 +31,10 @@ flock "$GPU_LOCK" bash -c '
       [ -e "$w" ] || continue
       if kill -0 "$(basename "$w")" 2>/dev/null; then waiting=1; else rm -f "$w"; fi
     done
-    if [ $waiting = 0 ]; then rm -f "$state/wanted"; sudo -n systemctl start "$svc"; fi
+    if [ $waiting = 0 ]; then
+      svc=$(cat "$state/wanted"); rm -f "$state/wanted"
+      [ -n "$svc" ] || svc=${services%% *}
+      sudo -n systemctl start "$svc"
+    fi
   fi
-  exit $rc' _ "$SERVICE" "$STATE" "$me" "$@"
+  exit $rc' _ "$SERVICES" "$STATE" "$me" "$@"

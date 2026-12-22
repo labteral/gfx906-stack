@@ -21,6 +21,8 @@ One card, one user unless stated. "Image" is the community Strata image (engine 
 | Prompt, 4K / 32K tokens, IQ2_S | 585 / 697 tok/s (Pro VII) | 1264 / 1343 tok/s | - |
 | 8 concurrent chats, IQ2_S (`"parallel": 8`) | - | 163 tok/s aggregate | - |
 
+Served with the overdrive point below, six 512-token chat answers decode at a median of 139 tok/s on UD-IQ4_XS and 161 tok/s on IQ2_S.
+
 Every decode kernel change is bit-for-bit identical to the image (window hashes). The prompt paths that are not bitwise (int8 experts, W8A8 GEMM, tiled attention, CPU share) each have a switch, and with them off the whole output matches the image; long-document QA is 20/20 with KL inside the image's own run-to-run noise, and GSM8K / HumanEval are unchanged (0.95 / 0.927).
 
 ### Against one RTX 3060 12 GB (Qwen3.8-Flash-Next Q2_0, the published single-3060 Strata protocol)
