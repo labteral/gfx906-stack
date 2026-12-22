@@ -1,0 +1,227 @@
+From 6f8b961c3012dd52e3a0c3bc9894fcfc94fa856f Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 05:03:12 +0000
+Subject: [PATCH 36/37] gfx906 prefill: i8b expert tiles at two blocks per CU
+ (bitwise; STRATA_GFX906_I8B_SPLIT=0 to turn off)
+
+The int8 expert kernel's variant B (128 weight rows x 128 entries a block)
+used two LDS stage buffers (~51 KB) and held the 4 weight rows of a thread
+at once (164 VGPRs): one block per CU, one wave per SIMD.  On gfx906 it now
+uses one stage buffer (~26 KB, a second barrier per stage) and folds the 4
+rows in two passes of 2: two blocks per CU.  Every output is the same sum in
+the same order: teacher-forced window hashes after a Flash-Next 4K prompt
+identical with the switch on and off.
+
+Bench mode, prompt tok/s (2 runs each):
+  Flash-Next Q2_0 4K: 785, 789 -> 797, 797 (with the slower GDN test kernel in
+    both arms; with the usual one 806, 805)
+  Qwen4 IQ2_S 4K:     1460, 1462 -> 1455, 1436 (no gain on this model)
+Single-RTX-3060 protocol, Flash-Next Q2_0, 4096 / 32768 tokens:
+  806 / 905 -> 823 / 939 (with the GDN test kernel, about 1 % slower).
+---
+ engine/src/kernels/cuda/i8_expert.cuh | 140 ++++++++++++++++++--------
+ 1 file changed, 97 insertions(+), 43 deletions(-)
+
+diff --git a/engine/src/kernels/cuda/i8_expert.cuh b/engine/src/kernels/cuda/i8_expert.cuh
+index b1de8d867..67fe6dce9 100644
+--- a/engine/src/kernels/cuda/i8_expert.cuh
++++ b/engine/src/kernels/cuda/i8_expert.cuh
+@@ -878,12 +878,16 @@ i8_kernel(const unsigned long long* __restrict__ grp_ptr, const int32_t* __restr
+ // other tiles in the same order (so the output is bit-identical); the stage is 64 values (two sub-blocks) because 128 rows x 128 values would not fit.
+ // Per stage: thread (row tid / 2, sub-block tid % 2) decodes one sub-block, thread (entry tid / 2, q8_1 block tid % 2) stages one activation block.
+ constexpr int I8B_BM = 128, I8B_LD = 20, I8B_KS = 64;
+-template <int T>
++// SPLIT (gfx906, STRATA_GFX906_I8B_SPLIT, on by default): one stage buffer instead of two (~26 KB of LDS instead of ~51) and
++// the 4 weight rows of a thread in two passes of 2 (fewer VGPRs), so two blocks share a CU (two waves per SIMD) and each hides
++// the other's barriers; a second barrier per stage.  Every output is the same sum in the same order: bitwise.
++template <int T, bool SPLIT = false>
+ struct I8BSmem {
+     static constexpr int GW = (i8_grid_words(T) + 3) / 4 * 4;
+     static constexpr int SG = i8_sign_type(T) ? 512 : 0;
++    static constexpr int NB = SPLIT ? 1 : 2;
+     static constexpr int SZ_W = 128 * I8B_LD, SZ_A = 128 * I8B_LD, SZ_R = 2 * 128 * 4, SZ_D = 2 * 128, SZ_S = i8_min_type(T) ? 2 * 128 : 0;
+-    static constexpr int o_sg = GW, o_w = o_sg + SG, o_a = o_w + 2 * SZ_W, o_r = o_a + 2 * SZ_A, o_d = o_r + 2 * SZ_R, o_s = o_d + 2 * SZ_D, o_src = o_s + 2 * SZ_S,
++    static constexpr int o_sg = GW, o_w = o_sg + SG, o_a = o_w + NB * SZ_W, o_r = o_a + NB * SZ_A, o_d = o_r + NB * SZ_R, o_s = o_d + NB * SZ_D, o_src = o_s + NB * SZ_S,
+                          total = (o_src + I8B_BM + 3) / 4 * 4;
+     static constexpr size_t bytes = (size_t) total * 4;
+ };
+@@ -939,12 +943,15 @@ __device__ __forceinline__ void i8_load_bp(I8P bp, int ib, uint32_t (&r)[I8NR<T>
+     }
+ }
+ 
+-template <int T, bool GU>
++template <int T, bool GU, bool SPLIT = false>
+ __global__ void __launch_bounds__(I8_NT)
++#if defined(__HIPCC__)
++__attribute__((amdgpu_waves_per_eu(SPLIT ? 2 : 1, SPLIT ? 2 : 4)))
++#endif
+ i8b_kernel(const unsigned long long* __restrict__ grp_ptr, const int32_t* __restrict__ grp_start, const int32_t* __restrict__ n_groups,
+            const int32_t* __restrict__ tile_off, const int32_t* __restrict__ ent_idx, const block_q8_1* __restrict__ A,
+            block_q8_1* __restrict__ hq, float* __restrict__ out, NativeExpertLayout L, int bisect) {
+-    using SM = I8BSmem<T>;
++    using SM = I8BSmem<T, SPLIT>;
+     extern __shared__ uint4 i8_dyn[];
+     uint32_t* const smem = (uint32_t*) i8_dyn;
+     uint32_t* const s_grid = smem;
+@@ -1066,58 +1073,92 @@ i8b_kernel(const unsigned long long* __restrict__ grp_ptr, const int32_t* __rest
+     __syncthreads();
+     const int ebase = 16 * wave;
+     for (int st = 0; st < ns; ++st) {
+-        const int b = st & 1;
++        const int b = SPLIT ? 0 : (st & 1);
+         if (st + 1 < ns) { load_w(st + 1, wraw); load_a(st + 1, ar); }
+         const uint32_t* const W = s_w + b * SM::SZ_W;
+         const uint32_t* const Ab = s_a + b * SM::SZ_A;
+         const uint32_t* const Rb = s_r + b * SM::SZ_R;
+         const float* const Db = s_ad + b * SM::SZ_D;
+         const float* const Sb = s_as + b * SM::SZ_D;
++        // one row's products of an entry, its scale and the fold: the expression of every tile, in the same order
++        const auto fold = [&](float& a_, const uint4 (&w_)[2], const uint4& r_, const uint4& a0, const uint4& a1, float ax, float sx) {
++            int s0 = i8_dot0((int) w_[0].x, (int) a0.x);
++            s0 = ggml_cuda_dp4a((int) w_[0].y, (int) a0.y, s0);
++            s0 = ggml_cuda_dp4a((int) w_[0].z, (int) a0.z, s0);
++            s0 = ggml_cuda_dp4a((int) w_[0].w, (int) a0.w, s0);
++            int t;
++            if constexpr (i8_two_scales(T)) {
++                int s1 = i8_dot0((int) w_[1].x, (int) a1.x);
++                s1 = ggml_cuda_dp4a((int) w_[1].y, (int) a1.y, s1);
++                s1 = ggml_cuda_dp4a((int) w_[1].z, (int) a1.z, s1);
++                s1 = ggml_cuda_dp4a((int) w_[1].w, (int) a1.w, s1);
++                t = __mul24(s1, (int) r_.y) + __mul24(s0, (int) r_.x);
++            } else {
++                s0 = ggml_cuda_dp4a((int) w_[1].x, (int) a1.x, s0);
++                s0 = ggml_cuda_dp4a((int) w_[1].y, (int) a1.y, s0);
++                s0 = ggml_cuda_dp4a((int) w_[1].z, (int) a1.z, s0);
++                s0 = ggml_cuda_dp4a((int) w_[1].w, (int) a1.w, s0);
++                if constexpr (i8_unit_scale(T)) t = s0;
++                else if constexpr (i8_wide_scale(T)) t = s0 * (int) r_.x;
++                else t = __mul24(s0, (int) r_.x);
++            }
++            a_ = fmaf((float) t, __uint_as_float(r_.z) * ax, a_);
++            if constexpr (i8_min_type(T)) a_ = fmaf(__uint_as_float(r_.w), sx, a_);
++        };
+ #pragma unroll 1
+         for (int blk = 0; blk < 2; ++blk) {
+-            uint4 rc[4], wv[4][2];
++            if constexpr (SPLIT) {
++                // rows i = 2 h and 2 h + 1 in pass h: each acc[j][i] still gets one fold per (stage, blk), in the same order
+ #pragma unroll
+-            for (int i = 0; i < 4; ++i) {
+-                const int row = lane + 32 * i;
+-                rc[i] = *(const uint4*) (Rb + blk * 512 + row * 4);
+-                wv[i][0] = *(const uint4*) (W + row * I8B_LD + blk * 8);
+-                wv[i][1] = *(const uint4*) (W + row * I8B_LD + blk * 8 + 4);
+-            }
++                for (int h = 0; h < 2; ++h) {
++                    uint4 rc[2], wv[2][2];
++#pragma unroll
++                    for (int ii = 0; ii < 2; ++ii) {
++                        const int row = lane + 32 * (2 * h + ii);
++                        rc[ii] = *(const uint4*) (Rb + blk * 512 + row * 4);
++                        wv[ii][0] = *(const uint4*) (W + row * I8B_LD + blk * 8);
++                        wv[ii][1] = *(const uint4*) (W + row * I8B_LD + blk * 8 + 4);
++                    }
+ #pragma unroll
+-            for (int j = 0; j < 16; ++j) {
+-                if (ebase + j < nv) {   // uniform per wave: no entry of this tile from here on otherwise
+-                const int e = ebase + j;
+-                const float ax = Db[blk * 128 + e];
+-                const uint4 a0 = *(const uint4*) (Ab + e * I8B_LD + blk * 8);
+-                const uint4 a1 = *(const uint4*) (Ab + e * I8B_LD + blk * 8 + 4);
++                    for (int j = 0; j < 16; ++j) {
++                        if (ebase + j < nv) {   // uniform per wave
++                        const int e = ebase + j;
++                        const float ax = Db[blk * 128 + e];
++                        const float sx = i8_min_type(T) ? Sb[blk * 128 + e] : 0.0f;
++                        const uint4 a0 = *(const uint4*) (Ab + e * I8B_LD + blk * 8);
++                        const uint4 a1 = *(const uint4*) (Ab + e * I8B_LD + blk * 8 + 4);
++#pragma unroll
++                        for (int ii = 0; ii < 2; ++ii) fold(acc[j][2 * h + ii], wv[ii], rc[ii], a0, a1, ax, sx);
++                    }}
++                }
++            } else {
++                uint4 rc[4], wv[4][2];
+ #pragma unroll
+                 for (int i = 0; i < 4; ++i) {
+-                    int s0 = i8_dot0((int) wv[i][0].x, (int) a0.x);
+-                    s0 = ggml_cuda_dp4a((int) wv[i][0].y, (int) a0.y, s0);
+-                    s0 = ggml_cuda_dp4a((int) wv[i][0].z, (int) a0.z, s0);
+-                    s0 = ggml_cuda_dp4a((int) wv[i][0].w, (int) a0.w, s0);
+-                    int t;
+-                    if constexpr (i8_two_scales(T)) {
+-                        int s1 = i8_dot0((int) wv[i][1].x, (int) a1.x);
+-                        s1 = ggml_cuda_dp4a((int) wv[i][1].y, (int) a1.y, s1);
+-                        s1 = ggml_cuda_dp4a((int) wv[i][1].z, (int) a1.z, s1);
+-                        s1 = ggml_cuda_dp4a((int) wv[i][1].w, (int) a1.w, s1);
+-                        t = __mul24(s1, (int) rc[i].y) + __mul24(s0, (int) rc[i].x);
+-                    } else {
+-                        s0 = ggml_cuda_dp4a((int) wv[i][1].x, (int) a1.x, s0);
+-                        s0 = ggml_cuda_dp4a((int) wv[i][1].y, (int) a1.y, s0);
+-                        s0 = ggml_cuda_dp4a((int) wv[i][1].z, (int) a1.z, s0);
+-                        s0 = ggml_cuda_dp4a((int) wv[i][1].w, (int) a1.w, s0);
+-                        if constexpr (i8_unit_scale(T)) t = s0;
+-                        else if constexpr (i8_wide_scale(T)) t = s0 * (int) rc[i].x;
+-                        else t = __mul24(s0, (int) rc[i].x);
+-                    }
+-                    acc[j][i] = fmaf((float) t, __uint_as_float(rc[i].z) * ax, acc[j][i]);
+-                    if constexpr (i8_min_type(T)) acc[j][i] = fmaf(__uint_as_float(rc[i].w), Sb[blk * 128 + e], acc[j][i]);
++                    const int row = lane + 32 * i;
++                    rc[i] = *(const uint4*) (Rb + blk * 512 + row * 4);
++                    wv[i][0] = *(const uint4*) (W + row * I8B_LD + blk * 8);
++                    wv[i][1] = *(const uint4*) (W + row * I8B_LD + blk * 8 + 4);
+                 }
+-            }}
++#pragma unroll
++                for (int j = 0; j < 16; ++j) {
++                    if (ebase + j < nv) {   // uniform per wave: no entry of this tile from here on otherwise
++                    const int e = ebase + j;
++                    const float ax = Db[blk * 128 + e];
++                    const float sx = i8_min_type(T) ? Sb[blk * 128 + e] : 0.0f;
++                    const uint4 a0 = *(const uint4*) (Ab + e * I8B_LD + blk * 8);
++                    const uint4 a1 = *(const uint4*) (Ab + e * I8B_LD + blk * 8 + 4);
++#pragma unroll
++                    for (int i = 0; i < 4; ++i) fold(acc[j][i], wv[i], rc[i], a0, a1, ax, sx);
++                }}
++            }
++        }
++        if constexpr (SPLIT) {
++            __syncthreads();   // every read of the one stage buffer is done
++            if (st + 1 < ns) { store_w(0, st + 1, wraw); store_a(0, ar); }
++        } else {
++            if (st + 1 < ns) { store_w(b ^ 1, st + 1, wraw); store_a(b ^ 1, ar); }
+         }
+-        if (st + 1 < ns) { store_w(b ^ 1, st + 1, wraw); store_a(b ^ 1, ar); }
+         __syncthreads();
+     }
+ 
+@@ -1215,13 +1256,26 @@ void i8_launch_tm(const I8Args& a, cudaStream_t s) {
+     }
+     i8_launch_tm_g<T, GU, TM, false>(a, s);
+ }
++int i8_env_int(const char* name, int dflt);
+ template <int T, bool GU>
+ void i8b_launch(const I8Args& a, cudaStream_t s) {
++    const dim3 grid((unsigned) a.tiles_ub, (unsigned) (GU ? a.L.n_ff / 64 : a.L.n_embd / 128));
++#if defined(STRATA_HIP_GFX906)
++    static const bool split = i8_env_int("STRATA_GFX906_I8B_SPLIT", 1) != 0;
++    if (split) {
++        constexpr size_t smem_s = I8BSmem<T, true>::bytes;
++        if constexpr (GU)
++            i8b_kernel<T, true, true><<<grid, I8_NT, smem_s, s>>>(a.grp_ptr, a.grp_start, a.n_groups, a.tile_off, a.ent_tok, a.x, a.hq, a.out, a.L, a.bisect);
++        else
++            i8b_kernel<T, false, true><<<grid, I8_NT, smem_s, s>>>(a.grp_ptr, a.grp_start, a.n_groups, a.tile_off, a.ent_dst, a.hq, nullptr, a.out, a.L, a.bisect);
++        i8_note_launch(GU, 8, smem_s);
++        return;
++    }
++#endif
+     constexpr size_t smem = I8BSmem<T>::bytes;
+ #if !defined(__HIPCC__)
+     if (smem > 48 * 1024) cudaFuncSetAttribute(i8b_kernel<T, GU>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int) smem);
+ #endif
+-    const dim3 grid((unsigned) a.tiles_ub, (unsigned) (GU ? a.L.n_ff / 64 : a.L.n_embd / 128));
+     if constexpr (GU)
+         i8b_kernel<T, true><<<grid, I8_NT, smem, s>>>(a.grp_ptr, a.grp_start, a.n_groups, a.tile_off, a.ent_tok, a.x, a.hq, a.out, a.L, a.bisect);
+     else
+-- 
+2.53.0
+

@@ -1,0 +1,153 @@
+From b779328a31369a679ee34ad874e1408c94525333 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 03:54:22 +0000
+Subject: [PATCH 35/37] gfx906 prefill: W8A8 GEMM at two waves per SIMD (same
+ bits as before)
+
+The int8 v_dot4 kernel of STRATA_GFX906_GEMM=2 gets the treatment the FP16
+kernel got in "FP16 GEMM on a 128 x 128 tile at two waves per SIMD": one
+fragment register set (no read-ahead of the next k-quad), 128 VGPRs, two
+waves per SIMD.  Each output is still one int32 v_dot4 chain over K in
+order, scaled once: the same bits.  Where one wave with read-ahead measured
+faster (K a multiple of 2048 with at most 2048 output columns: 2048 x 4096,
+512 / 256 x 2048, 320 x 10240) the old instance stays.
+
+gfx906_pgemm_bench, Radeon VII, TOPS (one wave / two waves, rocBLAS FP16 = 1):
+  8192 x 4095 x 2048     27.4 / 35.5 (x3.24)
+  4096 x 4095 x 2048     27.8 / 32.8 (x3.02)
+  8192 x 4095 x 256      20.2 / 29.4 (x2.76)
+  2048 x 4095 x 512      23.9 / 32.3 (x2.97)
+  10240 x 4095 x 2560    29.2 / 38.3 (x3.43)
+  6144 x 4095 x 2560     29.1 / 38.0 (x3.34)
+  2560 x 4095 x 6144     27.3 / 34.4 (x3.37)
+  12288 x 4095 x 2560    29.1 / 38.2 (x3.42)
+  10240 x 4095 x 320     23.1 / 33.2 (x2.99)
+  640 x 4095 x 2560      27.1 / 33.8 (x3.34)
+  2560 x 4095 x 640      25.8 / 35.5 (x3.18)
+  (2048 x 4095 x 4096    26.6 / 24.9: keeps one wave)
+
+Single-RTX-3060 community protocol (server, c3060.py, medians of 3), Flash-Next
+Q2_0, prompt tok/s at 512 / 4096 / 32768:
+  phase6-integ:  217 / 768 / 856
+  this:          218 / 806 / 905   (+4.9 % / +5.7 %)
+---
+ engine/bench/gfx906_pgemm_bench.hip  |  5 ++---
+ engine/src/prefill/gemm.cu           | 11 ++++++++---
+ engine/src/prefill/gfx906_gemm.hip.h | 22 ++++++++++++++++++----
+ 3 files changed, 28 insertions(+), 10 deletions(-)
+
+diff --git a/engine/bench/gfx906_pgemm_bench.hip b/engine/bench/gfx906_pgemm_bench.hip
+index 34260f04d..7a5e668af 100644
+--- a/engine/bench/gfx906_pgemm_bench.hip
++++ b/engine/bench/gfx906_pgemm_bench.hip
+@@ -48,12 +48,11 @@ typedef hipError_t (*LaunchI8)(const int8_t*, const float*, const int8_t*, const
+ struct VariantI8 { const char* name; LaunchI8 fn; int kb; };
+ static const VariantI8 kVariantsI8[] = {
+     {"i8r_128x128", gfx906_gemm::launch_i8<8, 8, 0, 0>, 0},
++    {"i8r_128x128n", gfx906_gemm::launch_i8<8, 8, 0, 0, 0, false>, 0},
++    {"i8r_128x128ns8", gfx906_gemm::launch_i8<8, 8, 0, 0, 8, false>, 0},
+ };
+ static const Variant kVariants[] = {
+-    {"d2_128x256s8", gfx906_gemm::launch<8, 16, 0, false, 8>},
+     {"d2_128x128n", gfx906_gemm::launch<8, 8, 0, false, 0, false>},
+-    {"d2_128x128ns8", gfx906_gemm::launch<8, 8, 0, false, 8, false>},
+-    {"d2_128x128ns4", gfx906_gemm::launch<8, 8, 0, false, 4, false>},
+ };
+ 
+ __global__ void fill(uint16_t* p, size_t n, uint32_t seed, float scale) {
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index 692c49824..8da7ce3d7 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -1341,7 +1341,7 @@ void Gemm::bf16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64
+ //     order); deterministic.  Products of N >= 1024 output columns, and of N >= 512 when K is not a multiple of 1024
+ //     (STRATA_GFX906_GEMM_MIN_N = 512; a 512 x 2048 product is slower than rocBLAS's, 512 / 640 x 2560 are x1.5-1.6).
+ //   STRATA_GFX906_GEMM=2 (default): W8A8 on v_dot4_i32_i8: the weight and the activations rounded to int8 with one scale per
+-//     row (symmetric, amax / 127), int32 sums over all of K, scaled once at the end: 24-30 TOPS (x2.4-2.7).  Lossy
++//     row (symmetric, amax / 127), int32 sums over all of K, scaled once at the end: 26-38 TOPS (x2.5-3.4).  Lossy
+ //     (relative RMS error ~5e-3 on uniform data), every product of STRATA_GFX906_GEMM_MIN_T+ rows.
+ //     Default since the long-document QA (longqa.py, 8K and 16K, 20 questions; REPORT.md): 20/20 on Flash-Next Q2_0 and
+ //     Qwen4 IQ2_S, first-answer-token KL against rocBLAS of the order of rocBLAS against itself.
+@@ -1389,12 +1389,17 @@ bool gfx906_gemm_f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T,
+             float* sw = (float*) (b + sw_off);
+             int8_t* xq = (int8_t*) (b + x_off);
+             float* sx = (float*) (b + sx_off);
++            // two waves per SIMD (one fragment register set, 2-D grid) except where one wave with read-ahead measured faster:
++            // K a multiple of 2048 with at most 2048 output columns (2048 x 4096, 512 / 256 x 2048, 320 x 10240)
++            const bool one_wave = (K % 2048) == 0 && N <= 2048;
+             ok = gfx906_gemm::quantize<0>(W, (int) N, (int) K, wq, sw, st) == hipSuccess;
+             for (int64_t t0 = 0; ok && t0 < T; t0 += rows) {
+                 const int64_t n = std::min<int64_t>(rows, T - t0);
+                 ok = gfx906_gemm::quantize<0>(X + t0 * K, (int) n, (int) K, xq, sx, st) == hipSuccess &&
+-                     gfx906_gemm::launch_i8<8, 8, 0>(xq, sx, wq, sw, Y + t0 * ldy, (int) n, (int) N, (int) K, (int) ldy,
+-                                                    st) == hipSuccess;
++                     (one_wave ? gfx906_gemm::launch_i8<8, 8, 0>(xq, sx, wq, sw, Y + t0 * ldy, (int) n, (int) N, (int) K,
++                                                                 (int) ldy, st)
++                               : gfx906_gemm::launch_i8<8, 8, 0, 0, 0, false>(xq, sx, wq, sw, Y + t0 * ldy, (int) n, (int) N,
++                                                                              (int) K, (int) ldy, st)) == hipSuccess;
+             }
+             if (ok) return true;
+             // a launch failed part-way: the FP16 kernels below rewrite every row (beta = 0)
+diff --git a/engine/src/prefill/gfx906_gemm.hip.h b/engine/src/prefill/gfx906_gemm.hip.h
+index e4725cd3d..12ed234e3 100644
+--- a/engine/src/prefill/gfx906_gemm.hip.h
++++ b/engine/src/prefill/gfx906_gemm.hip.h
+@@ -215,8 +215,9 @@ __device__ __forceinline__ int dot4(uint32_t a, uint32_t b, int c) {
+     return __builtin_amdgcn_sdot4((int) a, (int) b, c, false);
+ }
+ 
+-template <int TM, int TN, int KB, int ILV, int SW = 0>
+-__global__ __launch_bounds__(256) __attribute__((amdgpu_waves_per_eu(1, 1)))
++// PF as in gemm_f16_dot2: false = one fragment register set, two waves per SIMD (row scales only)
++template <int TM, int TN, int KB, int ILV, int SW = 0, bool PF = true>
++__global__ __launch_bounds__(256) __attribute__((amdgpu_waves_per_eu(PF ? 1 : 2, PF ? 1 : 2)))
+ void gemm_i8_dot4(const int8_t* __restrict__ Xq, const float* __restrict__ sxv, const int8_t* __restrict__ Wq,
+                   const float* __restrict__ swv, float* __restrict__ Y, int T, int N, int K, int ldy, int ldsx,
+                   int ldsw) {
+@@ -274,6 +275,18 @@ void gemm_i8_dot4(const int8_t* __restrict__ Xq, const float* __restrict__ sxv,
+         }
+         const uint32_t* px = sx[buf];
+         const uint32_t* pw = sw[buf];
++        if constexpr (!PF) {
++#pragma unroll 2
++            for (int kp = 0; kp < C::KP; ++kp) {
++                uint32_t a[TM], b[TN];
++                frag<TM, C::BT>(px + kp * C::BT, ty, a);
++                frag<TN, C::BN>(pw + kp * C::BN, tx, b);
++#pragma unroll
++                for (int i = 0; i < TM; ++i)
++#pragma unroll
++                    for (int j = 0; j < TN; ++j) isum[i][j] = dot4(a[i], b[j], isum[i][j]);
++            }
++        } else {
+         uint32_t a0[TM], b0[TN], a1[TM], b1[TN];
+         frag<TM, C::BT>(px, ty, a0);
+         frag<TN, C::BN>(pw, tx, b0);
+@@ -298,6 +311,7 @@ void gemm_i8_dot4(const int8_t* __restrict__ Xq, const float* __restrict__ sxv,
+                 for (int j = 0; j < TN; ++j) isum[i][j] = dot4(a1[i], b1[j], isum[i][j]);
+             if constexpr (ILV == 0) __builtin_amdgcn_sched_barrier(0);   // ILV 1: the compiler schedules freely
+         }
++        }
+         if constexpr (KB != 0) {
+ #pragma unroll
+             for (int i = 0; i < TM; ++i)
+@@ -424,14 +438,14 @@ __global__ void quant_i8(const uint16_t* __restrict__ X, int rows, int K, int8_t
+     }
+ }
+ 
+-template <int TM, int TN, int KB, int ILV = 0, int SW = 0>
++template <int TM, int TN, int KB, int ILV = 0, int SW = 0, bool PF = true>
+ inline hipError_t launch_i8(const int8_t* Xq, const float* sx, const int8_t* Wq, const float* sw, float* Y, int T,
+                             int N, int K, int ldy, hipStream_t st) {
+     const int ldsx = (T + 3) & ~3, ldsw = (N + 3) & ~3;
+     using C = Cfg<TM, TN>;
+     dim3 grid((N + C::BN - 1) / C::BN, (T + C::BT - 1) / C::BT);
+     if (SW > 0) grid = dim3(grid.x * grid.y, 1);
+-    hipLaunchKernelGGL((gemm_i8_dot4<TM, TN, KB, ILV, SW>), grid, dim3(256), 0, st, Xq, sx, Wq, sw, Y, T, N, K, ldy, ldsx, ldsw);
++    hipLaunchKernelGGL((gemm_i8_dot4<TM, TN, KB, ILV, SW, PF>), grid, dim3(256), 0, st, Xq, sx, Wq, sw, Y, T, N, K, ldy, ldsx, ldsw);
+     return hipGetLastError();
+ }
+ template <int KB>
+-- 
+2.53.0
+

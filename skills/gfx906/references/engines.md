@@ -4,6 +4,7 @@
 
 - Upstream Strata builds for gfx906 only by hand (`-DSTRATA_HIP_GFX906=ON -DCMAKE_HIP_ARCHITECTURES=gfx906`) and is not tested by its maintainers on this card. The repository pins a commit (`engines/strata/UPSTREAM`) and applies a patch series (`engines/strata/patches`), one change per patch, each with its measurement.
 - Build: `docker/strata-gfx906/build.sh`, or `git am` the series on the pinned commit and build the `q4_lite` geometry (Qwen4) and the default geometry (Flash-Next).
+- Check every Qwen4 build: the start-up log must say "11 exact speed switches" and "prompt kernels: every chunk runs 40 of 40 layers on the int8 kernels". Before patch 0034 a from-scratch build silently compiled the q4_lite paths out (9 switches, FP16 prompt path, half the prompt speed).
 - Serve: `serve/` (OpenAI and Anthropic APIs via Strata's `serve.server`). Settings that work on one 16 GB card for Qwen4: `--gpu 0 --max-context 262144 --kv int8 --kv-resident 20480 --expert-cache auto --expert-profile <calibrated profile> --mtp <mtp dir> --spec 4 --spec-min-p 0.5 --prefill auto:16384 --ple-io ram`, pictures on the CPU reader.
 - Concurrency: `"parallel": 4` with 32K context, or 8 with 8-16K; `--batch-mtp` only helps with exactly 2 users.
 - Measurement switches: `--stats`, `--deterministic`, `--window-hashes FILE`, `--spec-follow FILE`, `STRATA_VERIFY_NODES=1` (graph node listing), `STRATA_DECODE_TIMING=1`.

@@ -1,0 +1,47 @@
+From 76522cc95843042ec0bebf161ec44e6335ddd0b8 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 10:37:31 +0000
+Subject: [PATCH 34/37] gfx906 build: STRATA_ENABLE_CUDA forced before the
+ first file that reads it (a from-scratch build lacked the q4_lite paths)
+
+With -DSTRATA_HIP_GFX906=ON the top-level CMakeLists.txt forces STRATA_ENABLE_CUDA=ON (line ~108), but strata_geometry.cmake
+is included at line 14 and defines STRATA_Q4_OPT only when STRATA_ENABLE_CUDA or STRATA_ENABLE_HIP is set. On the first
+configure of a build directory the cache did not hold STRATA_ENABLE_CUDA yet, so the q4_lite build compiled without
+STRATA_Q4_OPT; any later configure (cmake re-runs itself in an incremental build when a CMakeLists changes) read
+STRATA_ENABLE_CUDA=ON from the cache and defined it. One source, two engines:
+  from scratch:   sm_90 table with 9 speed switches, no Q4_D_PDL / SMALL_UNR, no route_and_plan_256x8 / gr_down_q8_q4 /
+                  q4 MMVF paths, native_expert_i8_supported without the gfx906 Q4_K and IQ downs -> "prompt kernels: every
+                  chunk runs 40 of 40 layers on the FP16 path" (IQ2_S 4K prompt ~930 tok/s);
+  re-configured:  11 switches, the int8 prompt kernels (~1460 tok/s), what strata.phase6 is.
+Not a static-initialisation-order problem: the two binaries differ in what was compiled (strata.phase6 has
+q4_opt_enabled(), q4_opt_lossy(), route_and_plan_256x8, launch_q8_t<1..8>, gr_down_q8_q4_kernel; the from-scratch one
+does not; build.ninja of the first has 269 -DSTRATA_Q4_OPT, of the second 0). Now the gfx906 block runs right after
+project(), before every include, so the first configure equals every later one.
+---
+ engine/CMakeLists.txt | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/engine/CMakeLists.txt b/engine/CMakeLists.txt
+index 32d55e113..25b0ab29b 100644
+--- a/engine/CMakeLists.txt
++++ b/engine/CMakeLists.txt
+@@ -11,6 +11,16 @@
+ # the worst of both outcomes.
+ cmake_minimum_required(VERSION 3.24)
+ project(strata VERSION 0.1.80 LANGUAGES CXX)
++# gfx906 (STRATA_HIP_GFX906): STRATA_ENABLE_CUDA is forced ON further down, but strata_geometry.cmake (and the backend files
++# included before that point) read it first.  On the FIRST configure of a build directory the cache had no STRATA_ENABLE_CUDA
++# yet, so strata_geometry.cmake left STRATA_Q4_OPT undefined; every later configure (a re-run of cmake, which an incremental
++# build does whenever a CMakeLists changes) found STRATA_ENABLE_CUDA=ON in the cache and defined it.  The same source then
++# gave two different engines: from scratch without the q4_lite paths (9 speed switches, the FP16 prompt path), re-configured
++# with them (11 switches, the int8 prompt kernels).  Forcing it here, before anything reads it, makes the first configure
++# the same as every later one.
++if(STRATA_HIP_GFX906)
++  set(STRATA_ENABLE_CUDA ON CACHE BOOL "Build the CUDA targets (Phase 2+)" FORCE)
++endif()
+ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/strata_geometry.cmake)   # -DSTRATA_GEOMETRY=<name>: the model shape the kernels are compiled for (default flash_next, no flag added)
+ # The build is cut by backend (cleanup 5.4): each file below only DEFINES macros (strata_<part>()), which run here, in this scope, at the place their
+ # block used to be - so this file reads in the order the old single CMakeLists.txt evaluated.
+-- 
+2.53.0
+

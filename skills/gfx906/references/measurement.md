@@ -4,6 +4,7 @@
 
 - Interleave arms (A B A B A B), at least 3 repetitions, report median and range. Record sclk, mclk, power and temperature during each run (`bench/ab_run.sh` does this).
 - Keep one binary and flip switches when possible: two builds of the same source can differ (different defaults tables, different link order).
+- Verify the build you measure: compare a from-scratch build with your incremental one (start-up switch count, prompt-kernel line, window hashes). A CMake configure-order bug once made the two differ by 2x in prompt speed.
 - Strata `--stats` costs ~2 % decode; do not compare runs with and without it.
 - Speculative decoding changes the speed with the text: compare at equal acceptance, or force the same continuation with `--spec-follow`.
 - Without `--deterministic`, Strata's decode text can change between runs (stream and queue timing). Use `--deterministic --window-hashes` for parity checks, not for speed.

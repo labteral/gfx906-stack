@@ -1,0 +1,89 @@
+From d48129b4f10180e119cd453577f879038d42ea8e Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 09:53:58 +0000
+Subject: [PATCH 37/37] gfx906 prefill: Flash-Next builds take the own GEMMs
+ and the QSA tiles from 256 prompt rows (not bitwise; STRATA_GFX906_*_MIN_T)
+
+The W8A8 / FP16 GEMMs, the BF16-through-FP16 route and the tiled QSA
+attention started at prompt chunks of 1024 tokens, so a 512-token prompt
+ran on rocBLAS (FP16 and the slow BF16 Tensile kernels: 0.82 s of GPU time
+of a 2.1 s Flash-Next prompt) and on the per-query decode attention.  In
+builds of the default (Flash-Next) geometry they now start at 256 rows
+(kGfx906PromptMinT; STRATA_GFX906_GEMM_MIN_T, STRATA_GFX906_BF16_VIA_F16_MIN_T,
+STRATA_GFX906_QSA_MIN_T move each).  Qwen4 q4_lite builds keep 1024.
+
+Flash-Next Q2_0, bench mode, 511-token prompt (2 runs each, same output
+tokens): 263, 264 -> 344, 351 tok/s (+32 %).  CPU share 0.5 / 0.75 instead of
+the default 0.65 with the new thresholds: 306-311 / 291 (worse).
+Single-RTX-3060 protocol, 512 / 4096 / 32768: 215 / 823 / 939 -> 286 / 838 / 943.
+Long-document QA at 600 and 900 tokens (20 questions): 20/20, first-answer
+KL 0.0011 against 0.0008 between two runs of the old thresholds.
+Qwen4 IQ2_S (not taken: q4_lite keeps 1024): 512 tokens 556, 561 -> 643, 646
+with the low thresholds, but the same QA gave 19/20 and KL 0.40 against 0.18
+run to run - not separable from that model's noise, not shown harmless.
+Decode is untouched (a decode product never reaches 256 rows).
+---
+ engine/src/kernels/cuda/qsa_decode_attn.cu |  5 +++++
+ engine/src/prefill/gemm.cu                 | 15 +++++++++++++--
+ 2 files changed, 18 insertions(+), 2 deletions(-)
+
+diff --git a/engine/src/kernels/cuda/qsa_decode_attn.cu b/engine/src/kernels/cuda/qsa_decode_attn.cu
+index 32c2994d3..c446abd85 100644
+--- a/engine/src/kernels/cuda/qsa_decode_attn.cu
++++ b/engine/src/kernels/cuda/qsa_decode_attn.cu
+@@ -1955,7 +1955,12 @@ bool qsa_prompt_attn_gfx906_tile(const float* q, const QsaAttnPools& pools, cons
+     // STRATA_GFX906_QSA_MIN_T = 1024 queries keep the decode kernels, so short prompts (and the decode that follows them)
+     // keep the released engine's bits.
+     static const int mode = [] { const char* v = std::getenv("STRATA_GFX906_QSA_TILE"); return v ? std::atoi(v) : 1; }();
++    // Flash-Next builds: 256 (see kGfx906PromptMinT in gemm.cu); Qwen4 q4_lite builds: 1024
++#if defined(STRATA_Q4_OPT)
+     static const int64_t min_t = [] { const char* v = std::getenv("STRATA_GFX906_QSA_MIN_T"); return v ? std::atoll(v) : 1024ll; }();
++#else
++    static const int64_t min_t = [] { const char* v = std::getenv("STRATA_GFX906_QSA_MIN_T"); return v ? std::atoll(v) : 256ll; }();
++#endif
+     if (mode <= 0 || n_q < 16 || n_q < min_t || qsa_pools_fp8(pools) || pools.k_q4 != nullptr || pools.v_q4 != nullptr || !pools.k_q ||
+         !pools.v_q || !pools.k_scale || !pools.v_scale || !pools.page_table || s.head_dim != HD ||
+         s.n_head != (int64_t) G * s.n_head_kv || cap <= 0 || cap * 4 >= (1 << 24) || !q || !ids || !steps || !attn ||
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index 8da7ce3d7..3ad6f2adb 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -82,6 +82,17 @@
+ #include <hip/hip_fp16.h>
+ #endif
+ 
++#if defined(STRATA_HIP_GFX906)
++// gfx906: the smallest prompt chunk (rows of X) the own GEMM kernels and the BF16-through-FP16 route take.  Flash-Next builds
++// (no STRATA_Q4_OPT): 256, so a 512-token prompt runs on them too (single-RTX-3060 protocol, 512 tokens: 215 -> 286 tok/s;
++// long-document QA at 600 / 900 tokens 20/20, first-token KL 0.0011 against 0.0008 run to run).  Qwen4 q4_lite builds keep
++// 1024 (IQ2_S: 19/20, KL 0.40 against 0.18 run to run: not separable from the noise, not shown harmless either).
++#if defined(STRATA_Q4_OPT)
++constexpr long long kGfx906PromptMinT = 1024;
++#else
++constexpr long long kGfx906PromptMinT = 256;
++#endif
++#endif
+ namespace strata::prefill {
+ namespace {
+ #if defined(__HIPCC__)
+@@ -1202,7 +1213,7 @@ void Gemm::bf16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64
+     // Only for products of 1024+ rows of X (a long prompt's chunks, where the BF16 GEMM's time is): a short prompt
+     // keeps the BF16 GEMM, so its results (and the replies to short prompts) stay those of the released engine.
+     static const bool via_f16 = [] { const char* v = std::getenv("STRATA_GFX906_BF16_VIA_F16"); return v == nullptr || std::atoi(v) != 0; }();
+-    static const int64_t via_min_t = [] { const char* v = std::getenv("STRATA_GFX906_BF16_VIA_F16_MIN_T"); return v ? std::atoll(v) : 1024ll; }();
++    static const int64_t via_min_t = [] { const char* v = std::getenv("STRATA_GFX906_BF16_VIA_F16_MIN_T"); return v ? std::atoll(v) : kGfx906PromptMinT; }();
+     if (via_f16 && T >= via_min_t && ldx == 0 && beta == 0.0f && N > 1 && K > 0) {
+         const int64_t rows = std::max<int64_t>(1, std::min<int64_t>(T, (16ll << 20) / K));
+         if (tc_w_elems_ < N * K || tc_x_elems_ < rows * K) (void) hipStreamSynchronize((hipStream_t) stream_);
+@@ -1356,7 +1367,7 @@ int gfx906_gemm_mode() {
+ bool gfx906_gemm_f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64_t N, int64_t K, int64_t ldy,
+                      float beta, void* stream, void*& buf, size_t& buf_bytes) {
+     const int mode = gfx906_gemm_mode();
+-    static const int64_t min_t = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_T"); return v ? std::atoll(v) : 1024ll; }();
++    static const int64_t min_t = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_T"); return v ? std::atoll(v) : kGfx906PromptMinT; }();
+     static const int64_t min_n = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_N"); return v ? std::atoll(v) : 512ll; }();
+     if (mode <= 0 || T < min_t || K < 32 || (K & 31) != 0 || (N & 3) != 0 || (ldy & 3) != 0 ||
+         (beta != 0.0f && beta != 1.0f) || T > INT_MAX || N > INT_MAX || K > INT_MAX || ldy > INT_MAX)
+-- 
+2.53.0
+

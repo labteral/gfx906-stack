@@ -8,7 +8,7 @@ These cards have 16 GB of HBM2 at about 1 TB/s and no matrix cores. Text generat
 
 ## Results
 
-One card, one user unless stated. "Image" is the community Strata image (engine 0.1.80) without this repository's patches; "series" is the same Strata commit with `engines/strata/patches` (0001-0033). Methods, repetitions and ranges are in `docs/`.
+One card, one user unless stated. "Image" is the community Strata image (engine 0.1.80) without this repository's patches; "series" is the same Strata commit with `engines/strata/patches` (0001-0037). Methods, repetitions and ranges are in `docs/`.
 
 ### Qwen4-35B-A3B (Strata, Radeon VII)
 
@@ -29,13 +29,15 @@ Every decode kernel change is bit-for-bit identical to the image (window hashes)
 
 | Prompt length | 512 | 4K | 32K |
 |---|---:|---:|---:|
-| Decode, Radeon VII with the series | 55.7 tok/s | 52.8 tok/s | 52.1 tok/s |
+| Decode, Radeon VII with the series | 55.1 tok/s | 54.3 tok/s | 50.3 tok/s |
 | Decode, RTX 3060 | 44.6 tok/s | 42.9 tok/s | 41.8 tok/s |
-| Prompt, Radeon VII with the series | 221 tok/s | 776 tok/s | 863 tok/s |
+| Prompt, Radeon VII with the series | 278 tok/s | 832 tok/s | 939 tok/s |
 | Prompt, Radeon VII with the image | 154 tok/s | 497 tok/s | 533 tok/s |
 | Prompt, RTX 3060 | 418 tok/s | 882 tok/s | 981 tok/s |
 
-Decode is 23-25 % above the RTX 3060; prompt speed went from 0.37-0.56x to 0.53x / 0.88x / 0.88x of it.
+Decode is 20-27 % above the RTX 3060; prompt speed went from 0.37-0.56x to 0.67x / 0.94x / 0.96x of it.
+
+**Correction (2026-12-22).** Until patch 0034, an image built from scratch with `docker/strata-gfx906/build.sh` compiled the Qwen4 engine without its optimized paths because of a CMake configure-order bug: Qwen4 prompt speed was about half of the figures above (decode kernels were unaffected, two decode switches were off). The numbers in this README were measured with incrementally rebuilt binaries, which did not have the bug. Rebuild with the current series; a correct engine prints "11 exact speed switches" at start-up. Details: `docs/report-phase8-gfx906.md`.
 
 ### llama.cpp (HIP, `engines/llama.cpp/patches`)
 
@@ -93,7 +95,7 @@ Then ask, for example: "I have a Radeon VII; set up Qwen4-35B-A3B and make it as
 
 | Directory | Contents |
 |---|---|
-| `engines/strata/` | 33 patches on the pinned Strata commit, one change each, with its measurement and parity status (`engines/strata/README.md`) |
+| `engines/strata/` | 37 patches on the pinned Strata commit, one change each, with its measurement and parity status (`engines/strata/README.md`) |
 | `engines/llama.cpp/` | Rows-per-wavefront MMVQ for MoE experts on GCN, test cases, a Vulkan fix, PR and issue drafts |
 | `engines/strata-dsv41/` | The DeepSeek V4.1 engine built for gfx906 |
 | `docker/` | Reproducible Strata image: pinned upstream + patch series + strata-dsv41 |

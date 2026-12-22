@@ -22,6 +22,7 @@ Read in this order for the full story; each report states its method, repetition
 - [Phase 6](report-phase6-gfx906.md): patches 0030-0033, W8A8 and tiled attention by default, quality checks.
 - [Phase 7](report-phase7-gfx906.md): real decode profile with the fixed rocprofiler-sdk (GPU busy 84 %, per-stage shares), speculation sweep, MTP drafter experiments.
 - [DeepSeek V4.1 Flash on a Radeon VII](report-dsv41-gfx906.md): baselines, where the time goes, int8 prompt sets (+36-42 % prompt speed).
+- [Phase 8](report-phase8-gfx906.md): a configure-order bug that made from-scratch builds slower (fixed by 0034), W8A8 at two waves per SIMD, Flash-Next short prompts (patches 0034-0037).
 - [Decode kernels](report-decode-kernels.md): multi-column IQ4_XS GEMV; nine grouped-expert kernel designs that did not win; memory-layout microbenchmark.
 
 ## llama.cpp
