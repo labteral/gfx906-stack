@@ -1,0 +1,47 @@
+---
+title: "Decode speed with and without this repository's work"
+date: "2026-12-22"
+lang: en
+---
+
+# Decode before and after, one session
+
+One Radeon VII (gfx906, 16 GB HBM2) in a Proxmox VM, Xeon E5-2697 v4 (15 cores for the VM), PCIe 3.0. All runs on 2026-12-22 in one session, three interleaved repetitions per arm (A B C, A B C, A B C); cells are the median with the range in parentheses, in tokens per second.
+
+- **Community image:** `mixa3607/strata-gfx906:v0.2.31-rocm-10.1` as shipped (Strata engine 0.1.80 built for gfx906, no patches from this repository).
+- **Patch series:** the same Strata commit with `engines/strata/patches` 0001-0037, built from scratch, stock clocks (1801 MHz shader, 1000 MHz memory, 1110 mV).
+- **Patch series + overdrive:** the same binary with the validated overdrive point (1900 MHz, 1200 MHz, 1130 mV; `docs/report-overdrive.md`).
+
+| Model | Harness | Community image | Patch series | Patch series + overdrive | Gain |
+|---|---|---:|---:|---:|---|
+| Qwen4-35B-A3B UD-IQ4_XS | bench: 62-token prompt, 256 tokens | 85.7 (85.7-86.3) | 113.1 (112.5-113.7) | 118.3 (117.4-118.6) | x1.32 / x1.38 with overdrive |
+| Qwen4-35B-A3B UD-IQ4_XS | bench: 4K-token prompt, 256 tokens | 36.7 (36.6-36.8) | 83.8 (63.5-84.3) | 87.4 (66.8-87.7) | x2.29 / x2.38 with overdrive |
+| Qwen4-35B-A3B UD-IQ4_XS | server: 6 chats x 512 tokens (median request) | 96.2 (95.0-98.0) | 123.5 (121.1-124.0) | 125.0 (122.8-128.1) | x1.28 / x1.30 with overdrive |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | bench: 62-token prompt, 256 tokens | 111.8 (111.7-113.3) | 138.4 (138.1-138.4) | 147.9 (147.3-148.0) | x1.24 / x1.32 with overdrive |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | bench: 4K-token prompt, 256 tokens | 84.1 (84.1-84.1) | 123.9 (123.9-124.0) | 131.2 (130.8-131.7) | x1.47 / x1.56 with overdrive |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | server: 6 chats x 512 tokens (median request) | 109.5 (109.5-109.7) | 145.7 (145.6-145.8) | 156.4 (156.0-156.7) | x1.33 / x1.43 with overdrive |
+| Qwen3.8-Flash-Next Q2_0 | bench: 62-token prompt, 256 tokens | 45.7 (45.6-45.8) | 50.6 (50.2-50.9) | 52.5 (52.3-52.8) | x1.11 / x1.15 with overdrive |
+| Qwen3.8-Flash-Next Q2_0 | server: 6 chats x 512 tokens (median request) | 47.8 (47.5-48.0) | 52.2 (50.6-53.2) | 53.4 (52.9-54.3) | x1.09 / x1.12 with overdrive |
+| Qwen3.8-Flash-Next IQ3_S | bench: 62-token prompt, 256 tokens | 36.1 (34.2-36.1) | 37.9 (36.3-39.0) | 39.7 (39.4-40.1) | x1.05 / x1.10 with overdrive |
+| Qwen3.8-Flash-Next IQ3_S | server: 6 chats x 512 tokens (median request) | 39.5 (38.5-40.2) | 40.9 (40.8-41.0) | 42.2 (42.1-43.0) | x1.03 / x1.07 with overdrive |
+
+Harnesses:
+
+- **bench, 62-token prompt:** the engine's bench mode, one chat-formatted 62-token prompt, 256 generated tokens, greedy, MTP drafting with `--spec 4`, 262 144-token context, Q4_0 KV. The decode rate is the engine's own figure.
+- **bench, 4K-token prompt:** the same after a 4096-token prompt (Qwen4 only).
+- **server, 6 chats:** the engine in `--serve` mode, one warm-up request and six 512-token chat answers; each repetition contributes the median request.
+
+Notes:
+
+- UD-IQ4_XS keeps about 40 % of its experts in RAM and computes them on the CPU; IQ2_S holds all 10 240 experts in VRAM. Flash-Next Q2_0 and IQ3_S hold a minority of their experts in VRAM, so their decode depends mostly on the CPU expert pool and gains less from GPU kernel work.
+- UD-IQ4_XS after a 4K prompt is bimodal in the patched arms (63.5 and 84 tok/s at stock, 66.8 and 87.5 with overdrive): the text after a long prompt is not bitwise between runs of the patched prompt path, and the draft acceptance changes with it. The community image's lower figure is stable.
+- Decode output of the patch series at stock clocks is bit-for-bit identical to the community image when the prompt-path switches are off; with overdrive the same hashes were verified (`docs/report-overdrive.md`).
+- Raw data: `docs/data/decode-table-2026-12-22.tsv` (one line per run); the table is produced by `bench/decode_table_summary.py`. The runs were driven by a site-specific wrapper around `bench/ab_run.sh`, `bench/serve_chat.sh` and `bench/run_flash.sh` with the three engine binaries.
+
+# Other engines (measured in earlier sessions)
+
+| Model | Engine and harness | Without | With | Notes |
+|---|---|---:|---:|---|
+| Qwen4-35B-A3B UD-IQ2_XXS | llama.cpp HIP, server chat of 512 tokens with MTP | 66.9 | 76.4 | master against `engines/llama.cpp/patches` |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | llama.cpp HIP, server chat with MTP | 61.6 | 71.7 | same |
+| DeepSeek-V4.1-Flash Mix-128G | 256 tokens, experts on the CPU | 6.4 (llama.cpp `--cpu-moe`) | 10.5-12.1 (`strata-dsv41` built for gfx906) | CPU-bound; an RTX 3090 with the same engine: 13.5 |

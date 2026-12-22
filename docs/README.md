@@ -2,6 +2,10 @@
 
 Read in this order for the full story; each report states its method, repetitions and what was not verified.
 
+## Start here
+
+- [Decode speed with and without this work](decode-table.md): one session, three arms (community image, patch series, patch series + overdrive), four models.
+
 ## Platform
 
 - [Platform](report-stack.md): target-ID compatibility (`sramecc+` / `sramecc-`), the Radeon VII on real hardware, CI, rocprofv3, driver notes.

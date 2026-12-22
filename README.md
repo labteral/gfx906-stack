@@ -10,6 +10,25 @@ These cards have 16 GB of HBM2 at about 1 TB/s and no matrix cores. Text generat
 
 One card, one user unless stated. "Image" is the community Strata image (engine 0.1.80) without this repository's patches; "series" is the same Strata commit with `engines/strata/patches` (0001-0037). Methods, repetitions and ranges are in `docs/`.
 
+### Decode with and without this work (Radeon VII, one session)
+
+Tokens per second, median of three interleaved runs per arm. "Image" is the community Strata image as shipped, "series" the same commit with patches 0001-0037 at stock clocks, "+ overdrive" the same binary at the validated overdrive point. Ranges, harness details and raw data: `docs/decode-table.md`.
+
+| Model | Harness | Image | Series | Series + overdrive | Gain |
+|---|---|---:|---:|---:|---|
+| Qwen4-35B-A3B UD-IQ4_XS | bench, short prompt | 85.7 | 113.1 | 118.3 | +32 % / +38 % |
+| Qwen4-35B-A3B UD-IQ4_XS | bench, after a 4K prompt | 36.7 | 83.8 | 87.4 | +129 % / +138 % |
+| Qwen4-35B-A3B UD-IQ4_XS | 6 served chats | 96.2 | 123.5 | 125.0 | +28 % / +30 % |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | bench, short prompt | 111.8 | 138.4 | 147.9 | +24 % / +32 % |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | bench, after a 4K prompt | 84.1 | 123.9 | 131.2 | +47 % / +56 % |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | 6 served chats | 109.5 | 145.7 | 156.4 | +33 % / +43 % |
+| Qwen3.8-Flash-Next Q2_0 | bench, short prompt | 45.7 | 50.6 | 52.5 | +11 % / +15 % |
+| Qwen3.8-Flash-Next Q2_0 | 6 served chats | 47.8 | 52.2 | 53.4 | +9 % / +12 % |
+| Qwen3.8-Flash-Next IQ3_S | bench, short prompt | 36.1 | 37.9 | 39.7 | +5 % / +10 % |
+| Qwen3.8-Flash-Next IQ3_S | 6 served chats | 39.5 | 40.9 | 42.2 | +3 % / +7 % |
+
+UD-IQ4_XS after a 4K prompt is bimodal with the series (63.5 or 84 tok/s; the table shows the median). Flash-Next keeps most experts in RAM, so its decode depends mostly on the CPU and gains less.
+
 ### Qwen4-35B-A3B (Strata, Radeon VII)
 
 | Measure | Image | Series | Reference |
