@@ -2,16 +2,24 @@
 
 Host: Xeon E5-2697 v4 (VM with 15 cores, AVX2), DDR4-2400 4 channels, X99 board (PCIe 3.0), Proxmox VM, Ubuntu 26.04, kernel 7.0, ROCm 10.1 community build.
 
-## Qwen4-35B-A3B, Strata, one card
+## Decode with and without the patch series (Radeon VII, one session, tok/s)
 
-| Model / mode | Community image | With the patch series | Reference |
-|---|---:|---:|---|
-| UD-IQ4_XS, bench, MTP spec 4 (Pro VII) | 78.4 | 94.9 | - |
-| UD-IQ4_XS, bench (Radeon VII) | 80.8 | 113-115 | - |
-| UD-IQ4_XS, served 512-token chats (Radeon VII) | 76-107 | 120-142 | same model on 2x RTX 3060: median 124 |
-| GSQ-RCO IQ2_S, all experts in VRAM, bench (Radeon VII) | 114 | 138-143 | - |
-| Prompt 32K, UD-IQ4_XS / IQ2_S (Radeon VII) | ~700 | 1259 / 1343 | - |
-| 8 concurrent chats, IQ2_S, `parallel 8` (Radeon VII) | - | 163 tok/s aggregate | - |
+Median of three interleaved runs per arm; full ranges and method in the repository's `docs/decode-table.md`.
+
+| Model | Harness | Community image | Patch series 0001-0037 | + overdrive (1900 / 1200 MHz, 1130 mV) |
+|---|---|---:|---:|---:|
+| Qwen4-35B-A3B UD-IQ4_XS | bench, short prompt | 85.7 | 113.1 | 118.3 |
+| Qwen4-35B-A3B UD-IQ4_XS | bench, after a 4K prompt | 36.7 | 83.8 | 87.4 |
+| Qwen4-35B-A3B UD-IQ4_XS | 6 served chats | 96.2 | 123.5 | 125.0 |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S (all experts in VRAM) | bench, short prompt | 111.8 | 138.4 | 147.9 |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | bench, after a 4K prompt | 84.1 | 123.9 | 131.2 |
+| Qwen4-35B-A3B GSQ-RCO IQ2_S | 6 served chats | 109.5 | 145.7 | 156.4 |
+| Qwen3.8-Flash-Next Q2_0 | bench, short prompt | 45.7 | 50.6 | 52.5 |
+| Qwen3.8-Flash-Next Q2_0 | 6 served chats | 47.8 | 52.2 | 53.4 |
+| Qwen3.8-Flash-Next IQ3_S | bench, short prompt | 36.1 | 37.9 | 39.7 |
+| Qwen3.8-Flash-Next IQ3_S | 6 served chats | 39.5 | 40.9 | 42.2 |
+
+Other Qwen4 figures (Radeon VII, patch series): prompt 1267 / 1288 tok/s at 4K / 32K on UD-IQ4_XS and 1268 / 1374 on IQ2_S (community image on a Pro VII: about 590 / 700); 8 concurrent chats on IQ2_S: 163 tok/s aggregate. The same UD-IQ4_XS model on two RTX 3060 served a production median of 124 tok/s (another harness).
 
 Quality of IQ2_S against UD-IQ4_XS on a small set: GSM8K 0.975 vs 0.950, HumanEval 0.927 vs 0.951; long-document QA 20/20 for both.
 
@@ -19,7 +27,7 @@ Quality of IQ2_S against UD-IQ4_XS on a small set: GSM8K 0.975 vs 0.950, HumanEv
 
 | | Radeon VII (series) | Community image | RTX 3060 12 GB (published) |
 |---|---|---|---|
-| Decode tok/s | 52-56 | 38.7 / 37.9 / 35.4 (Pro VII) | 44.6 / 42.9 / 41.8 |
+| Decode tok/s | 55.1 / 54.3 / 50.3 | 38.7 / 37.9 / 35.4 (Pro VII) | 44.6 / 42.9 / 41.8 |
 | Prompt tok/s | 278 / 832 / 939 | 148 / 431 / 459 (Pro VII) | 418 / 882 / 981 |
 | Decode tok/J | 0.32 (default), 0.46 (sclk 1546 MHz) | - | at least 0.30 |
 | Prompt tok/J | 2.6-3.3 | - | at least 5.3 |
