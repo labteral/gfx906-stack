@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Draw the README charts (docs/img/*.svg) from docs/data/*.tsv. Standard library only.
+
+    tools/charts.py           write the charts
+    tools/charts.py --check   fail if a chart on disk does not match the data (run by tools/check.sh)
+
+To record a new milestone, add a line to docs/data/milestones.tsv and run this script. All points of one chart
+must share the card, the model, the quantization and the benchmark protocol.
+"""
+import collections
+import os
+import statistics
+import sys
+from xml.sax.saxutils import escape
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "docs", "data")
+IMG = os.path.join(ROOT, "docs", "img")
+INK, MUTED, GRID = "#1f2328", "#59636e", "#d8dee4"
+GREY, RED, ORANGE, BLUE, GREEN = "#9aa4af", "#cf222e", "#f0883e", "#0969da", "#1a7f37"
+FONT = "font-family=\"-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif\""
+
+
+def rows(name):
+    with open(os.path.join(DATA, name), encoding="utf-8") as f:
+        return [line.rstrip("\n").split("\t") for line in f if line.strip() and not line.startswith("#")]
+
+
+def text(x, y, s, size=12, color=INK, anchor="start", weight="normal"):
+    return (f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{color}" text-anchor="{anchor}" '
+            f'font-weight="{weight}">{escape(s)}</text>')
+
+
+def page(w, h, title, subtitle, body):
+    head = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" {FONT}>',
+            f"<title>{escape(title)}</title>",
+            f'<rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="8" fill="#ffffff" stroke="{GRID}"/>',
+            text(20, 30, title, 17, weight="600"), text(20, 50, subtitle, 12, MUTED)]
+    return "\n".join(head + body + ["</svg>"]) + "\n"
+
+
+def legend(items, x, y):
+    out = []
+    for name, color in items:
+        out += [f'<rect x="{x}" y="{y - 10}" width="12" height="12" rx="2" fill="{color}"/>', text(x + 17, y, name, 12)]
+        x += 34 + 6.7 * len(name)
+    return out
+
+
+def num(v):
+    return f"{v:.0f}" if v >= 200 else f"{v:.1f}"
+
+
+def bars(title, subtitle, groups, series, colors):
+    """groups: [(label, [value per series])]; the label at the end of a bar gives the gain over the first series."""
+    w, left, right, top, bh = 860, 250, 110, 92, 17
+    gh = bh * len(series) + 16
+    h = top + gh * len(groups) + 12
+    scale = (w - left - right) / max(max(v) for _, v in groups)
+    out = legend(list(zip(series, colors)), 20, 74)
+    for i, (label, vals) in enumerate(groups):
+        y = top + i * gh
+        out.append(text(left - 12, y + bh * len(series) / 2 + 4, label, 12.5, anchor="end"))
+        for j, v in enumerate(vals):
+            by = y + j * bh
+            tag = num(v) + ("" if j == 0 else f"  ({v / vals[0]:.2f}x)")
+            out += [f'<rect x="{left}" y="{by}" width="{v * scale:.1f}" height="{bh - 2}" rx="2" fill="{colors[j]}"/>',
+                    text(left + v * scale + 6, by + bh - 5, tag, 11.5, INK if j else MUTED)]
+    return page(w, h, title, subtitle, out)
+
+
+def steps(title, subtitle, labels, lines, refs=(), ymin=0.0):
+    """labels: [(line 1, line 2)] per milestone; lines: [(name, color, values)]; refs: [(name, color, value)]."""
+    w, h, left, right, top, bottom = 860, 420, 60, 170, 92, 66
+    top_v = max(max(max(v) for _, _, v in lines), max([r[2] for r in refs], default=0)) * 1.06
+    px = lambda i: left + 30 + i * (w - left - right - 30) / max(1, len(labels) - 1)
+    py = lambda v: h - bottom - (v - ymin) / (top_v - ymin) * (h - top - bottom)
+    step = next(s for s in (1, 2, 5, 10, 20, 50, 100, 200, 500) if (top_v - ymin) / s <= 7)
+    out = legend([(n, c) for n, c, _ in lines], 20, 74) if len(lines) > 1 else []
+    t = ymin
+    while t <= top_v:
+        out += [f'<line x1="{left}" y1="{py(t):.1f}" x2="{w - right}" y2="{py(t):.1f}" stroke="{GRID}"/>',
+                text(left - 8, py(t) + 4, f"{t:.0f}", 11, MUTED, "end")]
+        t += step
+    for name, color, v in refs:
+        out += [f'<line x1="{left}" y1="{py(v):.1f}" x2="{w - right}" y2="{py(v):.1f}" stroke="{color}" stroke-width="1.5" stroke-dasharray="6 4"/>',
+                text(w - right + 28, py(v) + 4, name, 11.5, color)]
+    for i, (a, b) in enumerate(labels):
+        out += [text(px(i), h - bottom + 22, a, 11.5, INK, "middle"), text(px(i), h - bottom + 38, b, 11, MUTED, "middle")]
+    for k, (name, color, vals) in enumerate(lines):
+        pts = " ".join(f"{px(i):.1f},{py(v):.1f}" for i, v in enumerate(vals))
+        out.append(f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2.5"/>')
+        for i, v in enumerate(vals):
+            out += [f'<circle cx="{px(i):.1f}" cy="{py(v):.1f}" r="4" fill="{color}"/>',
+                    text(px(i), py(v) + (20 if k else -10), num(v), 11.5, color, "middle", "600")]
+    return page(w, h, title, subtitle, out)
+
+
+def charts():
+    med = lambda d, *k: statistics.median(d[k])
+    arms = ("Community image", "Patch series", "Patch series + overdrive")
+    colors = (GREY, RED, ORANGE)
+
+    d = collections.defaultdict(list)
+    for b, m, arm, _, v in rows("decode-table-2026-12-22.tsv"):
+        d[b.split("-")[0], m, arm].append(float(v))
+    names = {"q4iq2": "Qwen4 IQ2_S", "q4iq4": "Qwen4 UD-IQ4_XS", "flq20": "Flash-Next Q2_0", "fliq3": "Flash-Next IQ3_S"}
+    kinds = {"serve": "chats", "after4k": "after 4K prompt"}
+    g = [(f"{names[b]}, {kinds[m]}", [med(d, b, m, a) for a in "ABC"]) for m in kinds for b in names if d.get((b, m, "A"))]
+    yield "decode-speedup.svg", bars("Text generation, before and after",
+                                     "Radeon VII, tokens per second, median of 3 interleaved runs per bar, 2026-12-22", g, arms, colors)
+
+    d = collections.defaultdict(list)
+    for b, n, arm, _, v in rows("prefill-table-2026-12-22.tsv"):
+        d[b, n, arm].append(float(v))
+    g = [(f"{names[b]}, {n.upper()} tokens", [med(d, b, n, a) for a in "ABC"]) for b in ("q4iq2", "q4iq4") for n in ("512", "4k", "32k")]
+    yield "prompt-speedup.svg", bars("Prompt processing, before and after",
+                                     "Radeon VII, tokens per second, median of 2 interleaved runs per bar, patches 0001-0037, 2026-12-22", g, arms, colors)
+
+    ms = collections.OrderedDict()
+    for chart, date, label, metric, v, _ in rows("milestones.tsv"):
+        ms.setdefault(chart, collections.OrderedDict()).setdefault((label, date), {})[metric] = float(v)
+
+    def series(chart, metric):
+        return [p[metric] for p in ms[chart].values()]
+
+    yield "milestones-flash-prompt.svg", steps(
+        "Milestones: prompt speed on Qwen3.8-Flash-Next Q2_0",
+        "Radeon VII, single-RTX-3060 community protocol, tokens per second; dashed: the published RTX 3060 12 GB run",
+        list(ms["flash-prompt"]), [("4K prompt", RED, series("flash-prompt", "4096")), ("512 prompt", BLUE, series("flash-prompt", "512"))],
+        [("RTX 3060, 4K: 882", RED, 882), ("RTX 3060, 512: 418", BLUE, 418)])
+    yield "milestones-qwen4-decode.svg", steps(
+        "Milestones: decode on Qwen4-35B-A3B UD-IQ4_XS",
+        "Radeon Pro VII, bench mode with MTP, tokens per second; output identical at every step; the axis starts at 70",
+        list(ms["qwen4-decode"]), [("decode", RED, series("qwen4-decode", "decode"))], ymin=70)
+    yield "milestones-deepseek-decode.svg", steps(
+        "Milestones: decode on DeepSeek-V4.1-Flash-1214 (Mix-128G)",
+        "Radeon VII + Xeon E5-2697 v4, the same 256 tokens at every step, tokens per second, median of 3",
+        list(ms["deepseek-decode"]), [("decode", GREEN, series("deepseek-decode", "decode"))])
+
+
+def main():
+    check = "--check" in sys.argv[1:]
+    os.makedirs(IMG, exist_ok=True)
+    stale = []
+    for name, svg in charts():
+        path = os.path.join(IMG, name)
+        old = open(path, encoding="utf-8").read() if os.path.exists(path) else None
+        if check:
+            if old != svg:
+                stale.append(name)
+        elif old != svg:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(svg)
+            print("wrote", os.path.relpath(path, ROOT))
+    if stale:
+        sys.exit("FAIL: stale charts, run tools/charts.py: " + ", ".join(stale))
+
+
+if __name__ == "__main__":
+    main()

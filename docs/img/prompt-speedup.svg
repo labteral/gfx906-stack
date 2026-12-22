@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 506" width="860" height="506" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Prompt processing, before and after</title>
+<rect x="0.5" y="0.5" width="859" height="505" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Prompt processing, before and after</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Radeon VII, tokens per second, median of 2 interleaved runs per bar, patches 0001-0037, 2026-12-22</text>
+<rect x="20" y="64" width="12" height="12" rx="2" fill="#9aa4af"/>
+<text x="37.0" y="74.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Community image</text>
+<rect x="154.5" y="64" width="12" height="12" rx="2" fill="#cf222e"/>
+<text x="171.5" y="74.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Patch series</text>
+<rect x="268.9" y="64" width="12" height="12" rx="2" fill="#f0883e"/>
+<text x="285.9" y="74.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Patch series + overdrive</text>
+<text x="238.0" y="121.5" font-size="12.5" fill="#1f2328" text-anchor="end" font-weight="normal">Qwen4 IQ2_S, 512 tokens</text>
+<rect x="250" y="92" width="74.5" height="15" rx="2" fill="#9aa4af"/>
+<text x="330.5" y="104.0" font-size="11.5" fill="#59636e" text-anchor="start" font-weight="normal">201</text>
+<rect x="250" y="109" width="211.9" height="15" rx="2" fill="#cf222e"/>
+<text x="467.9" y="121.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">570  (2.84x)</text>
+<rect x="250" y="126" width="222.3" height="15" rx="2" fill="#f0883e"/>
+<text x="478.3" y="138.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">598  (2.98x)</text>
+<text x="238.0" y="188.5" font-size="12.5" fill="#1f2328" text-anchor="end" font-weight="normal">Qwen4 IQ2_S, 4K tokens</text>
+<rect x="250" y="159" width="184.7" height="15" rx="2" fill="#9aa4af"/>
+<text x="440.7" y="171.0" font-size="11.5" fill="#59636e" text-anchor="start" font-weight="normal">497</text>
+<rect x="250" y="176" width="440.5" height="15" rx="2" fill="#cf222e"/>
+<text x="696.5" y="188.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">1186  (2.38x)</text>
+<rect x="250" y="193" width="466.7" height="15" rx="2" fill="#f0883e"/>
+<text x="722.7" y="205.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">1256  (2.53x)</text>
+<text x="238.0" y="255.5" font-size="12.5" fill="#1f2328" text-anchor="end" font-weight="normal">Qwen4 IQ2_S, 32K tokens</text>
+<rect x="250" y="226" width="182.3" height="15" rx="2" fill="#9aa4af"/>
+<text x="438.3" y="238.0" font-size="11.5" fill="#59636e" text-anchor="start" font-weight="normal">490</text>
+<rect x="250" y="243" width="438.0" height="15" rx="2" fill="#cf222e"/>
+<text x="694.0" y="255.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">1179  (2.40x)</text>
+<rect x="250" y="260" width="465.1" height="15" rx="2" fill="#f0883e"/>
+<text x="721.1" y="272.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">1252  (2.55x)</text>
+<text x="238.0" y="322.5" font-size="12.5" fill="#1f2328" text-anchor="end" font-weight="normal">Qwen4 UD-IQ4_XS, 512 tokens</text>
+<rect x="250" y="293" width="77.2" height="15" rx="2" fill="#9aa4af"/>
+<text x="333.2" y="305.0" font-size="11.5" fill="#59636e" text-anchor="start" font-weight="normal">208</text>
+<rect x="250" y="310" width="216.1" height="15" rx="2" fill="#cf222e"/>
+<text x="472.1" y="322.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">582  (2.80x)</text>
+<rect x="250" y="327" width="221.8" height="15" rx="2" fill="#f0883e"/>
+<text x="477.8" y="339.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">597  (2.87x)</text>
+<text x="238.0" y="389.5" font-size="12.5" fill="#1f2328" text-anchor="end" font-weight="normal">Qwen4 UD-IQ4_XS, 4K tokens</text>
+<rect x="250" y="360" width="188.4" height="15" rx="2" fill="#9aa4af"/>
+<text x="444.4" y="372.0" font-size="11.5" fill="#59636e" text-anchor="start" font-weight="normal">507</text>
+<rect x="250" y="377" width="473.4" height="15" rx="2" fill="#cf222e"/>
+<text x="729.4" y="389.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">1274  (2.51x)</text>
+<rect x="250" y="394" width="500.0" height="15" rx="2" fill="#f0883e"/>
+<text x="756.0" y="406.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">1346  (2.65x)</text>
+<text x="238.0" y="456.5" font-size="12.5" fill="#1f2328" text-anchor="end" font-weight="normal">Qwen4 UD-IQ4_XS, 32K tokens</text>
+<rect x="250" y="427" width="185.9" height="15" rx="2" fill="#9aa4af"/>
+<text x="441.9" y="439.0" font-size="11.5" fill="#59636e" text-anchor="start" font-weight="normal">500</text>
+<rect x="250" y="444" width="455.5" height="15" rx="2" fill="#cf222e"/>
+<text x="711.5" y="456.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">1226  (2.45x)</text>
+<rect x="250" y="461" width="479.9" height="15" rx="2" fill="#f0883e"/>
+<text x="735.9" y="473.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">1291  (2.58x)</text>
+</svg>

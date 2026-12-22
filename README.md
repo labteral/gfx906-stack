@@ -10,6 +10,34 @@ These cards have 16 GB of HBM2 at about 1 TB/s and no matrix cores. Text generat
 
 One card, one user unless stated. "Image" is the community Strata image (engine 0.1.80) without this repository's patches; "series" is the same Strata commit with `engines/strata/patches` (0001-0037). Methods, repetitions and ranges are in `docs/`.
 
+### At a glance
+
+![Text generation before and after, Radeon VII](docs/img/decode-speedup.svg)
+
+![Prompt processing before and after, Radeon VII](docs/img/prompt-speedup.svg)
+
+### Milestones
+
+Each chart keeps the card, model, quantization and protocol fixed, so every step is the effect of the patches named under it.
+
+![Prompt speed milestones on Qwen3.8-Flash-Next Q2_0](docs/img/milestones-flash-prompt.svg)
+
+![Decode milestones on Qwen4-35B-A3B UD-IQ4_XS](docs/img/milestones-qwen4-decode.svg)
+
+![Decode milestones on DeepSeek-V4.1-Flash-1214](docs/img/milestones-deepseek-decode.svg)
+
+| Date | Milestone | Result |
+|---|---|---|
+| 2026-12-18 | Decode kernels for wave64 (0001-0016) | Qwen4 UD-IQ4_XS 78 -> 95 tok/s on a Radeon Pro VII, identical output |
+| 2026-12-21 | Kernel fusion, own prompt GEMMs, tiled attention (0021-0033) | Flash-Next 4K prompt 565 -> 776 tok/s |
+| 2026-12-22 | Validated overdrive point | about +6 % decode and prompt speed on Qwen4 IQ2_S |
+| 2026-12-22 | From-scratch builds fixed (0034), W8A8 at two waves per SIMD (0035) | Flash-Next 4K prompt 832 tok/s |
+| 2026-12-22 | Prompt scheduling and copies (0038-0045) | Flash-Next 4K prompt 1002 tok/s, past the published RTX 3060 run |
+| 2026-12-22 | DeepSeek int8 prompt sets (dsv41-0002) | 4K prompt 96 -> 130 tok/s |
+| 2026-12-22 | Faster CPU experts (dsv41-0003 to -0007) | DeepSeek decode 12.3 -> 17.6 tok/s, identical output |
+
+The charts are drawn by `tools/charts.py` from `docs/data/`; a new milestone is a new line in `docs/data/milestones.tsv`, and the CI fails if a chart does not match its data. In the Flash-Next chart the points up to 0001-0032 and the later ones come from two sessions; in the Qwen4 chart each step was measured against the step before it, in several sessions.
+
 ### Decode with and without this work (Radeon VII, one session)
 
 Tokens per second, median of three interleaved runs per arm. "Image" is the community Strata image as shipped, "series" the same commit with patches 0001-0037 at stock clocks, "+ overdrive" the same binary at the validated overdrive point. Ranges, harness details and raw data: `docs/decode-table.md`.
@@ -178,12 +206,14 @@ Then ask, for example: "I have a Radeon VII; set up Qwen4-35B-A3B and make it as
 | `ci/` | Nightly tests on the real card: HIP and Vulkan correctness, Strata output parity, GPU health, performance |
 | `skills/gfx906/` | The agent skill |
 | `docs/` | Reports (`docs/README.md` is the index) |
+| `tools/charts.py` | Draws the README charts from `docs/data/` |
 | `tools/check.sh` | Checks that need no GPU: script syntax, patch files, privacy patterns, and that every series applies on its pinned upstream commit (run by GitHub Actions) |
 
 ## Way of working
 
 - No diverging forks: patches on a pinned upstream commit. On a version bump the series is rebased and accepted patches are dropped.
 - Every change is measured with interleaved A/B runs and checked for output parity; anything not bitwise gets a switch and a quality check.
+- Every accepted improvement adds a milestone to `docs/data/milestones.tsv` and redraws the charts.
 - Negative results are written down (`skills/gfx906/references/levers.md`), so nobody repeats them.
 - Nothing has been sent upstream yet; PR and issue drafts are kept next to the patches.
 

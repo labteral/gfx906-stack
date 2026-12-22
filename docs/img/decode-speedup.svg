@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 506" width="860" height="506" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Text generation, before and after</title>
+<rect x="0.5" y="0.5" width="859" height="505" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Text generation, before and after</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Radeon VII, tokens per second, median of 3 interleaved runs per bar, 2026-12-22</text>
+<rect x="20" y="64" width="12" height="12" rx="2" fill="#9aa4af"/>
+<text x="37.0" y="74.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Community image</text>
+<rect x="154.5" y="64" width="12" height="12" rx="2" fill="#cf222e"/>
+<text x="171.5" y="74.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Patch series</text>
+<rect x="268.9" y="64" width="12" height="12" rx="2" fill="#f0883e"/>
+<text x="285.9" y="74.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Patch series + overdrive</text>
+<text x="238.0" y="121.5" font-size="12.5" fill="#1f2328" text-anchor="end" font-weight="normal">Qwen4 IQ2_S, chats</text>
+<rect x="250" y="92" width="350.1" height="15" rx="2" fill="#9aa4af"/>
+<text x="606.1" y="104.0" font-size="11.5" fill="#59636e" text-anchor="start" font-weight="normal">109.5</text>
+<rect x="250" y="109" width="465.8" height="15" rx="2" fill="#cf222e"/>
+<text x="721.8" y="121.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">145.7  (1.33x)</text>
+<rect x="250" y="126" width="500.0" height="15" rx="2" fill="#f0883e"/>
+<text x="756.0" y="138.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">156.4  (1.43x)</text>
+<text x="238.0" y="188.5" font-size="12.5" fill="#1f2328" text-anchor="end" font-weight="normal">Qwen4 UD-IQ4_XS, chats</text>
+<rect x="250" y="159" width="307.4" height="15" rx="2" fill="#9aa4af"/>
+<text x="563.4" y="171.0" font-size="11.5" fill="#59636e" text-anchor="start" font-weight="normal">96.2</text>
+<rect x="250" y="176" width="394.8" height="15" rx="2" fill="#cf222e"/>
+<text x="650.8" y="188.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">123.5  (1.28x)</text>
+<rect x="250" y="193" width="399.8" height="15" rx="2" fill="#f0883e"/>
+<text x="655.8" y="205.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">125.0  (1.30x)</text>
+<text x="238.0" y="255.5" font-size="12.5" fill="#1f2328" text-anchor="end" font-weight="normal">Flash-Next Q2_0, chats</text>
+<rect x="250" y="226" width="152.7" height="15" rx="2" fill="#9aa4af"/>
+<text x="408.7" y="238.0" font-size="11.5" fill="#59636e" text-anchor="start" font-weight="normal">47.8</text>
+<rect x="250" y="243" width="166.9" height="15" rx="2" fill="#cf222e"/>
+<text x="422.9" y="255.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">52.2  (1.09x)</text>
+<rect x="250" y="260" width="170.6" height="15" rx="2" fill="#f0883e"/>
+<text x="426.6" y="272.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">53.4  (1.12x)</text>
+<text x="238.0" y="322.5" font-size="12.5" fill="#1f2328" text-anchor="end" font-weight="normal">Flash-Next IQ3_S, chats</text>
+<rect x="250" y="293" width="126.4" height="15" rx="2" fill="#9aa4af"/>
+<text x="382.4" y="305.0" font-size="11.5" fill="#59636e" text-anchor="start" font-weight="normal">39.5</text>
+<rect x="250" y="310" width="130.6" height="15" rx="2" fill="#cf222e"/>
+<text x="386.6" y="322.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">40.9  (1.03x)</text>
+<rect x="250" y="327" width="134.9" height="15" rx="2" fill="#f0883e"/>
+<text x="390.9" y="339.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">42.2  (1.07x)</text>
+<text x="238.0" y="389.5" font-size="12.5" fill="#1f2328" text-anchor="end" font-weight="normal">Qwen4 IQ2_S, after 4K prompt</text>
+<rect x="250" y="360" width="268.9" height="15" rx="2" fill="#9aa4af"/>
+<text x="524.9" y="372.0" font-size="11.5" fill="#59636e" text-anchor="start" font-weight="normal">84.1</text>
+<rect x="250" y="377" width="396.1" height="15" rx="2" fill="#cf222e"/>
+<text x="652.1" y="389.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">123.9  (1.47x)</text>
+<rect x="250" y="394" width="419.3" height="15" rx="2" fill="#f0883e"/>
+<text x="675.3" y="406.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">131.2  (1.56x)</text>
+<text x="238.0" y="456.5" font-size="12.5" fill="#1f2328" text-anchor="end" font-weight="normal">Qwen4 UD-IQ4_XS, after 4K prompt</text>
+<rect x="250" y="427" width="117.2" height="15" rx="2" fill="#9aa4af"/>
+<text x="373.2" y="439.0" font-size="11.5" fill="#59636e" text-anchor="start" font-weight="normal">36.7</text>
+<rect x="250" y="444" width="267.9" height="15" rx="2" fill="#cf222e"/>
+<text x="523.9" y="456.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">83.8  (2.29x)</text>
+<rect x="250" y="461" width="279.5" height="15" rx="2" fill="#f0883e"/>
+<text x="535.5" y="473.0" font-size="11.5" fill="#1f2328" text-anchor="start" font-weight="normal">87.4  (2.38x)</text>
+</svg>

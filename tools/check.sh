@@ -64,6 +64,10 @@ if git grep -nIE '(^|[^0-9.])(10\.[0-9]+\.[0-9]+\.[0-9]+|192\.168\.[0-9]+\.[0-9]
 fi
 note "privacy: checked"
 
+# README charts match docs/data
+python3 tools/charts.py --check || fail=1
+note "charts: checked"
+
 # 4. patch series apply on their pinned upstream commits
 if [ "${1:-}" = "--patches" ]; then
   pin() { awk 'NF && $1 !~ /^#/ {print $1; exit}' "$1"; }

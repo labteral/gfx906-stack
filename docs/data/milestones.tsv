@@ -1,0 +1,31 @@
+# chart	date	label	metric	tok_s	source
+flash-prompt	2026-12-21	Image	512	154	docs/report-phase6-gfx906.md
+flash-prompt	2026-12-21	Image	4096	497	docs/report-phase6-gfx906.md
+flash-prompt	2026-12-21	Image	32768	533	docs/report-phase6-gfx906.md
+flash-prompt	2026-12-21	0001-0020	512	224	docs/report-phase6-gfx906.md
+flash-prompt	2026-12-21	0001-0020	4096	565	docs/report-phase6-gfx906.md
+flash-prompt	2026-12-21	0001-0020	32768	616	docs/report-phase6-gfx906.md
+flash-prompt	2026-12-21	0001-0029	512	222	docs/report-phase6-gfx906.md
+flash-prompt	2026-12-21	0001-0029	4096	620	docs/report-phase6-gfx906.md
+flash-prompt	2026-12-21	0001-0029	32768	679	docs/report-phase6-gfx906.md
+flash-prompt	2026-12-21	0001-0032	512	221	docs/report-phase6-gfx906.md
+flash-prompt	2026-12-21	0001-0032	4096	776	docs/report-phase6-gfx906.md
+flash-prompt	2026-12-21	0001-0032	32768	863	docs/report-phase6-gfx906.md
+flash-prompt	2026-12-22	0001-0037	512	278.3	docs/data/flash-q20-3060-protocol-2026-12-22.tsv
+flash-prompt	2026-12-22	0001-0037	4096	832.4	docs/data/flash-q20-3060-protocol-2026-12-22.tsv
+flash-prompt	2026-12-22	0001-0037	32768	942.4	docs/data/flash-q20-3060-protocol-2026-12-22.tsv
+flash-prompt	2026-12-22	0001-0045	512	393.2	docs/data/flash-q20-3060-protocol-2026-12-22.tsv
+flash-prompt	2026-12-22	0001-0045	4096	1001.5	docs/data/flash-q20-3060-protocol-2026-12-22.tsv
+flash-prompt	2026-12-22	0001-0045	32768	1086.5	docs/data/flash-q20-3060-protocol-2026-12-22.tsv
+qwen4-decode	2026-12-18	Image	decode	78.3	engines/strata/README.md
+qwen4-decode	2026-12-18	0004	decode	83.8	engines/strata/README.md
+qwen4-decode	2026-12-18	0005	decode	85.4	engines/strata/README.md
+qwen4-decode	2026-12-18	0006-0007	decode	90.6	engines/strata/README.md
+qwen4-decode	2026-12-18	0008-0009	decode	91.2	engines/strata/README.md
+qwen4-decode	2026-12-18	0010	decode	92.1	engines/strata/README.md
+qwen4-decode	2026-12-18	0012	decode	94.2	engines/strata/README.md
+qwen4-decode	2026-12-18	0013	decode	95.0	engines/strata/README.md
+deepseek-decode	2026-12-22	Engine port	decode	12.34	docs/data/dsv41-1214-cpu-lane-2026-12-22.tsv
+deepseek-decode	2026-12-22	New AVX2 rows	decode	15.66	docs/data/dsv41-1214-cpu-lane-2026-12-22.tsv
+deepseek-decode	2026-12-22	Recoded copies	decode	17.17	docs/data/dsv41-1214-cpu-lane-2026-12-22.tsv
+deepseek-decode	2026-12-22	Copies follow text	decode	17.56	docs/data/dsv41-1214-cpu-lane-2026-12-22.tsv
