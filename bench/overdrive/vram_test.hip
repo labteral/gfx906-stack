@@ -1,6 +1,7 @@
 // vram_test.hip - VRAM pattern test for overclock validation on cards without memory ECC.
 // Usage: vram_test GIB SECONDS
-// Fills GIB of device memory with a pseudo-random pattern, reads it back on the device and counts wrong bits;
+// Fills GIB of device memory with a pseudo-random pattern, reads it back on the device (twice in order, then at
+// pseudo-random positions) and counts wrong bits;
 // alternates the pattern with its complement and changes the seed every pass, until SECONDS have elapsed.
 // Exit code 0 = no wrong bit. Build: hipcc -O2 --offload-arch=gfx906 vram_test.hip -o vram_test
 #include <hip/hip_runtime.h>
@@ -36,6 +37,21 @@ __global__ void check_kernel(const uint64_t* a, uint64_t n, uint64_t chunk, uint
   if (e) atomicAdd(wrong_bits, e);
 }
 
+// Random-order read-back: every thread verifies `count` words at pseudo-random positions (row-activation stress).
+__global__ void check_random_kernel(const uint64_t* a, uint64_t n, uint64_t count, uint64_t seed, uint64_t inv,
+                                    uint64_t salt, unsigned long long* wrong_bits) {
+  uint64_t t = (uint64_t)blockIdx.x * blockDim.x + threadIdx.x;
+  unsigned long long e = 0;
+  uint64_t x = mix(t ^ salt);
+  for (uint64_t j = 0; j < count; ++j) {
+    x = mix(x + j);
+    uint64_t i = x % n;
+    uint64_t d = a[i] ^ (mix(i ^ seed) ^ inv);
+    if (d) e += (unsigned long long)__popcll(d);
+  }
+  if (e) atomicAdd(wrong_bits, e);
+}
+
 #define CHECK(x) do { hipError_t e_ = (x); if (e_ != hipSuccess) { fprintf(stderr, "HIP error %d at %s:%d\n", (int)e_, __FILE__, __LINE__); return 2; } } while (0)
 
 int main(int argc, char** argv) {
@@ -59,6 +75,7 @@ int main(int argc, char** argv) {
     fill_kernel<<<blocks, threads>>>(a, n, chunk, seed, inv);
     check_kernel<<<blocks, threads>>>(a, n, chunk, seed, inv, wrong);
     check_kernel<<<blocks, threads>>>(a, n, chunk, seed, inv, wrong);  // second read of the same data
+    check_random_kernel<<<blocks, threads>>>(a, n, chunk / 2, seed, inv, 0x51ed270bull * (passes + 1), wrong);
     unsigned long long w = 0;
     CHECK(hipMemcpy(&w, wrong, sizeof(w), hipMemcpyDeviceToHost));
     total += w;
@@ -66,7 +83,7 @@ int main(int argc, char** argv) {
     elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     if (w) printf("pass %d: %llu wrong bits\n", passes, w);
   }
-  double gbs = passes * 3.0 * n * 8 / 1e9 / elapsed;
+  double gbs = passes * 3.5 * n * 8 / 1e9 / elapsed;
   printf("vram_test: %.1f GiB, %d passes in %.1f s (%.0f GB/s), wrong bits: %llu\n", gib, passes, elapsed, gbs, total);
   return total ? 1 : 0;
 }

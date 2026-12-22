@@ -6,7 +6,8 @@ Tools to find and validate clock and voltage points on a gfx906 card. Results fo
 |---|---|
 | `od_enable.sh` | Adds the overdrive bit to `amdgpu.ppfeaturemask` in modprobe.d and reloads the module (no reboot; nothing may be using the card) |
 | `od_sweep.sh` | Applies each point of a file, runs the Strata engine with `--deterministic --window-hashes` and compares the hash with the stock one; optional soak with `vram_test`; stops at the first bad point and writes the stock values back |
-| `vram_test.hip` | VRAM pattern test for cards without memory ECC (`hipcc -O2 --offload-arch=gfx906 vram_test.hip -o vram_test`) |
+| `hbm_sweep.sh` | HBM2 timing sweep with `amdmemtweak`, gated the same way (on the Radeon VII measured, tighter timings pass and give no gain for MoE inference) |
+| `vram_test.hip` | VRAM pattern test for cards without memory ECC: sequential and random-order read-back (`hipcc -O2 --offload-arch=gfx906 vram_test.hip -o vram_test`) |
 
 ## Use
 

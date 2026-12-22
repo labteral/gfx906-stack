@@ -48,6 +48,21 @@ Lowest passing and highest failing voltage of curve point 2 (mclk 1200 MHz in th
 - Memory clock at the stock shader clock: 1050 / 1100 / 1150 / 1200 MHz give 140.7 / 141.1 / 143.3 / 143.6 tok/s. 1200 MHz is the top of the range the driver allows; it passed every pattern test in the sweeps and soaks, but its own edge could not be measured.
 - Undervolting at the stock clocks: 1070 / 1030 / 990 mV keep the speed at 164-170 / 152-162 / 141-145 W against 177-182 W.
 
+# HBM2 timings
+
+`bench/overdrive/hbm_sweep.sh` changes HBM2 timings at run time with `amdmemtweak` (the community build for Vega 20, through debugfs) and gates each point with `vram_test` (sequential and random-order read-back) and the deterministic hashes of a short and a 32K prompt. The card has Hynix HBM2 with the same stock timings as an MI50 (CL 24, RCDRD 16, RC 45, RP 16, RFC 350, RFCPB 120, REF 3900). Measured at the production clocks (1900 / 1200 MHz):
+
+| Timings | Decode | Prompt 32K | Result |
+|---|---:|---:|---|
+| Stock | 148.6 tok/s | 1222 tok/s | reference |
+| REF 4500 | 146.9 tok/s | 1223 tok/s | passes, no gain |
+| RFC 340, RFCPB 100 | 146.6 tok/s | 1223 tok/s | passes, no gain |
+| RP 15 | 147.3 tok/s | 1222 tok/s | passes, no gain |
+| RCDRD 15 | 147.7 tok/s | - | passes, no gain |
+| RCDRD 14 | 147.9 tok/s | 1225 tok/s | passes, no gain |
+
+Tighter timings do nothing for this workload: decode of a quantized MoE model is bound by kernel instructions and latency, not by memory timing, and prompt processing is compute-bound. (The community's MI50 study measured +11 % decode on a dense Q8_0 model, which is bandwidth-bound.) The timings stay at stock: there is no reason to take the risk on a card without memory ECC. `RDRDSCL` was never touched (a lower value is reported to hang the GPU).
+
 # Production setting
 
 `serve/od.sh` applies the point when the service starts and writes the stock values back when it stops (`ExecStartPre` and `ExecStopPost` in the unit), so benchmarks that stop the service run at stock. With the performance point the served 512-token chat answers of Qwen4 UD-IQ4_XS decode at 114-152 tok/s (median 139 over six prompts; the first two prompts went from 141.7 and 120.7 to 149.3 and 128.5 tok/s). The IQ2_S model served the same way (all 10 240 experts in VRAM) decodes at 125-171 tok/s, median 161.

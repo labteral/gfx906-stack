@@ -26,6 +26,8 @@
 - More decode launch fusion: each graph node costs ~1.5 us; removing all launches would save at most ~1.9 ms of ~18 ms.
 - Nine bitwise rewrites of the IQ2/IQ3 grouped-expert gate/up kernel (wave per row, activations in registers, prefetch to LDS or L2, more waves, fewer VGPRs): all slower. Scattered vs contiguous expert reads cost the same (no TLB or fragment-size effect).
 - A faster CPU kernel for the expert pool: the GPU is on the critical path; the pool just waits longer.
+- HBM2 timing tweaks with `amdmemtweak` (REF, RFC, RP, RCDRD down to 14): pass the correctness gate, no speed change for MoE decode or prefill.
+- More overdrive than 1900 MHz on the Radeon VII measured: 1950 MHz needs 1130 mV hot and 2000 MHz more; the voltage rises about 1.6 mV per MHz for 1-3 % of speed.
 - `HSA_ENABLE_SDMA=0` saves ~2 ms per round but makes the text vary between runs.
 
 ## Open gaps
