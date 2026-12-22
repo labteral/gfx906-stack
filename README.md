@@ -107,6 +107,17 @@ The newest DeepSeek V4.1 Flash checkpoint (December 14), in a mixed 1- to 2-bit 
 
 - llama.cpp HIP on the same model and card with `--cpu-moe` (its own server harness, an earlier session): 6.4 tok/s decode, 146 tok/s for a 4K prompt.
 - Decode is limited by the CPU (about 52 ms per token there against 6 ms on the GPU), so neither the GPU patch nor the overdrive point changes it: the three arms differ by less than their spread.
+
+**Faster CPU experts (patches dsv41-0003 to -0007).** New AVX2 kernels and a lossless recoding of the hottest experts in spare RAM. Same 256 forced tokens in every run, stock clocks, medians of three; the last column is free greedy decode of three prompts outside the routing profile, two runs each:
+
+| Decode, tok/s | Benchmark prompt | Other prompts |
+|---|---:|---:|
+| Before | 12.3 | 12.3-13.8 |
+| New CPU kernels | 15.7 | not measured |
+| + recoded copies (default) | **17.6** | **17.2-18.4** |
+
+The generated tokens are identical and perplexity is unchanged. The copies use the spare RAM (about 44 GB here) and give it back when a prompt needs it. These speeds were measured before the final fix to that memory handling, which was then tested for memory and quality, not for decode speed. After a 30K prompt, decode went from 8.4 to 13.5 tok/s in a single pair of runs. Details: `docs/report-dsv41-cpu-lane.md`.
+
 - The int8 prompt sets add 35 % at 4K and 44 % at 30K. Overdrive shows no gain at 30K, and the 4K runs are too scattered to quote one.
 - Quality of the int8 path: perplexity 9.75 against 9.81, top-1 agreement inside the FP32 path's own run-to-run noise.
 
@@ -157,7 +168,7 @@ Then ask, for example: "I have a Radeon VII; set up Qwen4-35B-A3B and make it as
 |---|---|
 | `engines/strata/` | 45 patches on the pinned Strata commit, one change each, with its measurement and parity status (`engines/strata/README.md`) |
 | `engines/llama.cpp/` | Rows-per-wavefront MMVQ for MoE experts on GCN, test cases, a Vulkan fix, PR and issue drafts |
-| `engines/strata-dsv41/` | The DeepSeek V4.1 engine built for gfx906 |
+| `engines/strata-dsv41/` | The DeepSeek V4.1 engine built for gfx906, int8 prompt kernels and faster AVX2 CPU experts |
 | `docker/` | Reproducible Strata image: pinned upstream + patch series + strata-dsv41 |
 | `serve/` | Production service (systemd + Docker) and a wrapper to run benchmarks on a card that is serving |
 | `host/` | Proxmox passthrough (vfio, vendor-reset, boot framebuffer) and card validation |

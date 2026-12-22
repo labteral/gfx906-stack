@@ -1,0 +1,29 @@
+From e84f40b4972d28890b2bfc3a8e885f1f34108c61 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 23:01:26 +0000
+Subject: [PATCH 4/5] dsv41: a cgroup's shmem is not reclaimable memory
+
+ram_avail() took all of memory.stat's "file" as memory the kernel can take back. "file" includes shmem, which holds the GPU
+runtime's pinned memory (4.6 GB here), so inside a container the engine believed it had that much more than it had.
+---
+ src/dsv41/ds4_model.cu | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/dsv41/ds4_model.cu b/src/dsv41/ds4_model.cu
+index 0464cee0a..6e04be04d 100644
+--- a/src/dsv41/ds4_model.cu
++++ b/src/dsv41/ds4_model.cu
+@@ -255,7 +255,9 @@ uint64_t ram_avail() {
+             std::string k;
+             uint64_t v = 0;
+             while (st >> k >> v)
+-                if (k == "file") file = v;
++                if (k == "file") file += v;
++                else if (k == "shmem") file -= std::min(file, v);   // (counted in "file", yet not given back: the GPU runtime's pinned memory;
++                                                                    //  the kernel lists it after "file")
+             const uint64_t used = cur > file ? cur - file : 0;
+             avail = std::min(avail, lim > used ? lim - used : 0);
+         }
+-- 
+2.53.0
+

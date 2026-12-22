@@ -1,0 +1,287 @@
+From 78628d6f176f7dc76603a162486cd57f82b52859 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 23:01:26 +0000
+Subject: [PATCH 1/5] dsv41 CPU lane: one-token AVX2 rows for IQ1_S and IQ1_M,
+ ggml's bits
+
+A decoded token's experts went through ggml's single-token dots. The new rows keep the grid as bytes 0, 1, 2 (so maddubs
+takes it without a sign), build a block's 32 indices in registers, and prepare the activation's pair sums once a job.
+Checked on first use against ggml-cpu's dot; DS4_GG_IQ1=0 turns them off.
+
+Xeon E5-2697 v4, 15 cores, weights from RAM: IQ1_S 0.42 -> 0.30 ms an expert; IQ1_M 51 -> 31 ns a block (one core, L2).
+Decode with the next commit, 256 forced tokens, median of 3: 12.34 -> 15.66 tok/s.
+---
+ include/strata/kernels/cpu/iq_avx2.hpp |   8 ++
+ src/dsv41/ds4_gg_cpu.cpp               |  60 +++++++++-
+ src/kernels/cpu/iq_avx2.cpp            | 160 ++++++++++++++++++++++++-
+ 3 files changed, 225 insertions(+), 3 deletions(-)
+
+diff --git a/include/strata/kernels/cpu/iq_avx2.hpp b/include/strata/kernels/cpu/iq_avx2.hpp
+index 59731bec8..472faba6a 100644
+--- a/include/strata/kernels/cpu/iq_avx2.hpp
++++ b/include/strata/kernels/cpu/iq_avx2.hpp
+@@ -30,6 +30,14 @@ bool iq256x_supported(int ggml_type) noexcept;
+ void iq256x_rows(int ggml_type, const uint8_t* w, size_t row_bytes, int n, const void* const* act, int nt,
+                  float* const* out, int r0, int r1);
+ 
++/// One token through IQ1_S (19) or IQ1_M (29) rows, ggml-cpu's vec_dot bit for bit: outs[m][r] = mats[m]'s row r . act for the
++/// nm matrices of one row size (an expert's gate and up take the activation prepared once).  A block costs no sign, no scale
++/// broadcast and no scalar index arithmetic: the grid is kept as bytes 0, 1, 2 (iq1s_grid + 1), so maddubs takes it as it is and the
++/// activation's pair sums, made once, come off again; the 32 grid indices are built in registers.  The caller checks AVX2.
++bool iq1_one_supported(int ggml_type) noexcept;
++void iq1_one_rows(int ggml_type, const uint8_t* const* mats, int nm, size_t row_bytes, int n, const void* act,
++                  float* const* outs, int r0, int r1);
++
+ /// The kernels' variants, a mask.  Every variant computes the same bits; they differ in speed from core to core.
+ /// kIq256Gather: IQ3_XXS, IQ3_S and IQ2_S read their grid entries with one gather (STRATA_IQ256_GATHER).
+ /// kIq256Vnni: AVX-VNNI's vpdpwssd / vpdpbusd, every format and iq4nl256_down_rows (cpu_avxvnni_ok).
+diff --git a/src/dsv41/ds4_gg_cpu.cpp b/src/dsv41/ds4_gg_cpu.cpp
+index 9da3c2647..18f4b201d 100644
+--- a/src/dsv41/ds4_gg_cpu.cpp
++++ b/src/dsv41/ds4_gg_cpu.cpp
+@@ -214,7 +214,57 @@ static int use_iq256(int type, int nt) {
+     return own_ok(type, 0) ? 1 : 0;
+ }
+ 
++// One token through IQ1_S / IQ1_M: iq1_one_rows, checked once per type against ggml-cpu's dot on this CPU (random blocks and
++// activations, every row bit for bit), else as before.  DS4_GG_IQ1=0: never.
++static bool use_iq1_one(int type) {
++    if (!strata::kernels::cpu::iq1_one_supported(type)) return false;
++    static const bool on = [] {
++        const char* v = std::getenv("DS4_GG_IQ1");
++        return (v == nullptr || std::atoi(v) != 0) && flavour_avx2() && flavour_f16c();
++    }();
++    if (!on) return false;
++    static std::once_flag once[2];
++    static bool ok[2];
++    const int k = type == 19 ? 0 : 1;
++    std::call_once(once[k], [&] {
++        ok[k] = false;
++        const Tr tc = traits(type), q8 = traits(tc.vec_dot_type);
++        if (!tc.has_dot() || !q8.has_from_float()) return;
++        const int n = 2304, rows = 61;
++        const size_t rb = row_size_of(type, n), bb = type_size_of(type);
++        uint64_t st = 0x9E3779B97F4A7C15ull + (uint64_t) type;
++        auto next = [&st] { st ^= st << 13; st ^= st >> 7; st ^= st << 17; return st; };
++        std::vector<uint8_t> w(rb * rows), a(row_size_of(tc.vec_dot_type, n));
++        for (int round = 0; round < 8; ++round) {
++            for (auto& b : w) b = (uint8_t) next();
++            for (size_t o = 0; o < w.size(); o += bb) {   // (a small normal f16 scale: IQ1_M's lies in the scale words' top nibbles)
++                const uint16_t d = fp16_bits(0.002f + 0.001f * (float) (next() % 16));
++                if (type == 19) std::memcpy(&w[o], &d, 2);
++                else
++                    for (int j = 0; j < 4; ++j) w[o + 49 + 2 * j] = (uint8_t) ((w[o + 49 + 2 * j] & 15) | ((d >> (4 * j)) & 15) << 4);
++            }
++            std::vector<float> x((size_t) n), got((size_t) rows), ref((size_t) rows);
++            for (auto& v : x) v = ((float) (next() % 2001) - 1000.0f) * 1e-3f;
++            q8.from_float(x.data(), a.data(), n);
++            const uint8_t* m[1] = {w.data()};
++            float* o[1] = {got.data()};
++            strata::kernels::cpu::iq1_one_rows(type, m, 1, rb, n, a.data(), o, 0, rows);
++            for (int r = 0; r < rows; ++r) tc.dot(n, &ref[(size_t) r], w.data() + (size_t) r * rb, a.data());
++            if (std::memcmp(got.data(), ref.data(), rows * sizeof(float)) != 0) {
++                std::fprintf(stderr, "ds4: CPU lane type %d: the one-token AVX2 rows differ from ggml-cpu's dot, not used\n", type);
++                return;
++            }
++        }
++        ok[k] = true;
++    });
++    return ok[k];
++}
++
+ static void dots(int type, const uint8_t* w, size_t rb, int n, const void* const* act, int nt, float* const* out, int r0, int r1) {
++    if (nt == 1 && use_iq1_one(type)) {
++        strata::kernels::cpu::iq1_one_rows(type, &w, 1, rb, n, act[0], out, r0, r1);
++        return;
++    }
+     if (nt > 0) {
+         const int impl = use_iq256(type, nt);
+         if (impl == 2) {
+@@ -246,8 +296,14 @@ void gg_cpu_gate_up(const IqCpu& f, const uint8_t* gate, const uint8_t* up, cons
+         tmp[t].resize((size_t) r1);
+         uo[t] = tmp[t].data();
+     }
+-    dots(f.tg, gate, f.gu_row, f.n_embd, act, nt, ff, r0, r1);
+-    dots(f.tg, up, f.gu_row, f.n_embd, act, nt, uo, r0, r1);
++    if (nt == 1 && use_iq1_one(f.tg)) {   // (gate and up take the activation prepared once)
++        const uint8_t* m[2] = {gate, up};
++        float* o[2] = {ff[0], uo[0]};
++        strata::kernels::cpu::iq1_one_rows(f.tg, m, 2, f.gu_row, f.n_embd, act[0], o, r0, r1);
++    } else {
++        dots(f.tg, gate, f.gu_row, f.n_embd, act, nt, ff, r0, r1);
++        dots(f.tg, up, f.gu_row, f.n_embd, act, nt, uo, r0, r1);
++    }
+     for (int t = 0; t < nt; ++t)
+         for (int r = r0; r < r1; ++r) {
+             float g = ff[t][r], u = uo[t][r];
+diff --git a/src/kernels/cpu/iq_avx2.cpp b/src/kernels/cpu/iq_avx2.cpp
+index 9aad0725b..e47c56c3f 100644
+--- a/src/kernels/cpu/iq_avx2.cpp
++++ b/src/kernels/cpu/iq_avx2.cpp
+@@ -660,4 +660,162 @@ void iq4nl_reference_rows(const uint8_t* w, size_t row_bytes, int n, const void*
+     }
+ }
+ 
+-} // namespace strata::kernels::cpu
++// ---- one token through IQ1_S / IQ1_M rows (iq1_one_rows): ggml's sums lane for lane with fewer instructions a block
++namespace {
++namespace iq1one {
++struct Iq1Pre {               // one 256-value block of an activation, prepared once a token
++    alignas(64) struct { int8_t q[32]; int16_t p[16]; } h[8];   // q8 and its pair sums maddubs(1, q8)
++    int16_t s32[8];           // q8's sum over each 32 values
++    float d; int32_t pad[11];
++};
++static_assert(sizeof(Iq1Pre) == 576);
++inline void iq1_pre(const void* vy, int nb, Iq1Pre* o) {
++    const uint8_t* y = (const uint8_t*) vy;   // block_q8_K: float d, int8 qs[256], int16 bsums[16]
++    const __m256i one = _mm256_set1_epi8(1);
++    for (int i = 0; i < nb; ++i, y += 292) {
++        std::memcpy(&o[i].d, y, 4);
++        for (int c = 0; c < 8; ++c) {
++            const __m256i v = _mm256_loadu_si256((const __m256i*) (y + 4 + 32 * c));
++            _mm256_store_si256((__m256i*) o[i].h[c].q, v);
++            _mm256_store_si256((__m256i*) o[i].h[c].p, _mm256_maddubs_epi16(one, v));
++        }
++        const __m256i b = _mm256_loadu_si256((const __m256i*) (y + 260));
++        const __m256i s = _mm256_madd_epi16(b, _mm256_set1_epi16(1));
++        _mm_storeu_si128((__m128i*) o[i].s32, _mm_packs_epi32(_mm256_castsi256_si128(s), _mm256_extracti128_si256(s, 1)));
++    }
++}
++inline float ggml_hsum(__m256 x) {
++    __m128 r = _mm_add_ps(_mm256_extractf128_ps(x, 1), _mm256_castps256_ps128(x));
++    r = _mm_add_ps(r, _mm_movehl_ps(r, r));
++    r = _mm_add_ss(r, _mm_movehdup_ps(r));
++    return _mm_cvtss_f32(r);
++}
++inline __m256i iq1_idx16(const uint8_t* qs, const uint8_t* qh) {   // 16 grid indices x 2
++    const __m256i rep = _mm256_setr_epi8(0,1,0,1,0,1,0,1,2,3,2,3,2,3,2,3,4,5,4,5,4,5,4,5,6,7,6,7,6,7,6,7);
++    const __m256i mul = _mm256_set1_epi64x(0x0001000800400200ll);
++    const __m256i q = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*) qs));
++    const __m256i h = _mm256_shuffle_epi8(_mm256_castpd_si256(_mm256_broadcast_sd((const double*) qh)), rep);
++    return _mm256_or_si256(_mm256_add_epi16(q, q), _mm256_and_si256(_mm256_mullo_epi16(h, mul), _mm256_set1_epi16(0xE00)));
++}
++inline const double* at(const uint64_t* G, size_t o) { return (const double*) ((const char*) G + 4 * o); }   // (o: 2 x the index)
++template <int V>
++inline __m256i iq1_grid4(const uint64_t* G, const uint16_t* ix) {
++    if constexpr (V == 0) {          // vmovq / vmovhps, vinserti128
++        const __m128d a = _mm_loadh_pd(_mm_load_sd(at(G, ix[0])), at(G, ix[1])), b = _mm_loadh_pd(_mm_load_sd(at(G, ix[2])), at(G, ix[3]));
++        return _mm256_castpd_si256(_mm256_insertf128_pd(_mm256_castpd128_pd256(a), b, 1));
++    } else if constexpr (V == 1) {   // the indices two a load
++        uint32_t u, v; std::memcpy(&u, ix, 4); std::memcpy(&v, ix + 2, 4);
++        const __m128d a = _mm_loadh_pd(_mm_load_sd(at(G, (uint16_t) u)), at(G, u >> 16)), b = _mm_loadh_pd(_mm_load_sd(at(G, (uint16_t) v)), at(G, v >> 16));
++        return _mm256_castpd_si256(_mm256_insertf128_pd(_mm256_castpd128_pd256(a), b, 1));
++    } else if constexpr (V == 2) {   // broadcasts and blends (no shuffle port)
++        const __m256d a = _mm256_blend_pd(_mm256_castpd128_pd256(_mm_load_sd(at(G, ix[0]))), _mm256_broadcast_sd(at(G, ix[1])), 2);
++        const __m256d b = _mm256_blend_pd(_mm256_broadcast_sd(at(G, ix[2])), _mm256_broadcast_sd(at(G, ix[3])), 8);
++        return _mm256_castpd_si256(_mm256_blend_pd(a, b, 12));
++    } else {                         // vpgatherdq
++        return _mm256_i32gather_epi64((const long long*) G, _mm_cvtepu16_epi32(_mm_loadl_epi64((const __m128i*) ix)), 4);
++    }
++}
++template <int V>
++inline float iq1s_one(const uint64_t* G, const uint8_t* row, int nb, const Iq1Pre* y, int pf) {
++    __m256 acc = _mm256_setzero_ps();
++    float acc1 = 0.f;
++    for (int i = 0; i < nb; ++i) {
++        const uint8_t* b = row + (size_t) i * 50;
++        if (pf) _mm_prefetch((const char*) b + pf, _MM_HINT_T0);
++        const Iq1Pre& Y = y[i];
++        alignas(32) uint16_t ix[32];
++        alignas(32) int32_t ls[8];
++        _mm256_store_si256((__m256i*) ix, iq1_idx16(b + 2, b + 34));
++        _mm256_store_si256((__m256i*) (ix + 16), iq1_idx16(b + 18, b + 42));
++        const __m128i qh = _mm_loadu_si128((const __m128i*) (b + 34));
++        const __m128i l = _mm_or_si128(_mm_and_si128(_mm_srli_epi16(qh, 11), _mm_set1_epi16(14)), _mm_set1_epi16(1));
++        _mm_store_si128((__m128i*) ls, _mm_unpacklo_epi16(l, l));
++        _mm_store_si128((__m128i*) (ls + 4), _mm_unpackhi_epi16(l, l));
++        const __m128i m1 = _mm_madd_epi16(_mm_sign_epi16(l, _mm_or_si128(qh, _mm_set1_epi16(1))), _mm_loadu_si128((const __m128i*) Y.s32));
++        __m256i s = _mm256_setzero_si256();
++        for (int c = 0; c < 8; ++c) {
++            const __m256i g = iq1_grid4<V>(G, ix + 4 * c);
++            const __m256i t = _mm256_sub_epi16(_mm256_maddubs_epi16(g, _mm256_load_si256((const __m256i*) Y.h[c].q)), _mm256_load_si256((const __m256i*) Y.h[c].p));
++            s = _mm256_add_epi32(s, _mm256_madd_epi16(t, _mm256_set1_epi32(ls[c])));
++        }
++        __m128i m = _mm_add_epi32(m1, _mm_unpackhi_epi64(m1, m1));
++        m = _mm_add_epi32(m, _mm_shuffle_epi32(m, 0x55));
++        const __m128 d = _mm_mul_ss(_mm_load_ss(&Y.d), _mm_cvtph_ps(_mm_loadu_si16(b)));
++        acc = _mm256_fmadd_ps(_mm256_broadcastss_ps(d), _mm256_cvtepi32_ps(s), acc);
++        acc1 = _mm_cvtss_f32(_mm_fmadd_ss(d, _mm_cvtepi32_ps(m), _mm_set_ss(acc1)));
++    }
++    return std::fma(IQ1S_DELTA, acc1, ggml_hsum(acc));
++}
++// ---- IQ1_M: the same, 16 scales a block, a delta sign every 8 values
++template <int V>
++inline float iq1m_one(const uint64_t* G, const uint8_t* row, int nb, const Iq1Pre* y, int pf) {
++    const __m256i m7 = _mm256_set1_epi16(7), one = _mm256_set1_epi16(1), shv = _mm256_set_epi64x(9, 3, 6, 0);
++    __m256 acc1 = _mm256_setzero_ps(), acc2 = _mm256_setzero_ps();
++    for (int i = 0; i < nb; ++i) {
++        const uint8_t* b = row + (size_t) i * 56;
++        if (pf) _mm_prefetch((const char*) b + pf, _MM_HINT_T0);
++        const Iq1Pre& Y = y[i];
++        alignas(32) uint16_t ix[32];
++        alignas(32) int16_t sg[32];   // a group's delta sign: bit 15
++        for (int k = 0; k < 2; ++k) {
++            const __m256i q = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*) (b + 16 * k)));
++            const __m128i x = _mm_loadl_epi64((const __m128i*) (b + 32 + 8 * k)), f = _mm_set1_epi8(15);
++            const __m256i n = _mm256_cvtepu8_epi16(_mm_unpacklo_epi8(_mm_and_si128(x, f), _mm_and_si128(_mm_srli_epi16(x, 4), f)));
++            _mm256_store_si256((__m256i*) (ix + 16 * k), _mm256_or_si256(_mm256_add_epi16(q, q), _mm256_slli_epi16(_mm256_and_si256(n, m7), 9)));
++            _mm256_store_si256((__m256i*) (sg + 16 * k), _mm256_slli_epi16(n, 12));
++        }
++        uint64_t sw; std::memcpy(&sw, b + 48, 8);
++        const uint16_t d16 = (uint16_t) (((sw >> 12) & 0xf) | ((sw >> 24) & 0xf0) | ((sw >> 36) & 0xf00) | ((sw >> 48) & 0xf000));
++        const __m256i sc = _mm256_add_epi16(_mm256_slli_epi16(_mm256_and_si256(_mm256_srlv_epi64(_mm256_set1_epi64x((long long) sw), shv), m7), 1), one);
++        __m256i s1 = _mm256_setzero_si256(), s2 = _mm256_setzero_si256();
++        for (int c = 0; c < 8; ++c) {
++            const __m256i S = _mm256_shuffle_epi8(sc, _mm256_set1_epi16((short) (0x0100 + 0x0202 * (c >> 1) + (c & 1 ? 0x0808 : 0))));
++            const __m256i P = _mm256_load_si256((const __m256i*) Y.h[c].p);
++            const __m256i t = _mm256_sub_epi16(_mm256_maddubs_epi16(iq1_grid4<V>(G, ix + 4 * c), _mm256_load_si256((const __m256i*) Y.h[c].q)), P);
++            const __m256i D = _mm256_sign_epi16(S, _mm256_or_si256(_mm256_cvtepi16_epi64(_mm_loadl_epi64((const __m128i*) (sg + 4 * c))), one));
++            s1 = _mm256_add_epi32(s1, _mm256_madd_epi16(t, S));
++            s2 = _mm256_add_epi32(s2, _mm256_madd_epi16(P, D));
++        }
++        const __m256 d = _mm256_broadcastss_ps(_mm_mul_ss(_mm_load_ss(&Y.d), _mm_cvtph_ps(_mm_cvtsi32_si128(d16))));
++        acc1 = _mm256_fmadd_ps(d, _mm256_cvtepi32_ps(s1), acc1);
++        acc2 = _mm256_fmadd_ps(d, _mm256_cvtepi32_ps(s2), acc2);
++    }
++    return std::fma(IQ1M_DELTA, ggml_hsum(acc2), ggml_hsum(acc1));
++}
++
++struct Grid {   // iq1s_grid + 1 a byte: 0, 1, 2
++    alignas(64) uint64_t v[2048];
++    Grid() {
++        for (int i = 0; i < 2048; ++i) {
++            v[i] = 0;
++            for (int k = 0; k < 8; ++k) v[i] |= (uint64_t) (uint8_t) ((int8_t) (iq1s_grid[i] >> (8 * k)) + 1) << (8 * k);
++        }
++    }
++};
++const uint64_t* grid() {   // (filled on first use: nothing here may run before the engine's AVX2 check)
++    static const Grid g;
++    return g.v;
++}
++constexpr int kForm = 1;   // iq1_grid4's form (measured on Broadwell)
++}  // namespace iq1one
++}  // namespace
++
++bool iq1_one_supported(int type) noexcept { return type == 19 || type == 29; }
++
++void iq1_one_rows(int type, const uint8_t* const* mats, int nm, size_t row_bytes, int n, const void* act, float* const* outs,
++                  int r0, int r1) {
++    using namespace iq1one;
++    constexpr int kMaxBlocks = 64;
++    const int nb = n / QK_K, pf = prefetch_distance();
++    const uint64_t* G = grid();
++    alignas(64) static thread_local Iq1Pre pre[kMaxBlocks];
++    if (nb > kMaxBlocks) std::abort();   // (iq1_one_rows' caller: rows of up to 16384 values)
++    iq1_pre(act, nb, pre);
++    for (int r = r0; r < r1; ++r)
++        for (int m = 0; m < nm; ++m) {
++            const uint8_t* row = mats[m] + (size_t) r * row_bytes;
++            outs[m][r] = type == 19 ? iq1s_one<kForm>(G, row, nb, pre, pf) : iq1m_one<kForm>(G, row, nb, pre, pf);
++        }
++}
++
++}  // namespace strata::kernels::cpu
+-- 
+2.53.0
+

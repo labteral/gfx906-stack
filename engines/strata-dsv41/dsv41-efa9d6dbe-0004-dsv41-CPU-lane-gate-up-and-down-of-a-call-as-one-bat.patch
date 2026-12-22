@@ -1,0 +1,89 @@
+From 56e171a1ae3747fa6d8a4f0ce81aa16403300097 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 23:01:26 +0000
+Subject: [PATCH 2/5] dsv41 CPU lane: gate/up and down of a call as one batch;
+ the pool reads the clock every 64 spins
+
+An expert's down jobs wait for that expert's h only, not for the whole call's gate/up, and its h is rounded by the thread
+that finishes it instead of by one thread while the others spin. DS4_LANE_BATCH=0: the two phases as before.
+
+Lane simulation, 110 experts a token, 15 threads: 51.0 -> 48.0 ms with the old rows, 37.8 -> 37.3 ms with the new ones.
+---
+ src/dsv41/ds4_model.cu | 43 ++++++++++++++++++++++++++++++++++++++++++
+ src/dsv41/ds4_pool.hpp |  3 ++-
+ 2 files changed, 45 insertions(+), 1 deletion(-)
+
+diff --git a/src/dsv41/ds4_model.cu b/src/dsv41/ds4_model.cu
+index 91835edb2..0464cee0a 100644
+--- a/src/dsv41/ds4_model.cu
++++ b/src/dsv41/ds4_model.cu
+@@ -8259,6 +8259,49 @@ struct Model::Impl {
+                 gg::iq_cpu_gate_up(fm, mx_part_ptr(l, en.e, 0, X), mx_part_ptr(l, en.e, 1, X), ap, en.n, hp,
+                                    r0 - X * FFh, r1 - X * FFh, lim);
+             };
++        // one batch (NH 1): every entry's gate / up jobs, then every entry's down jobs - the thread that ends an entry's last
++        // gate / up job rounds its h, the down jobs of an entry wait for that alone.  No barrier over the whole call between
++        // the two halves and no h rounded by one thread while the others spin; the sums are the same rows, so the same bits.
++        // (A down job is claimed only after every gate / up job was: the ones it waits for are running.)  DS4_LANE_BATCH=0: off
++        static const bool one_batch = std::getenv("DS4_LANE_BATCH") == nullptr || std::atoi(std::getenv("DS4_LANE_BATCH")) != 0;
++        if (NH == 1 && one_batch && ne <= kWin * kPicks) {
++            struct alignas(64) EntState {
++                std::atomic<int> left{0}, ready{0};
++            };
++            static EntState est[kWin * kPicks];   // (one call at a time: the service thread's, or the prompt path's)
++            for (int q = 0; q < ne; ++q) {
++                est[q].left.store(GB, std::memory_order_relaxed);
++                est[q].ready.store(0, std::memory_order_relaxed);
++            }
++            const std::function<void(int)> gu = std::move(f[0]);
++            f[0] = [&](int j) {
++                if (j < ne * GB) {
++                    gu(j);
++                    const int q = ord != nullptr ? ord[j / GB] : j / GB;
++                    if (est[q].left.fetch_sub(1, std::memory_order_acq_rel) == 1) {
++                        const Ent& en = ents[(size_t) q];
++                        for (int i = 0; i < en.n; ++i)
++                            gg::iq_cpu_quant(fm.d_act, c_xhd.data() + (size_t) (en.slot0 + i) * FF, FF,
++                                             aq + (size_t) (kWin + en.slot0 + i) * E * 4);
++                        est[q].ready.store(1, std::memory_order_release);
++                    }
++                    return;
++                }
++                const int k = j - ne * GB, q = ord != nullptr ? ord[k / DB] : k / DB;
++                const Ent& en = ents[(size_t) q];
++                while (est[q].ready.load(std::memory_order_acquire) == 0) cpu_relax();
++                const int r0 = (k % DB) * RB, r1 = std::min(Eh, r0 + RB);
++                const void* hp[kEntMax];
++                float* yp[kEntMax];
++                for (int i = 0; i < en.n; ++i) {
++                    hp[i] = aq + (size_t) (kWin + en.slot0 + i) * E * 4;
++                    yp[i] = c_yd.data() + (size_t) (en.slot0 + i) * E;
++                }
++                gg::iq_cpu_down(fm, mx_part_ptr(l, en.e, 2, 0), hp, en.n, yp, r0, r1);
++            };
++            run_nodes(ne * (GB + DB), f);
++            return;
++        }
+         run_nodes(ne * GB, f);
+         double tr1 = now_ms(); if (cpulog) t_r1 += tr1 - tq1;
+         for (const Ent& en : ents)
+diff --git a/src/dsv41/ds4_pool.hpp b/src/dsv41/ds4_pool.hpp
+index f2d0975bc..b436fa8e0 100644
+--- a/src/dsv41/ds4_pool.hpp
++++ b/src/dsv41/ds4_pool.hpp
+@@ -101,10 +101,11 @@ private:
+         for (;;) {
+             const auto t0 = std::chrono::steady_clock::now();
+             uint64_t g;
+-            for (;;) {
++            for (unsigned spins = 1;; ++spins) {
+                 g = gen_.load(std::memory_order_acquire);
+                 if (g != seen || quit_.load(std::memory_order_relaxed)) break;
+                 cpu_relax();
++                if (spins % 64 != 0) continue;   // (the clock now and then: read on every turn it took more of the core than the pause)
+                 if (std::chrono::steady_clock::now() - t0 > std::chrono::microseconds(spin_us_)) {
+                     std::unique_lock<std::mutex> lk(mu_);
+                     sleeping_.fetch_add(1);
+-- 
+2.53.0
+

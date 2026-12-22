@@ -1,0 +1,54 @@
+From d2c62b4476b6e08cb0e8a7974f3ea74e2a0eeb22 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 23:01:26 +0000
+Subject: [PATCH 3/5] dsv41: DS4_FORCE_IDS=<ids|@file>, a decode over given
+ tokens (tests)
+
+Two builds then decode the same text, expert for expert; the run prints how often the model would have chosen the same token.
+---
+ src/dsv41/ds4_main.cpp | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/src/dsv41/ds4_main.cpp b/src/dsv41/ds4_main.cpp
+index 51e8c84ef..7c4fad3e5 100644
+--- a/src/dsv41/ds4_main.cpp
++++ b/src/dsv41/ds4_main.cpp
+@@ -2726,7 +2726,27 @@ int main(int argc, char** argv) {
+     if (n > 0) {
+         int tok = m.sample(temp, 1.0f, temp > 0 ? 64 : 1, 0.0f, cli_seed, counter++);
+         std::vector<int> got;
++        // DS4_FORCE_IDS=<ids or @file> (tests): the decode takes these tokens whatever it sampled, and counts how often it
++        // would have taken the same one - two builds then decode the same text, expert for expert
++        const std::vector<int> force = [] {
++            const char* v = std::getenv("DS4_FORCE_IDS");
++            if (v == nullptr || v[0] != '@') return parse_ids(v != nullptr ? v : "");
++            std::ifstream f(v + 1);
++            std::stringstream ss;
++            ss << f.rdbuf();
++            return parse_ids(ss.str());
++        }();
++        if (std::getenv("DS4_FORCE_IDS") != nullptr && force.empty()) {
++            std::fprintf(stderr, "DS4_FORCE_IDS: no tokens in it\n");
++            return 2;
++        }
++        size_t forced = 0, agreed = 0;
+         for (;;) {
++            if (out.size() < force.size()) {
++                ++forced;
++                agreed += tok == force[out.size()];
++                tok = force[out.size()];
++            }
+             if (tok < 0) {   // (a sample's CUDA error, printed by the sampler)
+                 std::fprintf(stderr, "strata-dsv41: the sample failed\n");
+                 return 1;
+@@ -2766,6 +2786,7 @@ int main(int argc, char** argv) {
+             got.pop_back();
+         }
+         std::printf("\n");
++        if (forced > 0) std::fprintf(stderr, "forced tokens: %zu, of them %zu the model's own choice\n", forced, agreed);
+         if (df != nullptr && m.logits(lg)) std::fwrite(lg.data(), 4, lg.size(), df);
+     }
+     if (spec && rounds > 0) {
+-- 
+2.53.0
+
