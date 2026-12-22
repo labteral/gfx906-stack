@@ -72,9 +72,23 @@ Decode is 20-27 % above the RTX 3060; prompt speed went from 0.37-0.56x to 0.67x
 
 `test-backend-ops` passes on HIP (19 743 cases) and on Vulkan with the one-line fix in `engines/llama.cpp/vulkan/`.
 
-### DeepSeek V4.1 Flash (Mix-128G, experts on the CPU)
+### DeepSeek-V4.1-Flash-1214 (Radeon VII)
 
-`strata-dsv41`, removed from upstream Strata, is recovered and built for gfx906. Radeon VII: decode 10.5-12.1 tok/s (CPU-bound: 51.6 ms per token on the CPU lane against 6.3 ms on the GPU; an RTX 3090 with the same engine: 13.5; llama.cpp with `--cpu-moe`: 6.4). The int8 prompt-set kernel in `engines/strata-dsv41` raises prompt speed from 93 to 128.6 tok/s at 4K and from 162 to 221 tok/s at 30K, with perplexity and top-1 agreement inside the FP32 path's own run-to-run noise.
+The newest DeepSeek V4.1 Flash checkpoint (December 14), in a mixed 1- to 2-bit GGUF (Mix-128G, 225 GB on disk with its Engram table). About 100 GB of experts stay in system RAM and are computed on the CPU. Upstream Strata removed its DeepSeek engine; `engines/strata-dsv41` recovers it for gfx906. Tokens per second, interleaved runs, median and range.
+
+| Measure | Runs per arm | Engine port | + int8 prompt sets | + overdrive |
+|---|---:|---:|---:|---:|
+| Decode, 256 tokens after a 28-token prompt | 3 | 12.5 (12.0-12.5) | 11.7 (10.3-12.5) | 11.8 (9.6-12.6) |
+| Prompt, 4K tokens | 3 | 95.9 (95.5-96.7) | 129.8 (129.3-151.0) | 155.6 (152.3-156.5) |
+| Prompt, 30K tokens | 2 | 178.3 (172.7-183.9) | 256.7 (251.3-262.1) | 245.9 (240.9-251.0) |
+
+- llama.cpp HIP on the same model and card with `--cpu-moe` (its own server harness, an earlier session): 6.4 tok/s decode, 146 tok/s for a 4K prompt.
+- Decode is limited by the CPU (about 52 ms per token there against 6 ms on the GPU), so neither the GPU patch nor the overdrive point changes it: the three arms differ by less than their spread.
+- The int8 prompt sets add 35 % at 4K and 44 % at 30K. Overdrive shows no gain at 30K, and the 4K runs are too scattered to quote one.
+- Quality of the int8 path: perplexity 9.75 against 9.81, top-1 agreement inside the FP32 path's own run-to-run noise.
+- For scale, a 24 GB RTX 3090 on the same host with this engine and the earlier 1017 checkpoint in another quantization: 13.5 tok/s decode, 271 / 592 tok/s for 4K / 32K prompts.
+
+Raw data: `docs/data/dsv41-1214-table-2026-12-22.tsv`; analysis: `docs/report-dsv41-gfx906.md`.
 
 ### Energy (Radeon VII, Qwen4 IQ2_S, board power)
 

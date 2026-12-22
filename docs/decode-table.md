@@ -59,4 +59,15 @@ The patched prompt paths are not bitwise; switches and quality checks are in `en
 |---|---|---:|---:|---|
 | Qwen4-35B-A3B UD-IQ2_XXS | llama.cpp HIP, server chat of 512 tokens with MTP | 66.9 | 76.4 | master against `engines/llama.cpp/patches` |
 | Qwen4-35B-A3B GSQ-RCO IQ2_S | llama.cpp HIP, server chat with MTP | 61.6 | 71.7 | same |
-| DeepSeek-V4.1-Flash Mix-128G | 256 tokens, experts on the CPU | 6.4 (llama.cpp `--cpu-moe`) | 10.5-12.1 (`strata-dsv41` built for gfx906) | CPU-bound; an RTX 3090 with the same engine: 13.5 |
+
+# DeepSeek-V4.1-Flash-1214 (Mix-128G), strata-dsv41
+
+Radeon VII, 2026-12-22, `--experts 6 --dspark none --cpu-threads 15`, interleaved arms, median and range in tokens per second. "Engine port" is patch dsv41-0001 only, "+ int8 prompt sets" adds dsv41-0002, "+ overdrive" is the same binary at 1900 / 1200 MHz, 1130 mV.
+
+| Measure | Runs per arm | Engine port | + int8 prompt sets | + overdrive |
+|---|---:|---:|---:|---:|
+| Decode, 256 tokens after a 28-token prompt | 3 | 12.5 (12.0-12.5) | 11.7 (10.3-12.5) | 11.8 (9.6-12.6) |
+| Prompt, 4K tokens | 3 | 95.9 (95.5-96.7) | 129.8 (129.3-151.0) | 155.6 (152.3-156.5) |
+| Prompt, 30K tokens | 2 | 178.3 (172.7-183.9) | 256.7 (251.3-262.1) | 245.9 (240.9-251.0) |
+
+The prompt runs generate only 16 tokens, so their decode figures (in the raw data) are not a decode measurement. Generated text differs between runs of the same binary. Raw data: `docs/data/dsv41-1214-table-2026-12-22.tsv`.
