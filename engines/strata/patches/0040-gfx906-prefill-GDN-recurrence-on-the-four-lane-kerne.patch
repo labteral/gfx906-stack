@@ -1,0 +1,72 @@
+From 94d57efc1f09b327fcad88322af7e037350fcaa9 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 15:51:21 +0000
+Subject: [PATCH 3/8] gfx906 prefill: GDN recurrence on the four-lane kernel,
+ two columns a lane (STRATA_GDN_HEAD=1, STRATA_GDN_PP=2 by default; bitwise)
+
+The gfx11 / gfx12 tables' exact GDN prompt switches were never tried on gfx906: gdn_rec_quad2c_kernel keeps a
+column's four row groups in four lanes of one wave, so a token needs no barrier (the pipelined kernel takes ~5).
+gfx906 builds take them unless set (STRATA_GDN_HEAD=0 gives the earlier kernel).
+
+Radeon VII, Flash-Next Q2_0: the recurrence of a 4K chunk 457 -> 221 ms (HEAD alone 303, PP=1 276), of two
+8192-token chunks 1824 -> 871 ms; 16K prompt 1002 -> 1062 tok/s.  STRATA_GDN_NOY and STRATA_GDN_CONVL2 measured
+no gain and stay opt-in.  Same output tokens and teacher-forced window hashes.
+---
+ engine/src/prefill/kernels.cu | 20 +++++++++++++++++---
+ 1 file changed, 17 insertions(+), 3 deletions(-)
+
+diff --git a/engine/src/prefill/kernels.cu b/engine/src/prefill/kernels.cu
+index ad554bdc1..8acce507d 100644
+--- a/engine/src/prefill/kernels.cu
++++ b/engine/src/prefill/kernels.cu
+@@ -3806,6 +3806,20 @@ void gdn_conv(float* history, const float* qkv, const float* conv_w, float* h, i
+ }
+ // The recurrence dispatch, shared by the two entry points below so the state-only form cannot drift from the full
+ // one.  `with_out` false runs exactly the same kernels minus the output normalization (the CUDA-only KVA path).
++// gfx906 builds: the exact GDN prompt switches of the gfx11 / gfx12 tables (arch_defaults.cpp sets them for those cards only) are
++// on unless set: STRATA_GDN_HEAD=1 (four lanes a column, no barrier a token) and STRATA_GDN_PP=2 (two columns a lane).  Radeon VII,
++// Flash-Next Q2_0: the recurrence of a 4K chunk 457 -> 221 ms, of two 8K chunks 1824 -> 871 ms, the same output tokens.
++// STRATA_GDN_HEAD=0 gives the earlier kernel (STRATA_GDN_NOY and STRATA_GDN_CONVL2 measured no gain here and stay opt-in).
++static int gdn_env_int(const char* name, int gfx906_default) {
++    const char* v = std::getenv(name);
++    if (v != nullptr && v[0] != '\0') return std::atoi(v);
++#if defined(STRATA_HIP_GFX906)
++    return gfx906_default;
++#else
++    (void) gfx906_default;
++    return 0;
++#endif
++}
+ static void gdn_recurrence_impl(int variant, float* state, const float* h, const float* gate, const float* beta,
+                                 const float* z, const float* gamma, float eps, float* y, uint16_t* y16, int64_t T,
+                                 void* stream, int64_t ld16, bool with_out) {
+@@ -3847,7 +3861,7 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
+     }
+     if (variant == 1) {
+         if (T > 0) {
+-            static const int pp = [] { const char* v = std::getenv("STRATA_GDN_PP"); return v ? std::atoi(v) : 0; }();
++            static const int pp = gdn_env_int("STRATA_GDN_PP", 2);
+             if (pp == 2)
+                 gdn_rec_quad2c_kernel<<<HV * (S / C2CB), QTH, 0, (cudaStream_t) stream>>>(state, h, gate, beta, y, T);
+             else if (pp)
+@@ -4020,7 +4034,7 @@ void gdn_recurrence(float* state, const float* h, const float* gate, const float
+     // Aurora (S23): four lanes per column + the grid-stride norm, the same bits (tests/hip/gdn_rec_head.cpp);
+     // STRATA_GDN_HEAD=1 (on by default on gfx1151; off with STRATA_GDN_HEAD=0 or STRATA_GDN_REC_HEADS) takes them
+     // (AMD builds only; the arch defaults set STRATA_GDN_HEAD=1 on gfx1151 and leave other cards on the earlier kernels)
+-    static const bool head = [] { const char* v = std::getenv("STRATA_GDN_HEAD"); return v != nullptr && std::atoi(v) != 0; }();
++    static const bool head = gdn_env_int("STRATA_GDN_HEAD", 1) != 0;
+     static const bool serial = std::getenv("STRATA_GDN_REC_HEADS") != nullptr;
+     gdn_recurrence_impl(head && !serial ? 1 : 0, state, h, gate, beta, z, gamma, eps, y, y16, T, stream, ld16, true);
+ }
+@@ -4040,7 +4054,7 @@ bool gdn_conv_recurrence_fused(float* history, const float* qkv, const float* co
+ }
+ void gdn_recurrence_state_only(float* state, const float* h, const float* gate, const float* beta, float* y,
+                                int64_t T, void* stream) {
+-    static const bool head = [] { const char* v = std::getenv("STRATA_GDN_HEAD"); return v != nullptr && std::atoi(v) != 0; }();
++    static const bool head = gdn_env_int("STRATA_GDN_HEAD", 1) != 0;
+     static const bool serial = std::getenv("STRATA_GDN_REC_HEADS") != nullptr;
+     gdn_recurrence_impl(head && !serial ? 1 : 0, state, h, gate, beta, nullptr, nullptr, 0.0f, y, nullptr, T,
+                         stream, 0, /*with_out=*/false);
+-- 
+2.53.0
+

@@ -1,0 +1,128 @@
+From 50dc57cfb1b54f6e23b9cd6e19f2b1ca8511d22e Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 15:51:21 +0000
+Subject: [PATCH 4/8] gfx906: queued expert-cache fills go on three streams
+ (STRATA_REFILL_STREAMS; same bytes)
+
+The slots a prompt borrows are refilled before its first window and that time is part of the server's prompt
+time.  ExpertCache::fill_slot_queued[_parts] issue the copies round-robin on STRATA_REFILL_STREAMS non-blocking
+streams (3 on gfx906 builds, 1 elsewhere = the legacy stream as before); the first fill of a batch waits for the
+legacy stream, sync_queued waits for all of them.
+
+Radeon VII server, Flash-Next Q2_0: refill of 1740 lent slots (4K prompt) 335 -> 197 ms, of 373 slots (512 tokens)
+70 -> 42 ms; 2901 slots (8192-token chunks) take 322 ms (not measured before).
+---
+ engine/include/strata/core/expert_cache.hpp |  6 +++
+ engine/src/core/expert_cache.cpp            | 48 ++++++++++++++++++---
+ 2 files changed, 49 insertions(+), 5 deletions(-)
+
+diff --git a/engine/include/strata/core/expert_cache.hpp b/engine/include/strata/core/expert_cache.hpp
+index dad95780b..9b8c56742 100644
+--- a/engine/include/strata/core/expert_cache.hpp
++++ b/engine/include/strata/core/expert_cache.hpp
+@@ -289,6 +289,12 @@ private:
+     int64_t blob_ = 0;
+     int64_t next_free_ = 0;
+     int64_t fills_ = 0;
++    /// STRATA_REFILL_STREAMS (gfx906 builds: 3; elsewhere 1 = the legacy stream, as before): the streams the queued fills go
++    /// round-robin on.  One HIP stream moves a 1.35 MB blob every ~196 us (6.9 GB/s), three keep a PCIe 3.0 link busy (12.4 GB/s).
++    void* q_streams_[4] = {};
++    int q_streams_n_ = -1;              ///< -1: not asked yet
++    int64_t q_pending_ = 0;             ///< queued fills since the last sync_queued
++    void* queued_stream();              ///< the stream of the next queued fill (null: the legacy stream)
+     /// R4.2g.  `per_layer_` off (the default) leaves `next_free_` as the only admission counter, so the
+     /// pre-existing path is untouched.
+     bool per_layer_ = false;
+diff --git a/engine/src/core/expert_cache.cpp b/engine/src/core/expert_cache.cpp
+index 2e8251b95..fd066e3d2 100644
+--- a/engine/src/core/expert_cache.cpp
++++ b/engine/src/core/expert_cache.cpp
+@@ -936,6 +936,37 @@ bool ExpertCache::fill_slot_blocking(int32_t slot, const uint8_t* host_blob, std
+     return true;
+ }
+ 
++// The stream of the next queued fill.  With several streams (STRATA_REFILL_STREAMS, 3 on gfx906 builds) the fills of one batch go
++// round-robin on non-blocking streams of this cache's device; the first fill after a sync_queued waits for the legacy stream first,
++// so what was queued there before (a scrub of the loan boundary, a blocking fill) still comes before the batch, and sync_queued
++// waits for all of them.  The same bytes into the same slots.
++void* ExpertCache::queued_stream() {
++    if (q_streams_n_ < 0) {
++        const char* v = std::getenv("STRATA_REFILL_STREAMS");
++#if defined(STRATA_HIP_GFX906)
++        int n = 3;
++#else
++        int n = 1;
++#endif
++        if (v != nullptr && v[0] != '\0') n = std::atoi(v);
++        n = n < 1 ? 1 : n > 4 ? 4 : n;
++        q_streams_n_ = 1;
++        if (n > 1) {
++            int made = 0;
++            for (; made < n; ++made) {
++                cudaStream_t s = nullptr;
++                if (cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking) != cudaSuccess) { (void) cudaGetLastError(); break; }
++                q_streams_[made] = (void*) s;
++            }
++            if (made == n) q_streams_n_ = n;
++            else for (int i = 0; i < made; ++i) { (void) cudaStreamDestroy((cudaStream_t) q_streams_[i]); q_streams_[i] = nullptr; }
++        }
++    }
++    if (q_streams_n_ <= 1) return nullptr;
++    if (q_pending_ == 0) (void) cudaStreamSynchronize((cudaStream_t) 0);
++    return q_streams_[(size_t) (q_pending_++ % q_streams_n_)];
++}
++
+ bool ExpertCache::fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::string& err, int64_t bytes) {
+     if (sealed_) sealed_write("fill_slot_queued", slot);
+     const size_t cap = slot_capacity(slot);
+@@ -946,9 +977,10 @@ bool ExpertCache::fill_slot_queued(int32_t slot, const uint8_t* host_blob, std::
+                              : "ExpertCache::fill_slot_queued: the host blob is null";
+         return false;
+     }
+-    cudaError_t e = cudaMemcpyAsync(dst, host_blob, n, cudaMemcpyHostToDevice, (cudaStream_t) 0);
++    const cudaStream_t qs = (cudaStream_t) queued_stream();
++    cudaError_t e = cudaMemcpyAsync(dst, host_blob, n, cudaMemcpyHostToDevice, qs);
+     if (e == cudaSuccess && n < cap) {
+-        e = cudaMemsetAsync(dst + n, 0, std::min<size_t>(512, cap - n), (cudaStream_t) 0);
++        e = cudaMemsetAsync(dst + n, 0, std::min<size_t>(512, cap - n), qs);
+     }
+     if (e != cudaSuccess) {
+         err = std::string("ExpertCache::fill_slot_queued: ") + cudaGetErrorString(e);
+@@ -975,9 +1007,10 @@ bool ExpertCache::fill_slot_queued_parts(int32_t slot, const BlobPart* parts, in
+         err = "ExpertCache::fill_slot_queued_parts: the pieces are larger than a slot";
+         return false;
+     }
++    const cudaStream_t qs = (cudaStream_t) queued_stream();   // the pieces of a slot on one stream
+     for (int i = 0; i < n; ++i) {
+         const cudaError_t e = cudaMemcpyAsync(dst + parts[i].at, parts[i].p, (size_t) parts[i].n, cudaMemcpyHostToDevice,
+-                                              (cudaStream_t) 0);
++                                              qs);
+         if (e != cudaSuccess) {
+             err = std::string("ExpertCache::fill_slot_queued_parts: ") + cudaGetErrorString(e);
+             return false;
+@@ -985,7 +1018,7 @@ bool ExpertCache::fill_slot_queued_parts(int32_t slot, const BlobPart* parts, in
+     }
+     if (max_end < (uint64_t) cap) {
+         const cudaError_t e = cudaMemsetAsync(dst + max_end, 0, std::min<size_t>(512, cap - (size_t) max_end),
+-                                              (cudaStream_t) 0);
++                                              qs);
+         if (e != cudaSuccess) {
+             err = std::string("ExpertCache::fill_slot_queued_parts: ") + cudaGetErrorString(e);
+             return false;
+@@ -996,7 +1029,12 @@ bool ExpertCache::fill_slot_queued_parts(int32_t slot, const BlobPart* parts, in
+ }
+ 
+ bool ExpertCache::sync_queued(std::string& err) {
+-    const cudaError_t e = cudaStreamSynchronize((cudaStream_t) 0);
++    cudaError_t e = cudaStreamSynchronize((cudaStream_t) 0);
++    for (int i = 0; i < q_streams_n_ && q_streams_n_ > 1; ++i) {   // the fills' own streams (queued_stream)
++        const cudaError_t es = cudaStreamSynchronize((cudaStream_t) q_streams_[i]);
++        if (e == cudaSuccess) e = es;
++    }
++    q_pending_ = 0;
+     if (e != cudaSuccess) {
+         err = std::string("ExpertCache::sync_queued: ") + cudaGetErrorString(e);
+         return false;
+-- 
+2.53.0
+

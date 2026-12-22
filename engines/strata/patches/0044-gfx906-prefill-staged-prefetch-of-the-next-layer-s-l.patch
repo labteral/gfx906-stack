@@ -1,0 +1,276 @@
+From 7cbe1f4beee355e5b3e80388511f8302d494254c Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 15:51:22 +0000
+Subject: [PATCH 7/8] gfx906 prefill: staged prefetch of the next layer's
+ likeliest experts (STRATA_GFX906_PREFETCH, 64 by default; not bitwise)
+
+A chunk below the stream floor knows a layer's experts only after its router, so the PCIe link idles through the
+layer's dense part and the GPU then waits for copies.  With the expert profile's ranking
+(Prefill::set_expert_ranking) the 64 likeliest experts of the next layer that are not in VRAM go up to buffers of
+their own (84 MiB, taken once if 384 MiB of VRAM stay free) behind the layer's last staged copy; a prefetched
+expert the chunk routes to is read there and is not the CPU share's to take.  Which experts the CPU computes
+changes, so answers can differ as with the share; STRATA_GFX906_PREFETCH=0 turns it off.
+
+Radeon VII, Flash-Next Q2_0: 2805 of 3072 prefetched experts of a 512-token prompt were routed; bench 512 tokens
+410 -> 424 tok/s, 2048 tokens 786 -> 816; server 512 tokens 392 -> 398.  96 and 128 buffers were slower (404, 363).
+---
+ engine/include/strata/prefill/prefill.hpp |   6 ++
+ engine/src/prefill/prefill.cpp            | 121 +++++++++++++++++++++-
+ engine/src/program/generate.cpp           |   1 +
+ 3 files changed, 127 insertions(+), 1 deletion(-)
+
+diff --git a/engine/include/strata/prefill/prefill.hpp b/engine/include/strata/prefill/prefill.hpp
+index fe365a60b..f4e73b165 100644
+--- a/engine/include/strata/prefill/prefill.hpp
++++ b/engine/include/strata/prefill/prefill.hpp
+@@ -19,6 +19,8 @@
+ #include "strata/core/weights.hpp"
+ 
+ #include <cstdint>
++#include <vector>
++#include <utility>
+ #include <functional>
+ #include <future>
+ #include <memory>
+@@ -102,6 +104,10 @@ public:
+     /// The share of the streamed experts' bytes DMA-able straight from pinned RAM (1 = all).  Sizes the streamed
+     /// ring (a big one only pays when the copy engine, not the host copies, is the limit); set before bytes_needed.
+     static void set_pinned_share(double share);
++    /// The expert profile's ranking, (layer, expert) pairs from the most routed down (--expert-profile).  gfx906 builds
++    /// (STRATA_GFX906_PREFETCH): a chunk below the stream floor copies each layer's likeliest experts that are not in VRAM
++    /// while the layer's dense part runs, before the router has said which ones the chunk needs.  Unset: no prefetch.
++    static void set_expert_ranking(const std::vector<std::pair<int32_t, int32_t>>& ranked, int64_t n_layers, int64_t n_expert);
+     static double pinned_share();
+     /// The chunk size from which a chunk streams every expert the GPU does not hold, routed or not; a smaller one
+     /// stages only the experts it routes to.  1024, or STRATA_PREFILL_STREAM_MIN, or the CPU share's limit once that
+diff --git a/engine/src/prefill/prefill.cpp b/engine/src/prefill/prefill.cpp
+index 884593fd9..56b2b27ba 100644
+--- a/engine/src/prefill/prefill.cpp
++++ b/engine/src/prefill/prefill.cpp
+@@ -424,6 +424,27 @@ inline int copy_streams_env() {
+     }();
+     return n;
+ }
++// STRATA_GFX906_PREFETCH=N (gfx906 builds: 64 by default, 0 = off; other builds: off): the staged prefetch.  A chunk below the stream
++// floor (a short prompt) knows which experts a layer needs only once the layer's router has run, so the PCIe link idles through the
++// layer's dense part and the GPU then waits for the copies (Radeon VII, Flash-Next Q2_0, 512 tokens: ~150 ms 'wait copy' and ~90 ms
++// waiting for the CPU's share of 1.16 s).  With the profile's ranking (Prefill::set_expert_ranking) the N likeliest experts of the
++// NEXT layer that are not in VRAM go up to buffers of their own (N x the largest blob, allocated once if 384 MiB stay free) behind
++// the layer's last staged copy; a prefetched expert the chunk routes to is read there by the GPU and is not the CPU share's to take.
++// The products are the same kernels; which experts the CPU computes changes, so answers can differ as with the share itself.
++constexpr int kPrefetchMax = 256;
++inline int prefetch_env() {
++    static const int n = [] {
++#if defined(STRATA_HIP_GFX906) && !defined(STRATA_WITH_LOOP)
++        const char* v = std::getenv("STRATA_GFX906_PREFETCH");
++        const int x = v != nullptr && v[0] != '\0' ? std::atoi(v) : 64;
++        return x < 0 ? 0 : x > kPrefetchMax ? kPrefetchMax : x;
++#else
++        return 0;
++#endif
++    }();
++    return n;
++}
++std::vector<std::vector<int32_t>> g_rank_by_layer;   // set_expert_ranking: per layer, its experts from the most routed down
+ // The chunk size from which every expert streams: 1024 since 0.1.30 (was 2048).  Measured on the 5070, Q2_0 / IQ2_XS,
+ // fixed cache: 1,500-token prompts 621 -> 785 / 612 -> 735 tok/s, 2,000 727 -> 934 / 712 -> 892, 4,000 (its last
+ // chunk) 779 -> 912 / 766 -> 844, the same output.  Below ~1,000 tokens the output changed on Q2_0 (a smaller chunk
+@@ -1655,6 +1676,14 @@ struct Prefill::Impl {
+     cudaStream_t copies[kCopyStreamsMax] = {};
+     int n_copy = 1;
+     uint8_t copy_of[RING_MAX] = {};
++    // the staged prefetch (prefetch_env): pf_cap blobs of MAXBLOB() bytes; the experts of layer pf_layer in the first pf_n of them
++    uint8_t* pf_base = nullptr;
++    int pf_cap = 0, pf_n = 0, pf_streams = 0;
++    int64_t pf_layer = -1, pf_hits = 0, pf_issued = 0;
++    bool pf_tried = false, pf_free_rec = false;
++    std::vector<int32_t> pf_slot_of;       // per expert of pf_layer: its buffer, or -1
++    cudaEvent_t pf_done[kCopyStreamsMax] = {};   // the last prefetch copy of each copy stream
++    cudaEvent_t pf_free = nullptr;         // on the compute stream: the layer that read the buffers has launched its last group
+     cudaError_t sync_copy_streams() {   // every copy stream is idle; the first error, if any
+         cudaError_t r = copy ? cudaStreamSynchronize(copy) : cudaSuccess;
+         for (int i = 1; i < n_copy; ++i) {
+@@ -1988,6 +2017,10 @@ void Prefill::release() {
+     if (impl_->copy) cudaStreamDestroy(impl_->copy);
+     for (int i = 1; i < impl_->n_copy; ++i)
+         if (impl_->copies[i]) cudaStreamDestroy(impl_->copies[i]);
++    if (impl_->pf_base) (void) cudaFree(impl_->pf_base);
++    if (impl_->pf_free) (void) cudaEventDestroy(impl_->pf_free);
++    for (cudaEvent_t e : impl_->pf_done)
++        if (e) (void) cudaEventDestroy(e);
+     if (impl_->fr_xq) cudaFree(impl_->fr_xq);
+     if (impl_->fr_rec) cudaFree(impl_->fr_rec);
+     if (impl_->fr_scr) cudaFree(impl_->fr_scr);
+@@ -3862,6 +3895,11 @@ bool Prefill::set_peer(core::PeerExperts* peer, int64_t cap_rows, std::string& e
+ }
+ 
+ void Prefill::set_pinned_share(double share) { g_pinned_share = share; }
++void Prefill::set_expert_ranking(const std::vector<std::pair<int32_t, int32_t>>& ranked, int64_t n_layers, int64_t n_expert) {
++    g_rank_by_layer.assign(n_layers > 0 ? (size_t) n_layers : 0, {});
++    for (const auto& le : ranked)
++        if (le.first >= 0 && le.first < n_layers && le.second >= 0 && le.second < n_expert) g_rank_by_layer[(size_t) le.first].push_back(le.second);
++}
+ void Prefill::set_ring_override(int slots) { g_ring_override = slots > 0 ? slots : 0; }
+ void Prefill::set_ring_budget(int slots, int64_t small_max) {
+     g_ring_budget = slots > 0 ? slots : 0;
+@@ -5445,6 +5483,62 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                 cudaStreamWaitEvent(m.cs, m.copied[slots[i]], 0);
+             }
+         };
++        // ---- the staged prefetch (prefetch_env) ----
++        auto pf_ready = [&]() -> bool {   // its buffers and events, made at the first staged chunk
++            if (m.pf_tried) return m.pf_cap > 0;
++            m.pf_tried = true;
++            const int want = prefetch_env();
++            if (want <= 0 || g_rank_by_layer.size() != (size_t) g.n_layers || m.pp != nullptr || m.src == nullptr || m.cache == nullptr || m.host_res == nullptr) return false;
++            const size_t need = (size_t) want * (size_t) MAXBLOB();
++            size_t fr = 0, tot = 0;
++            if (cudaMemGetInfo(&fr, &tot) != cudaSuccess || fr < need + ((size_t) 384 << 20)) {
++                (void) cudaGetLastError();
++                std::fprintf(stderr, "strata prefill: staged prefetch off: %zu MiB of VRAM free, its %d buffers need %zu MiB beside 384 MiB\n", fr >> 20, want, need >> 20);
++                return false;
++            }
++            void* p = nullptr;
++            if (cudaMalloc(&p, need) != cudaSuccess) { (void) cudaGetLastError(); return false; }
++            bool ok = cudaEventCreateWithFlags(&m.pf_free, cudaEventDisableTiming) == cudaSuccess;
++            for (int i = 0; ok && i < m.n_copy; ++i) ok = cudaEventCreateWithFlags(&m.pf_done[i], cudaEventDisableTiming) == cudaSuccess;
++            if (!ok) { (void) cudaGetLastError(); (void) cudaFree(p); return false; }
++            m.pf_base = (uint8_t*) p;
++            m.pf_cap = want;
++            m.pf_slot_of.assign((size_t) m.g->n_expert, -1);
++            std::fprintf(stderr, "strata prefill: staged prefetch: a short prompt copies up to %d of each layer's likeliest experts that are not in VRAM while the layer's "
++                                 "dense part runs (%zu MiB of VRAM; answers can differ slightly, as with the CPU share; STRATA_GFX906_PREFETCH=0 turns it off)\n", want, need >> 20);
++            return true;
++        };
++        // layer ln's likeliest experts that are not in VRAM go up behind what the copy streams hold; wait_free: the buffers are read by
++        // launches the compute stream already has (m.pf_free marks their end)
++        auto pf_issue = [&](int64_t ln, bool wait_free) {
++            m.pf_n = 0;
++            m.pf_layer = -1;
++            if (ln < 0 || ln >= g.n_layers || !pf_ready()) return;
++            std::fill(m.pf_slot_of.begin(), m.pf_slot_of.end(), -1);
++            const std::vector<int32_t>& rk = g_rank_by_layer[(size_t) ln];
++            int n = 0;
++            for (size_t r = 0; r < rk.size() && n < m.pf_cap; ++r) {
++                const int32_t e = rk[r];
++                if (m.host_res[(size_t) ln * m.g->n_expert + e] >= 0 || !m.src->pinned(ln, e)) continue;
++                const uint8_t* b = m.src->blob_stable(ln, e);
++                if (b == nullptr) continue;
++#if defined(STRATA_HAVE_Q4S)
++                const size_t bytes = (size_t) lay0.blob_bytes(ln, e);
++#else
++                const size_t bytes = (size_t) lay0.blob_bytes(ln);
++#endif
++                const cudaStream_t cst = m.copies[n % m.n_copy];
++                if (wait_free && n < m.n_copy) cudaStreamWaitEvent(cst, m.pf_free, 0);
++                cudaMemcpyAsync(m.pf_base + (size_t) n * (size_t) MAXBLOB(), b, bytes, cudaMemcpyHostToDevice, cst);
++                m.pf_slot_of[(size_t) e] = n;
++                ++n;
++            }
++            m.pf_streams = std::min(n, m.n_copy);
++            for (int s = 0; s < m.pf_streams; ++s) cudaEventRecord(m.pf_done[s], m.copies[s]);
++            m.pf_n = n;
++            m.pf_layer = n > 0 ? ln : -1;
++            m.pf_issued += n;
++        };
+         if (ps_on) {
+             int pd = 0;
+             cudaGetDevice(&pd);
+@@ -5452,6 +5546,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+             p_issue_until((size_t) m.pp->RP);
+             cudaSetDevice(pd);
+         }
++        if (!stream_all) pf_issue(LB, m.pf_free_rec);   // the staged prefetch of the chunk's first layer
+         host_setup_ms += ms_since(tsetup);
+         bool normed = false;   // F-2: the previous half's write already normed R for this half (grs, xn16)
+         bool inj_ready = false;   // K9-C2: the previous half's write already computed this half's inj into inj_cur
+@@ -6752,6 +6847,8 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                             if (!m.pp->ps_flag.empty() && m.pp->ps_flag[i]) return true;
+                             return m.pp->peer != nullptr && m.pp->peer->has(l, e);
+                         };
++                        // the staged prefetch holds this layer's experts pf_slot_of names: the GPU reads them there, as if resident
++                        const bool pf_here = !stream_all && m.pf_n > 0 && m.pf_layer == l;
+                         if (cpu_maybe) {
+                             std::vector<std::pair<int32_t, int32_t>> cand;   // (tokens, expert)
+                             int64_t nstream = 0;
+@@ -6760,6 +6857,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                                 if (c == 0 || (m.host_res && m.cache && m.host_res[(size_t) l * m.g->n_expert + e] >= 0))
+                                     continue;
+                                 if (peer_takes(e)) continue;
++                                if (pf_here && m.pf_slot_of[(size_t) e] >= 0) continue;   // prefetched: not the CPU's, and not streamed again
+                                 ++nstream;
+                                 // a blob the CPU reads from RAM: page-locked, or any other that is not assembled into a
+ #if defined(STRATA_HAVE_Q4S)
+@@ -7948,6 +8046,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                             const int32_t e = order[j];
+                             const bool resident = m.host_res && m.cache && m.host_res[(size_t) l * m.g->n_expert + e] >= 0;
+                             if (resident) return true;
++                            if (pf_here && m.pf_slot_of[(size_t) e] >= 0) return true;   // prefetched: no staging slot
+                             const int sl = stage_next;
+                             stage_next = (stage_next + 1) % stage_n;
+                             const cudaStream_t cst = m.copies[stage_issued % m.n_copy];
+@@ -8494,6 +8593,10 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                             const bool stream_ahead = stream_ahead_enabled();
+                             const size_t lookahead = group_resident ? (size_t) (STAGE_GRP - MMQ_GROUP - 1) : STAGE - 1;
+                             const size_t max_pending = group_resident ? (size_t) (STAGE_GRP - MMQ_GROUP) : (size_t) STAGE;
++                            if (pf_here) {   // the layer's prefetched blobs are in before its first group reads them
++                                pt.mark(kPfWaitCopy, cs);
++                                for (int s = 0; s < m.pf_streams; ++s) cudaStreamWaitEvent(m.cs, m.pf_done[s], 0);
++                            }
+                             for (size_t j = 0; j < order.size(); ++j) {
+                                 // Resident experts occupy no staging slot. Keep max_pending actual transfers ahead,
+                                 // rather than positions in the mixed resident/streamed order; when grouped, do not
+@@ -8510,7 +8613,12 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                                     ++staged;
+                                 }
+                                 const int32_t e = order[j];
+-                                if (stage_of[j] < 0) {
++                                if (stage_of[j] < 0 && pf_here && m.pf_slot_of[(size_t) e] >= 0) {   // prefetched: read where the prefetch put it
++                                    ++stats_.experts_streamed;
++                                    ++stats_.experts_dma;
++                                    ++m.pf_hits;
++                                    if (!compute(j, m.pf_base + (size_t) m.pf_slot_of[(size_t) e] * (size_t) MAXBLOB(), -1, -1)) return false;
++                                } else if (stage_of[j] < 0) {
+                                     ++stats_.experts_resident;
+                                     if (!compute(j, m.cache->device_slot(m.host_res[(size_t) l * m.g->n_expert + e]), -1,
+                                                  m.host_res[(size_t) l * m.g->n_expert + e])) return false;
+@@ -8523,6 +8631,13 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                                     --pending;   // compute recorded the slot's release event before any reuse
+                                 }
+                             }
++                            // the staged prefetch: every group of this layer is launched, so its buffers are free once those are done, and the
++                            // next layer's likeliest experts go up while that layer's dense part runs
++                            if (pf_ready()) {
++                                cudaEventRecord(m.pf_free, m.cs);
++                                m.pf_free_rec = true;
++                                pf_issue(l + 1 < LE ? l + 1 : g.n_layers, true);
++                            }
+                         } else {
+                             // the streamed walk: this layer's entries [k, kend) in id order; an entry the routing did not
+                             // pick only gives its slot back
+@@ -9014,6 +9129,10 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+             hand_buf_ ^= 1;
+             continue;   // the last stage reports the chunk (on_chunk)
+         }
++        if (pt.on && m.pf_issued > 0) {
++            std::fprintf(stderr, "strata prefill timing: staged prefetch: %lld of %lld prefetched experts were routed\n", (long long) m.pf_hits, (long long) m.pf_issued);
++            m.pf_hits = m.pf_issued = 0;
++        }
+         if (i8_count_on()) {   // STRATA_I8_COUNT=1: this chunk's entries by path (the counters restart for the next chunk)
+             I8Count& c = i8_count();
+             std::fprintf(stderr, "strata i8-count: chunk of %lld tokens: %lld layers reached the group walk, %lld on native_expert_i8; routed entries %lld, on native_expert_i8 %lld (%.2f %%), "
+diff --git a/engine/src/program/generate.cpp b/engine/src/program/generate.cpp
+index 9f06c01b5..42043f5c4 100644
+--- a/engine/src/program/generate.cpp
++++ b/engine/src/program/generate.cpp
+@@ -7384,6 +7384,7 @@ int main(int argc, char** argv) {
+         }
+         std::fprintf(stderr, "strata generate: profile %s: %zu ranked pairs, built for %lld slots\n",
+                      o.expert_profile.c_str(), profile.size(), (long long) pslots);
++        strata::prefill::Prefill::set_expert_ranking(profile, g.n_layers, g.n_expert);   // gfx906: the staged prefetch's order
+     }
+     // #477: the whole ranking as loaded, the prior of --expert-profile-save's order (a layer split keeps only
+     // CUDA0's pairs in `profile` below).  Empty without --expert-profile-save.
+-- 
+2.53.0
+

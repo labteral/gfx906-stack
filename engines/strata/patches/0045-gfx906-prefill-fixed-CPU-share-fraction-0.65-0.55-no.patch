@@ -1,0 +1,34 @@
+From 5a6ac34a0bc1c5551fb06207cc807131d36f4c80 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 15:51:22 +0000
+Subject: [PATCH 8/8] gfx906 prefill: fixed CPU-share fraction 0.65 -> 0.55
+ (not bitwise; STRATA_GFX906_SHARE_FIXED)
+
+With the experts on three copy streams the GPU side of a short prompt is ~2.6x faster per streamed expert and the
+CPU's 0.65 of them became the wait ('combine' 74 -> 268 ms at 512 tokens).
+
+Radeon VII server, Flash-Next Q2_0, 512 tokens after a 4K request: 344 (0.65) / 349 (0.6) / 392 (0.55) / 379 (0.5)
+/ 369 (0.45) tok/s; bench 2048 tokens 594 (0.65) -> 872 (0.55), 1024 tokens 665.
+---
+ engine/src/prefill/prefill.cpp | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/engine/src/prefill/prefill.cpp b/engine/src/prefill/prefill.cpp
+index 56b2b27ba..dee0e0ce9 100644
+--- a/engine/src/prefill/prefill.cpp
++++ b/engine/src/prefill/prefill.cpp
+@@ -4242,7 +4242,10 @@ void Prefill::arm_cpu_share(bool applies, bool by_default) {
+         // 260, 0.85 188 tok/s.  STRATA_GFX906_SHARE_FIXED=auto keeps the measured balance; a number sets another fraction.
+         if (g_share_fixed < 0.0) {
+             const char* f = std::getenv("STRATA_GFX906_SHARE_FIXED");
+-            if (f == nullptr) g_share_fixed = 0.65;
++            // 0.55 since the experts go up on three copy streams (the GPU side of a short prompt is ~2.6x faster per streamed expert, so the
++            // CPU's 0.65 became the wait): Radeon VII, Flash-Next Q2_0 server, 512 tokens 344 (0.65) / 349 (0.6) / 392 (0.55) / 379 (0.5) / 369 (0.45)
++            // tok/s; bench 2,048 tokens 594 (0.65) / 783 (0.5) / 785 (0.35).
++            if (f == nullptr) g_share_fixed = 0.55;
+             else if (std::strcmp(f, "auto") != 0) g_share_fixed = std::clamp(std::atof(f), 0.0, 1.0);
+         }
+         std::fprintf(stderr, "prefill: the CPU share is ON by default for prompt chunks up to %lld tokens on this gfx906 card (the idle CPU "
+-- 
+2.53.0
+

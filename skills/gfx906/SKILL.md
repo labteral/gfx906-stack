@@ -72,6 +72,6 @@ Do not spend time on: hugepages, `power_dpm_force_performance_level=high` or `pr
 
 ## 4. Report honestly
 
-- Say what the hardware cannot do: no matrix cores, so prefill stays behind NVIDIA cards with tensor cores (Flash-Next prefill is ~0.88x of an RTX 3060 at 4K-32K); decode is where gfx906 wins (1 TB/s HBM2).
+- Say what the hardware cannot do: no matrix cores, so prompt processing stays far behind an RTX 3090 (it passes an RTX 3060 only on longer prompts), and models that need more than 16 GB depend on the CPU; decode is where gfx906 wins (1 TB/s HBM2).
 - Quote measured numbers with method, repetitions and ranges; label anything not measured.
 - Never change host settings, power limits or services persistently without the user's permission; revert sysfs knobs after experiments.

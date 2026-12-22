@@ -1,0 +1,42 @@
+From c135fdb7229f8bd9ec935dd4392c4062595b4602 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 15:51:21 +0000
+Subject: [PATCH 1/8] gfx906 prefill: int8 expert groups are no longer launched
+ early by unrouted stream entries (STRATA_I8_DEFER on by default; bitwise)
+
+An entry of the expert stream that the routing did not pick launched the open int8 group at once, so a layer's
+~510 routed experts went out as ~84 launch pairs instead of ~27, each with too few workgroups for the 60 CUs.
+gfx906 builds now take STRATA_I8_DEFER (the existing opt-in) unless it is set to 0.
+
+Radeon VII, Flash-Next Q2_0, bench mode, engine line: 4K prompt 856 -> 922 tok/s (expert phase 2036 -> 1662 ms),
+16K in 8192-token chunks 993 -> 1032 tok/s.  Single-RTX-3060 protocol (timing on): 4K 817 -> 875, 32K 932 -> 975.
+Same output tokens; teacher-forced window hashes after a 4K and a 16K prompt equal with it on and off.
+---
+ engine/src/prefill/prefill.cpp | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/engine/src/prefill/prefill.cpp b/engine/src/prefill/prefill.cpp
+index 59bfd5a29..4fcfe4c3a 100644
+--- a/engine/src/prefill/prefill.cpp
++++ b/engine/src/prefill/prefill.cpp
+@@ -8469,7 +8469,16 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                             // walk's `gg_nslots == 0 -> give_back(consumed)` then hands back everything up to here), so no slot of the open group
+                             // can be refilled before it is read.  The stager is held back by those entries meanwhile: when the entries not yet
+                             // handed back plus a full group would come near the ring, the early launch is kept.
+-                            static const bool i8_defer = [] { const char* v = std::getenv("STRATA_I8_DEFER"); return v != nullptr && v[0] == '1'; }();
++                            // gfx906 builds: ON unless STRATA_I8_DEFER=0.  Radeon VII, Flash-Next Q2_0, 4K prompt: the early launches cut a layer's 512 experts into
++                            // ~84 launch pairs instead of ~27, too few workgroups each to fill the 60 CUs: expert phase 2036 -> 1662 ms, same output.
++                            static const bool i8_defer = [] {
++                                const char* v = std::getenv("STRATA_I8_DEFER");
++#if defined(STRATA_HIP_GFX906)
++                                return v == nullptr || v[0] != '0';
++#else
++                                return v != nullptr && v[0] == '1';
++#endif
++                            }();
+                             auto release_to = [&](int32_t e_stop) {
+                                 while (k < kend && seq[k].e < e_stop) {
+                                     const bool defer = i8_defer && i8_l && gg_nslots > 0 &&
+-- 
+2.53.0
+

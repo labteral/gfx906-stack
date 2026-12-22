@@ -8,6 +8,7 @@
 | Own prefill GEMM: W8A8 `v_dot4` at two waves per SIMD + tiled QSA attention (patches 0027-0032, 0035) | prefill +34-41 % at 4K-32K, 38 TOPS | not bitwise; switches restore FP16 or rocBLAS |
 | int8 expert prefill paths (0017, 0018) | short-prompt prefill 2.2-2.6x | not bitwise; switches |
 | `--prefill auto:16384` | 32K prompt 426 -> 764 tok/s | chunk size changes rounding slightly |
+| Prompt scheduling: grouped int8 launches, three HIP copy streams, four-lane GDN, W8A8 split over K, threaded parking (0038-0043) | Flash-Next prompt 278 / 832 / 942 -> 393 / 1002 / 1087 tok/s at 512 / 4K / 32K together with 0044 and 0045 | bitwise except 0044 and 0045; one HIP stream moves 1.35 MB blobs at only 6.9 GB/s |
 | Prefill CPU share (0019, 0020) | 512-token prompts 1.5x on CPU-offloaded models | fixed fraction 0.65 for reproducibility |
 | MMVQ two rows per wavefront (0004) | decode +7 % | avoids a gfx906 pathology with thousands of one-row wavefronts |
 | Compute-capability-9.0 defaults table on gfx906 (0006, 0007) | decode +6 % | each switch checked bitwise |
@@ -34,4 +35,4 @@
 
 - Decode: the expert kernels run at 18-27 % of HBM bandwidth and are instruction-bound; a per-format rewrite that decodes a 32-weight sub-block per lane from 16-byte loads, sharing grid lookups across columns under 64 VGPRs, is the next idea.
 - Multi-user batch windows cost ~4.6 ms per row: expert weights are not reused across rows that hit the same expert.
-- Prefill: Flash-Next at 512 tokens is 0.53x of an RTX 3060 (expert streaming over PCIe 3.0); 4K-32K is 0.88x. llama.cpp HIP prefill trails Vulkan on dense Q4_K/Q2_K MMQ and the gated-delta-net recurrence.
+- Prefill: Flash-Next at 512 tokens is 0.94x of an RTX 3060; 4K and 32K are 1.14x and 1.11x. llama.cpp HIP prefill trails Vulkan on dense Q4_K/Q2_K MMQ and the gated-delta-net recurrence.

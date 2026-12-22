@@ -1,0 +1,446 @@
+From afcfa55ee1da2a467f6ad27aa8e1bc9a74a2bb35 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 15:51:21 +0000
+Subject: [PATCH 2/8] gfx906 prefill: streamed experts go up on three copy
+ streams (STRATA_PREFILL_COPY_STREAMS; bitwise)
+
+One HIP stream carries a 1.35 MB expert blob every ~196 us (6.9 GB/s: ~105 us on the PCIe 3.0 link and ~90 us
+before the stream's next copy starts); two streams reach 9.85 GB/s, three or four 12.4 GB/s
+(engine/bench/gfx906_copybench.hip, pinned arena, Radeon VII).  The expert stream of long chunks, its routed form
+and the staging ring of short chunks issue their copies round-robin on STRATA_PREFILL_COPY_STREAMS streams (3 on
+gfx906 builds, 1 elsewhere = the walk as it was); a group waits for its latest slot on each stream.  One stream
+with STRATA_PREFILL_COPY_EVENT_EVERY / STRATA_PREFILL_COPY_WAIT_DEDUPE.
+
+Flash-Next Q2_0, bench mode with the deferred groups and the four-lane GDN kernel: 4K prompt 910 -> 941 tok/s
+('wait copy' 153 -> 19 ms); 512 tokens: 'wait copy' 281 -> 36 ms (the CPU share then becomes the wait, see the
+share commit).  Same copies into the same slots: same output tokens and teacher-forced window hashes.
+---
+ engine/bench/gfx906_copybench.hip |  78 +++++++++++++++++
+ engine/src/prefill/prefill.cpp    | 137 +++++++++++++++++++++++-------
+ 2 files changed, 183 insertions(+), 32 deletions(-)
+ create mode 100644 engine/bench/gfx906_copybench.hip
+
+diff --git a/engine/bench/gfx906_copybench.hip b/engine/bench/gfx906_copybench.hip
+new file mode 100644
+index 000000000..6ee1a9f62
+--- /dev/null
++++ b/engine/bench/gfx906_copybench.hip
+@@ -0,0 +1,78 @@
++// copybench.hip - host->device copy rate of expert-sized blobs on gfx906 (how Strata streams and refills experts):
++// one async copy per blob from a registered host arena, on 1..4 streams, against one large copy.
++#include <hip/hip_runtime.h>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <vector>
++#include <sys/mman.h>
++using Clock = std::chrono::steady_clock;
++static double ms_since(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
++int main(int argc, char** argv) {
++    const size_t blob = argc > 1 ? strtoull(argv[1], 0, 10) : 1353728;   // Flash-Next Q2_0 expert blob (rounded to 4 KiB)
++    const size_t total = (size_t) 2 << 30;
++    const size_t arena_bytes = (size_t) 6 << 30;
++    uint8_t* arena = (uint8_t*) mmap(nullptr, arena_bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++    for (size_t i = 0; i < arena_bytes; i += 4096) arena[i] = (uint8_t) (i >> 12);
++    const bool reg = hipHostRegister(arena, arena_bytes, hipHostRegisterPortable) == hipSuccess;
++    printf("arena %zu MiB, hipHostRegister %s\n", arena_bytes >> 20, reg ? "ok" : "FAILED");
++    uint8_t* dev = nullptr;
++    if (hipMalloc(&dev, total) != hipSuccess) { printf("hipMalloc failed\n"); return 1; }
++    hipStream_t st[8];
++    for (auto& s : st) hipStreamCreate(&s);
++    hipEvent_t ev[512];
++    for (auto& e : ev) hipEventCreate(&e);
++    srand(1);
++    auto run = [&](const char* name, size_t b, int ns, bool events, bool dflt) {
++        const size_t n = total / b;
++        std::vector<size_t> off(n);
++        for (size_t i = 0; i < n; ++i) off[i] = ((size_t) rand() % ((arena_bytes - b) / 4096)) * 4096;
++        double best = 1e30, issue_best = 0;
++        for (int rep = 0; rep < 3; ++rep) {
++            hipDeviceSynchronize();
++            const auto t0 = Clock::now();
++            for (size_t i = 0; i < n; ++i) {
++                hipStream_t s = dflt ? (hipStream_t) 0 : st[i % (size_t) ns];
++                hipMemcpyAsync(dev + i * b, arena + off[i], b, hipMemcpyHostToDevice, s);
++                if (events) hipEventRecord(ev[i % 512], s);
++            }
++            const double iss = ms_since(t0);
++            if (dflt) hipStreamSynchronize(0);
++            else for (int k = 0; k < ns; ++k) hipStreamSynchronize(st[k]);
++            const double ms = ms_since(t0);
++            if (ms < best) { best = ms; issue_best = iss; }
++        }
++        printf("%-44s %6zu copies of %8zu B: %8.1f ms (issue %7.1f ms)  %6.2f GB/s  %6.1f us/copy\n", name, n, b, best, issue_best,
++               (double) (n * b) / 1e9 / (best / 1e3), best * 1e3 / (double) n);
++        fflush(stdout);
++    };
++    run("one copy of 2 GiB, 1 stream", total, 1, false, false);
++    run("256 MiB copies, 1 stream", (size_t) 256 << 20, 1, false, false);
++    run("16 MiB copies, 1 stream", (size_t) 16 << 20, 1, false, false);
++    run("4 MiB copies, 1 stream", (size_t) 4 << 20, 1, false, false);
++    run("blob copies, default stream (refill)", blob, 1, false, true);
++    run("blob copies, 1 stream", blob, 1, false, false);
++    run("blob copies, 1 stream + event per copy", blob, 1, true, false);
++    run("blob copies, 2 streams", blob, 2, false, false);
++    run("blob copies, 3 streams", blob, 3, false, false);
++    run("blob copies, 4 streams", blob, 4, false, false);
++    run("blob copies, 8 streams", blob, 8, false, false);
++    run("2x blob copies, 1 stream", 2 * blob, 1, false, false);
++    run("4x blob copies, 1 stream", 4 * blob, 1, false, false);
++    run("blob/2 copies, 1 stream", blob / 2 / 4096 * 4096, 1, false, false);
++    // unregistered source
++    uint8_t* plain = (uint8_t*) malloc((size_t) 1 << 30);
++    memset(plain, 1, (size_t) 1 << 30);
++    {
++        const size_t n = ((size_t) 1 << 30) / blob;
++        hipDeviceSynchronize();
++        const auto t0 = Clock::now();
++        for (size_t i = 0; i < n; ++i) hipMemcpyAsync(dev + i * blob, plain + i * blob, blob, hipMemcpyHostToDevice, st[0]);
++        hipStreamSynchronize(st[0]);
++        const double ms = ms_since(t0);
++        printf("%-44s %6zu copies of %8zu B: %8.1f ms  %6.2f GB/s  %6.1f us/copy\n", "blob copies from pageable memory, 1 stream", n, blob, ms,
++               (double) (n * blob) / 1e9 / (ms / 1e3), ms * 1e3 / (double) n);
++    }
++    return 0;
++}
+diff --git a/engine/src/prefill/prefill.cpp b/engine/src/prefill/prefill.cpp
+index 4fcfe4c3a..884593fd9 100644
+--- a/engine/src/prefill/prefill.cpp
++++ b/engine/src/prefill/prefill.cpp
+@@ -406,6 +406,24 @@ inline bool stager_sleep() {
+     return v;
+ }
+ constexpr int RING_MAX = 1024;          // the arrays; the ring itself is ring_slots(), at most ring_cap()
++// STRATA_PREFILL_COPY_STREAMS=N (1..4): the copy streams the prompt path's streamed experts go up on, round-robin.  One HIP stream
++// carries a 1.35 MB expert blob every ~196 us on a Radeon VII (6.9 GB/s: ~105 us on the PCIe 3.0 link, ~90 us before the next copy of
++// the stream starts); three streams keep the link busy (12.4 GB/s; bench: copybench).  gfx906 builds: 3 by default; 1 elsewhere (the
++// walk as it was).  The same copies into the same slots: the same bytes.
++constexpr int kCopyStreamsMax = 4;
++inline int copy_streams_env() {
++    static const int n = [] {
++        const char* v = std::getenv("STRATA_PREFILL_COPY_STREAMS");
++#if defined(STRATA_HIP_GFX906)
++        const int d = 3;
++#else
++        const int d = 1;
++#endif
++        const int x = v != nullptr && v[0] != '\0' ? std::atoi(v) : d;
++        return x < 1 ? 1 : x > kCopyStreamsMax ? kCopyStreamsMax : x;
++    }();
++    return n;
++}
+ // The chunk size from which every expert streams: 1024 since 0.1.30 (was 2048).  Measured on the 5070, Q2_0 / IQ2_XS,
+ // fixed cache: 1,500-token prompts 621 -> 785 / 612 -> 735 tok/s, 2,000 727 -> 934 / 712 -> 892, 4,000 (its last
+ // chunk) 779 -> 912 / 766 -> 844, the same output.  Below ~1,000 tokens the output changed on Q2_0 (a smaller chunk
+@@ -1633,6 +1651,18 @@ struct Prefill::Impl {
+     int64_t T = 0, T_max = 0;
+     bool borrowed = false, borrow_spill = false;
+     cudaStream_t cs = nullptr, copy = nullptr;
++    // the expert copy streams (copy_streams_env): copies[0] is `copy`; copy_of: the stream a ring slot's last copy went on
++    cudaStream_t copies[kCopyStreamsMax] = {};
++    int n_copy = 1;
++    uint8_t copy_of[RING_MAX] = {};
++    cudaError_t sync_copy_streams() {   // every copy stream is idle; the first error, if any
++        cudaError_t r = copy ? cudaStreamSynchronize(copy) : cudaSuccess;
++        for (int i = 1; i < n_copy; ++i) {
++            const cudaError_t e = cudaStreamSynchronize(copies[i]);
++            if (r == cudaSuccess) r = e;
++        }
++        return r;
++    }
+     Gemm gemm;
+     std::vector<void*> owned;
+     // chunk buffers
+@@ -1956,6 +1986,8 @@ void Prefill::release() {
+     }
+     if (impl_->p2p_ev) cudaEventDestroy(impl_->p2p_ev);
+     if (impl_->copy) cudaStreamDestroy(impl_->copy);
++    for (int i = 1; i < impl_->n_copy; ++i)
++        if (impl_->copies[i]) cudaStreamDestroy(impl_->copies[i]);
+     if (impl_->fr_xq) cudaFree(impl_->fr_xq);
+     if (impl_->fr_rec) cudaFree(impl_->fr_rec);
+     if (impl_->fr_scr) cudaFree(impl_->fr_scr);
+@@ -2720,6 +2752,12 @@ bool Prefill::init(const core::WeightTable& wt, const core::ModelGeometry& g, co
+         m.tok_up.init((size_t) chunk);
+     }
+     if (cudaStreamCreateWithFlags(&m.copy, cudaStreamNonBlocking) != cudaSuccess) { err = "prefill: copy stream"; return false; }
++    m.copies[0] = m.copy;
++    m.n_copy = 1;
++    for (int i = 1; i < copy_streams_env(); ++i) {   // a stream that cannot be made leaves the walk on those it has
++        if (cudaStreamCreateWithFlags(&m.copies[i], cudaStreamNonBlocking) != cudaSuccess) { (void) cudaGetLastError(); m.copies[i] = nullptr; break; }
++        m.n_copy = i + 1;
++    }
+     const size_t T = (size_t) chunk;
+     m.T_max = chunk;
+     m.borrowed = borrow != nullptr;
+@@ -3202,7 +3240,7 @@ bool Prefill::relayout(int64_t chunk, void* borrow, uint64_t borrow_bytes, std::
+         err = "prefill: relayout needs borrowed buffers and a chunk of at most " + std::to_string(m.T_max);
+         return false;
+     }
+-    if (cudaStreamSynchronize(m.cs) != cudaSuccess || cudaStreamSynchronize(m.copy) != cudaSuccess ||
++    if (cudaStreamSynchronize(m.cs) != cudaSuccess || m.sync_copy_streams() != cudaSuccess ||
+         (m.kv_copy && cudaStreamSynchronize(m.kv_copy) != cudaSuccess)) {
+         err = "prefill: relayout: the stream failed";
+         return false;
+@@ -3250,7 +3288,7 @@ void Prefill::set_ring_room_active(bool on) {
+ bool Prefill::idle(std::string& err) {
+     Impl& m = *impl_;
+     if ((m.cs && cudaStreamSynchronize(m.cs) != cudaSuccess) ||
+-        (m.copy && cudaStreamSynchronize(m.copy) != cudaSuccess) ||
++        (m.copy && m.sync_copy_streams() != cudaSuccess) ||
+         (m.kv_copy && cudaStreamSynchronize(m.kv_copy) != cudaSuccess)) {
+         (void) cudaGetLastError();
+         err = "prefill: the prompt path's streams failed";
+@@ -5144,27 +5182,41 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+             Stager* st;
+             ~StagerDone() { if (st) st->finish(); }
+         } chunk_stager_done{stream_all ? m.stager.get() : nullptr};
++        // the copy streams of this chunk's expert stream: entry idx goes up on stream idx % ncs.  One stream with the sparse copy events or
++        // the wait dedupe (STRATA_PREFILL_COPY_EVENT_EVERY / STRATA_PREFILL_COPY_WAIT_DEDUPE), which take "the copy stream is in order" as one stream.
++        static const bool one_copy_stream_env = [] {
++            const char* a = std::getenv("STRATA_PREFILL_COPY_EVENT_EVERY");
++            const char* b = std::getenv("STRATA_PREFILL_COPY_WAIT_DEDUPE");
++            return (a != nullptr && std::atoi(a) > 1) || (b != nullptr && std::atoi(b) != 0);
++        }();
++        const int ncs = one_copy_stream_env ? 1 : m.n_copy;
++        auto copy_stream_of = [&](size_t idx, int sl) -> cudaStream_t {
++            const int ci = (int) (idx % (size_t) ncs);
++            m.copy_of[sl] = (uint8_t) ci;
++            return m.copies[ci];
++        };
+         auto issue_until = [&](size_t limit) {
+             limit = std::min(limit, seq.size());
+             while (issued < limit) {
+                 const StreamEntry& en = seq[issued];
+                 const int sl = (int) (issued % (size_t) m.ring);
++                const cudaStream_t cst = copy_stream_of(issued, sl);
+                 const auto th = Clock::now();
+ #if defined(STRATA_HAVE_Q4S)
+                 const size_t bytes = (size_t) lay0.blob_bytes(en.l, en.e);
+ #else
+                 const size_t bytes = (size_t) lay0.blob_bytes(en.l);
+ #endif
+-                if (m.stage_live[sl]) cudaStreamWaitEvent(m.copy, m.used[m.used_of[sl]], 0);
++                if (m.stage_live[sl]) cudaStreamWaitEvent(cst, m.used[m.used_of[sl]], 0);
+                 if (en.job < 0) {
+-                    cudaMemcpyAsync(m.stage_dev[sl], en.blob, bytes, cudaMemcpyHostToDevice, m.copy);
++                    cudaMemcpyAsync(m.stage_dev[sl], en.blob, bytes, cudaMemcpyHostToDevice, cst);
+                     ++stats_.experts_dma;
+                 } else {
+                     const uint8_t* hb = m.stager->wait(en.job);
+-                    cudaMemcpyAsync(m.stage_dev[sl], hb, bytes, cudaMemcpyHostToDevice, m.copy);
+-                    m.stager->issued_one(en.job, m.copy);
++                    cudaMemcpyAsync(m.stage_dev[sl], hb, bytes, cudaMemcpyHostToDevice, cst);
++                    m.stager->issued_one(en.job, cst);
+                 }
+-                cudaEventRecord(m.copied[sl], m.copy);
++                cudaEventRecord(m.copied[sl], cst);
+                 m.stage_live[sl] = true;
+                 stats_.ms_experts_host += ms_since(th);
+                 ++stats_.experts_streamed;
+@@ -5265,22 +5317,23 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                         [](const StreamEntry& en) { return en.job < 0; },
+                         [&](size_t idx, int sl) {   // the copy of the loop below, unchanged
+                             const StreamEntry& en = seq[idx];
++                            const cudaStream_t cst = copy_stream_of(idx, sl);
+                             const auto th = Clock::now();
+ #if defined(STRATA_HAVE_Q4S)
+                             const size_t bytes = (size_t) lay0.blob_bytes(en.l, en.e);
+ #else
+                             const size_t bytes = (size_t) lay0.blob_bytes(en.l);
+ #endif
+-                            if (m.stage_live[sl]) cudaStreamWaitEvent(m.copy, m.used[m.used_of[sl]], 0);
++                            if (m.stage_live[sl]) cudaStreamWaitEvent(cst, m.used[m.used_of[sl]], 0);
+                             if (en.job < 0) {
+-                                cudaMemcpyAsync(m.stage_dev[sl], en.blob, bytes, cudaMemcpyHostToDevice, m.copy);
++                                cudaMemcpyAsync(m.stage_dev[sl], en.blob, bytes, cudaMemcpyHostToDevice, cst);
+                                 ++iss_dma;
+                             } else {
+                                 const uint8_t* hb = m.stager->wait(en.job);
+-                                cudaMemcpyAsync(m.stage_dev[sl], hb, bytes, cudaMemcpyHostToDevice, m.copy);
+-                                m.stager->issued_one(en.job, m.copy);
++                                cudaMemcpyAsync(m.stage_dev[sl], hb, bytes, cudaMemcpyHostToDevice, cst);
++                                m.stager->issued_one(en.job, cst);
+                             }
+-                            cudaEventRecord(m.copied[sl], m.copy);
++                            cudaEventRecord(m.copied[sl], cst);
+                             m.stage_live[sl] = true;
+                             iss_ms += ms_since(th);
+                             ++iss_streamed;
+@@ -5307,6 +5360,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                     }
+                     const StreamEntry& en = seq[idx];
+                     const int sl = (int) (idx % (size_t) m.ring);
++                    const cudaStream_t cst = copy_stream_of(idx, sl);
+                     const auto th = Clock::now();
+ #if defined(STRATA_HAVE_Q4S)
+                     const size_t bytes = (size_t) lay0.blob_bytes(en.l, en.e);
+@@ -5323,7 +5377,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                         if (copy_wait_dedupe && strata::prefill::copy_wait_dedupe_ok(idx, m.ring, MMQ_GROUP, rel, prev_rel)) {
+                             ++iss_dedup;
+                         } else {
+-                            cudaStreamWaitEvent(m.copy, m.used[rel], 0);
++                            cudaStreamWaitEvent(cst, m.used[rel], 0);
+                             ++iss_waits;
+                         }
+                         prev_rel = rel;
+@@ -5331,15 +5385,15 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                         prev_rel = -1;
+                     }
+                     if (en.job < 0) {
+-                        cudaMemcpyAsync(m.stage_dev[sl], en.blob, bytes, cudaMemcpyHostToDevice, m.copy);
++                        cudaMemcpyAsync(m.stage_dev[sl], en.blob, bytes, cudaMemcpyHostToDevice, cst);
+                         ++iss_dma;
+                     } else {
+                         cover(idx);   // the stager may make the issuer wait
+                         const uint8_t* hb = m.stager->wait(en.job);
+-                        cudaMemcpyAsync(m.stage_dev[sl], hb, bytes, cudaMemcpyHostToDevice, m.copy);
+-                        m.stager->issued_one(en.job, m.copy);
++                        cudaMemcpyAsync(m.stage_dev[sl], hb, bytes, cudaMemcpyHostToDevice, cst);
++                        m.stager->issued_one(en.job, cst);
+                     }
+-                    if (!sparse_copied) cudaEventRecord(m.copied[sl], m.copy);
++                    if (!sparse_copied) cudaEventRecord(m.copied[sl], cst);
+                     else if (strata::prefill::copy_event_due(idx, seq.size(), copy_event_every)) record(idx);
+                     m.stage_live[sl] = true;
+                     iss_ms += ms_since(th);
+@@ -5377,6 +5431,20 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+             if (threaded_issue) a_consumed.store(upto, std::memory_order_release);
+             else issue_until(upto + (size_t) m.ring);
+         };
++        // the compute stream waits for a group's streamed blobs (their entries and ring slots, in issue order): each copy stream is in order,
++        // so the group's latest slot on a stream covers its earlier ones there (one stream: the last slot, as before)
++        auto wait_group_copied = [&](const size_t* ents, const int* slots, int n) {
++            if (n <= 0) return;
++            const int nst = stream_all ? ncs : m.n_copy;
++            if (nst <= 1) { wait_copied(ents[n - 1], (size_t) slots[n - 1]); return; }
++            unsigned seen = 0;
++            for (int i = n - 1; i >= 0 && seen != (1u << nst) - 1u; --i) {
++                const unsigned b = 1u << (stream_all ? (unsigned) (ents[i] % (size_t) nst) : (unsigned) m.copy_of[slots[i]]);
++                if (seen & b) continue;
++                seen |= b;
++                cudaStreamWaitEvent(m.cs, m.copied[slots[i]], 0);
++            }
++        };
+         if (ps_on) {
+             int pd = 0;
+             cudaGetDevice(&pd);
+@@ -5397,7 +5465,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+             if (!step_sync) return;
+             core::progress_at(what, layer, p0);
+             const auto ts = Clock::now();
+-            const cudaError_t a = cudaStreamSynchronize(m.cs), b = cudaStreamSynchronize(m.copy);
++            const cudaError_t a = cudaStreamSynchronize(m.cs), b = m.sync_copy_streams();
+             const double ms = ms_since(ts);
+             if (ms > 250.0 || a != cudaSuccess || b != cudaSuccess)
+                 std::fprintf(stderr, "strata pf-step: chunk from token %lld, layer %lld: %s took %.0f ms (%s / %s)\n",
+@@ -6454,7 +6522,8 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                                 // one copy stream, in order: the batch's last blob covers the others
+                                 pt.mark(kPfWaitCopy, cs);
+                                 wait_issued(k - 1);
+-                                wait_copied(k - 1, (k - 1) % (size_t) m.ring);
++                                for (size_t d = 0; d < (size_t) ncs && d < k - k0; ++d)   // consecutive entries: one per copy stream
++                                    wait_copied(k - 1 - d, (k - 1 - d) % (size_t) m.ring);
+                             }
+                             pt.mark(kPfGemmGU, cs);
+                             if (fp4_nat) {
+@@ -7828,6 +7897,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                         const int stage_n = group_resident ? STAGE_GRP : STAGE;
+                         // Stage ahead: the copy stream moves blobs host -> device while the compute stream works.
+                         int stage_next = 0;
++                        int stage_issued = 0;   // copies issued by stage_one: their copy stream is stage_issued % m.n_copy
+                         std::vector<int> stage_of(order.size(), -1);
+                         // the unpinned ones are copied to pinned buffers by the stager's threads, in this order
+                         std::vector<int> job_of(order.size(), -1);
+@@ -7880,31 +7950,34 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                             if (resident) return true;
+                             const int sl = stage_next;
+                             stage_next = (stage_next + 1) % stage_n;
++                            const cudaStream_t cst = m.copies[stage_issued % m.n_copy];
++                            m.copy_of[sl] = (uint8_t) (stage_issued % m.n_copy);
++                            ++stage_issued;
+                             const auto th = Clock::now();
+                             const bool pinned = m.src->pinned(l, e);   // pinned: never transient
+                             const uint8_t* b = pinned ? m.src->blob_stable(l, e) : nullptr;
+                             if (pinned && !b) { err = "prefill: expert source has no blob"; return false; }
+                             if (pinned) {
+                                 // DMA straight from the page-locked arena: the copy stream only waits for the slot
+-                                if (m.stage_live[sl]) cudaStreamWaitEvent(m.copy, m.used[m.used_of[sl]], 0);
++                                if (m.stage_live[sl]) cudaStreamWaitEvent(cst, m.used[m.used_of[sl]], 0);
+ #if defined(STRATA_HAVE_Q4S)
+-                                cudaMemcpyAsync(m.stage_dev[sl], b, (size_t) lay.blob_bytes(l, e), cudaMemcpyHostToDevice, m.copy);
++                                cudaMemcpyAsync(m.stage_dev[sl], b, (size_t) lay.blob_bytes(l, e), cudaMemcpyHostToDevice, cst);
+ #else
+-                                cudaMemcpyAsync(m.stage_dev[sl], b, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice, m.copy);
++                                cudaMemcpyAsync(m.stage_dev[sl], b, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice, cst);
+ #endif
+                                 ++stats_.experts_dma;
+                             } else {
+                                 // copied to a pinned buffer by the stager (waits only if it is behind), then DMA
+                                 const uint8_t* hb = m.stager->wait(job_of[j]);
+-                                if (m.stage_live[sl]) cudaStreamWaitEvent(m.copy, m.used[m.used_of[sl]], 0);
++                                if (m.stage_live[sl]) cudaStreamWaitEvent(cst, m.used[m.used_of[sl]], 0);
+ #if defined(STRATA_HAVE_Q4S)
+-                                cudaMemcpyAsync(m.stage_dev[sl], hb, (size_t) lay.blob_bytes(l, e), cudaMemcpyHostToDevice, m.copy);
++                                cudaMemcpyAsync(m.stage_dev[sl], hb, (size_t) lay.blob_bytes(l, e), cudaMemcpyHostToDevice, cst);
+ #else
+-                                cudaMemcpyAsync(m.stage_dev[sl], hb, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice, m.copy);
++                                cudaMemcpyAsync(m.stage_dev[sl], hb, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice, cst);
+ #endif
+-                                m.stager->issued_one(job_of[j], m.copy);
++                                m.stager->issued_one(job_of[j], cst);
+                             }
+-                            cudaEventRecord(m.copied[sl], m.copy);
++                            cudaEventRecord(m.copied[sl], cst);
+                             m.stage_live[sl] = true;
+                             stage_of[j] = sl;
+                             stats_.ms_experts_host += ms_since(th);
+@@ -7982,7 +8055,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                             const auto& f = lay.fmt[(size_t) l];
+                             if (gg_nslots > 0) {   // the copies land in order: the last one covers the others
+                                 pt.mark(kPfWaitCopy, cs);
+-                                wait_copied(gg_ents[gg_nslots - 1], (size_t) gg_slots[gg_nslots - 1]);
++                                wait_group_copied(gg_ents, gg_slots, gg_nslots);
+                                 pt.mark(kPfDequant, cs);
+ #if defined(STRATA_HAVE_Q4S)
+                             }
+@@ -8124,7 +8197,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                                 if (j + 1 - fz_j0 < (size_t) fused::kMaxBatch && gg_nslots < MMQ_GROUP && j + 1 < order.size()) return true;
+                                 if (gg_nslots > 0) {   // the copies land in order: the last one covers the others
+                                     pt.mark(kPfWaitCopy, cs);
+-                                    wait_copied(gg_ents[gg_nslots - 1], (size_t) gg_slots[gg_nslots - 1]);
++                                    wait_group_copied(gg_ents, gg_slots, gg_nslots);
+                                 }
+                                 fz_b.e0 = (int) fz_j0;
+                                 fz_b.e1 = (int) (j + 1);
+@@ -9042,7 +9115,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+         return false;
+     }
+     // (PR #121) an expert copy that failed on the copy stream surfaces here, not in the next request
+-    if (const cudaError_t cst = cudaStreamSynchronize(m.copy); cst != cudaSuccess) {
++    if (const cudaError_t cst = m.sync_copy_streams(); cst != cudaSuccess) {
+         err = std::string("prefill: expert copy stream: ") + cudaGetErrorString(cst);
+         return false;
+     }
+@@ -10670,7 +10743,7 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
+         }
+ #endif
+         if (next_ != nullptr) {   // the super-chunk's rows are in the next stage's R_host: it reads them on a thread
+-            if (cudaStreamSynchronize(cs) != cudaSuccess || cudaStreamSynchronize(m.copy) != cudaSuccess) {
++            if (cudaStreamSynchronize(cs) != cudaSuccess || m.sync_copy_streams() != cudaSuccess) {
+                 err = std::string("prefill (layer-major): the layer split's hand-off: ") +
+                       cudaGetErrorString(cudaGetLastError());
+                 return false;
+@@ -10696,7 +10769,7 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
+         err = std::string("prefill: ") + cudaGetErrorString(cudaGetLastError());
+         return false;
+     }
+-    if (const cudaError_t cst = cudaStreamSynchronize(m.copy); cst != cudaSuccess) {
++    if (const cudaError_t cst = m.sync_copy_streams(); cst != cudaSuccess) {
+         err = std::string("prefill: expert copy stream: ") + cudaGetErrorString(cst);
+         return false;
+     }
+-- 
+2.53.0
+

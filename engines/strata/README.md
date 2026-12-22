@@ -35,11 +35,20 @@ Base: the commit in `UPSTREAM` (Niko1221/Strata v0.2.31, engine 0.1.80). Apply w
 | 0031 | Prompt QSA attention on tiles of 4 queries (int8 scores, FP16 values) | prompt +7-10 % | no | `STRATA_GFX906_QSA_TILE=0` |
 | 0032 | W8A8 dense GEMMs by default for prompt chunks of 1024+ tokens | prompt +23-30 % over rocBLAS | no | `STRATA_GFX906_GEMM=1` (FP16) or `=0` |
 | 0033 | Multi-column IQ4_XS GEMV with the activations in LDS | 192 -> 350 GB/s, IQ2_S 137.6 -> 140.1 (R) | yes | `STRATA_GFX906_IQ4XS_MC=0` |
-
 | 0034 | Build fix: `STRATA_ENABLE_CUDA` forced before the first file that reads it. Without it a from-scratch build compiled the q4_lite geometry without `STRATA_Q4_OPT` (9 switches instead of 11, FP16 prompt path) | Qwen4 IQ2_S 4K prompt 575 -> 1181 tok/s for the image built by the recipe | - | - |
 | 0035 | W8A8 GEMM at two waves per SIMD | 29 -> 38 TOPS; Flash-Next prompt 768 / 856 -> 806 / 905 at 4K / 32K (R) | same bits as 0032 | - |
 | 0036 | int8 expert tiles at two blocks per CU | +1.3 % Flash-Next 4K prompt | yes | `STRATA_GFX906_I8B_SPLIT=0` |
 | 0037 | Flash-Next builds: own GEMMs and tiled attention from 256 prompt rows | 512-token prompt 263 -> 347 tok/s (R, bench) | no | `STRATA_GFX906_GEMM_MIN_T`, `STRATA_GFX906_BF16_VIA_F16_MIN_T`, `STRATA_GFX906_QSA_MIN_T` |
+| 0038 | int8 expert groups of a layer are no longer launched early: about 27 launches instead of 84 | expert phase of a 4K chunk 2036 -> 1662 ms (Flash-Next, R) | yes | `STRATA_I8_DEFER=0` |
+| 0039 | Streamed experts go up on three copy streams | 6.9 -> 12.4 GB/s for 1.35 MB blobs; copy wait at 512 tokens 281 -> 36 ms | yes | `STRATA_PREFILL_COPY_STREAMS=1` |
+| 0040 | GDN recurrence on the four-lane kernel | 457 -> 221 ms at 4K, 1824 -> 871 ms at 16K | yes | `STRATA_GDN_HEAD=0` |
+| 0041 | Queued expert-cache fills on three streams | 1740 slots 335 -> 197 ms | same bytes | `STRATA_REFILL_STREAMS=1` |
+| 0042 | Parked K/V copied by threads | parking 33K tokens 192 -> 112 ms | same bytes | `STRATA_PARK_HOST_MEMCPY=0` |
+| 0043 | W8A8 GEMM split over K when its tiles do not fill the card | bench prompt 423 -> 466 / 942 -> 989 at 512 / 4K | yes | `STRATA_GFX906_GEMM_KSPLIT=0` |
+| 0044 | Prefetch of the 64 likeliest experts of the next layer (short prompts) | server 512-token prompt 392 -> 398 | no | `STRATA_GFX906_PREFETCH=0` |
+| 0045 | Fixed CPU-share fraction 0.65 -> 0.55 | server 512-token prompt 344 -> 392 | no | `STRATA_GFX906_SHARE_FIXED=0.65` |
+
+Patches 0038-0045 are described in `docs/report-phase9-gfx906.md`.
 
 A correctly built Qwen4 engine prints "11 exact speed switches" and "prompt kernels: every chunk runs 40 of 40 layers on the int8 kernels" at start-up.
 

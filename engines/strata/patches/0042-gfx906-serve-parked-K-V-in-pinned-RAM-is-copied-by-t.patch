@@ -1,0 +1,35 @@
+From 2a42a96701b5d36c67a48acaae0e5eff39d26ad2 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 15:51:22 +0000
+Subject: [PATCH 5/8] gfx906 serve: parked K/V in pinned RAM is copied by the
+ threaded host memcpy by default (STRATA_PARK_HOST_MEMCPY; same bytes)
+
+With --kv-resident the K/V of a conversation lives in pinned host memory and parking it is a host copy; the
+existing opt-in (resize without zero fill + 8 copy threads) is on for gfx906 builds unless set to 0.  The park
+of the previous conversation is the start of the next request's prompt time.
+
+Radeon VII server, Flash-Next Q2_0: parking a 33K-token conversation 192 -> 112 ms (K/V 447 MB: 124 -> 52 ms),
+a 4K-token one 59 -> 42 ms.
+---
+ engine/src/core/conversation_snapshot.cpp | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/engine/src/core/conversation_snapshot.cpp b/engine/src/core/conversation_snapshot.cpp
+index 0dc8c7f96..310fffa58 100644
+--- a/engine/src/core/conversation_snapshot.cpp
++++ b/engine/src/core/conversation_snapshot.cpp
+@@ -284,6 +284,11 @@ bool transfer(void* dst, const void* src, size_t n, std::string& error) {
+ bool park_host_memcpy_on() {
+     static const bool on = [] {
+         const char* v = std::getenv("STRATA_PARK_HOST_MEMCPY");
++#if defined(STRATA_HIP_GFX906)
++        // gfx906 builds: on unless set to 0.  Radeon VII server with --kv-resident (the K/V in pinned RAM): parking a 33K-token
++        // conversation 192 -> 112 ms (its K/V 447 MB: 124 -> 52 ms), which is the start of the next request's prompt time.
++        if (v == nullptr || v[0] == '\0') return true;
++#endif
+         return v != nullptr && v[0] != '\0' && v[0] != '0';
+     }();
+     return on;
+-- 
+2.53.0
+

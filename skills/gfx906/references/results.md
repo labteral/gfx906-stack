@@ -27,8 +27,8 @@ Quality of IQ2_S against UD-IQ4_XS on a small set: GSM8K 0.975 vs 0.950, HumanEv
 
 | | Radeon VII (series) | Community image | RTX 3060 12 GB (published) |
 |---|---|---|---|
-| Decode tok/s | 55.1 / 54.3 / 50.3 | 38.7 / 37.9 / 35.4 (Pro VII) | 44.6 / 42.9 / 41.8 |
-| Prompt tok/s | 278 / 832 / 939 | 148 / 431 / 459 (Pro VII) | 418 / 882 / 981 |
+| Decode tok/s | 53.3 / 53.2 / 50.3 | 38.7 / 37.9 / 35.4 (Pro VII) | 44.6 / 42.9 / 41.8 |
+| Prompt tok/s (patches 0001-0045) | 393 / 1002 / 1086 | 148 / 431 / 459 (Pro VII) | 418 / 882 / 981 |
 | Decode tok/J | 0.32 (default), 0.46 (sclk 1546 MHz) | - | at least 0.30 |
 | Prompt tok/J | 2.6-3.3 | - | at least 5.3 |
 

@@ -1,0 +1,162 @@
+From a8c9d468292cdc847d9f3c6bfdfaa9057fee6e5a Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Tue, 22 Dec 2026 15:51:22 +0000
+Subject: [PATCH 6/8] gfx906 prefill: W8A8 GEMM split over K when its output
+ tiles do not fill the card (STRATA_GFX906_GEMM_KSPLIT; bitwise)
+
+Flash-Next's hyper-connection products 320 x 0.4T x 10240 and 4 x 0.4T x 10240 are 6-39 workgroups of 160 K steps
+on a card with 120 workgroup places: 0.6 ms each whatever T is, 579 of them in a 4K chunk (350 ms, 7.7 % of it;
+117 ms of a 512-token prompt).  A product with fewer than 120 output tiles is now split over K into grid layers
+(each at least 512 values) whose int32 partial sums are added to Y's words, zeroed before and scaled after with
+the kernel's own expression: every output is the same integer sum, so the same bits.
+
+Radeon VII, Flash-Next Q2_0, bench mode: 512 tokens 423 -> 466 tok/s, 4K 942 -> 989, 16K (8192-token chunks)
+1071 -> 1121; 'hc read: down' 281 -> 200 ms and 'hc read: inject' 248 -> 106 ms at 4K.  Teacher-forced window
+hashes after a 4K prompt equal with STRATA_GFX906_GEMM_KSPLIT=0 and 1.
+---
+ engine/src/prefill/gemm.cu           | 11 ++++-
+ engine/src/prefill/gfx906_gemm.hip.h | 69 ++++++++++++++++++++++++----
+ 2 files changed, 71 insertions(+), 9 deletions(-)
+
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index 3ad6f2adb..fbb6acd2e 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -1403,11 +1403,20 @@ bool gfx906_gemm_f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T,
+             // two waves per SIMD (one fragment register set, 2-D grid) except where one wave with read-ahead measured faster:
+             // K a multiple of 2048 with at most 2048 output columns (2048 x 4096, 512 / 256 x 2048, 320 x 10240)
+             const bool one_wave = (K % 2048) == 0 && N <= 2048;
++            // STRATA_GFX906_GEMM_KSPLIT (on unless 0): a product whose 128 x 128 output tiles are fewer than the card's 120 workgroup
++            // places (two a CU) is split over K into enough grid layers to fill them twice, each at least 8 K steps (512 values):
++            // Flash-Next's 320 x 0.4T x 10240 and 4 x 0.4T x 10240 hyper-connection products are 6-39 workgroups of 160 steps, 0.6 ms
++            // each whatever T is (579 of them a 4K chunk).  Integer partial sums: the same bits.
++            static const bool ksplit_on = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_KSPLIT"); return v == nullptr || std::atoi(v) != 0; }();
+             ok = gfx906_gemm::quantize<0>(W, (int) N, (int) K, wq, sw, st) == hipSuccess;
+             for (int64_t t0 = 0; ok && t0 < T; t0 += rows) {
+                 const int64_t n = std::min<int64_t>(rows, T - t0);
++                const int64_t tiles = ((N + 127) / 128) * ((n + 127) / 128);
++                const int ksplit = ksplit_on && tiles < 120 ? (int) std::max<int64_t>(1, std::min<int64_t>((239 + tiles) / tiles, K / 512)) : 1;
+                 ok = gfx906_gemm::quantize<0>(X + t0 * K, (int) n, (int) K, xq, sx, st) == hipSuccess &&
+-                     (one_wave ? gfx906_gemm::launch_i8<8, 8, 0>(xq, sx, wq, sw, Y + t0 * ldy, (int) n, (int) N, (int) K,
++                     (ksplit > 1 ? gfx906_gemm::launch_i8k<8, 8, 0, 0, 0, false>(xq, sx, wq, sw, Y + t0 * ldy, (int) n, (int) N,
++                                                                                (int) K, (int) ldy, st, ksplit)
++                      : one_wave ? gfx906_gemm::launch_i8<8, 8, 0>(xq, sx, wq, sw, Y + t0 * ldy, (int) n, (int) N, (int) K,
+                                                                  (int) ldy, st)
+                                : gfx906_gemm::launch_i8<8, 8, 0, 0, 0, false>(xq, sx, wq, sw, Y + t0 * ldy, (int) n, (int) N,
+                                                                               (int) K, (int) ldy, st)) == hipSuccess;
+diff --git a/engine/src/prefill/gfx906_gemm.hip.h b/engine/src/prefill/gfx906_gemm.hip.h
+index 12ed234e3..28b8e582c 100644
+--- a/engine/src/prefill/gfx906_gemm.hip.h
++++ b/engine/src/prefill/gfx906_gemm.hip.h
+@@ -220,7 +220,7 @@ template <int TM, int TN, int KB, int ILV, int SW = 0, bool PF = true>
+ __global__ __launch_bounds__(256) __attribute__((amdgpu_waves_per_eu(PF ? 1 : 2, PF ? 1 : 2)))
+ void gemm_i8_dot4(const int8_t* __restrict__ Xq, const float* __restrict__ sxv, const int8_t* __restrict__ Wq,
+                   const float* __restrict__ swv, float* __restrict__ Y, int T, int N, int K, int ldy, int ldsx,
+-                  int ldsw) {
++                  int ldsw, int ksplit) {
+     using C = Cfg<TM, TN>;
+     __shared__ __attribute__((aligned(16))) uint32_t sx[2][C::LDS_X];
+     __shared__ __attribute__((aligned(16))) uint32_t sw[2][C::LDS_W];
+@@ -242,15 +242,19 @@ void gemm_i8_dot4(const int8_t* __restrict__ Xq, const float* __restrict__ sxv,
+     for (int i = 0; i < TM; ++i)
+ #pragma unroll
+         for (int j = 0; j < TN; ++j) isum[i][j] = 0;
++    // ksplit > 1 (row scales only): the grid's z splits K, this workgroup adds the int32 sums of its K steps to Y's words
++    // (zeroed before, scaled after: launch_i8); every output is the same integer sum, so the same bits as one workgroup
++    const int nk_all = K / 64;
++    const int kt0 = ksplit > 1 ? (int) ((int64_t) nk_all * (int) blockIdx.z / ksplit) : 0;
++    const int nk = ksplit > 1 ? (int) ((int64_t) nk_all * ((int) blockIdx.z + 1) / ksplit) : nk_all;
+     uint4 rx[C::BT / 64], rw[C::BN / 64];
+-    gload<C::BT>(X16, ld16, t0, T, 0, rx);
+-    gload<C::BN>(W16, ld16, n0, N, 0, rw);
++    gload<C::BT>(X16, ld16, t0, T, kt0 * 32, rx);
++    gload<C::BN>(W16, ld16, n0, N, kt0 * 32, rw);
+     lstore<C::BT>(sx[0], rx);
+     lstore<C::BN>(sw[0], rw);
+     __syncthreads();
+-    const int nk = K / 64;
+     int buf = 0;
+-    for (int kt = 0; kt < nk; ++kt) {
++    for (int kt = kt0; kt < nk; ++kt) {
+         const bool more = kt + 1 < nk;
+         if (more) {
+             gload<C::BT>(X16, ld16, t0, T, (kt + 1) * 32, rx);
+@@ -328,6 +332,26 @@ void gemm_i8_dot4(const int8_t* __restrict__ Xq, const float* __restrict__ sxv,
+         __syncthreads();
+         buf ^= 1;
+     }
++    if constexpr (KB == 0) {
++        if (ksplit > 1) {   // the partial sums into Y's words (launch_i8 zeroed them and scales them after)
++#pragma unroll
++            for (int si = 0; si < TM / 4; ++si)
++#pragma unroll
++                for (int i = 0; i < 4; ++i) {
++                    const int t = t0 + si * 64 + ty * 4 + i;
++                    if (t >= T) continue;
++                    int* yr = (int*) (Y + (int64_t) t * ldy + n0);
++#pragma unroll
++                    for (int sj = 0; sj < TN / 4; ++sj)
++#pragma unroll
++                        for (int q = 0; q < 4; ++q) {
++                            const int c = sj * 64 + tx * 4 + q;
++                            if (n0 + c < N) atomicAdd(yr + c, isum[si * 4 + i][sj * 4 + q]);
++                        }
++                }
++            return;
++        }
++    }
+     float fx[TM], fw[TN];
+     if constexpr (KB == 0) {
+ #pragma unroll
+@@ -438,16 +462,45 @@ __global__ void quant_i8(const uint16_t* __restrict__ X, int rows, int K, int8_t
+     }
+ }
+ 
++// the split-K form's prologue and epilogue: Y's [T, N] words zeroed as int32 sums, and the sums scaled in place with the
++// expression of the kernel's own epilogue ((float) sum * sx * sw)
++__global__ void i8_split_zero(float* __restrict__ Y, int T, int N, int ldy) {
++    const int64_t i = (int64_t) blockIdx.x * blockDim.x + threadIdx.x;
++    if (i >= (int64_t) T * N) return;
++    *(int*) (Y + (i / N) * (int64_t) ldy + i % N) = 0;
++}
++__global__ void i8_split_scale(float* __restrict__ Y, const float* __restrict__ sxv, const float* __restrict__ swv, int T,
++                               int N, int ldy) {
++    const int64_t i = (int64_t) blockIdx.x * blockDim.x + threadIdx.x;
++    if (i >= (int64_t) T * N) return;
++    const int t = (int) (i / N), c = (int) (i % N);
++    float* y = Y + (int64_t) t * ldy + c;
++    *y = (float) *(const int*) y * sxv[t] * swv[c];
++}
++// ksplit > 1 (KB = 0, SW = 0 only): K in ksplit parts, one grid layer each, for a product whose output tiles alone leave most of
++// the card idle (320 x 204 x 10240: 6 workgroups of 160 K steps on 60 CUs); the same bits as ksplit = 1
+ template <int TM, int TN, int KB, int ILV = 0, int SW = 0, bool PF = true>
+-inline hipError_t launch_i8(const int8_t* Xq, const float* sx, const int8_t* Wq, const float* sw, float* Y, int T,
+-                            int N, int K, int ldy, hipStream_t st) {
++inline hipError_t launch_i8k(const int8_t* Xq, const float* sx, const int8_t* Wq, const float* sw, float* Y, int T,
++                             int N, int K, int ldy, hipStream_t st, int ksplit) {
+     const int ldsx = (T + 3) & ~3, ldsw = (N + 3) & ~3;
+     using C = Cfg<TM, TN>;
+     dim3 grid((N + C::BN - 1) / C::BN, (T + C::BT - 1) / C::BT);
+     if (SW > 0) grid = dim3(grid.x * grid.y, 1);
+-    hipLaunchKernelGGL((gemm_i8_dot4<TM, TN, KB, ILV, SW, PF>), grid, dim3(256), 0, st, Xq, sx, Wq, sw, Y, T, N, K, ldy, ldsx, ldsw);
++    if (KB != 0 || SW > 0 || ksplit < 1) ksplit = 1;
++    const unsigned cells = (unsigned) (((int64_t) T * N + 255) / 256);
++    if (ksplit > 1) {
++        grid.z = (unsigned) ksplit;
++        hipLaunchKernelGGL(i8_split_zero, dim3(cells), dim3(256), 0, st, Y, T, N, ldy);
++    }
++    hipLaunchKernelGGL((gemm_i8_dot4<TM, TN, KB, ILV, SW, PF>), grid, dim3(256), 0, st, Xq, sx, Wq, sw, Y, T, N, K, ldy, ldsx, ldsw, ksplit);
++    if (ksplit > 1) hipLaunchKernelGGL(i8_split_scale, dim3(cells), dim3(256), 0, st, Y, sx, sw, T, N, ldy);
+     return hipGetLastError();
+ }
++template <int TM, int TN, int KB, int ILV = 0, int SW = 0, bool PF = true>
++inline hipError_t launch_i8(const int8_t* Xq, const float* sx, const int8_t* Wq, const float* sw, float* Y, int T,
++                            int N, int K, int ldy, hipStream_t st) {
++    return launch_i8k<TM, TN, KB, ILV, SW, PF>(Xq, sx, Wq, sw, Y, T, N, K, ldy, st, 1);
++}
+ template <int KB>
+ // S: K/64 x ((rows + 3) & ~3) floats for KB = 64, rows floats for KB = 0
+ inline hipError_t quantize(const uint16_t* X, int rows, int K, int8_t* Q, float* S, hipStream_t st) {
+-- 
+2.53.0
+

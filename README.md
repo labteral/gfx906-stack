@@ -4,7 +4,7 @@
 
 Make AMD **gfx906** GPUs (Radeon VII, Radeon Pro VII, Instinct MI50/MI60) first-class cards for local LLM inference: a working ROCm stack for an architecture AMD no longer supports, measured kernel optimizations for the engines people actually run, a production serving recipe, and tests on real hardware.
 
-These cards have 16 GB of HBM2 at about 1 TB/s and no matrix cores. Text generation is bound by memory bandwidth and latency, so a well-tuned gfx906 card should beat a 12 GB RTX 3060 at decode; prompt processing is compute-bound and tensor cores keep NVIDIA ahead there. This repository closes the gap between what the hardware allows and what the software delivered.
+These cards have 16 GB of HBM2 at about 1 TB/s and no matrix cores. Text generation is bound by memory bandwidth and latency, so a well-tuned gfx906 card should beat a 12 GB RTX 3060 at decode; prompt processing is compute-bound, where NVIDIA cards have tensor cores. This repository closes the gap between what the hardware allows and what the software delivered.
 
 ## Results
 
@@ -42,6 +42,8 @@ Same three arms, 2048-token chunks, median of two interleaved runs, tokens per s
 | Qwen4-35B-A3B GSQ-RCO IQ2_S | 4K | 497 | 1186 | 1256 | 2.38x / 2.53x |
 | Qwen4-35B-A3B GSQ-RCO IQ2_S | 32K | 490 | 1179 | 1252 | 2.40x / 2.55x |
 
+These tables use patches 0001-0037. Patches 0038-0045 came later: one run per build in the server protocol gives, at 512 / 4K / 32K tokens, IQ2_S 511 / 1474 / 1565 -> 585 / 1722 / 1773 and UD-IQ4_XS 537 / 1483 / 1505 -> 591 / 1688 / 1658 tok/s.
+
 ### Output, quality and concurrency (Qwen4)
 
 - Decode kernel changes are bit-for-bit identical to the image (window hashes). The prompt paths that are not bitwise (int8 experts, W8A8 GEMM, tiled attention, CPU share) each have a switch.
@@ -51,15 +53,32 @@ Same three arms, 2048-token chunks, median of two interleaved runs, tokens per s
 
 ### Against one RTX 3060 12 GB (Qwen3.8-Flash-Next Q2_0, the published single-3060 Strata protocol)
 
-| Prompt length | 512 | 4K | 32K |
+| Tokens per second, prompt length | 512 | 4K | 32K |
 |---|---:|---:|---:|
-| Decode, Radeon VII with the series | 55.1 tok/s | 54.3 tok/s | 50.3 tok/s |
-| Decode, RTX 3060 | 44.6 tok/s | 42.9 tok/s | 41.8 tok/s |
-| Prompt, Radeon VII with the series | 278 tok/s | 832 tok/s | 939 tok/s |
-| Prompt, Radeon VII with the image | 154 tok/s | 497 tok/s | 533 tok/s |
-| Prompt, RTX 3060 | 418 tok/s | 882 tok/s | 981 tok/s |
+| Decode, Radeon VII, patches 0001-0045 | 53.3 | 53.2 | 50.3 |
+| Decode, RTX 3060 | 44.6 | 42.9 | 41.8 |
+| Prompt, Radeon VII, patches 0001-0045 | **393** | **1002** | **1086** |
+| Prompt, Radeon VII, patches 0001-0037 | 278 | 832 | 942 |
+| Prompt, Radeon VII, community image (earlier session) | 154 | 497 | 533 |
+| Prompt, RTX 3060 | 418 | 882 | 981 |
 
-Decode is 20-27 % above the RTX 3060; prompt speed went from 0.37-0.56x to 0.67x / 0.94x / 0.96x of it.
+Medians of five interleaved server runs at stock clocks. Against the RTX 3060, decode is 1.20x / 1.24x / 1.20x and prompt speed 0.94x / 1.14x / 1.11x: ahead at 4K and 32K, still behind at 512 tokens. The RTX 3060 figures come from another machine (Core i7-12700, DDR4-3200, PCIe 4.0, Windows).
+
+In two of the five runs of the new build the engine's start-up trial chose its slower expert-swapping mode and decode fell to 46-51 tok/s. Both sessions started just as another job on the machine ended, and a repeat on a quiet machine did not show it, but the cause is not proven. All ten runs are in `docs/data/flash-q20-3060-protocol-2026-12-22.tsv`.
+
+### Against an RTX 3090 24 GB
+
+An indication, not a benchmark: hosts, engine versions, prompts and, where noted, quantizations differ.
+
+| Model and measure | Radeon VII | RTX 3090 | Differences |
+|---|---:|---:|---|
+| Qwen4-35B-A3B, chat decode | 146 (156 with overdrive), IQ2_S | 165, UD-Q4_K_XL; 144, UD-Q4_K_M | the RTX 3090 runs a larger, higher-quality quantization |
+| Qwen4-35B-A3B, 4K prompt | 1274, UD-IQ4_XS | 3216, UD-Q4_K_XL; 4079, UD-Q4_K_M | bench mode against server |
+| Qwen3.8-Flash-Next IQ3_S, chat decode | 41 | 97-105 | same quantization; other drafter; 24 GB holds far more experts |
+| DeepSeek-V4.1-Flash, decode | 12 | 13.5 | checkpoint 1214 against 1017, other quantization |
+| DeepSeek-V4.1-Flash, 4K prompt | 130 | 271 | same |
+
+RTX 3090 sources: Strata community benchmarks of 2026-12-04 (`rtx-3090-qwen4-35b-a3b` and `-ud-q4-k-xl`) for Qwen4, and earlier runs of our own on an RTX 3090 for the other two (`docs/report-phase0-flash-deepseek.md`). Decode of a model that fits in 16 GB, or that is limited by the CPU, comes close; prompt processing and models that need more than 16 GB do not.
 
 **Correction (2026-12-22).** Until patch 0034, an image built from scratch with `docker/strata-gfx906/build.sh` compiled the Qwen4 engine without its optimized paths because of a CMake configure-order bug: Qwen4 prompt speed was about half of what the series gives (decode kernels were unaffected, two decode switches were off). Results published here before that date came from incrementally rebuilt binaries, which did not have the bug; the three-arm tables above use from-scratch builds. Rebuild with the current series; a correct engine prints "11 exact speed switches" at start-up. Details: `docs/report-phase8-gfx906.md`.
 
@@ -106,7 +125,7 @@ A validated point (1900 MHz shader clock, 1200 MHz memory clock, 1130 mV) adds a
 
 ### What the hardware cannot do
 
-- No matrix cores, BF16 or FP8: prompt processing stays behind cards with tensor cores. The own int8 GEMM reaches 38 TOPS; an RTX 3060 has about 100.
+- No matrix cores, BF16 or FP8. The own int8 GEMM reaches 38 TOPS; an RTX 3060 has about 100. Careful scheduling still puts long prompts ahead of the RTX 3060 on Flash-Next, but an RTX 3090 stays out of reach.
 - Decode is at 20-30 % of the bandwidth ceiling. The remaining time is inside the expert kernels (instruction-bound), not in launches or paging; nine bitwise rewrites did not beat the current kernel (`docs/report-decode-kernels.md`). The realistic headroom is 1.5-2x on that phase, not orders of magnitude.
 
 ## Quick start
@@ -133,7 +152,7 @@ Then ask, for example: "I have a Radeon VII; set up Qwen4-35B-A3B and make it as
 
 | Directory | Contents |
 |---|---|
-| `engines/strata/` | 37 patches on the pinned Strata commit, one change each, with its measurement and parity status (`engines/strata/README.md`) |
+| `engines/strata/` | 45 patches on the pinned Strata commit, one change each, with its measurement and parity status (`engines/strata/README.md`) |
 | `engines/llama.cpp/` | Rows-per-wavefront MMVQ for MoE experts on GCN, test cases, a Vulkan fix, PR and issue drafts |
 | `engines/strata-dsv41/` | The DeepSeek V4.1 engine built for gfx906 |
 | `docker/` | Reproducible Strata image: pinned upstream + patch series + strata-dsv41 |
