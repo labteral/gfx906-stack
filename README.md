@@ -36,7 +36,7 @@ Each chart keeps the card, model, quantization and protocol fixed, so every step
 | 2026-12-22 | DeepSeek int8 prompt sets (dsv41-0002) | 4K prompt 96 -> 130 tok/s |
 | 2026-12-22 | Faster CPU experts (dsv41-0003 to -0007) | DeepSeek decode 12.3 -> 17.6 tok/s, identical output |
 
-The charts are drawn by `tools/charts.py` from `docs/data/`; a new milestone is a new line in `docs/data/milestones.tsv`, and the CI fails if a chart does not match its data. In the Flash-Next chart the points up to 0001-0032 and the later ones come from two sessions; in the Qwen4 chart each step was measured against the step before it, in several sessions.
+The charts are drawn by `tools/charts.py` from `docs/data/`; a new milestone is a new line in `docs/data/milestones.tsv`, and the CI fails if a chart does not match its data. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
 
 ### Decode with and without this work (Radeon VII, one session)
 
