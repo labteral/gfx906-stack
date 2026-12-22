@@ -5,6 +5,7 @@ Read in this order for the full story; each report states its method, repetition
 ## Platform
 
 - [Platform](report-stack.md): target-ID compatibility (`sramecc+` / `sramecc-`), the Radeon VII on real hardware, CI, rocprofv3, driver notes.
+- [Overdrive](report-overdrive.md): clock and voltage points on a Radeon VII validated with a bitwise gate, voltage edges under decode and hot prefill loads.
 - [Serving and energy](report-serving-power.md): tokens per joule against power cap and clocks, concurrency with Strata batch slots and llama.cpp `-np`.
 
 ## Strata

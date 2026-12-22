@@ -16,6 +16,8 @@
 | llama.cpp rows-per-wavefront MMVQ (llama.cpp 0001-0002) | decode +9-16 %, MTP chat +12-16 % | test-backend-ops green |
 | Batch slots (`parallel 4-8`) | 163 tok/s aggregate with 8 users | `--batch-mtp` only for 2 users |
 | Lower sclk with mclk at 1000 MHz, 190 W cap | +18-21 % tok/J at 95 % speed | decode does not need full shader clock |
+| Overdrive (Radeon VII): 1900 MHz / mclk 1200 MHz / 1130 mV | decode and prompt +6 % for +14 % board power | only after `bench/overdrive/od_sweep.sh` passes on that card with a hot 32K-prompt load; failing points are silent |
+| Undervolt at stock clocks (Radeon VII: 1030 mV instead of 1110) | same speed at about 10 % less power | hot edge was 980 mV on the card measured |
 
 ## Did not help (do not repeat without a new idea)
 

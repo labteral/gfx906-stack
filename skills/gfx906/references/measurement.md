@@ -26,3 +26,11 @@
 - Sample `hwmon/power1_input` (or `power1_average`) at 4 Hz or faster and integrate; a slow sampler underestimates bursts badly (a 0.25 s reader reported ~55 W for a decode that really drew ~188 W).
 - Only board power is visible inside a VM (no RAPL), so CPU-offloaded runs understate their energy.
 - `bench/serving-power/` has the sweep and the knob script; always restore `power_dpm_force_performance_level=auto` and the default `power1_cap` afterwards.
+
+## Overdrive
+
+- Enable the interface with `bench/overdrive/od_enable.sh` (overdrive bit in `amdgpu.ppfeaturemask`, module reload, no reboot).
+- Validate every point with `bench/overdrive/od_sweep.sh`: deterministic window hashes must equal the stock ones, plus `vram_test` on cards without ECC. Use a 32K-token prompt as well as a short one: the hot prefill load fails 20-60 mV before the decode load, and failures are silent (exit code 0, different hash).
+- `echo r` does not restore the voltage curve on Vega 20; write the stock values back explicitly.
+- Apply a point only through `serve/od.sh` (on service start, reset on stop) so benchmarks stay at stock. If a reference hash suddenly differs, check the overdrive table before suspecting the code.
+- Do not use `pkill -f PATTERN` over ssh with the pattern in the same command line: it kills the ssh session's own shell.

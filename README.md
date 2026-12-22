@@ -58,6 +58,10 @@ Decode is 23-25 % above the RTX 3060; prompt speed went from 0.37-0.56x to 0.53x
 
 On Flash-Next Q2_0 the Radeon VII decodes at 0.32-0.46 tok/J against at least 0.30 for the published RTX 3060 run; the RTX 3060 is about twice as efficient at prompt processing.
 
+### Overdrive (Radeon VII)
+
+A validated point (1900 MHz shader clock, 1200 MHz memory clock, 1130 mV) adds about 6 % to decode and prompt speed for about 14 % more board power: Qwen4 IQ2_S 140.3 -> 148.9 tok/s, 32K prompt 1148 -> 1225 tok/s. Every point is gated on bit-identical engine output and a VRAM pattern test under a hot prefill load; failing points are silent (same exit code, different hash). Details and the voltage edges: `docs/report-overdrive.md`.
+
 ### What the hardware cannot do
 
 - No matrix cores, BF16 or FP8: prompt processing stays behind cards with tensor cores. The own int8 GEMM reaches 28-29 TOPS; an RTX 3060 has about 100.
@@ -94,7 +98,7 @@ Then ask, for example: "I have a Radeon VII; set up Qwen4-35B-A3B and make it as
 | `serve/` | Production service (systemd + Docker) and a wrapper to run benchmarks on a card that is serving |
 | `host/` | Proxmox passthrough (vfio, vendor-reset, boot framebuffer) and card validation |
 | `rocm/` | Target-ID tools: `sramecc+` / `sramecc-` scan, retarget, rocBLAS rebuild for gfx906 |
-| `bench/` | A/B harness, parity tools, long-document quality probe, serving and energy sweeps, microbenchmarks |
+| `bench/` | A/B harness, parity tools, long-document quality probe, serving and energy sweeps, overdrive sweep with a bitwise gate, microbenchmarks |
 | `profiling/` | A rocprofv3 recipe that works with Strata, a minimal deadlock reproducer, a bug report draft |
 | `ci/` | Nightly tests on the real card: HIP and Vulkan correctness, Strata output parity, GPU health, performance |
 | `skills/gfx906/` | The agent skill |

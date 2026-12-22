@@ -8,8 +8,11 @@ Type=simple
 # Edit: a user in the docker group, and a mode-600 file with STRATA_API_KEY=..., MODELS=..., SERVE_DIR=...
 User=CHANGEME
 EnvironmentFile=/etc/gfx906-serve.env
+# Optional validated overdrive point (see serve/od.sh and bench/overdrive/); remove the two od.sh lines to stay at stock
+ExecStartPre=+/opt/gfx906-serve/od.sh apply
 ExecStart=/opt/gfx906-serve/run-strata.sh
-ExecStop=/usr/bin/docker stop -t 30 qwen4-gfx906
+ExecStop=-/usr/bin/docker stop -t 30 qwen4-gfx906
+ExecStopPost=+/opt/gfx906-serve/od.sh reset
 Restart=on-failure
 RestartSec=10
 TimeoutStartSec=infinity
