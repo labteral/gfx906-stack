@@ -4,7 +4,7 @@
 
 Make AMD **gfx906** GPUs (Radeon VII, Radeon Pro VII, Instinct MI50/MI60) first-class cards for local LLM inference: a working ROCm stack for an architecture AMD no longer supports, measured kernel optimizations for the engines people actually run, a production serving recipe, and tests on real hardware.
 
-These cards have 16 GB of HBM2 at about 1 TB/s and no matrix cores. Text generation is bound by memory bandwidth and latency, so a well-tuned gfx906 card should beat a 12 GB RTX 3060 at decode; prompt processing is compute-bound, where NVIDIA cards have tensor cores. This repository closes the gap between what the hardware allows and what the software delivered.
+These cards have 16 GB of HBM2 at about 1 TB/s and no matrix cores. Text generation is bound by memory bandwidth and latency, which suits these cards; prompt processing is compute-bound, where NVIDIA cards have tensor cores. This repository closes the gap between what the hardware allows and what the software delivered.
 
 ## Results
 
@@ -49,7 +49,6 @@ These tables use patches 0001-0037. Patches 0038-0045 came later: one run per bu
 - Decode kernel changes are bit-for-bit identical to the image (window hashes). The prompt paths that are not bitwise (int8 experts, W8A8 GEMM, tiled attention, CPU share) each have a switch.
 - Quality with those paths on (measured on the phase 6 build, small sets): long-document QA 20/20 with KL inside the image's own run-to-run noise, GSM8K 0.95, HumanEval 0.927.
 - 8 concurrent chats on IQ2_S (`"parallel": 8`): 163 tok/s aggregate.
-- For context, the same UD-IQ4_XS model on two RTX 3060 served a production median of 124 tok/s (real traffic, another harness).
 
 ### Against one RTX 3060 12 GB (Qwen3.8-Flash-Next Q2_0, the published single-3060 Strata protocol)
 
@@ -62,32 +61,22 @@ These tables use patches 0001-0037. Patches 0038-0045 came later: one run per bu
 | Prompt, Radeon VII, community image (earlier session) | 154 | 497 | 533 |
 | Prompt, RTX 3060 | 418 | 882 | 981 |
 
-Medians of five interleaved server runs at stock clocks. Against the RTX 3060, decode is 1.20x / 1.24x / 1.20x and prompt speed 0.94x / 1.14x / 1.11x: ahead at 4K and 32K, still behind at 512 tokens. The RTX 3060 figures come from another machine (Core i7-12700, DDR4-3200, PCIe 4.0, Windows).
+Medians of five interleaved server runs at stock clocks. Against the RTX 3060, decode is 1.20x / 1.24x / 1.20x and prompt speed 0.94x / 1.14x / 1.11x: ahead at 4K and 32K, still behind at 512 tokens. The RTX 3060 figures are the published community run (engine 0.1.41, October 2026; Core i7-12700, DDR4-3200, PCIe 4.0, Windows). Same Q2_0 quantization recipe, prompt lengths and launch settings, but the weights differ: the published run used the original ISTA-DASLab file, ours a fine-tuned derivative of it.
 
 In two of the five runs of the new build the engine's start-up trial chose its slower expert-swapping mode and decode fell to 46-51 tok/s. Both sessions started just as another job on the machine ended, and a repeat on a quiet machine did not show it, but the cause is not proven. All ten runs are in `docs/data/flash-q20-3060-protocol-2026-12-22.tsv`.
 
-### Against an RTX 3090 24 GB
+### Rule for comparisons with other cards
 
-An indication, not a benchmark: hosts, engine versions, prompts and, where noted, quantizations differ.
-
-| Model and measure | Radeon VII | RTX 3090 | Differences |
-|---|---:|---:|---|
-| Qwen4-35B-A3B, chat decode | 146 (156 with overdrive), IQ2_S | 165, UD-Q4_K_XL; 144, UD-Q4_K_M | the RTX 3090 runs a larger, higher-quality quantization |
-| Qwen4-35B-A3B, 4K prompt | 1274, UD-IQ4_XS | 3216, UD-Q4_K_XL; 4079, UD-Q4_K_M | bench mode against server |
-| Qwen3.8-Flash-Next IQ3_S, chat decode | 41 | 97-105 | same quantization; other drafter; 24 GB holds far more experts |
-| DeepSeek-V4.1-Flash, decode | 12 | 13.5 | checkpoint 1214 against 1017, other quantization |
-| DeepSeek-V4.1-Flash, 4K prompt | 130 | 271 | same |
-
-RTX 3090 sources: Strata community benchmarks of 2026-12-04 (`rtx-3090-qwen4-35b-a3b` and `-ud-q4-k-xl`) for Qwen4, and earlier runs of our own on an RTX 3090 for the other two (`docs/report-phase0-flash-deepseek.md`). Decode of a model that fits in 16 GB, or that is limited by the CPU, comes close; prompt processing and models that need more than 16 GB do not.
+A row compares two cards only if the model, the quantization and the protocol are the same; the host differs unless it says otherwise. An earlier version of this page (2026-12-22, for about an hour) had an RTX 3090 table that mixed quantizations and checkpoints, and a llama.cpp row that set Qwen4 on the Radeon against published RTX 3060 runs of Qwen3.6. Both are withdrawn. Matched measurements against published RTX 3090 results are in progress.
 
 **Correction (2026-12-22).** Until patch 0034, an image built from scratch with `docker/strata-gfx906/build.sh` compiled the Qwen4 engine without its optimized paths because of a CMake configure-order bug: Qwen4 prompt speed was about half of what the series gives (decode kernels were unaffected, two decode switches were off). Results published here before that date came from incrementally rebuilt binaries, which did not have the bug; the three-arm tables above use from-scratch builds. Rebuild with the current series; a correct engine prints "11 exact speed switches" at start-up. Details: `docs/report-phase8-gfx906.md`.
 
 ### llama.cpp (HIP, `engines/llama.cpp/patches`)
 
-| Qwen4-35B-A3B | master | With the patches | Reference |
-|---|---:|---:|---|
-| IQ2-class GGUF in VRAM, chat with MTP (Radeon VII) | 61.6-66.9 tok/s | 71.7-76.4 tok/s | - |
-| UD-Q4_K_XL, experts partly on the CPU, MTP | - | 42-47 tok/s | public single-RTX-3060 runs: 20-28 tok/s, 30-35 with MTP |
+| Qwen4-35B-A3B | master | With the patches |
+|---|---:|---:|
+| IQ2-class GGUF in VRAM, chat with MTP (Radeon VII) | 61.6-66.9 tok/s | 71.7-76.4 tok/s |
+| UD-Q4_K_XL, experts partly on the CPU, MTP | not measured | 42-47 tok/s |
 
 `test-backend-ops` passes on HIP (19 743 cases) and on Vulkan with the one-line fix in `engines/llama.cpp/vulkan/`.
 
@@ -105,7 +94,6 @@ The newest DeepSeek V4.1 Flash checkpoint (December 14), in a mixed 1- to 2-bit 
 - Decode is limited by the CPU (about 52 ms per token there against 6 ms on the GPU), so neither the GPU patch nor the overdrive point changes it: the three arms differ by less than their spread.
 - The int8 prompt sets add 35 % at 4K and 44 % at 30K. Overdrive shows no gain at 30K, and the 4K runs are too scattered to quote one.
 - Quality of the int8 path: perplexity 9.75 against 9.81, top-1 agreement inside the FP32 path's own run-to-run noise.
-- For scale, a 24 GB RTX 3090 on the same host with this engine and the earlier 1017 checkpoint in another quantization: 13.5 tok/s decode, 271 / 592 tok/s for 4K / 32K prompts.
 
 Raw data: `docs/data/dsv41-1214-table-2026-12-22.tsv`; analysis: `docs/report-dsv41-gfx906.md`.
 
@@ -117,7 +105,7 @@ Raw data: `docs/data/dsv41-1214-table-2026-12-22.tsv`; analysis: `docs/report-ds
 | sclk 1683 MHz, mclk 1000 MHz, 190 W cap | 108 tok/s | 151 W | 0.71 |
 | 4 concurrent chats, same clocks | 146 tok/s aggregate | - | 1.14 |
 
-On Flash-Next Q2_0 the Radeon VII decodes at 0.32-0.46 tok/J against at least 0.30 for the published RTX 3060 run; the RTX 3060 is about twice as efficient at prompt processing.
+On Flash-Next Q2_0 (0001-0019 build) the Radeon VII decodes at 0.32-0.46 tok/J against at least 0.30 for the published RTX 3060 run of the same quantization; at that time the RTX 3060 was about twice as efficient at prompt processing.
 
 ### Overdrive (Radeon VII)
 
@@ -125,7 +113,7 @@ A validated point (1900 MHz shader clock, 1200 MHz memory clock, 1130 mV) adds a
 
 ### What the hardware cannot do
 
-- No matrix cores, BF16 or FP8. The own int8 GEMM reaches 38 TOPS; an RTX 3060 has about 100. Careful scheduling still puts long prompts ahead of the RTX 3060 on Flash-Next, but an RTX 3090 stays out of reach.
+- No matrix cores, BF16 or FP8. The own int8 GEMM reaches 38 TOPS; an RTX 3060 has about 100. Careful scheduling still puts long prompts ahead of the published RTX 3060 run on Flash-Next Q2_0.
 - Decode is at 20-30 % of the bandwidth ceiling. The remaining time is inside the expert kernels (instruction-bound), not in launches or paging; nine bitwise rewrites did not beat the current kernel (`docs/report-decode-kernels.md`). The realistic headroom is 1.5-2x on that phase, not orders of magnitude.
 
 ## Quick start

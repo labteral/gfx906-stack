@@ -19,7 +19,7 @@ Median of three interleaved runs per arm; full ranges and method in the reposito
 | Qwen3.8-Flash-Next IQ3_S | bench, short prompt | 36.1 | 37.9 | 39.7 |
 | Qwen3.8-Flash-Next IQ3_S | 6 served chats | 39.5 | 40.9 | 42.2 |
 
-Other Qwen4 figures (Radeon VII, patch series): prompt 1267 / 1288 tok/s at 4K / 32K on UD-IQ4_XS and 1268 / 1374 on IQ2_S (community image on a Pro VII: about 590 / 700); 8 concurrent chats on IQ2_S: 163 tok/s aggregate. The same UD-IQ4_XS model on two RTX 3060 served a production median of 124 tok/s (another harness).
+Other Qwen4 figures (Radeon VII, patch series): prompt 1267 / 1288 tok/s at 4K / 32K on UD-IQ4_XS and 1268 / 1374 on IQ2_S (community image on a Pro VII: about 590 / 700); 8 concurrent chats on IQ2_S: 163 tok/s aggregate.
 
 Quality of IQ2_S against UD-IQ4_XS on a small set: GSM8K 0.975 vs 0.950, HumanEval 0.927 vs 0.951; long-document QA 20/20 for both.
 
@@ -35,7 +35,7 @@ Quality of IQ2_S against UD-IQ4_XS on a small set: GSM8K 0.975 vs 0.950, HumanEv
 ## llama.cpp, Qwen4-35B-A3B
 
 - IQ2-class GGUFs fully in VRAM: decode 60-66 tok/s with the patches, chat with MTP 71.7-76.4 (Radeon VII).
-- UD-Q4_K_XL with `--n-cpu-moe 16-20`: 42-47 tok/s (MTP), against 20-28 (30-35 with MTP) published for one RTX 3060 with more experts on the CPU.
+- UD-Q4_K_XL with `--n-cpu-moe 16-20`: 42-47 tok/s (MTP).
 
 ## Energy (Radeon VII, Qwen4 IQ2_S)
 
@@ -49,3 +49,7 @@ Quality of IQ2_S against UD-IQ4_XS on a small set: GSM8K 0.975 vs 0.950, HumanEv
 ## Radeon VII vs Radeon Pro VII
 
 Same binaries and window hashes. The Radeon VII is 4-5 % faster in decode at equal acceptance (higher clocks), 812-824 vs 765 GB/s HBM copy, 12.6 vs 11.2 TFLOPS SGEMM.
+
+## Comparing with other cards
+
+Compare only the same model, quantization and protocol, and name the host differences. Do not use another model of the same size class as a stand-in.

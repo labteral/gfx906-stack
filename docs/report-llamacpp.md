@@ -76,6 +76,8 @@ Models (all `qwen4exp`, 256 experts, 8 used, plus a 10.7 GiB per-layer-embedding
 
 # 2. RTX 3060 12 GB reference (public numbers)
 
+> Not a like-for-like comparison: the published RTX 3060 runs below use Qwen3.6-35B-A3B, not Qwen4-35B-A3B. They give a size-class indication only; no conclusion about which card is faster on Qwen4 follows from them.
+
 No public llama.cpp benchmark of **Qwen4-35B-A3B** on a single RTX 3060 was found (the
 same was true for Strata, `docs/report-phase1-gfx906.md`).  The closest public numbers
 are for Qwen3.6-35B-A3B, the same 35B-A3B / 256-expert family, which on a 12 GB card is

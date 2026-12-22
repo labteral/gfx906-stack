@@ -23,6 +23,6 @@ The service holds most of the 16 GB of VRAM. Benchmarks or other GPU jobs on the
 ## Settings used
 
 - `--gpu 0`, `--max-context 262144`, `--kv int8 --kv-resident 20480`, `--expert-cache auto` with the calibrated expert profile, MTP with `--spec 4 --spec-min-p 0.5`, `--prefill auto:16384`, `--ple-io ram`, pictures read on the CPU.
-- Measured on a Radeon VII (patches 0001-0033), UD-IQ4_XS: about 115 tok/s decode in bench mode, prompt about 1250 tok/s at 4K-32K. Through this service, 512-token chat answers decode at 120-142 tok/s with a 95-96 % expert-cache hit rate (the same model served on two RTX 3060 had a production median of 124 tok/s).
+- Measured on a Radeon VII (patches 0001-0033), UD-IQ4_XS: about 115 tok/s decode in bench mode, prompt about 1250 tok/s at 4K-32K. Through this service, 512-token chat answers decode at 120-142 tok/s with a 95-96 % expert-cache hit rate.
 - Optional overdrive point (`od.sh`, `docs/report-overdrive.md`): on the Radeon VII measured here, 1900 MHz / 1200 MHz / 1130 mV gives about +6 % decode and prompt speed for about +14 % board power; validate your own card with `bench/overdrive/od_sweep.sh` first. Without an `od.env` the script leaves the card at stock.
 - Optional energy setting (not persistent, see `docs/report-serving-power.md`): sclk level 5 (1683 MHz), mclk 1000 MHz, 190 W cap keeps about 95 % of the decode speed for about +18-21 % tokens per joule.
