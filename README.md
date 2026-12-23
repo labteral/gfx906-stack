@@ -57,6 +57,8 @@ Tokens per second, median of three interleaved runs per arm. "Image" is the comm
 
 UD-IQ4_XS after a 4K prompt is bimodal with the series (63.5 or 84 tok/s; the table shows the median). Flash-Next keeps most experts in RAM, so its decode depends mostly on the CPU and gains less.
 
+**These speeds depend on the text and the sampling.** The chat rows use greedy decoding and six prompts whose answers are easy to draft. On the same card, engine and model (IQ2_S, stock clocks, medians of three rounds): 146.6 tok/s in that setup, 134.8 with six other prompts, 126.1 with those prompts at temperature 0.6. The comparisons with other cards below use a public benchmark suite with its own prompts, so their figures are lower and must not be mixed with this table. Steps and ranges: `docs/decode-table.md`.
+
 ### Prompt processing with and without this work (Radeon VII, one session)
 
 Same three arms, 2048-token chunks, median of two interleaved runs, tokens per second.

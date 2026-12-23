@@ -38,6 +38,23 @@ Notes:
 - Decode output of the patch series at stock clocks is bit-for-bit identical to the community image when the prompt-path switches are off; with overdrive the same hashes were verified (`docs/report-overdrive.md`).
 - Raw data: `docs/data/decode-table-2026-12-22.tsv` (one line per run); the table is produced by `bench/decode_table_summary.py`. The runs were driven by a site-specific wrapper around `bench/ab_run.sh`, `bench/serve_chat.sh` and `bench/run_flash.sh` with the three engine binaries.
 
+# What moves the served-chat figure
+
+Qwen4-35B-A3B GSQ-RCO IQ2_S, all experts in VRAM, stock clocks, 2026-12-23. Each row changes one thing from the row above; three interleaved rounds, each the median of six answers of up to 512 tokens.
+
+| Step | tok/s, median (range) |
+|---|---:|
+| Setup of the table above (engine `--serve`, greedy, `chat7` prompts, Q4_0 KV), patches 0001-0037 | 146.6 (146.6-146.6) |
+| Patches 0001-0045 | 146.6 (146.3-146.6) |
+| Original model files | 145.4 (145.3-145.5) |
+| int8 KV with 20 480 resident cells instead of Q4_0 | 140.0 (140.0-140.1) |
+| Serving arguments (`--spec-min-p 0.5`, ranked expert profile, `--prefill auto:16384`) | 143.0 (142.8-143.0) |
+| Through the HTTP server, temperature 0 | 150.6 (146.1-150.6) |
+| Six other prompts | 134.8 (134.7-134.8) |
+| Temperature 0.6 | 126.1 (125.1-128.1) |
+
+The prompts matter most: the first set yields 2.68 tokens per round, the second 2.28. It was not checked that the HTTP server's chat template gives exactly the same token IDs, so its row is not evidence of a gain.
+
 # Prompt processing, same three arms
 
 Bench mode, 2048-token chunks in every arm, two interleaved repetitions (not three), median and range in tokens per second.
