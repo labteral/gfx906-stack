@@ -2,7 +2,7 @@
 <title>Milestones: decode on DeepSeek-V4.1-Flash-1214 (Mix-128G)</title>
 <rect x="0.5" y="0.5" width="859" height="419" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Milestones: decode on DeepSeek-V4.1-Flash-1214 (Mix-128G)</text>
-<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Radeon VII + Xeon E5-2697 v4, the same 256 tokens at every step, tokens per second, median of 3</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Radeon VII + Xeon E5-2697 v4, tokens per second, median of 3; best case, later runs were slower (see the text)</text>
 <line x1="60" y1="354.0" x2="690" y2="354.0" stroke="#d8dee4"/>
 <text x="52.0" y="358.0" font-size="11" fill="#59636e" text-anchor="end" font-weight="normal">0</text>
 <line x1="60" y1="283.6" x2="690" y2="283.6" stroke="#d8dee4"/>

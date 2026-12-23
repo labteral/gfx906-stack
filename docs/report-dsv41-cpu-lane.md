@@ -6,6 +6,8 @@ lang: en
 
 > In this repository `patches/0001` to `0005` are `engines/strata-dsv41/dsv41-efa9d6dbe-0003` to `-0007`. The run tables are in `docs/data/dsv41-1214-cpu-lane-2026-12-22.tsv`; other paths are local to the run.
 
+> **Under investigation (2026-12-23).** The speeds with fast copies below were not reproduced the next night: 5.9-14.5 tok/s, with stalls in which the GPU sits idle at 700 MHz. The host was loaded by another virtual machine for part of that time, but the runs with copies stalled in 6 of 7 cases and the old engine in none of 2. Suspected cause, not proven: the copies leave little free RAM, the kernel moves pages that the GPU driver has mapped, and the driver evicts and restores the GPU queues.
+
 # Result
 
 Decode of 256 tokens after a 28-token prompt, `--experts 6 --dspark none --cpu-threads 15`. Every run decodes the same 256 tokens (`DS4_FORCE_IDS`), so every arm computes the same 27 977 CPU experts.

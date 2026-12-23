@@ -34,7 +34,7 @@ Each chart keeps the card, model, quantization and protocol fixed, so every step
 | 2026-12-22 | From-scratch builds fixed (0034), W8A8 at two waves per SIMD (0035) | Flash-Next 4K prompt 832 tok/s |
 | 2026-12-22 | Prompt scheduling and copies (0038-0045) | Flash-Next 4K prompt 1002 tok/s, past the published RTX 3060 run |
 | 2026-12-22 | DeepSeek int8 prompt sets (dsv41-0002) | 4K prompt 96 -> 130 tok/s |
-| 2026-12-22 | Faster CPU experts (dsv41-0003 to -0007) | DeepSeek decode 12.3 -> 17.6 tok/s, identical output |
+| 2026-12-22 | Faster CPU experts (dsv41-0003 to -0007) | DeepSeek decode 12.3 -> 17.6 tok/s at best, identical output; stalls under investigation |
 
 The charts are drawn by `tools/charts.py` from `docs/data/`; a new milestone is a new line in `docs/data/milestones.tsv`, and the CI fails if a chart does not match its data. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
 
@@ -171,6 +171,8 @@ The newest DeepSeek V4.1 Flash checkpoint (December 14), in a mixed 1- to 2-bit 
 | Before | 12.3 | 12.3-13.8 |
 | New CPU kernels | 15.7 | not measured |
 | + recoded copies (default) | **17.6** | **17.2-18.4** |
+
+> **Under investigation (2026-12-23).** 17.6 tok/s is a best case, not a reliable speed. It was measured in two batches on 2026-12-22 (17.2 and 17.6 with the copies). In later runs the engine often stalled while waiting for the GPU: 5.9-14.5 tok/s, with the final patches at 10.4-10.7. Part of that is another virtual machine that loaded the host (the old engine fell from 12.3 to 9.2 at the same time), but runs with the copies stalled more often, and the memory they take is the main suspect. `--fast-copies off` keeps the new kernels without the copies.
 
 The generated tokens are identical and perplexity is unchanged. The copies use the spare RAM (about 44 GB here) and give it back when a prompt needs it. These speeds were measured before the final fix to that memory handling, which was then tested for memory and quality, not for decode speed. After a 30K prompt, decode went from 8.4 to 13.5 tok/s in a single pair of runs. Details: `docs/report-dsv41-cpu-lane.md`.
 

@@ -135,7 +135,7 @@ def charts():
         list(ms["qwen4-decode"]), [("decode", RED, series("qwen4-decode", "decode"))], ymin=70)
     yield "milestones-deepseek-decode.svg", steps(
         "Milestones: decode on DeepSeek-V4.1-Flash-1214 (Mix-128G)",
-        "Radeon VII + Xeon E5-2697 v4, the same 256 tokens at every step, tokens per second, median of 3",
+        "Radeon VII + Xeon E5-2697 v4, tokens per second, median of 3; best case, later runs were slower (see the text)",
         list(ms["deepseek-decode"]), [("decode", GREEN, series("deepseek-decode", "decode"))])
 
 

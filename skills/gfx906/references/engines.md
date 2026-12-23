@@ -23,7 +23,7 @@
 
 - Strata removed its DeepSeek engine upstream (commit `e5806740a`). The repository recovers it from `efa9d6dbe` and builds it for gfx906 with a small patch (`engines/strata-dsv41`).
 - Mix-128G (225 GB: experts IQ1/IQ2, dense Q4-Q6, Engram table) needs ~160 GB of RAM; copy the model to local disk first (a network or virtiofs filesystem with slow random reads drops decode to 0.3 tok/s).
-- DeepSeek-V4.1-Flash-1214 on a Radeon VII: decode 17.6 tok/s with patches 0003-0007 (12.3 without; CPU-bound: GPU patches and overdrive do not change it), prompt 130 / 257 tok/s at 4K / 30K with the int8 prompt sets (96 / 178 without). llama.cpp with `--cpu-moe`: 6.4 tok/s decode.
+- DeepSeek-V4.1-Flash-1214 on a Radeon VII: decode up to 17.6 tok/s with patches 0003-0007, not yet reliable: stalls under investigation (12.3 without; CPU-bound: GPU patches and overdrive do not change it), prompt 130 / 257 tok/s at 4K / 30K with the int8 prompt sets (96 / 178 without). llama.cpp with `--cpu-moe`: 6.4 tok/s decode.
 
 ## vLLM
 
