@@ -113,7 +113,7 @@ The RTX 3060 ran an engine from October (0.1.41), ours is 0.1.80 with this repos
 | Prompt, 4K tokens, tok/s | 2357 | 1681 | -29 % |
 | Prompt, 16K tokens, tok/s | 2466 | 1835 | -26 % |
 
-The RTX 3060 is clearly ahead at prompts. Chat decode is a tie within its published range (104.8-170.2 tok/s), although the Radeon VII holds all 10 240 experts in VRAM and the RTX 3060 holds 8139.
+The RTX 3060 is clearly ahead at prompts. Decode is a tie: the RTX 3060 figure has a range of 104.8-170.2 tok/s, and a second batch of ours gave 120.7 (chat) and 113.1 (agent). The Radeon VII does not win here even though it holds all 10 240 experts in VRAM and the RTX 3060 holds 8139.
 
 - Source: [vmsysadm's test](https://github.com/Niko1221/Strata/pull/8211#issuecomment-7464478375) of an experimental NVIDIA-tuned Strata branch (pull request 8211, not merged as such), so each card runs an engine tuned for it.
 - Both use the DFlash2 drafter and a 256K context. The RTX 3060 host is faster (Ryzen 9 7950X, PCIe 4.0).
@@ -208,6 +208,8 @@ A validated point (1900 MHz shader clock, 1200 MHz memory clock, 1130 mV) adds a
 4. Serve: `serve/README.md` (systemd + Docker, OpenAI API).
 5. Benchmark and check output parity: `bench/README.md`.
 
+To skip the build, take the prebuilt engines from the [releases](https://github.com/labteral/gfx906-stack/releases) (`engines/README.md`).
+
 ## Use it as an agent skill
 
 `skills/gfx906/` is a skill for coding agents (Claude Code and other agents that read `SKILL.md`). With it, an agent on a machine with one of these cards knows how to validate it, pick and build the engine, apply the patch series, serve a model and run measured A/B optimizations, and it knows what was already tried and did not help.
@@ -236,6 +238,7 @@ Then ask, for example: "I have a Radeon VII; set up Qwen4-35B-A3B and make it as
 | `ci/` | Nightly tests on the real card: HIP and Vulkan correctness, Strata output parity, GPU health, performance |
 | `skills/gfx906/` | The agent skill |
 | `docs/` | Reports (`docs/README.md` is the index) |
+| `tools/package-engines.sh` | Packs the engines of a built image for a release |
 | `tools/charts.py` | Draws the README charts from `docs/data/` |
 | `tools/check.sh` | Checks that need no GPU: script syntax, patch files, privacy patterns, and that every series applies on its pinned upstream commit (run by GitHub Actions) |
 
