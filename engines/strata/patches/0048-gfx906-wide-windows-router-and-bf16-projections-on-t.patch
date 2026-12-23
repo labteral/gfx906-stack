@@ -1,0 +1,194 @@
+From a656c0493a8bfe06e4b833166f29c7feaddfaff4 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Wed, 23 Dec 2026 10:00:41 +0000
+Subject: [PATCH 3/5] gfx906 wide windows: router and bf16 projections on tiles
+ (not bitwise; STRATA_GFX906_WIDE_ROUTER=0, STRATA_GFX906_WIDE_BF16=0)
+
+The router's 256 rows go through the down projection's tile (4 K slices) with the shared expert's gate row in the summing launch; the PLE key /
+value, K / V and indexer projections (bf16_gemv_fp32_mmvf_multi, 128+ rows) through a one-launch tile.  Profiled at 64 rows: router 10.0 -> 2.0 ms,
+the first layers' PLE and pending write 9.5 -> 6.8 ms, total 115.5 -> 97.7 ms.
+
+The wide-window idea and its engine plumbing are upstream's: PR #8211 by Zachary Blasczyk and PR #8149 by RubenTorney (in v0.2.31).
+The gfx906 kernels here are new code.
+---
+ engine/include/strata/kernels/gfx906_wide.hpp |  5 ++
+ engine/src/core/layer.cpp                     |  7 +-
+ engine/src/kernels/cuda/gfx906_wide.cu        | 70 ++++++++++++++++++-
+ engine/src/kernels/cuda/native_bf16.cu        |  4 ++
+ 4 files changed, 84 insertions(+), 2 deletions(-)
+
+diff --git a/engine/include/strata/kernels/gfx906_wide.hpp b/engine/include/strata/kernels/gfx906_wide.hpp
+index 0e4c23ae4..52bcf0327 100644
+--- a/engine/include/strata/kernels/gfx906_wide.hpp
++++ b/engine/include/strata/kernels/gfx906_wide.hpp
+@@ -13,4 +13,9 @@ bool gfx906_wide_mmvq(int ggml_type, const void* weights, const void* x_q8_1, fl
+ /// fused_gr_read_multi for one conversation's window of 9..64 rows (bf16 weights, q4_lite's shapes).  false: not taken.
+ /// *q8_done: the rows' q8_1 images (q8_mixed) were written too.
+ bool gfx906_wide_hc_read(const FusedGrArgs* a, int n_tok, float* xn_scratch, void* stream, bool* q8_done);
++/// bf16_gemv_fp32_mmvf_multi for 9..64 rows (n_out a multiple of 64, at least 128).  false: not taken.
++bool gfx906_wide_bf16(const float* x, int64_t ldx, const uint16_t* w, float* y, int64_t ldy, int64_t n_in, int64_t n_out, int n_tok, void* stream);
++/// The router's logits (n_out = 256 bf16 rows of 2048) for 9..64 window rows and, with `gate`, the shared expert's gate product (one bf16
++/// row).  On the stream of the hyper-connection reads only (one buffer for the partial sums).  false: not taken.
++bool gfx906_wide_router(const float* x, const uint16_t* w, float* logits, const uint16_t* w_gate, float* gate, int n_in, int n_out, int n_tok, void* stream);
+ }  // namespace strata::kernels
+diff --git a/engine/src/core/layer.cpp b/engine/src/core/layer.cpp
+index 82efc5bed..424ebd3e0 100644
+--- a/engine/src/core/layer.cpp
++++ b/engine/src/core/layer.cpp
+@@ -5,6 +5,7 @@
+ #include "strata/core/native_dense.hpp"
+ #include "strata/core/native_head.hpp"
+ #include "strata/kernels/bf16_bits.hpp"
++#include "strata/kernels/gfx906_wide.hpp"
+ #include "strata/kernels/bf16_gemv.hpp"
+ #include "strata/kernels/elementwise.hpp"
+ #include "strata/kernels/gdn.hpp"
+@@ -486,10 +487,14 @@ bool moe_route_window_g906(const WeightTable& tables, const ModelGeometry& g, in
+                          !(native_router_enabled() && strata::core::q4_router_fast(g.n_expert, k)) &&
+ #endif
+                          !std::getenv("STRATA_ROUTE_PER_TOKEN") && !std::getenv("STRATA_ROUTE_PROJ_PER_TOKEN");
+-    if (!batched || n < 2 || n > 8) return false;
++    if (!batched || n < 2) return false;
+     const LayerView v(tables, layer);
+     const WeightRef* w_router = v.get("ffn_gate_inp.weight");
+     if (w_router == nullptr) return false;
++    if (n > 8) {   // a wide window: the tile projection (gfx906_wide.cu), or moe_route_window's slices
++        if (!gfx906_wide_router(x, (const uint16_t*) w_router->data, logits, w_sgi, sg, (int) g.n_embd, (int) g.n_expert, n, stream)) return false;
++        sg_done = w_sgi != nullptr && sg != nullptr;
++    } else
+     // moe_route_window's projection (bf16_gemv_fp32_mmvf_cols: one multi launch for n <= 8 columns), with the aux row
+     if (w_sgi != nullptr && sg != nullptr &&
+         bf16_gemv_fp32_mmvf_multi_aux_gfx906(x, g.n_embd, (const uint16_t*) w_router->data, logits, g.n_expert, g.n_embd,
+diff --git a/engine/src/kernels/cuda/gfx906_wide.cu b/engine/src/kernels/cuda/gfx906_wide.cu
+index 7871cc8bc..6c9c7f153 100644
+--- a/engine/src/kernels/cuda/gfx906_wide.cu
++++ b/engine/src/kernels/cuda/gfx906_wide.cu
+@@ -10,7 +10,7 @@
+ // Numerics.  Dense: the weights, the q8_1 activations and every integer dot product are the GEMV kernels' own (nothing is
+ // quantized again); only the ORDER of the float sums differs (one term per 32 weights, in weight order).  Hyper-connections:
+ // the same fp32 x bf16 products, summed in another order.  Outputs differ from the narrow kernels in the last bits, so each
+-// path has a switch: STRATA_GFX906_WIDE_DENSE=0 and STRATA_GFX906_WIDE_HC=0 keep the narrow kernels; ..._MIN_T (default 9)
++// path has a switch: STRATA_GFX906_WIDE_DENSE=0, STRATA_GFX906_WIDE_HC=0, STRATA_GFX906_WIDE_ROUTER=0 and STRATA_GFX906_WIDE_BF16=0 keep the narrow kernels; ..._MIN_T (default 9)
+ // is the smallest window that takes them.  Windows of up to 8 rows never come here.
+ #include "strata/kernels/gfx906_wide.hpp"
+ 
+@@ -468,6 +468,26 @@ __global__ void hc_down_sum_kernel(const float* __restrict__ part, const uint16_
+     __syncthreads();
+     if (i < HS) inj_out[t * HS + i] = (ip[0][i] + ip[1][i]) + (ip[2][i] + ip[3][i]);
+ }
++// one block a window row: the router's logits (the sum of its slices) and the shared expert's gate product (one bf16 row of 2048)
++__launch_bounds__(256)
++__global__ void router_sum_kernel(const float* __restrict__ part, const uint16_t* __restrict__ wg, const float* __restrict__ x, float* __restrict__ logits,
++                                  float* __restrict__ sg, int ncols) {
++    __shared__ float gp[4];
++    const int t = int(blockIdx.x), i = int(threadIdx.x);
++    float s = 0.0f;
++#pragma unroll
++    for (int k = 0; k < HN / HKS; ++k) s += part[(size_t(k) * ncols + t) * HLR + i];
++    logits[t * HLR + i] = s;
++    if (wg == nullptr) return;
++    const float4 a = *reinterpret_cast<const float4*>(x + size_t(t) * HN + 8 * i), b = *reinterpret_cast<const float4*>(x + size_t(t) * HN + 8 * i + 4);
++    float f[8]; bf8(*reinterpret_cast<const uint4*>(wg + 8 * i), f);
++    float e = (f[0] * a.x + f[1] * a.y + f[2] * a.z + f[3] * a.w) + (f[4] * b.x + f[5] * b.y + f[6] * b.z + f[7] * b.w);
++#pragma unroll
++    for (int o = 32; o > 0; o >>= 1) e += __shfl_xor(e, o, 64);
++    if ((i & 63) == 0) gp[i >> 6] = e;
++    __syncthreads();
++    if (i == 0) sg[t] = (gp[0] + gp[1]) + (gp[2] + gp[3]);
++}
+ // 16 columns of `mixed` x C window rows: tile row r is stream r & 3 of column r >> 2, so a lane's 8 rows are the 4 streams of two
+ // columns and it finishes `mixed` itself
+ template <int TN>
+@@ -495,6 +515,29 @@ __global__ void hc_up_kernel(const uint16_t* __restrict__ wu, const float* __res
+     }
+ }
+ 
++// y[t][row] = bf16 rows (n_out) . fp32 window rows, the whole row in one block (a K quarter a wavefront): the PLE key / value, the K / V and the
++// indexer projections
++template <int TN>
++__launch_bounds__(256, 2)
++__global__ void bf16_tile_kernel(const float* __restrict__ x, int64_t ldx, const uint16_t* __restrict__ w, float* __restrict__ y, int64_t ldy, int n_in,
++                                 int n_out, int ncols) {
++    __shared__ __align__(16) HcLds<TN> ls;
++    const int row0 = int(blockIdx.x) * 64, c0 = int(blockIdx.y) * 8 * TN;
++    const int tid = int(threadIdx.x), l64 = tid & 63, wv = tid >> 6, tr = l64 & 7, tc = l64 >> 3;
++    float acc[8][TN];
++    hc_tile<TN>(ls.v[wv], [&](int r) { return w + size_t(row0 + r) * n_in; }, x, ldx, wv * (n_in / 4), n_in / 64, c0, ncols, acc);
++    hc_quarters<TN>(ls, acc);
++    if (wv != 0) return;
++#pragma unroll
++    for (int j = 0; j < TN; ++j) {
++        const int c = c0 + TN * tc + j;
++        if (c >= ncols) continue;
++        float* p = y + size_t(c) * ldy + row0 + 8 * tr;
++        *reinterpret_cast<float4*>(p) = make_float4(acc[0][j], acc[1][j], acc[2][j], acc[3][j]);
++        *reinterpret_cast<float4*>(p + 4) = make_float4(acc[4][j], acc[5][j], acc[6][j], acc[7][j]);
++    }
++}
++
+ float* g_hc_part = nullptr;   // the K slices' partial sums (1 MiB at 64 rows): allocated at start (gfx906_wide_init), never in a graph capture
+ void check_launch(const char* what) {
+     const cudaError_t e = cudaGetLastError();
+@@ -518,6 +561,29 @@ bool gfx906_wide_mmvq(int type, const void* w, const void* x, float* y, int n_in
+     return true;
+ }
+ 
++bool gfx906_wide_bf16(const float* x, int64_t ldx, const uint16_t* w, float* y, int64_t ldy, int64_t n_in, int64_t n_out, int T, void* stream) {
++    static const int mn = env_min_t("STRATA_GFX906_WIDE_BF16", "STRATA_GFX906_WIDE_BF16_MIN_T");
++    if (T < mn || T > 64 || n_in < 256 || n_in % 64 != 0 || n_out < 128 || n_out % 64 != 0) return false;
++    const auto st = static_cast<cudaStream_t>(stream);
++    const dim3 g((unsigned) (n_out / 64), T > 16 ? (unsigned) ((T + 31) / 32) : 1u);
++    if (T > 16) bf16_tile_kernel<4><<<g, 256, 0, st>>>(x, ldx, w, y, ldy, (int) n_in, (int) n_out, T);
++    else bf16_tile_kernel<2><<<g, 256, 0, st>>>(x, ldx, w, y, ldy, (int) n_in, (int) n_out, T);
++    check_launch("bf16 projection");
++    return true;
++}
++
++bool gfx906_wide_router(const float* x, const uint16_t* w, float* logits, const uint16_t* w_gate, float* gate, int n_in, int n_out, int T, void* stream) {
++    static const int mn = env_min_t("STRATA_GFX906_WIDE_ROUTER", "STRATA_GFX906_WIDE_ROUTER_MIN_T");
++    if (T < mn || T > 64 || n_in != HN || n_out != HLR || g_hc_part == nullptr) return false;
++    const auto st = static_cast<cudaStream_t>(stream);   // (the hyper-connection reads' stream: they share the partial sums' buffer)
++    const dim3 gd(HLR / 64, T > 16 ? (unsigned) ((T + 31) / 32) : 1u, HN / HKS);
++    if (T > 16) hc_down_kernel<4><<<gd, 256, 0, st>>>(w, x, g_hc_part, T, HN);
++    else hc_down_kernel<2><<<gd, 256, 0, st>>>(w, x, g_hc_part, T, HN);
++    router_sum_kernel<<<(unsigned) T, 256, 0, st>>>(g_hc_part, gate != nullptr ? w_gate : nullptr, x, logits, gate, T);
++    check_launch("router");
++    return true;
++}
++
+ void gfx906_wide_init() {
+     if (g_hc_part != nullptr || kWindowMaxT <= 8 || env_min_t("STRATA_GFX906_WIDE_HC", "STRATA_GFX906_WIDE_HC_MIN_T") > kWindowMaxT) return;
+     if (cudaMalloc((void**) &g_hc_part, size_t(HSL) * kWindowMaxT * HLR * sizeof(float)) != cudaSuccess) {
+@@ -561,6 +627,8 @@ bool gfx906_wide_hc_read(const FusedGrArgs* a, int T, float* xn, void* stream, b
+ #else
+ namespace strata::kernels {
+ void gfx906_wide_init() {}
++bool gfx906_wide_bf16(const float*, int64_t, const uint16_t*, float*, int64_t, int64_t, int64_t, int, void*) { return false; }
++bool gfx906_wide_router(const float*, const uint16_t*, float*, const uint16_t*, float*, int, int, int, void*) { return false; }
+ bool gfx906_wide_mmvq(int, const void*, const void*, float*, int, int, int, void*) { return false; }
+ bool gfx906_wide_hc_read(const FusedGrArgs*, int, float*, void*, bool*) { return false; }
+ }  // namespace strata::kernels
+diff --git a/engine/src/kernels/cuda/native_bf16.cu b/engine/src/kernels/cuda/native_bf16.cu
+index 2e53aac95..bc2dc8573 100644
+--- a/engine/src/kernels/cuda/native_bf16.cu
++++ b/engine/src/kernels/cuda/native_bf16.cu
+@@ -1,5 +1,6 @@
+ #include "strata/core/bw_dense_defaults.hpp"
+ #include "strata/core/q4_opt.hpp"
++#include "strata/kernels/gfx906_wide.hpp"
+ #include "strata/kernels/bf16_gemv.hpp"
+ #include "strata/core/sm120_series.hpp"
+ #include "strata/core/nv8211.hpp"
+@@ -1283,6 +1284,9 @@ void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, f
+     if (n_tok < 1 || n_tok > STRATA_VERIFY_MAX_T || n_in <= 0 || (n_in & 1) != 0 || n_out <= 0 || (ldx & 1) != 0 ||
+         x == nullptr || w == nullptr || y == nullptr || (reinterpret_cast<uintptr_t>(x) & 7u) != 0)
+         throw std::invalid_argument("bf16_gemv_fp32_mmvf_multi: 1..8 rows (16 in a wide build), even n_in/ldx, aligned pointers");
++#if defined(STRATA_HIP_GFX906)
++    if (n_tok > 8 && gfx906_wide_bf16(x, ldx, w, y, ldy, n_in, n_out, n_tok, stream)) return;
++#endif
+ #if STRATA_VERIFY_MAX_T > 16
+     if (n_tok > 16 && n_in >= 256 && n_out >= 64) {
+         static const bool router_wide = [] {
+-- 
+2.53.0
+

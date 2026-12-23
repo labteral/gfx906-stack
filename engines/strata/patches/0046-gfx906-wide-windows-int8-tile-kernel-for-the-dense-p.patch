@@ -1,0 +1,468 @@
+From 919246efe8b72dec003af0398e591e0e897e8944 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Wed, 23 Dec 2026 10:00:41 +0000
+Subject: [PATCH 1/5] gfx906 wide windows: int8 tile kernel for the dense
+ products (not bitwise; STRATA_GFX906_WIDE_DENSE=0)
+
+New gfx906_wide.cu, used by windows of more than 8 rows only (a STRATA_WINDOW_MAX_T=16..64 build): native_mmvq's Q8_0, Q4_K, Q5_K, Q6_K
+and IQ4_XS products on 64 weight rows x 16 / 32 window rows a block, each wavefront on its own quarter of the row, 8 x 4 outputs a lane on
+v_dot4_i32_i8.  The integer dot products are the GEMV kernels' own; the float sums run in another order (max difference 1e-6 of the rms).
+
+Radeon VII, us at 64 columns, 16-column GEMV passes -> tile, profiled per window (IQ2_S, 64 rows): qkv 43.3 -> 6.3 ms, out projections
+22.7 -> 4.2 ms, head 25.0 -> 4.7 ms, shared expert 17.2 -> 4.5 ms (the last with the later router commit).  gfx906_mmvq_bench takes more than
+8 columns and prints the difference from the narrow kernels.
+
+The wide-window idea and its engine plumbing are upstream's: PR #8211 by Zachary Blasczyk and PR #8149 by RubenTorney (in v0.2.31).
+The gfx906 kernels here are new code.
+---
+ engine/cmake/strata_gpu_engine.cmake          |   1 +
+ engine/include/strata/kernels/gfx906_wide.hpp |  10 +
+ engine/src/kernels/cuda/gfx906_wide.cu        | 332 ++++++++++++++++++
+ engine/src/kernels/cuda/native_mmvq.cu        |   8 +
+ engine/src/kernels/gfx906_mmvq_bench.cpp      |  15 +-
+ 5 files changed, 365 insertions(+), 1 deletion(-)
+ create mode 100644 engine/include/strata/kernels/gfx906_wide.hpp
+ create mode 100644 engine/src/kernels/cuda/gfx906_wide.cu
+
+diff --git a/engine/cmake/strata_gpu_engine.cmake b/engine/cmake/strata_gpu_engine.cmake
+index 37ba784cb..9b3f9ba35 100644
+--- a/engine/cmake/strata_gpu_engine.cmake
++++ b/engine/cmake/strata_gpu_engine.cmake
+@@ -69,6 +69,7 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
+                           src/kernels/cuda/elementwise.cu
+                           src/kernels/cuda/bf16_gemv.cu
+                           src/kernels/cuda/native_mmvq.cu
++                          src/kernels/cuda/gfx906_wide.cu
+                           src/kernels/cuda/native_bf16.cu
+                           src/kernels/cuda/native_gr_norm.cu
+                           src/kernels/cuda/native_moe.cu
+diff --git a/engine/include/strata/kernels/gfx906_wide.hpp b/engine/include/strata/kernels/gfx906_wide.hpp
+new file mode 100644
+index 000000000..7179d15b4
+--- /dev/null
++++ b/engine/include/strata/kernels/gfx906_wide.hpp
+@@ -0,0 +1,10 @@
++// include/strata/kernels/gfx906_wide.hpp - the tile kernels of a wide verify window on gfx906 (gfx906_wide.cu).
++#pragma once
++
++#include <cstdint>
++
++namespace strata::kernels {
++/// y[j * n_out + row] for `ncols` q8_1 columns, as native_mmvq (Q8_0, Q4_K, Q5_K, Q6_K, IQ4_XS; n_in a multiple of 256).  false: not
++/// taken (another format or shape, fewer than STRATA_GFX906_WIDE_DENSE_MIN_T columns, or switched off) - nothing was launched.
++bool gfx906_wide_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float* y, int n_in, int n_out, int ncols, void* stream);
++}  // namespace strata::kernels
+diff --git a/engine/src/kernels/cuda/gfx906_wide.cu b/engine/src/kernels/cuda/gfx906_wide.cu
+new file mode 100644
+index 000000000..dc9bd571d
+--- /dev/null
++++ b/engine/src/kernels/cuda/gfx906_wide.cu
+@@ -0,0 +1,332 @@
++// gfx906_wide.cu - AMD gfx906 (Radeon VII / Radeon Pro VII / MI50 / MI60: wave64, v_dot4_i32_i8, no matrix cores): the
++// weight products of a WIDE verify window (more than 8 rows, prompt lookup on copied text) as tile kernels.
++//
++// The multi-column GEMV kernels decode every weight once per 8 or 16 columns and re-read the activations for every row, so a
++// window's time grows linearly with its rows.  Here a 256-thread block owns a tile of 64 weight rows x C window rows
++// (C = 16 or 32): it stages steps of decoded weights and of activations in LDS, and every lane multiplies 8 weight rows x
++// C / 8 window rows out of 16-byte LDS loads.  The next step's global loads are issued into
++// registers before the current step's math.
++//
++// Numerics.  Dense: the weights, the q8_1 activations and every integer dot product are the GEMV kernels' own (nothing is
++// quantized again); only the ORDER of the float sums differs (one term per 32 weights, in weight order).  Outputs differ from the narrow kernels in the last bits, so each
++// path has a switch: STRATA_GFX906_WIDE_DENSE=0 keeps the narrow kernels; ..._MIN_T (default 9)
++// is the smallest window that takes them.  Windows of up to 8 rows never come here.
++#include "strata/kernels/gfx906_wide.hpp"
++
++#if defined(STRATA_HIP_GFX906)
++#include "strata/kernels/dp4a.hpp"
++#include "strata/kernels/fused_gr.hpp"
++#include "strata/kernels/native_mmvq.hpp"
++
++#include <cuda_fp16.h>
++#include <cuda_runtime.h>
++
++#include <cstddef>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++
++namespace strata::kernels {
++namespace {
++constexpr int Q8K = 32;
++struct Q81Block { half2 ds; int8_t qs[32]; };
++static_assert(sizeof(Q81Block) == 36, "q8_1");
++
++// the nonlinear IQ4 codebook lookup of native_mmvq.cu (llama.cpp's HIP form)
++__device__ __align__(4) int8_t iq4nl_values_w[16] = {-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113};
++__device__ __forceinline__ int2 iq4_table_lookup(int q4) {
++    const uint32_t* v32 = reinterpret_cast<const uint32_t*>(iq4nl_values_w);
++    const uint32_t q_even = (uint32_t) q4, q_odd = (uint32_t) q4 >> 4;
++    const uint32_t el = __builtin_amdgcn_perm(v32[1], v32[0], q_even & 0x07070707u);
++    const uint32_t ol = __builtin_amdgcn_perm(v32[1], v32[0], q_odd & 0x07070707u);
++    const uint32_t eh = __builtin_amdgcn_perm(v32[3], v32[2], q_even & 0x07070707u);
++    const uint32_t oh = __builtin_amdgcn_perm(v32[3], v32[2], q_odd & 0x07070707u);
++    return make_int2((int) __builtin_amdgcn_perm(eh, el, 0x03020100u | ((q_even & 0x08080808u) >> 1)),
++                     (int) __builtin_amdgcn_perm(oh, ol, 0x03020100u | ((q_odd & 0x08080808u) >> 1)));
++}
++inline int env_min_t(const char* sw, const char* mn) {
++    const char* on = std::getenv(sw);
++    if (on != nullptr && on[0] == '0') return 1 << 30;
++    const char* e = std::getenv(mn);
++    return e != nullptr && std::atoi(e) > 0 ? std::atoi(e) : 9;
++}
++
++
++struct Raw { int4 a[6]; int4 hdr; };   // the global loads of one lane for one step (what each format uses of it)
++
++// Every decoder: a lane (row, quarter q) produces the units 2q and 2q + 1 (32 weights each) of one 256-weight super-block:
++// 16 dwords of int8 weights in activation order, the units' float scales, min factors (KM) or half-unit int scales (KH).
++struct DIq4xs {
++    static constexpr int BYTES = 136; static constexpr bool KM = false, KH = false;
++    __device__ __forceinline__ static void load(const uint8_t* b, int q, Raw& r) {
++        r.hdr.x = *(const int*) b; r.hdr.y = *(const int*) (b + 4);
++        r.a[0] = *(const int4*) (b + 8 + 32 * q); r.a[1] = *(const int4*) (b + 24 + 32 * q);
++    }
++    __device__ __forceinline__ static void decode(const Raw& r, int q, int (&w)[16], float (&s)[2], float (&m)[2], int (&h)[2]) {
++        const uint32_t sh = uint32_t(r.hdr.x) >> 16, sl = uint32_t(r.hdr.y);
++        const float d = __half2float(__ushort_as_half((unsigned short) (uint32_t(r.hdr.x) & 0xffffu)));
++#pragma unroll
++        for (int i = 0; i < 2; ++i) {
++            const int u = 2 * q + i, v[4] = {r.a[i].x, r.a[i].y, r.a[i].z, r.a[i].w};
++#pragma unroll
++            for (int j = 0; j < 4; ++j) { const int2 t = iq4_table_lookup(v[j]); w[8 * i + j] = t.x; w[8 * i + j + 4] = t.y; }
++            const int ls = int((sl >> (4 * u)) & 0x0fu) | (int((sh >> (2 * u)) & 0x03u) << 4);
++            s[i] = d * float(ls - 32);
++        }
++        (void) m; (void) h;
++    }
++};
++template <bool Q5>
++struct DKq {   // Q4_K (144 B) / Q5_K (176 B)
++    static constexpr int BYTES = Q5 ? 176 : 144; static constexpr bool KM = true, KH = false;
++    __device__ __forceinline__ static void load(const uint8_t* b, int q, Raw& r) {
++        r.hdr = *(const int4*) b;   // dm (4 B), scales (12 B)
++        const uint8_t* qs = b + (Q5 ? 48 : 16) + 32 * q;
++        r.a[0] = *(const int4*) qs; r.a[1] = *(const int4*) (qs + 16);
++        if constexpr (Q5) { r.a[2] = *(const int4*) (b + 16); r.a[3] = *(const int4*) (b + 32); }
++    }
++    __device__ __forceinline__ static void decode(const Raw& r, int q, int (&w)[16], float (&s)[2], float (&m)[2], int (&h)[2]) {
++        const int l[8] = {r.a[0].x, r.a[0].y, r.a[0].z, r.a[0].w, r.a[1].x, r.a[1].y, r.a[1].z, r.a[1].w};
++#pragma unroll
++        for (int k = 0; k < 8; ++k) {
++            int lo = l[k] & 0x0f0f0f0f, hi = (l[k] >> 4) & 0x0f0f0f0f;
++            if constexpr (Q5) {
++                const int4 hv = r.a[2 + k / 4];
++                const int t = (k & 3) == 0 ? hv.x : (k & 3) == 1 ? hv.y : (k & 3) == 2 ? hv.z : hv.w, vh = t >> (2 * q);
++                lo |= (vh << 4) & 0x10101010; hi |= ((vh >> 1) << 4) & 0x10101010;
++            }
++            w[k] = lo; w[8 + k] = hi;
++        }
++        const uint32_t sw[3] = {uint32_t(r.hdr.y), uint32_t(r.hdr.z), uint32_t(r.hdr.w)};
++        const int sh = 16 * (q & 1);   // the traits' scales[jm], [jm + 2], [jm + 4]
++        const uint32_t s0 = (sw[0] >> sh) & 0xffffu, s2 = (sw[1] >> sh) & 0xffffu, s4 = (sw[2] >> sh) & 0xffffu;
++        const uint32_t a0 = q >= 2 ? ((s4 & 0x0f0fu) | ((s0 & 0xc0c0u) >> 2)) : (s0 & 0x3f3fu);
++        const uint32_t a1 = q >= 2 ? (((s4 >> 4) & 0x0f0fu) | ((s2 & 0xc0c0u) >> 2)) : (s2 & 0x3f3fu);
++        const float dx = __half2float(__ushort_as_half((unsigned short) (uint32_t(r.hdr.x) & 0xffffu)));
++        const float dy = __half2float(__ushort_as_half((unsigned short) (uint32_t(r.hdr.x) >> 16)));
++        s[0] = dx * float(a0 & 0xffu); s[1] = dx * float(a0 >> 8);
++        m[0] = -dy * float(a1 & 0xffu); m[1] = -dy * float(a1 >> 8);
++        (void) h;
++    }
++};
++struct DQ6 {   // Q6_K (210 B): a scale per 16 weights, applied to the integer sums
++    static constexpr int BYTES = 210; static constexpr bool KM = false, KH = true;
++    __device__ __forceinline__ static void load(const uint8_t* b, int q, Raw& r) {
++        const int hh = q >> 1;
++        r.a[0] = *(const int4*) (b + 64 * hh); r.a[1] = *(const int4*) (b + 64 * hh + 16);
++        r.a[2] = *(const int4*) (b + 64 * hh + 32); r.a[3] = *(const int4*) (b + 64 * hh + 48);
++        r.a[4] = *(const int4*) (b + 128 + 32 * hh); r.a[5] = *(const int4*) (b + 144 + 32 * hh);
++        r.hdr.x = *(const int*) (b + 192 + 4 * q);          // the four scales of units 2q, 2q + 1
++        r.hdr.y = *(const uint16_t*) (b + 208);
++    }
++    __device__ __forceinline__ static void decode(const Raw& r, int q, int (&w)[16], float (&s)[2], float (&m)[2], int (&h)[2]) {
++        const int i4 = 4 * (q & 1);
++        const int ql[16] = {r.a[0].x, r.a[0].y, r.a[0].z, r.a[0].w, r.a[1].x, r.a[1].y, r.a[1].z, r.a[1].w,
++                            r.a[2].x, r.a[2].y, r.a[2].z, r.a[2].w, r.a[3].x, r.a[3].y, r.a[3].z, r.a[3].w};
++        const int qh[8] = {r.a[4].x, r.a[4].y, r.a[4].z, r.a[4].w, r.a[5].x, r.a[5].y, r.a[5].z, r.a[5].w};
++#pragma unroll
++        for (int a = 0; a < 2; ++a)
++#pragma unroll
++            for (int k = 0; k < 8; ++k) {
++                const int v = ((ql[8 * a + k] >> i4) & 0x0f0f0f0f) | ((((qh[k] >> (2 * a)) >> i4) << 4) & 0x30303030);
++                w[8 * a + k] = ((v | int(0x80808080)) - 0x20202020) ^ int(0x80808080);   // bytes 0..63 minus 32
++            }
++        s[0] = s[1] = __half2float(__ushort_as_half((unsigned short) r.hdr.y));
++        h[0] = r.hdr.x & 0xffff; h[1] = int(uint32_t(r.hdr.x) >> 16);
++        (void) m;
++    }
++};
++struct DQ8 {   // Q8_0: 8 blocks of 34 B a step
++    static constexpr int BYTES = 272; static constexpr bool KM = false, KH = false;
++    __device__ __forceinline__ static void load(const uint8_t* b, int q, Raw& r) {
++        const uint8_t* p = b + 68 * q;
++        r.hdr.x = *(const uint16_t*) p; r.hdr.y = *(const uint16_t*) (p + 34);
++        r.a[0] = *(const int4*) (p + 2); r.a[1] = *(const int4*) (p + 18);
++        r.a[2] = *(const int4*) (p + 36); r.a[3] = *(const int4*) (p + 52);
++    }
++    __device__ __forceinline__ static void decode(const Raw& r, int, int (&w)[16], float (&s)[2], float (&m)[2], int (&h)[2]) {
++#pragma unroll
++        for (int i = 0; i < 4; ++i) { w[4 * i] = r.a[i].x; w[4 * i + 1] = r.a[i].y; w[4 * i + 2] = r.a[i].z; w[4 * i + 3] = r.a[i].w; }
++        s[0] = __half2float(__ushort_as_half((unsigned short) r.hdr.x));
++        s[1] = __half2float(__ushort_as_half((unsigned short) r.hdr.y));
++        (void) m; (void) h;
++    }
++};
++
++// A block is 4 wavefronts on one tile of 64 weight rows x C window rows (C = 32 or 16); wavefront q takes the q-th quarter of
++// the row (a K split), so a wavefront stages and multiplies its own 64-weight steps and never waits for the others before the
++// final sum.  Two blocks fit a CU (LDS and VGPRs): the second one hides the first one's memory and LDS latencies.  A lane holds
++// 8 weight rows x C / 8 window rows: 32 dot products per three 16-byte LDS reads.
++template <class D, int TN>
++struct Lds {
++    static constexpr int C = 8 * TN, SU = D::KH ? 4 : 2;   // scale units of a step (Q6_K: one per 16 weights)
++    struct Wave { int4 w[16][16]; int x[16][C]; float sw[SU][64]; float dx[2][32]; float mw[D::KM ? 2 : 1][64]; float bx[D::KM ? 2 : 1][32]; };
++    union { Wave v[4]; float part[3][64][C]; };
++};
++__device__ __forceinline__ void wave_fence() { __builtin_amdgcn_fence(__ATOMIC_ACQ_REL, "wavefront"); }
++
++template <class D, int TN>
++__launch_bounds__(256, 2)
++__global__ void tile_kernel(const uint8_t* __restrict__ w, const Q81Block* __restrict__ x, float* __restrict__ y, int n_in,
++                            int n_out, int ncols) {
++    using L = Lds<D, TN>;
++    constexpr int C = L::C, TM = 8, SU = L::SU, SD = 16 / SU;
++    __shared__ __align__(16) L ls;
++    const int tid = int(threadIdx.x), l64 = tid & 63, wv = tid >> 6, tr = l64 & 7, tc = l64 >> 3;
++    auto& s = ls.v[wv];
++    const int row0 = int(blockIdx.x) * 64, c0 = int(blockIdx.y) * C, sbs = n_in / 256, xb = n_in / Q8K, np = n_in / 256;   // np: steps a wavefront
++    const int rw = row0 + l64 < n_out ? row0 + l64 : n_out - 1;
++    const uint8_t* wr = w + size_t(rw) * sbs * D::BYTES;
++    const int xc = c0 + (l64 & 31), xu = l64 >> 5;   // the column and unit this lane stages
++    const bool xl = (l64 & 31) < C && xc < ncols;
++    const Q81Block* xr = x + size_t(xl ? xc : 0) * xb + xu;
++    Raw r; int4 a0, a1; int ads;
++    auto fetch = [&](int p) {   // step p of this wavefront: units 2p, 2p + 1 counted from its quarter of the row
++        const int pp = wv * np + p;
++        D::load(wr + size_t(pp >> 2) * D::BYTES, pp & 3, r);
++        const Q81Block* b = xr + 2 * pp;
++        ads = *(const int*) b; a0 = *(const int4*) b->qs; a1 = *(const int4*) (b->qs + 16);
++    };
++    float acc[TM][TN];
++#pragma unroll
++    for (int i = 0; i < TM; ++i)
++#pragma unroll
++        for (int j = 0; j < TN; ++j) acc[i][j] = 0.0f;
++    fetch(0);
++    for (int p = 0; p < np; ++p) {
++        {
++            int v[16], h[2] = {0, 0}; float sc[2], m[2] = {0.0f, 0.0f};
++            D::decode(r, (wv * np + p) & 3, v, sc, m, h);
++#pragma unroll
++            for (int d = 0; d < 16; ++d) reinterpret_cast<int*>(s.w[d])[l64] = v[d];
++#pragma unroll
++            for (int i = 0; i < 2; ++i) {
++                if constexpr (D::KH) {
++                    s.sw[2 * i][l64] = sc[i] * float(int(int8_t(h[i] & 0xff)));
++                    s.sw[2 * i + 1][l64] = sc[i] * float(int(int8_t((h[i] >> 8) & 0xff)));
++                } else s.sw[i][l64] = sc[i];
++                if constexpr (D::KM) s.mw[i][l64] = m[i];
++            }
++            const int e[8] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w};
++            const float d = xl ? __half2float(__ushort_as_half((unsigned short) (uint32_t(ads) & 0xffffu))) : 0.0f;
++            int b = 0;
++#pragma unroll
++            for (int j = 0; j < 8; ++j) {
++                if ((l64 & 31) < C) s.x[8 * xu + j][l64 & 31] = e[j];
++                if constexpr (D::KM) b = STRATA_DP4A(0x01010101, e[j], b);
++            }
++            s.dx[xu][l64 & 31] = d;
++            if constexpr (D::KM) s.bx[xu][l64 & 31] = d * float(b);
++        }
++        if (p + 1 < np) fetch(p + 1);
++        wave_fence();
++#pragma unroll 1
++        for (int u = 0; u < SU; ++u) {   // (not unrolled: the scheduler would hoist the next unit's reads and spill)
++            int t[TM][TN];
++#pragma unroll
++            for (int i = 0; i < TM; ++i)
++#pragma unroll
++                for (int j = 0; j < TN; ++j) t[i][j] = 0;
++#pragma unroll
++            for (int d = 0; d < SD; ++d) {
++                const int4 w0 = s.w[SD * u + d][2 * tr], w1 = s.w[SD * u + d][2 * tr + 1];
++                const int wa[8] = {w0.x, w0.y, w0.z, w0.w, w1.x, w1.y, w1.z, w1.w};
++                int xa[TN];
++                if constexpr (TN == 4) {
++                    const int4 xv = *reinterpret_cast<const int4*>(&s.x[SD * u + d][4 * tc]);
++                    xa[0] = xv.x; xa[1] = xv.y; xa[2] = xv.z; xa[3] = xv.w;
++                } else {
++                    const int2 xv = *reinterpret_cast<const int2*>(&s.x[SD * u + d][2 * tc]);
++                    xa[0] = xv.x; xa[1] = xv.y;
++                }
++#pragma unroll
++                for (int i = 0; i < TM; ++i)
++#pragma unroll
++                    for (int j = 0; j < TN; ++j) t[i][j] = STRATA_DP4A(wa[i], xa[j], t[i][j]);
++            }
++            const int un = SU == 4 ? u >> 1 : u;
++            const float4 s0 = *reinterpret_cast<const float4*>(&s.sw[u][8 * tr]), s1 = *reinterpret_cast<const float4*>(&s.sw[u][8 * tr + 4]);
++            const float sc[8] = {s0.x, s0.y, s0.z, s0.w, s1.x, s1.y, s1.z, s1.w};
++            float dx[TN];
++#pragma unroll
++            for (int j = 0; j < TN; ++j) dx[j] = s.dx[un][TN * tc + j];
++#pragma unroll
++            for (int i = 0; i < TM; ++i)
++#pragma unroll
++                for (int j = 0; j < TN; ++j) acc[i][j] = fmaf(float(t[i][j]) * dx[j], sc[i], acc[i][j]);
++            if constexpr (D::KM) {
++                const float4 m0 = *reinterpret_cast<const float4*>(&s.mw[un][8 * tr]), m1 = *reinterpret_cast<const float4*>(&s.mw[un][8 * tr + 4]);
++                const float m[8] = {m0.x, m0.y, m0.z, m0.w, m1.x, m1.y, m1.z, m1.w};
++                float bx[TN];
++#pragma unroll
++                for (int j = 0; j < TN; ++j) bx[j] = s.bx[un][TN * tc + j];
++#pragma unroll
++                for (int i = 0; i < TM; ++i)
++#pragma unroll
++                    for (int j = 0; j < TN; ++j) acc[i][j] = fmaf(m[i], bx[j], acc[i][j]);
++            }
++        }
++        wave_fence();
++    }
++    __syncthreads();   // the staging area is free: the wavefronts' quarter sums go through it
++    if (wv > 0) {
++#pragma unroll
++        for (int i = 0; i < TM; ++i)
++#pragma unroll
++            for (int j = 0; j < TN; ++j) ls.part[wv - 1][8 * tr + i][TN * tc + j] = acc[i][j];
++    }
++    __syncthreads();
++    if (wv == 0) {
++#pragma unroll
++        for (int j = 0; j < TN; ++j) {
++            const int c = c0 + TN * tc + j;
++            float v[8];
++#pragma unroll
++            for (int i = 0; i < TM; ++i)
++                v[i] = (acc[i][j] + ls.part[0][8 * tr + i][TN * tc + j]) + (ls.part[1][8 * tr + i][TN * tc + j] + ls.part[2][8 * tr + i][TN * tc + j]);
++            if (c < ncols && row0 + 8 * tr + 7 < n_out) {   // n_out is a multiple of 8
++                float* o = y + size_t(c) * n_out + row0 + 8 * tr;
++                *reinterpret_cast<float4*>(o) = make_float4(v[0], v[1], v[2], v[3]);
++                *reinterpret_cast<float4*>(o + 4) = make_float4(v[4], v[5], v[6], v[7]);
++            }
++        }
++    }
++}
++
++template <class D>
++void dense_launch(const void* w, const void* x, float* y, int n_in, int n_out, int ncols, cudaStream_t st) {
++    const auto* wb = static_cast<const uint8_t*>(w);
++    const auto* xb = static_cast<const Q81Block*>(x);
++    const unsigned gr = unsigned((n_out + 63) / 64);
++    if (ncols > 16) tile_kernel<D, 4><<<dim3(gr, unsigned((ncols + 31) / 32)), 256, 0, st>>>(wb, xb, y, n_in, n_out, ncols);
++    else tile_kernel<D, 2><<<dim3(gr, 1), 256, 0, st>>>(wb, xb, y, n_in, n_out, ncols);
++}
++
++void check_launch(const char* what) {
++    const cudaError_t e = cudaGetLastError();
++    if (e != cudaSuccess) { std::fprintf(stderr, "gfx906 wide window, %s: %s\n", what, cudaGetErrorString(e)); std::exit(1); }
++}
++}  // namespace
++
++bool gfx906_wide_mmvq(int type, const void* w, const void* x, float* y, int n_in, int n_out, int ncols, void* stream) {
++    static const int mn = env_min_t("STRATA_GFX906_WIDE_DENSE", "STRATA_GFX906_WIDE_DENSE_MIN_T");
++    if (ncols < mn || ncols > 64 || n_in < 256 || n_in % 256 != 0 || n_out < 64 || n_out % 8 != 0) return false;
++    const auto st = static_cast<cudaStream_t>(stream);
++    switch (type) {
++        case 8: dense_launch<DQ8>(w, x, y, n_in, n_out, ncols, st); break;
++        case 12: dense_launch<DKq<false>>(w, x, y, n_in, n_out, ncols, st); break;
++        case 13: dense_launch<DKq<true>>(w, x, y, n_in, n_out, ncols, st); break;
++        case 14: dense_launch<DQ6>(w, x, y, n_in, n_out, ncols, st); break;
++        case 23: dense_launch<DIq4xs>(w, x, y, n_in, n_out, ncols, st); break;
++        default: return false;
++    }
++    check_launch("dense");
++    return true;
++}
++
++}  // namespace strata::kernels
++#else
++namespace strata::kernels {
++bool gfx906_wide_mmvq(int, const void*, const void*, float*, int, int, int, void*) { return false; }
++}  // namespace strata::kernels
++#endif
+diff --git a/engine/src/kernels/cuda/native_mmvq.cu b/engine/src/kernels/cuda/native_mmvq.cu
+index 2a8b77969..dccb95f06 100644
+--- a/engine/src/kernels/cuda/native_mmvq.cu
++++ b/engine/src/kernels/cuda/native_mmvq.cu
+@@ -25,6 +25,7 @@
+ 
+ #include "strata/kernels/native_mmvq.hpp"
+ #include "strata/kernels/dense_i8_tc.hpp"
++#include "strata/kernels/gfx906_wide.hpp"
+ #include "strata/kernels/dp4a.hpp"
+ #include "strata/kernels/q8_1_finite.hpp"
+ #include "strata/kernels/iq_kernels.hpp"
+@@ -4318,6 +4319,13 @@ void native_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float*
+             return;
+         }
+     }
++#if defined(STRATA_HIP_GFX906)
++    if (gfx906_wide_mmvq(ggml_type, weights, x_q8_1, y, n_in, n_out, ncols, stream)) {
++        launch_check();
++        strata::dispatch::kernel(strata::dispatch::kDense, 31, ggml_type, n_in, n_out, ncols);
++        return;
++    }
++#endif
+     // more columns than one launch takes: ceil(ncols / MAX_NCOLS) passes over the same weights.  Every column of a
+     // multi-column pass is bitwise the single-column result (bench/micro/native_mmvq_multi.cpp), so the split changes no
+     // arithmetic.  Column j starts at activation block j * (n_in / Q8K) and writes y + j * n_out.  (Never reached by a
+diff --git a/engine/src/kernels/gfx906_mmvq_bench.cpp b/engine/src/kernels/gfx906_mmvq_bench.cpp
+index a051a8c28..0114491d2 100644
+--- a/engine/src/kernels/gfx906_mmvq_bench.cpp
++++ b/engine/src/kernels/gfx906_mmvq_bench.cpp
+@@ -9,6 +9,7 @@
+ #include <cuda_runtime.h>
+ 
+ #include <algorithm>
++#include <cmath>
+ #include <cstdint>
+ #include <cstdio>
+ #include <cstdlib>
+@@ -29,6 +30,7 @@ const Shape SHAPES[] = {
+     {"shared gate/up Q8_0 2048->512", 8, 2048, 512}, {"shared down Q8_0 512->2048", 8, 512, 2048},
+     {"head Q6_K 2048->248320", 14, 2048, 248320},
+     {"GDN qkv IQ4_XS 2048->8192", 23, 2048, 8192}, {"GDN gate IQ4_XS 2048->4096", 23, 2048, 4096},
++    {"head Q5_K 2048->248320", 13, 2048, 248320},
+     {"out IQ4_XS 4096->2048", 23, 4096, 2048},     {"out Q4_K 4096->2048", 12, 4096, 2048},
+ };
+ void ck(cudaError_t e, const char* w) {
+@@ -177,6 +179,17 @@ int main(int argc, char** argv) {
+             K::native_mmvq(s.type, w[0], xq, y, s.n_in, s.n_out, c, st);
+             ck(cudaMemcpy(yh.data(), y, (size_t) s.n_out * c * 4, cudaMemcpyDeviceToHost), "y copy");
+             const uint64_t h = fnv(yh.data(), (size_t) s.n_out * c * 4);
++            // more than 8 columns (the wide tile kernel, not bitwise): the largest difference from the 4-column kernels, over the rms
++            double dmax = 0, rms = 0;
++            if (c > 8) {
++                std::vector<float> yr((size_t) s.n_out * c);
++                for (int j = 0; j < c; j += 4)
++                    K::native_mmvq(s.type, w[0], (const char*) xq + (size_t) j * (s.n_in / 32) * 36, y + (size_t) j * s.n_out, s.n_in, s.n_out,
++                                   std::min(4, c - j), st);
++                ck(cudaMemcpy(yr.data(), y, yr.size() * 4, cudaMemcpyDeviceToHost), "yr copy");
++                for (size_t i = 0; i < yr.size(); ++i) { dmax = std::max(dmax, (double) std::fabs(yr[i] - yh[i])); rms += (double) yr[i] * yr[i]; }
++                rms = std::sqrt(rms / (double) yr.size());
++            }
+             cudaEventRecord(e0, st);
+             for (int i = 0; i < iters; ++i) K::native_mmvq(s.type, w[i % copies], xq, y, s.n_in, s.n_out, c, st);
+             cudaEventRecord(e1, st);
+@@ -184,7 +197,7 @@ int main(int argc, char** argv) {
+             float ms = 0;
+             cudaEventElapsedTime(&ms, e0, e1);
+             const double us = 1000.0 * ms / iters, gbs = bytes / (us * 1e3);
+-            std::printf("  %d col%s: %8.1f us  %7.1f GB/s  hash %016llx\n", c, c == 1 ? " " : "s", us, gbs, (unsigned long long) h);
++            std::printf("  %d col%s: %8.1f us  %7.1f GB/s  hash %016llx  max diff / rms %.2e\n", c, c == 1 ? " " : "s", us, gbs, (unsigned long long) h, rms > 0 ? dmax / rms : 0.0);
+         }
+         for (auto p : w) cudaFree(p);
+         cudaFree(x);
+-- 
+2.53.0
+

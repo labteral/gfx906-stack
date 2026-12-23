@@ -1,0 +1,37 @@
+From d2fbe789953e3b87c8309626680c1d6930408bf6 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Wed, 23 Dec 2026 10:00:41 +0000
+Subject: [PATCH 5/5] gfx906 build: 64-row windows by default for q4_lite
+ (-DSTRATA_WINDOW_MAX_T=8 keeps the narrow engine)
+
+STRATA_WINDOW_MAX_T=auto gave the gfx906 build 8 rows, so the wide lookup windows did not exist in it.  The engine binary grows from 38.9 to
+49.7 MB; windows of up to 8 rows run the kernels they ran.  Flash-Next builds stay at 8.
+---
+ engine/CMakeLists.txt | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/engine/CMakeLists.txt b/engine/CMakeLists.txt
+index 25b0ab29b..8f2c40f62 100644
+--- a/engine/CMakeLists.txt
++++ b/engine/CMakeLists.txt
+@@ -135,7 +135,7 @@ endif()
+ # and 8 for CUDA, which loads every kernel at start (CUDA_MODULE_LOADING=EAGER: the wide kernels would take VRAM from
+ # the expert cache of every card); -DSTRATA_WINDOW_MAX_T=16 builds the wide CUDA engine.
+ option(STRATA_BW_Q4_BUILD "opt-in Blackwell sm_120a-real build additions for STRATA_BW_Q4=1 (default OFF)" OFF)
+-set(STRATA_WINDOW_MAX_T "auto" CACHE STRING "rows of a verify / batch window: 8, 12, 16, 32, 64 or auto (Blackwell 64, HIP 16, CUDA 8)")
++set(STRATA_WINDOW_MAX_T "auto" CACHE STRING "rows of a verify / batch window: 8, 12, 16, 32, 64 or auto (Blackwell 64, gfx906 q4_lite 64, HIP 16, CUDA 8)")
+ set_property(CACHE STRATA_WINDOW_MAX_T PROPERTY STRINGS auto 8 12 16 32 64)
+ if(NOT STRATA_WINDOW_MAX_T STREQUAL "auto" AND NOT STRATA_WINDOW_MAX_T STREQUAL "8" AND NOT STRATA_WINDOW_MAX_T STREQUAL "12" AND NOT STRATA_WINDOW_MAX_T STREQUAL "16" AND NOT STRATA_WINDOW_MAX_T STREQUAL "32" AND NOT STRATA_WINDOW_MAX_T STREQUAL "64")
+   message(FATAL_ERROR "STRATA_WINDOW_MAX_T must be auto, 8, 12, 16, 32 or 64 (got '${STRATA_WINDOW_MAX_T}')")
+@@ -144,6 +144,8 @@ if(STRATA_ENABLE_HIP OR STRATA_ENABLE_CUDA)
+   if(STRATA_WINDOW_MAX_T STREQUAL "auto")
+     if(STRATA_BW_Q4_BUILD)
+       set(_strata_window_max_t 64)
++    elseif(STRATA_HIP_GFX906 AND STRATA_GEOMETRY STREQUAL "q4_lite")
++      set(_strata_window_max_t 64)   # gfx906_wide.cu: copied text verifies up to 64 rows a window
+     elseif(STRATA_ENABLE_HIP)
+       set(_strata_window_max_t 16)
+     else()
+-- 
+2.53.0
+

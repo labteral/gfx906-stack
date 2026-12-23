@@ -27,6 +27,7 @@ Read in this order for the full story; each report states its method, repetition
 - [Phase 7](report-phase7-gfx906.md): real decode profile with the fixed rocprofiler-sdk (GPU busy 84 %, per-stage shares), speculation sweep, MTP drafter experiments.
 - [DeepSeek V4.1 Flash on a Radeon VII](report-dsv41-gfx906.md): baselines, where the time goes, int8 prompt sets (+36-42 % prompt speed).
 - [Phase 8](report-phase8-gfx906.md): a configure-order bug that made from-scratch builds slower (fixed by 0034), W8A8 at two waves per SIMD, Flash-Next short prompts (patches 0034-0037).
+- [Phase 10](report-phase10-gfx906.md): 64-token verify windows; file edits on Qwen4 IQ2_S at twice the speed (patches 0046-0050).
 - [Phase 9](report-phase9-gfx906.md): prompt scheduling, copies and GDN (patches 0038-0045); Flash-Next prompts pass a single RTX 3060 at 4K and 32K.
 - [DeepSeek decode on the CPU](report-dsv41-cpu-lane.md): AVX2 kernels for 1-bit experts and lossless recoded copies, 12.3 -> 17.6 tok/s.
 - [Decode kernels](report-decode-kernels.md): multi-column IQ4_XS GEMV; nine grouped-expert kernel designs that did not win; memory-layout microbenchmark.

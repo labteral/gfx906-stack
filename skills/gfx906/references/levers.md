@@ -4,6 +4,7 @@
 
 | Lever | Effect | Notes |
 |---|---|---|
+| 64-token verify windows with shared weight reads (0046-0050) | answers that copy text: 2.0-2.3x (20 file edits 222 -> 440 tok/s on IQ2_S); new text unchanged | widening the window without the kernels gives only 0-6 % |
 | Fit all experts in VRAM (Qwen4 GSQ-RCO IQ2_S, 13.4 GB) | served decode 145.7 against 123.5 tok/s for UD-IQ4_XS (+18 %), +25 % with overdrive | no measurable quality loss on the small set |
 | Own prefill GEMM: W8A8 `v_dot4` at two waves per SIMD + tiled QSA attention (patches 0027-0032, 0035) | prefill +34-41 % at 4K-32K, 38 TOPS | not bitwise; switches restore FP16 or rocBLAS |
 | int8 expert prefill paths (0017, 0018) | short-prompt prefill 2.2-2.6x | not bitwise; switches |

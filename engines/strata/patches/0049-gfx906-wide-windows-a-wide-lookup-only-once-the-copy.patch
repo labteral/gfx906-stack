@@ -1,0 +1,134 @@
+From 3cc6eadc2d0cfeda44d2c887560e5e52cc2a81c7 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Wed, 23 Dec 2026 10:00:41 +0000
+Subject: [PATCH 4/5] gfx906 wide windows: a wide lookup only once the copy has
+ held, prompts stay on narrow windows (STRATA_LOOKUP_HOLD,
+ STRATA_GFX906_WIDE_PROMPT)
+
+- DraftPolicy::hold_rows: a lookup window takes at most 8 rows below 12 matched tokens and at most 16 below 32; after a miss the match
+  starts again, so the window falls back at once.  Measured on the traces: windows past 8 rows with a shorter match accept 1-6 tokens.
+- Wide gfx906 builds serve with --lookup-max-t = the build's rows and sizes 8,16,32,64 where the narrow build used 12 (one conversation, one GPU).
+- The prompt's own windows stay at 8 rows: the tile kernels are not bitwise, and a reply that never copies must be the narrow build's.
+  STRATA_GFX906_WIDE_PROMPT=1 lets short prompts and prompt tails use them.
+
+Radeon VII, IQ2_S, greedy, 512 tokens, 8-row build -> 64-row build (one server start each): code edit 219 -> 481, 231 -> 531, JSON edit
+190 -> 427, quotation 237 -> 544 tok/s, same texts; 8 fresh prompts 117.8 -> 117.6 tok/s overall, 8 of 8 texts identical.  20 whole-file edits
+(44K tokens, before the prompt cap): 221 -> 426 tok/s, 19 of 20 identical.
+
+The wide-window idea and its engine plumbing are upstream's: PR #8211 by Zachary Blasczyk and PR #8149 by RubenTorney (in v0.2.31).
+The gfx906 kernels here are new code.
+---
+ engine/include/strata/spec/draft_policy.hpp |  6 ++++++
+ engine/src/program/generate.cpp             | 20 +++++++++++++++++++
+ engine/src/spec/draft_policy.cpp            | 22 +++++++++++++++++++++
+ 3 files changed, 48 insertions(+)
+
+diff --git a/engine/include/strata/spec/draft_policy.hpp b/engine/include/strata/spec/draft_policy.hpp
+index 5652e3511..e1dc2c839 100644
+--- a/engine/include/strata/spec/draft_policy.hpp
++++ b/engine/include/strata/spec/draft_policy.hpp
+@@ -315,6 +315,12 @@ public:
+ 
+     /// The window sizes a lookup or chained window may use, as a bit mask (bit t = size t; bit 1 is always kept).
+     void set_sizes(uint64_t mask, uint64_t mask_hi = 0);
++    /// How long a copy must have held before a lookup may open a wide window: a proposal whose match is shorter than `m16` tokens takes at
++    /// most 8 rows, one shorter than `mfull` at most 16, a longer one any allowed size.  After a miss the match starts again from the last
++    /// tokens, so the window falls back at once and widens as the next copy holds.  0, 0 (the default): no limit.
++    /// STRATA_LOOKUP_HOLD=m16,mfull wins over it (0 = no limit).
++    static void set_hold_default(int m16, int mfull);
++    static int hold_rows(int match);       // the widest lookup window for a match of that length
+     void disable(int t);                   // drop one size (its window graph did not fit)
+     bool allowed(int t) const {
+         if (t < 1 || t > max_t_) return false;
+diff --git a/engine/src/program/generate.cpp b/engine/src/program/generate.cpp
+index 42043f5c4..ae712c729 100644
+--- a/engine/src/program/generate.cpp
++++ b/engine/src/program/generate.cpp
+@@ -5496,6 +5496,15 @@ int main(int argc, char** argv) {
+         ld.metal_build = true;   // (Metal's windows hold 8 rows and it has no 12-row window: "metal window: window size out of range")
+ #endif
+         o.lookup_max_t = strata::core::default_lookup_max_t(ld);
++#if defined(STRATA_HIP_GFX906)
++        // gfx906, a wide build (STRATA_WINDOW_MAX_T=16..64) and the default conditions of the 12-row lookup: windows up to the build's rows on
++        // the tile kernels of gfx906_wide.cu
++        ld.narrow_window = true;
++        if (!narrow && strata::core::default_lookup_max_t(ld) > 0) {
++            o.lookup_max_t = (int) strata::kernels::kVerifyMaxT;
++            if (o.lookup_sizes.empty()) o.lookup_sizes = "8,16,32,64";
++        }
++#endif
+     }
+     // #6747: STRATA_GDN_SPLIT=1 (the sm_70 table's) holds kVerifyMaxT rows and has no batched commit, so it cannot run a lookup window past
+     // kVerifyMaxT: the 12-token default of the 8-row build ended the engine on the first request.  Drop the table's switch, or (a user's own
+@@ -5528,6 +5537,11 @@ int main(int argc, char** argv) {
+                      o.lookup_max_t, (int) strata::kernels::kVerifyMaxT);
+         o.lookup_max_t = (int) strata::kernels::kVerifyMaxT;
+     }
++#endif
++#if defined(STRATA_HIP_GFX906)
++    // a window past 8 rows only once the copy has held (DraftPolicy::hold_rows): 12 matched tokens for 16 rows, 32 for the full width
++    if (o.lookup_max_t > (int) strata::kernels::kVerifyNarrowT && strata::kernels::kVerifyMaxT > strata::kernels::kVerifyNarrowT)
++        strata::spec::DraftPolicy::set_hold_default(12, 32);
+ #endif
+     if (o.lookup_max_t > 0 && o.suffix_draft > 0 && o.spec >= 2) {
+         if (o.mtp_max_t == 0) o.mtp_max_t = o.spec;
+@@ -22434,6 +22448,12 @@ int main(int argc, char** argv) {
+                     // --lookup-max-t: the prompt's windows take the allowed sizes too (each size is a graph of its own);
+                     // one whose graph finds no VRAM is dropped as in decode
+                     if (o.lookup_max_t > 0) {
++#if defined(STRATA_HIP_GFX906)
++                        // the wide windows' tile kernels sum in another order (gfx906_wide.cu): the prompt keeps the narrow kernels' bits, so a
++                        // reply that never copies is the narrow window's.  STRATA_GFX906_WIDE_PROMPT=1: short prompts and prompt tails in wide windows
++                        static const bool wide_prompt = [] { const char* v = std::getenv("STRATA_GFX906_WIDE_PROMPT"); return v != nullptr && v[0] == '1'; }();
++                        if (!wide_prompt && strata::kernels::kVerifyMaxT > strata::kernels::kVerifyNarrowT) T = std::min(T, (int) strata::kernels::kVerifyNarrowT);
++#endif
+                         T = graph_fits(policy.fit(T));
+                         if (T < 0) { e = err; return false; }
+                     }
+diff --git a/engine/src/spec/draft_policy.cpp b/engine/src/spec/draft_policy.cpp
+index 868c47475..283a912f0 100644
+--- a/engine/src/spec/draft_policy.cpp
++++ b/engine/src/spec/draft_policy.cpp
+@@ -2,6 +2,7 @@
+ #include "strata/spec/draft_policy.hpp"
+ 
+ #include <algorithm>
++#include <cstring>
+ #include <cmath>
+ #include <cstdio>
+ #include <cstdlib>
+@@ -585,10 +586,31 @@ double DraftPolicy::mtp_tokens(int t) const {
+     return 1.0 + 0.7 * (t - 1);       // before any MTP window of this size: a typical acceptance
+ }
+ 
++namespace {
++int g_hold16 = 0, g_hold_full = 0;   // set_hold_default (the engine, at start)
++}
++void DraftPolicy::set_hold_default(int m16, int mfull) { g_hold16 = m16; g_hold_full = mfull; }
++int DraftPolicy::hold_rows(int match) {
++    struct Env { bool set = false; int a = 0, b = 0; };
++    static const Env env = [] {
++        Env e;
++        if (const char* v = std::getenv("STRATA_LOOKUP_HOLD"); v != nullptr && v[0] != '\0') {
++            e.set = true;
++            e.a = std::max(0, std::atoi(v));
++            const char* c = std::strchr(v, ',');
++            e.b = c != nullptr ? std::max(0, std::atoi(c + 1)) : e.a;
++        }
++        return e;
++    }();
++    const int a = env.set ? env.a : g_hold16, b = env.set ? env.b : g_hold_full;
++    return match < a ? 8 : match < b ? 16 : kMaxT;
++}
++
+ DraftPolicy::Pick DraftPolicy::choose(int t_mtp, int lookup_k, int match, int pad_cap) const {
+     Pick p;
+     p.t = std::clamp(t_mtp, 1, max_t_);
+     if (lookup_k <= 0) return p;
++    lookup_k = std::min(lookup_k, hold_rows(match) - 1);
+     if (learning_ && !fixed_) {   // a learning stretch measures the sizes it has too few rounds of, when a proposal is long enough for one
+         const int s = explore_size(lookup_k, pad_cap);
+         if (s > 0) {
+-- 
+2.53.0
+

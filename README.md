@@ -16,6 +16,8 @@ One card, one user unless stated. "Image" is the community Strata image (engine 
 
 ![Prompt processing before and after, Radeon VII](docs/img/prompt-speedup.svg)
 
+![Answers that copy text, before and after wide windows](docs/img/wide-windows.svg)
+
 ### Milestones
 
 Each chart keeps the card, model, quantization and protocol fixed, so every step is the effect of the patches named under it.
@@ -35,6 +37,7 @@ Each chart keeps the card, model, quantization and protocol fixed, so every step
 | 2026-12-22 | Prompt scheduling and copies (0038-0045) | Flash-Next 4K prompt 1002 tok/s, past the published RTX 3060 run |
 | 2026-12-22 | DeepSeek int8 prompt sets (dsv41-0002) | 4K prompt 96 -> 130 tok/s |
 | 2026-12-22 | Faster CPU experts (dsv41-0003 to -0007) | DeepSeek decode 12.3 -> 17.6 tok/s at best, identical output; stalls under investigation |
+| 2026-12-23 | 64-token verify windows (0046-0050) | 20 file edits on Qwen4 IQ2_S 222 -> 440 tok/s, 19 of 20 identical; new text unchanged |
 
 The charts are drawn by `tools/charts.py` from `docs/data/`; a new milestone is a new line in `docs/data/milestones.tsv`, and the CI fails if a chart does not match its data. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
 
@@ -58,6 +61,10 @@ Tokens per second, median of three interleaved runs per arm. "Image" is the comm
 UD-IQ4_XS after a 4K prompt is bimodal with the series (63.5 or 84 tok/s; the table shows the median). Flash-Next keeps most experts in RAM, so its decode depends mostly on the CPU and gains less.
 
 **These speeds depend on the text and the sampling.** The chat rows use greedy decoding and six prompts whose answers are easy to draft. On the same card, engine and model (IQ2_S, stock clocks, medians of three rounds): 146.6 tok/s in that setup, 134.8 with six other prompts, 126.1 with those prompts at temperature 0.6. The comparisons with other cards below use a public benchmark suite with its own prompts, so their figures are lower and must not be mixed with this table. Steps and ranges: `docs/decode-table.md`.
+
+### Editing and quoting: 64-token verify windows (patches 0046-0050)
+
+When an answer copies text from the prompt, the engine now checks up to 64 tokens in one pass with kernels written for gfx906. On Qwen4 IQ2_S, 20 whole-file edits run at **440 tok/s instead of 222** and 19 of the 20 files are identical (the other differs in one place and neither engine made that edit exactly). Python, C++ and JSON edits and quotations gain 2.2-2.3x with identical text; new text keeps its output and speed. Served speed on UD-IQ4_XS is not measured yet. Details: `docs/report-phase10-gfx906.md`.
 
 ### Prompt processing with and without this work (Radeon VII, one session)
 
@@ -228,7 +235,7 @@ Then ask, for example: "I have a Radeon VII; set up Qwen4-35B-A3B and make it as
 
 | Directory | Contents |
 |---|---|
-| `engines/strata/` | 45 patches on the pinned Strata commit, one change each, with its measurement and parity status (`engines/strata/README.md`) |
+| `engines/strata/` | 50 patches on the pinned Strata commit, one change each, with its measurement and parity status (`engines/strata/README.md`) |
 | `engines/llama.cpp/` | Rows-per-wavefront MMVQ for MoE experts on GCN, test cases, a Vulkan fix, PR and issue drafts |
 | `engines/strata-dsv41/` | The DeepSeek V4.1 engine built for gfx906, int8 prompt kernels and faster AVX2 CPU experts |
 | `docker/` | Reproducible Strata image: pinned upstream + patch series + strata-dsv41 |

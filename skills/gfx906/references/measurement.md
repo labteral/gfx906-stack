@@ -35,3 +35,7 @@
 - `echo r` does not restore the voltage curve on Vega 20; write the stock values back explicitly.
 - Apply a point only through `serve/od.sh` (on service start, reset on stop) so benchmarks stay at stock. If a reference hash suddenly differs, check the overdrive table before suspecting the code.
 - Do not use `pkill -f PATTERN` over ssh with the pattern in the same command line: it kills the ssh session's own shell.
+
+## Read the final build's text
+
+Teacher-forced logits do not use the tokens the engine returns: a build that answered "!!!!" to everything had a normal KL. Always read server answers from the from-scratch build that will be published, and stop a batch when an answer is one repeated character.

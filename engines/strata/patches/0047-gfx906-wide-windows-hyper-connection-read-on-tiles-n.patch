@@ -1,0 +1,444 @@
+From 641d7fa19761dad879d7db79c4752dfcd2c7ff73 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Wed, 23 Dec 2026 10:00:41 +0000
+Subject: [PATCH 2/5] gfx906 wide windows: hyper-connection read on tiles (not
+ bitwise; STRATA_GFX906_WIDE_HC=0)
+
+fused_gr_read_multi ran a 64-row window as 8 slices of 8 rows, each reading the bf16 matrices again.  Now one norm launch (which also folds the
+pending write), the down projection as 64 x 32 tiles split over 16 K slices, their sum with the inject rows, and the up projection with the
+4 streams of a column in one lane, so it finishes `mixed` itself.  gfx906_mmvq_bench --hc, 64 rows: 757 -> 183 us a read (16 rows 210 -> 85),
+R identical, mixed / inject / lo within 2e-6 of the rms.  The 1 MiB of partial sums is allocated at Verifier::init (never in a graph capture).
+
+With the dense tiles, IQ2_S, round of a 64-row window: 234.8 -> 113.9 ms; 32 rows 124.7 -> 65.1, 16 rows 64.1 -> 41.1, 4 rows 19.6 (unchanged).
+
+The wide-window idea and its engine plumbing are upstream's: PR #8211 by Zachary Blasczyk and PR #8149 by RubenTorney (in v0.2.31).
+The gfx906 kernels here are new code.
+---
+ engine/include/strata/kernels/gfx906_wide.hpp |   6 +
+ engine/src/core/verify.cpp                    |   2 +
+ engine/src/kernels/cuda/fused_gr.cu           |   7 +
+ engine/src/kernels/cuda/gfx906_wide.cu        | 239 +++++++++++++++++-
+ engine/src/kernels/gfx906_mmvq_bench.cpp      |  70 +++++
+ 5 files changed, 322 insertions(+), 2 deletions(-)
+
+diff --git a/engine/include/strata/kernels/gfx906_wide.hpp b/engine/include/strata/kernels/gfx906_wide.hpp
+index 7179d15b4..0e4c23ae4 100644
+--- a/engine/include/strata/kernels/gfx906_wide.hpp
++++ b/engine/include/strata/kernels/gfx906_wide.hpp
+@@ -4,7 +4,13 @@
+ #include <cstdint>
+ 
+ namespace strata::kernels {
++struct FusedGrArgs;
++/// Once per process, before the first window (Verifier::init): the 1 MiB buffer of the wide hyper-connection read.
++void gfx906_wide_init();
+ /// y[j * n_out + row] for `ncols` q8_1 columns, as native_mmvq (Q8_0, Q4_K, Q5_K, Q6_K, IQ4_XS; n_in a multiple of 256).  false: not
+ /// taken (another format or shape, fewer than STRATA_GFX906_WIDE_DENSE_MIN_T columns, or switched off) - nothing was launched.
+ bool gfx906_wide_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float* y, int n_in, int n_out, int ncols, void* stream);
++/// fused_gr_read_multi for one conversation's window of 9..64 rows (bf16 weights, q4_lite's shapes).  false: not taken.
++/// *q8_done: the rows' q8_1 images (q8_mixed) were written too.
++bool gfx906_wide_hc_read(const FusedGrArgs* a, int n_tok, float* xn_scratch, void* stream, bool* q8_done);
+ }  // namespace strata::kernels
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+index 3ef14df28..00608ee1f 100644
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -77,6 +77,7 @@ bool nv8211_batch_wide() {
+ #include "strata/kernels/cpu/expert.hpp"
+ #include "strata/kernels/elementwise.hpp"
+ #include "strata/kernels/qsa_prompt_attn.hpp"
++#include "strata/kernels/gfx906_wide.hpp"
+ #include "strata/kernels/fused_gr.hpp"
+ #include "strata/kernels/route_prior.hpp"
+ #include "strata/kernels/cvec.hpp"
+@@ -1146,6 +1147,7 @@ bool Verifier::init(const WeightTable& wt, const ModelGeometry& g, SessionState&
+     release_gpu_within_fn().store(&release_live_verifiers_within);
+     cudaGetDevice(&device_);   // a layer split's stage on another GPU: its streams, graphs and buffers live there
+     rr_stats_ = route_resident_cfg().stats_on(device_);   // STRATA_ROUTE_RESIDENT: this GPU's counters, outside graph capture
++    strata::kernels::gfx906_wide_init();   // before any window graph is captured
+     strata::kernels::fused_gr_check();   // once per card: which bitwise-equal hyper-connection read runs there
+     strata::kernels::fused_gr_persist_init();   // opt-in STRATA_HC_PERSIST=1 (HIP)
+     wt_ = &wt;
+diff --git a/engine/src/kernels/cuda/fused_gr.cu b/engine/src/kernels/cuda/fused_gr.cu
+index 72ba315e3..1ac2d1dff 100644
+--- a/engine/src/kernels/cuda/fused_gr.cu
++++ b/engine/src/kernels/cuda/fused_gr.cu
+@@ -10,6 +10,7 @@
+ #include "strata/kernels/q8_1_finite.hpp"   // #606: q8_1_ds
+ #include "strata/core/geometry.hpp"
+ #include "strata/core/bw_dense_defaults.hpp"
++#include "strata/kernels/gfx906_wide.hpp"
+ #include "strata/kernels/fused_gr.hpp"
+ #include <stdexcept>
+ #include "strata/kernels/dense_i8_tc.hpp"
+@@ -6959,6 +6960,12 @@ bool fused_gr_read_multi(const FusedGrArgs* a, int n_tok, float* xn_scratch, voi
+         std::exit(1);
+     }
+     bool q8 = false;
++#if defined(STRATA_HIP_GFX906)
++    if (N == 2048 && HC == 4 && LR == 256 && gfx906_wide_hc_read(a, n_tok, xn_scratch, stream, &q8)) {
++        if (stamp_buf) { gpu_stamp(stamp_buf, stamp_i0, stream); gpu_stamp(stamp_buf, stamp_i0 + 1, stream); }
++        return q8;
++    }
++#endif
+     if (fused_gr_q8_wide(a, n_tok, xn_scratch, stream, stamp_buf, stamp_i0, &q8)) return q8;
+     for (int c0 = 0; c0 < n_tok; c0 += kFusedGrMaxT) {
+         const int ct = n_tok - c0 < kFusedGrMaxT ? n_tok - c0 : kFusedGrMaxT;
+diff --git a/engine/src/kernels/cuda/gfx906_wide.cu b/engine/src/kernels/cuda/gfx906_wide.cu
+index dc9bd571d..7871cc8bc 100644
+--- a/engine/src/kernels/cuda/gfx906_wide.cu
++++ b/engine/src/kernels/cuda/gfx906_wide.cu
+@@ -8,8 +8,9 @@
+ // registers before the current step's math.
+ //
+ // Numerics.  Dense: the weights, the q8_1 activations and every integer dot product are the GEMV kernels' own (nothing is
+-// quantized again); only the ORDER of the float sums differs (one term per 32 weights, in weight order).  Outputs differ from the narrow kernels in the last bits, so each
+-// path has a switch: STRATA_GFX906_WIDE_DENSE=0 keeps the narrow kernels; ..._MIN_T (default 9)
++// quantized again); only the ORDER of the float sums differs (one term per 32 weights, in weight order).  Hyper-connections:
++// the same fp32 x bf16 products, summed in another order.  Outputs differ from the narrow kernels in the last bits, so each
++// path has a switch: STRATA_GFX906_WIDE_DENSE=0 and STRATA_GFX906_WIDE_HC=0 keep the narrow kernels; ..._MIN_T (default 9)
+ // is the smallest window that takes them.  Windows of up to 8 rows never come here.
+ #include "strata/kernels/gfx906_wide.hpp"
+ 
+@@ -302,6 +303,199 @@ void dense_launch(const void* w, const void* x, float* y, int n_in, int n_out, i
+     else tile_kernel<D, 2><<<dim3(gr, 1), 256, 0, st>>>(wb, xb, y, n_in, n_out, ncols);
+ }
+ 
++// ---------------------------------------------------------------- the hyper-connection read
++constexpr int HN = 2048, HS = 4, HD = HN * HS, HLR = 256;   // q4_lite: n_embd, streams, their product, the low rank
++constexpr int HKS = 512, HSL = HD / HKS;                    // the down projection's K slices (16 of 512)
++
++__device__ __forceinline__ float sig(float v) { return 1.0f / (1.0f + __expf(-v)); }
++__device__ __forceinline__ void bf8(const uint4& v, float (&f)[8]) {   // 8 bf16 -> fp32
++    const uint32_t d[4] = {v.x, v.y, v.z, v.w};
++#pragma unroll
++    for (int i = 0; i < 4; ++i) { f[2 * i] = __uint_as_float(d[i] << 16); f[2 * i + 1] = __uint_as_float(d[i] & 0xffff0000u); }
++}
++
++// block (window row t, stream c): r = R + bo * 2 sigmoid(inj / 4) (written back), rs = rsqrt(mean(r^2) + eps), xn = r * w_norm * rs
++__launch_bounds__(256)
++__global__ void hc_norm_kernel(const float* __restrict__ R, float* R_out, const float* __restrict__ bo, const float* __restrict__ inj,
++                               const float* __restrict__ wn, float eps, float* __restrict__ rs, float* __restrict__ xn, int64_t r_stride,
++                               bool apply) {
++    __shared__ float part[256];
++    const int c = int(blockIdx.x), t = int(blockIdx.y), tid = int(threadIdx.x);
++    const float* r0 = R + size_t(t) * r_stride + c * HN;
++    const float gw = apply ? 2.0f * sig(inj[t * HS + c] / float(HS)) : 0.0f;
++    float4 r[2];
++    float ss = 0.0f;
++#pragma unroll
++    for (int i = 0; i < 2; ++i) {
++        const int d = 4 * tid + 1024 * i;
++        r[i] = *reinterpret_cast<const float4*>(r0 + d);
++        if (apply) {
++            const float4 b = *reinterpret_cast<const float4*>(bo + size_t(t) * HN + d);
++            r[i].x = fmaf(b.x, gw, r[i].x); r[i].y = fmaf(b.y, gw, r[i].y); r[i].z = fmaf(b.z, gw, r[i].z); r[i].w = fmaf(b.w, gw, r[i].w);
++            *reinterpret_cast<float4*>(R_out + size_t(t) * r_stride + c * HN + d) = r[i];
++        }
++        ss += r[i].x * r[i].x + r[i].y * r[i].y + r[i].z * r[i].z + r[i].w * r[i].w;
++    }
++#pragma unroll
++    for (int o = 32; o > 0; o >>= 1) ss += __shfl_xor(ss, o, 64);
++    if ((tid & 63) == 0) part[tid >> 6] = ss;
++    __syncthreads();
++    const float s = rsqrtf(((part[0] + part[1]) + (part[2] + part[3])) / float(HN) + eps);
++    if (tid == 0) rs[t * HS + c] = s;
++#pragma unroll
++    for (int i = 0; i < 2; ++i) {
++        const int d = 4 * tid + 1024 * i;
++        const float4 g = *reinterpret_cast<const float4*>(wn + c * HN + d);
++        *reinterpret_cast<float4*>(xn + size_t(t) * HD + c * HN + d) = make_float4(r[i].x * g.x * s, r[i].y * g.y * s, r[i].z * g.z * s, r[i].w * g.w * s);
++    }
++}
++
++// The same wave-local tile for bf16 weight rows x fp32 window rows: wavefront `wv` multiplies `steps` steps of 16 values from k0
++template <int TN> struct HcLds { struct Wave { float4 w[16][16]; float x[16][8 * TN]; }; union { Wave v[4]; float part[3][64][8 * TN]; }; };
++
++template <int TN, class RowW>
++__device__ __forceinline__ void hc_tile(typename HcLds<TN>::Wave& s, RowW row_w, const float* x, int64_t xs, int k0, int steps, int c0,
++                                        int ncols, float (&acc)[8][TN]) {
++    constexpr int C = 8 * TN;
++    const int l64 = int(threadIdx.x) & 63, tr = l64 & 7, tc = l64 >> 3, xc = c0 + (l64 & 31), xh = l64 >> 5;
++    const uint16_t* wr = row_w(l64) + k0;
++    const bool xl = (l64 & 31) < C && xc < ncols;
++    const float* xr = x + size_t(xl ? xc : 0) * xs + k0 + 8 * xh;
++    uint4 w0, w1; float4 a0, a1;
++    auto fetch = [&](int st) {
++        w0 = *reinterpret_cast<const uint4*>(wr + 16 * st); w1 = *reinterpret_cast<const uint4*>(wr + 16 * st + 8);
++        a0 = *reinterpret_cast<const float4*>(xr + 16 * st); a1 = *reinterpret_cast<const float4*>(xr + 16 * st + 4);
++    };
++#pragma unroll
++    for (int i = 0; i < 8; ++i)
++#pragma unroll
++        for (int j = 0; j < TN; ++j) acc[i][j] = 0.0f;
++    fetch(0);
++    for (int st = 0; st < steps; ++st) {
++        float f[8], g[8]; bf8(w0, f); bf8(w1, g);
++        const float e[8] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w};
++#pragma unroll
++        for (int i = 0; i < 8; ++i) {
++            reinterpret_cast<float*>(s.w[i])[l64] = f[i]; reinterpret_cast<float*>(s.w[8 + i])[l64] = g[i];
++            if ((l64 & 31) < C) s.x[8 * xh + i][l64 & 31] = e[i];
++        }
++        if (st + 1 < steps) fetch(st + 1);
++        wave_fence();
++#pragma unroll
++        for (int k = 0; k < 16; ++k) {
++            const float4 p = s.w[k][2 * tr], q = s.w[k][2 * tr + 1];
++            const float wa[8] = {p.x, p.y, p.z, p.w, q.x, q.y, q.z, q.w};
++            float v[TN];
++            if constexpr (TN == 4) { const float4 t = *reinterpret_cast<const float4*>(&s.x[k][4 * tc]); v[0] = t.x; v[1] = t.y; v[2] = t.z; v[3] = t.w; }
++            else { const float2 t = *reinterpret_cast<const float2*>(&s.x[k][2 * tc]); v[0] = t.x; v[1] = t.y; }
++#pragma unroll
++            for (int i = 0; i < 8; ++i)
++#pragma unroll
++                for (int j = 0; j < TN; ++j) acc[i][j] = fmaf(wa[i], v[j], acc[i][j]);
++        }
++        wave_fence();
++    }
++}
++// the wavefronts' K quarters summed into wavefront 0's accumulators
++template <int TN>
++__device__ __forceinline__ void hc_quarters(HcLds<TN>& ls, float (&acc)[8][TN]) {
++    const int l64 = int(threadIdx.x) & 63, wv = int(threadIdx.x) >> 6, tr = l64 & 7, tc = l64 >> 3;
++    __syncthreads();
++    if (wv > 0) {
++#pragma unroll
++        for (int i = 0; i < 8; ++i)
++#pragma unroll
++            for (int j = 0; j < TN; ++j) ls.part[wv - 1][8 * tr + i][TN * tc + j] = acc[i][j];
++    }
++    __syncthreads();
++    if (wv == 0) {
++#pragma unroll
++        for (int i = 0; i < 8; ++i)
++#pragma unroll
++            for (int j = 0; j < TN; ++j)
++                acc[i][j] = (acc[i][j] + ls.part[0][8 * tr + i][TN * tc + j]) + (ls.part[1][8 * tr + i][TN * tc + j] + ls.part[2][8 * tr + i][TN * tc + j]);
++    }
++}
++
++// part[slice][window row][256]: 256 weight rows of `dim` values (the down projection, 8192; the router, 2048), one K slice of 512
++template <int TN>
++__launch_bounds__(256, 2)
++__global__ void hc_down_kernel(const uint16_t* __restrict__ wd, const float* __restrict__ xn, float* __restrict__ part, int ncols, int dim) {
++    __shared__ __align__(16) HcLds<TN> ls;
++    const int rb = int(blockIdx.x), sl = int(blockIdx.z), c0 = int(blockIdx.y) * 8 * TN;
++    const int tid = int(threadIdx.x), l64 = tid & 63, wv = tid >> 6, tr = l64 & 7, tc = l64 >> 3;
++    float acc[8][TN];
++    hc_tile<TN>(ls.v[wv], [&](int r) { return wd + size_t(64 * rb + r) * dim; }, xn, dim, sl * HKS + wv * (HKS / 4), HKS / 64, c0, ncols, acc);
++    hc_quarters<TN>(ls, acc);
++    if (wv != 0) return;
++#pragma unroll
++    for (int j = 0; j < TN; ++j) {
++        const int c = c0 + TN * tc + j;
++        if (c >= ncols) continue;
++        float* p = part + (size_t(sl) * ncols + c) * HLR + 64 * rb + 8 * tr;
++        *reinterpret_cast<float4*>(p) = make_float4(acc[0][j], acc[1][j], acc[2][j], acc[3][j]);
++        *reinterpret_cast<float4*>(p + 4) = make_float4(acc[4][j], acc[5][j], acc[6][j], acc[7][j]);
++    }
++}
++// one block a window row: lo = silu(sum of the slices / 4), and the row's 4 inject products (4 bf16 rows of 8192)
++__launch_bounds__(256)
++__global__ void hc_down_sum_kernel(const float* __restrict__ part, const uint16_t* __restrict__ wi, const float* __restrict__ xn,
++                                   float* __restrict__ lo, float* __restrict__ inj_out, int ncols) {
++    __shared__ float ip[4][HS];
++    const int t = int(blockIdx.x), i = int(threadIdx.x);
++    float s = 0.0f;
++#pragma unroll
++    for (int k = 0; k < HSL; ++k) s += part[(size_t(k) * ncols + t) * HLR + i];
++    const float x = s / float(HS);
++    lo[t * HLR + i] = x / (1.0f + __expf(-x));
++    if (wi == nullptr) return;
++    float e[HS] = {0.0f, 0.0f, 0.0f, 0.0f};
++#pragma unroll
++    for (int q = 0; q < HD / 2048; ++q) {
++        const float4 a = *reinterpret_cast<const float4*>(xn + size_t(t) * HD + 2048 * q + 8 * i), b = *reinterpret_cast<const float4*>(xn + size_t(t) * HD + 2048 * q + 8 * i + 4);
++#pragma unroll
++        for (int c = 0; c < HS; ++c) {
++            float f[8]; bf8(*reinterpret_cast<const uint4*>(wi + size_t(c) * HD + 2048 * q + 8 * i), f);
++            e[c] += (f[0] * a.x + f[1] * a.y + f[2] * a.z + f[3] * a.w) + (f[4] * b.x + f[5] * b.y + f[6] * b.z + f[7] * b.w);
++        }
++    }
++#pragma unroll
++    for (int c = 0; c < HS; ++c) {
++#pragma unroll
++        for (int o = 32; o > 0; o >>= 1) e[c] += __shfl_xor(e[c], o, 64);
++        if ((i & 63) == 0) ip[i >> 6][c] = e[c];
++    }
++    __syncthreads();
++    if (i < HS) inj_out[t * HS + i] = (ip[0][i] + ip[1][i]) + (ip[2][i] + ip[3][i]);
++}
++// 16 columns of `mixed` x C window rows: tile row r is stream r & 3 of column r >> 2, so a lane's 8 rows are the 4 streams of two
++// columns and it finishes `mixed` itself
++template <int TN>
++__launch_bounds__(256, 2)
++__global__ void hc_up_kernel(const uint16_t* __restrict__ wu, const float* __restrict__ lo, const float* __restrict__ xn, float* __restrict__ mixed,
++                             int ncols) {
++    __shared__ __align__(16) HcLds<TN> ls;
++    const int d0 = int(blockIdx.x) * 16, c0 = int(blockIdx.y) * 8 * TN;
++    const int tid = int(threadIdx.x), l64 = tid & 63, wv = tid >> 6, tr = l64 & 7, tc = l64 >> 3;
++    float acc[8][TN];
++    hc_tile<TN>(ls.v[wv], [&](int r) { return wu + size_t((r & 3) * HN + d0 + (r >> 2)) * HLR; }, lo, HLR, wv * (HLR / 4), HLR / 64, c0, ncols, acc);
++    hc_quarters<TN>(ls, acc);
++    if (wv != 0) return;
++#pragma unroll
++    for (int j = 0; j < TN; ++j) {
++        const int c = c0 + TN * tc + j;
++        if (c >= ncols) continue;
++#pragma unroll
++        for (int d = 0; d < 2; ++d) {
++            float v = 0.0f;
++#pragma unroll
++            for (int i = 0; i < 4; ++i) v += xn[size_t(c) * HD + i * HN + d0 + 2 * tr + d] * sig(acc[4 * d + i][j]);
++            mixed[size_t(c) * HN + d0 + 2 * tr + d] = v / float(HS);
++        }
++    }
++}
++
++float* g_hc_part = nullptr;   // the K slices' partial sums (1 MiB at 64 rows): allocated at start (gfx906_wide_init), never in a graph capture
+ void check_launch(const char* what) {
+     const cudaError_t e = cudaGetLastError();
+     if (e != cudaSuccess) { std::fprintf(stderr, "gfx906 wide window, %s: %s\n", what, cudaGetErrorString(e)); std::exit(1); }
+@@ -324,9 +518,50 @@ bool gfx906_wide_mmvq(int type, const void* w, const void* x, float* y, int n_in
+     return true;
+ }
+ 
++void gfx906_wide_init() {
++    if (g_hc_part != nullptr || kWindowMaxT <= 8 || env_min_t("STRATA_GFX906_WIDE_HC", "STRATA_GFX906_WIDE_HC_MIN_T") > kWindowMaxT) return;
++    if (cudaMalloc((void**) &g_hc_part, size_t(HSL) * kWindowMaxT * HLR * sizeof(float)) != cudaSuccess) {
++        (void) cudaGetLastError();
++        g_hc_part = nullptr;
++        std::fprintf(stderr, "gfx906 wide window: no VRAM for the hyper-connection sums, the narrow read is kept\n");
++    }
++}
++
++bool gfx906_wide_hc_read(const FusedGrArgs* a, int T, float* xn, void* stream, bool* q8_done) {
++    static const int mn = env_min_t("STRATA_GFX906_WIDE_HC", "STRATA_GFX906_WIDE_HC_MIN_T");
++    if (T < mn || T > 64 || a[0].w_down == nullptr || a[0].w_up == nullptr || a[0].q8_down != nullptr || a[0].s_down != nullptr ||
++        a[0].s_up != nullptr) return false;
++    const FusedGrArgs& z = a[0];
++    const ptrdiff_t rst = a[1].R - z.R;
++    for (int t = 0; t < T; ++t) {   // one conversation's window: every per-row buffer is one array
++        const FusedGrArgs& b = a[t];
++        if (b.R != z.R + t * rst || b.R_out != z.R_out + t * rst || b.apply != z.apply || b.w_norm != z.w_norm || b.w_down != z.w_down || b.w_up != z.w_up ||
++            b.w_inject != z.w_inject || b.lo != z.lo + t * HLR || b.rs != z.rs + t * HS || b.mixed != z.mixed + (ptrdiff_t) t * HN ||
++            (z.w_inject != nullptr && b.inject_out != z.inject_out + t * HS) ||
++            (z.apply && (b.bo_prev != z.bo_prev + (ptrdiff_t) t * HN || b.inj_prev != z.inj_prev + t * HS)) ||
++            (z.q8_mixed != nullptr && b.q8_mixed != z.q8_mixed + (ptrdiff_t) t * (HN / 32) * 36)) return false;
++    }
++    float* const part = g_hc_part;
++    if (part == nullptr) return false;
++    const auto st = static_cast<cudaStream_t>(stream);
++    hc_norm_kernel<<<dim3(HS, (unsigned) T), 256, 0, st>>>(z.R, z.R_out, z.bo_prev, z.inj_prev, z.w_norm, z.eps, z.rs, xn, (int64_t) rst, z.apply);
++    const unsigned gc = T > 16 ? (unsigned) ((T + 31) / 32) : 1u;
++    const dim3 gd(HLR / 64, gc, HSL), gu(HN / 16, gc);
++    if (T > 16) hc_down_kernel<4><<<gd, 256, 0, st>>>(z.w_down, xn, part, T, HD);
++    else hc_down_kernel<2><<<gd, 256, 0, st>>>(z.w_down, xn, part, T, HD);
++    hc_down_sum_kernel<<<(unsigned) T, 256, 0, st>>>(part, z.w_inject, xn, z.lo, z.inject_out, T);   // (no inject rows: the final mixer)
++    if (T > 16) hc_up_kernel<4><<<gu, 256, 0, st>>>(z.w_up, z.lo, xn, z.mixed, T);
++    else hc_up_kernel<2><<<gu, 256, 0, st>>>(z.w_up, z.lo, xn, z.mixed, T);
++    check_launch("hyper-connection read");
++    if (z.q8_mixed != nullptr) native_quantize_q8_1(z.mixed, z.q8_mixed, HN, T, stream);
++    *q8_done = z.q8_mixed != nullptr;
++    return true;
++}
+ }  // namespace strata::kernels
+ #else
+ namespace strata::kernels {
++void gfx906_wide_init() {}
+ bool gfx906_wide_mmvq(int, const void*, const void*, float*, int, int, int, void*) { return false; }
++bool gfx906_wide_hc_read(const FusedGrArgs*, int, float*, void*, bool*) { return false; }
+ }  // namespace strata::kernels
+ #endif
+diff --git a/engine/src/kernels/gfx906_mmvq_bench.cpp b/engine/src/kernels/gfx906_mmvq_bench.cpp
+index 0114491d2..06ea98e24 100644
+--- a/engine/src/kernels/gfx906_mmvq_bench.cpp
++++ b/engine/src/kernels/gfx906_mmvq_bench.cpp
+@@ -5,6 +5,8 @@
+ //
+ //     build/gfx906_mmvq_bench [--cols 1,2,3,4,5,6] [--iters 50] [--only substring]
+ #include "strata/kernels/native_mmvq.hpp"
++#include "strata/kernels/fused_gr.hpp"
++#include "strata/kernels/gfx906_wide.hpp"
+ 
+ #include <cuda_runtime.h>
+ 
+@@ -130,6 +132,74 @@ int main(int argc, char** argv) {
+         }
+         return 0;
+     }
++    // --hc: the hyper-connection read of a wide window (gfx906_wide_hc_read) against fused_gr_read_multi in slices of 8 rows
++    for (int i = 1; i < argc; ++i) {
++        if (std::string(argv[i]) != "--hc") continue;
++        const int N = 2048, HC = 4, D = N * HC, LR = 256, M = 64;
++        K::gfx906_wide_init();
++        std::mt19937 rng(5);
++        auto dev = [&](size_t n, float sd, float mean) {
++            std::vector<float> h(n);
++            for (auto& v : h) v = mean + sd * std::normal_distribution<float>(0.f, 1.f)(rng);
++            float* p = nullptr;
++            ck(cudaMalloc((void**) &p, n * 4), "hc"); ck(cudaMemcpy(p, h.data(), n * 4, cudaMemcpyHostToDevice), "hc copy");
++            return p;
++        };
++        auto dev16 = [&](size_t n, float sd) {
++            std::vector<uint16_t> h(n);
++            for (auto& v : h) { const float f = sd * std::normal_distribution<float>(0.f, 1.f)(rng); uint32_t b; std::memcpy(&b, &f, 4); v = (uint16_t) (b >> 16); }
++            uint16_t* p = nullptr;
++            ck(cudaMalloc((void**) &p, n * 2), "hc16"); ck(cudaMemcpy(p, h.data(), n * 2, cudaMemcpyHostToDevice), "hc16 copy");
++            return p;
++        };
++        float *R0 = dev((size_t) M * D, 1.f, 0.f), *R1 = dev((size_t) M * D, 0.f, 0.f), *bo = dev((size_t) M * N, 1.f, 0.f), *ij = dev((size_t) M * HC, 1.f, 0.f);
++        float *wn = dev(D, 0.1f, 1.f), *xn = dev((size_t) M * D, 0.f, 0.f);
++        uint16_t *wd = dev16((size_t) LR * D, 0.02f), *wu = dev16((size_t) D * LR, 0.1f), *wi = dev16((size_t) HC * D, 0.02f);
++        struct Out { float *lo, *rs, *inj, *mx; void* q; } o[2];
++        for (auto& v : o) {
++            v.lo = dev((size_t) M * LR, 0.f, 0.f); v.rs = dev((size_t) M * HC, 0.f, 0.f); v.inj = dev((size_t) M * HC, 0.f, 0.f); v.mx = dev((size_t) M * N, 0.f, 0.f);
++            v.q = dev((size_t) M * (N / 32) * 9, 0.f, 0.f);
++        }
++        unsigned* cnt = reinterpret_cast<unsigned*>(dev(N / 32 + 16, 0.f, 0.f));
++        cudaStream_t st; ck(cudaStreamCreate(&st), "stream");
++        cudaEvent_t e0, e1; cudaEventCreate(&e0); cudaEventCreate(&e1);
++        for (int c : cols) {
++            if (c <= 8) continue;
++            double us[2] = {0, 0};
++            std::vector<float> res[2][4];
++            for (int v = 0; v < 2; ++v) {
++                std::vector<K::FusedGrArgs> a((size_t) c);
++                for (int t = 0; t < c; ++t) {
++                    K::FusedGrArgs& z = a[(size_t) t];
++                    z.R = R1 + (size_t) t * D; z.R_out = R1 + (size_t) t * D; z.apply = true; z.bo_prev = bo + (size_t) t * N; z.inj_prev = ij + t * HC;
++                    z.w_norm = wn; z.w_down = wd; z.w_up = wu; z.w_inject = wi; z.lo = o[v].lo + t * LR; z.rs = o[v].rs + t * HC;
++                    z.inject_out = o[v].inj + t * HC; z.mixed = o[v].mx + (size_t) t * N;
++                    z.q8_cnt = cnt; z.one_cnt = cnt + N / 32 + 8; z.q8_mixed = (uint8_t*) o[v].q + (size_t) t * (N / 32) * 36;
++                }
++                bool ran = true, q8 = false;
++                auto run = [&] {
++                    if (v == 1) { ran = K::gfx906_wide_hc_read(a.data(), c, xn, st, &q8); return; }
++                    for (int t = 0; t < c; t += 8) K::fused_gr_read_multi(a.data() + t, std::min(8, c - t), xn + (size_t) t * D, st);
++                };
++                ck(cudaMemcpy(R1, R0, (size_t) M * D * 4, cudaMemcpyDeviceToDevice), "R");
++                run(); ck(cudaStreamSynchronize(st), "sync");
++                const float* src[4] = {R1, o[v].inj, o[v].mx, (const float*) o[v].lo};
++                const size_t n[4] = {(size_t) c * D, (size_t) c * HC, (size_t) c * N, (size_t) c * LR};
++                for (int k = 0; k < 4; ++k) { res[v][k].resize(n[k]); ck(cudaMemcpy(res[v][k].data(), src[k], n[k] * 4, cudaMemcpyDeviceToHost), "res"); }
++                cudaEventRecord(e0, st);
++                for (int it = 0; it < iters; ++it) run();
++                cudaEventRecord(e1, st); ck(cudaEventSynchronize(e1), "sync");
++                float ms = 0; cudaEventElapsedTime(&ms, e0, e1); us[v] = 1000.0 * ms / iters;
++                if (!ran) std::printf("  hc %d rows: the wide read DECLINED\n", c);
++            }
++            std::printf("  hc read %2d rows: slices of 8 %7.1f us, wide %7.1f us; max diff / rms: R %.1e inject %.1e mixed %.1e lo %.1e\n", c, us[0], us[1],
++                        [&] { double d = 0, r = 0; for (size_t k = 0; k < res[0][0].size(); ++k) { d = std::max(d, (double) std::fabs(res[0][0][k] - res[1][0][k])); r += res[0][0][k] * (double) res[0][0][k]; } return d / std::sqrt(r / res[0][0].size()); }(),
++                        [&] { double d = 0, r = 0; for (size_t k = 0; k < res[0][1].size(); ++k) { d = std::max(d, (double) std::fabs(res[0][1][k] - res[1][1][k])); r += res[0][1][k] * (double) res[0][1][k]; } return d / std::sqrt(r / res[0][1].size()); }(),
++                        [&] { double d = 0, r = 0; for (size_t k = 0; k < res[0][2].size(); ++k) { d = std::max(d, (double) std::fabs(res[0][2][k] - res[1][2][k])); r += res[0][2][k] * (double) res[0][2][k]; } return d / std::sqrt(r / res[0][2].size()); }(),
++                        [&] { double d = 0, r = 0; for (size_t k = 0; k < res[0][3].size(); ++k) { d = std::max(d, (double) std::fabs(res[0][3][k] - res[1][3][k])); r += res[0][3][k] * (double) res[0][3][k]; } return d / std::sqrt(r / res[0][3].size()); }());
++        }
++        return 0;
++    }
+     std::vector<Shape> shapes;
+     if (extra.empty()) shapes.assign(std::begin(SHAPES), std::end(SHAPES));
+     else shapes = extra;
+-- 
+2.53.0
+
