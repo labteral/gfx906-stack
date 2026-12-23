@@ -64,7 +64,7 @@ UD-IQ4_XS after a 4K prompt is bimodal with the series (63.5 or 84 tok/s; the ta
 
 ### Editing and quoting: 64-token verify windows (patches 0046-0050)
 
-When an answer copies text from the prompt, the engine now checks up to 64 tokens in one pass with kernels written for gfx906. On Qwen4 IQ2_S, 20 whole-file edits run at **440 tok/s instead of 222** and 19 of the 20 files are identical (the other differs in one place and neither engine made that edit exactly). Python, C++ and JSON edits and quotations gain 2.2-2.3x with identical text; new text keeps its output and speed. Served speed on UD-IQ4_XS is not measured yet. Details: `docs/report-phase10-gfx906.md`.
+When an answer copies text from the prompt, the engine now checks up to 64 tokens in one pass with kernels written for gfx906. On Qwen4 IQ2_S, 20 whole-file edits run at **440 tok/s instead of 222** and 19 of the 20 files are identical (the other differs in one place and neither engine made that edit exactly). Python, C++ and JSON edits and quotations gain 2.2-2.3x with identical text; new text keeps its output and speed. On UD-IQ4_XS, with part of the experts on the CPU, the same 20 files go from 200 to **367 tok/s** (18 of 20 identical; the previous engine repeats itself in 16-17 of 20). Details: `docs/report-phase10-gfx906.md`.
 
 ### Prompt processing with and without this work (Radeon VII, one session)
 

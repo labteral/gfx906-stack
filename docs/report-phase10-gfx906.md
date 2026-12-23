@@ -19,6 +19,22 @@ Radeon VII, Qwen4-35B-A3B GSQ-RCO IQ2_S (all experts in VRAM), stock clocks, gre
 | Quotation | 238 | 544 | 2.29x |
 | 8 new texts, overall | 118.0 | 117.6 | 1.00x |
 
+# UD-IQ4_XS (part of the experts on the CPU)
+
+Same protocol, medians of three interleaved rounds:
+
+| Workload (Qwen4 UD-IQ4_XS) | 0001-0045 | 0001-0050 | Speed-up |
+|---|---:|---:|---:|
+| 20 whole-file edits (one round) | 200 | 367 | 1.84x |
+| Python edit | 199 | 380 | 1.91x |
+| C++ edit | 179 | 292 | 1.63x |
+| JSON edit | 170 | 255 | 1.50x |
+| Quotation | 209 | 408 | 1.96x |
+| New essay | 86 | 86 | 1.00x |
+| New code | 139 | 137 | 0.99x |
+
+The four copying answers are identical in all six runs. 18 of the 20 files are identical to the previous engine's; the previous engine compared with two earlier runs of itself gives 16 and 17 of 20 in the same kind of comparison, because this mode is not deterministic from run to run. The two differing files were read: each differs in how one renamed word was written. New texts vary between runs in both engines.
+
 # Kernels
 
 Time of a 64-token window: 234.8 -> 101.1 ms. Profiled stages, ms:
@@ -52,7 +68,7 @@ The first commit split of this series lost the line that returns the chosen toke
 
 # Not verified
 
-- UD-IQ4_XS (part of the experts on the CPU): teacher-forced comparisons are inside the engine's own run-to-run variation; served speed and the 20 files are being measured.
+- The expert tiles on UD-IQ4_XS, where the microbenchmark saves more (17-47 %).
 - Several conversations at once, Radeon Pro VII, MI50 and MI60.
 
-Raw figures: `docs/data/wide-windows-iq2s-2026-12-23.tsv`.
+Raw figures: `docs/data/wide-windows-iq2s-2026-12-23.tsv` and `docs/data/wide-windows-iq4xs-2026-12-23.tsv`.

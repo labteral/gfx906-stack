@@ -121,8 +121,11 @@ def charts():
     items = [("files", "all", "20 whole-file edits"), ("copy", "code_py", "Python edit"), ("copy", "code_cpp", "C++ edit"),
              ("copy", "json_edit", "JSON edit"), ("copy", "quote", "Quotation"), ("copy", "fresh_code", "New code"), ("copy", "fresh_essay", "New essay")]
     g = [(label, [d[k, n, e] for e in ("0001-0045", "0001-0050")]) for k, n, label in items]
+    d4 = {(r[0], r[1], r[2]): float(r[3]) for r in rows("wide-windows-iq4xs-2026-12-23.tsv")[1:]}
+    g = [(label + ", IQ2_S", v) for label, v in g] + [(label + ", UD-IQ4_XS", [d4[k, n, e] for e in ("0001-0045", "0001-0050")])
+                                                       for k, n, label in items]
     yield "wide-windows.svg", bars("Answers that copy text: 64-token verify windows",
-                                   "Radeon VII, Qwen4-35B-A3B IQ2_S, stock clocks, tokens per second, 2026-12-23", g,
+                                   "Radeon VII, Qwen4-35B-A3B, stock clocks, tokens per second, 2026-12-23", g,
                                    ("Patches 0001-0045", "Patches 0001-0050"), (GREY, RED))
 
     ms = collections.OrderedDict()
