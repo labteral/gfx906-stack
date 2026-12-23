@@ -33,7 +33,7 @@ Same protocol, medians of three interleaved rounds:
 | New essay | 86 | 86 | 1.00x |
 | New code | 139 | 137 | 0.99x |
 
-The four copying answers are identical in all six runs. 18 of the 20 files are identical to the previous engine's; the previous engine compared with two earlier runs of itself gives 16 and 17 of 20 in the same kind of comparison, because this mode is not deterministic from run to run. The two differing files were read: each differs in how one renamed word was written. New texts vary between runs in both engines.
+The four copying answers are identical in all six runs. The files were compared with three runs of the previous engine: 18, 17 and 16 of 20 are identical. The previous engine compared with itself gives 17, 16 and 15, because this mode is not deterministic from run to run. The new engine makes the exact requested edit in 17 files, the three previous runs in 16, 14 and 13. (Corrected the same day: an earlier version took two of the comparisons with the new engine for the previous engine against itself.) The files that vary were read: they differ in how a renamed word was written or in an opening code fence, and no kind of error appears only in the new engine. New texts vary between runs in both engines.
 
 # Kernels
 
