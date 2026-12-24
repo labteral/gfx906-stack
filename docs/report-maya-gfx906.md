@@ -55,7 +55,7 @@ Mix-128G quantization of the same checkpoint, no drafter, 16K context, Maya's be
 | Prompt, 2K | 114 (102-126) | 119 (116-120) |
 | Prompt, 8K | 210 (183-211) | 200 (192-215) |
 
-Maya is about 29 % faster at decode in this session. `strata-dsv41` reaches 15.0-15.8 on the same questions when no long prompt came before: the prompt leaves its VRAM expert cache fitted to that prompt. A fix is being measured.
+Maya is about 29 % faster at decode in this session. `strata-dsv41` reaches 15.0-15.8 on the same questions when no long prompt came before: the prompt leaves its VRAM expert cache fitted to that prompt. Patch 0009, made after this comparison, brings that session to 15.6 tok/s, still below Maya.
 
 # Not verified
 

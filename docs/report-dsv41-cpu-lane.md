@@ -17,7 +17,15 @@ lang: en
 
 Patch 0008 sets both variables before the ROCm runtime starts and keeps values set by the user. Engine built with it, three interleaved runs: 17.45-17.52 tok/s, slowest token 74-77 ms, no eviction; without patches 0003-0008: 10.8-12.4 tok/s. After a 30K-token prompt, three pairs: 13.8 against 9.3 tok/s, prompt 235-236 against 232-234 tok/s.
 
-**These speeds are for one forced benchmark text.** Through the server protocol, three ordinary questions of 256 tokens gave 12.5-13.4 tok/s with the same binary (preliminary, 2026-12-24). The cause is being investigated.
+**These speeds are for one forced benchmark text in a fresh process.** In sessions through the server protocol (2K prompt, three unrelated questions of 256 tokens, a question about a 4K document, an unrelated question; two sessions each, means in tok/s):
+
+| Request | 0001-0008 | 0001-0009 |
+|---|---:|---:|
+| Three unrelated questions after the 2K prompt | 13.2 | 15.6 |
+| Unrelated question after the 4K document | 13.8 | 16.6 |
+| Question about that document | 13.7 | 13.1 |
+
+A prompt added its raw routing counts to the ranking of the VRAM expert cache (12 288 per layer for 2048 tokens, against 6 per token of an answer), so the cache stayed fitted to the prompt. Patch 0009 caps what a prompt adds at 512 per layer and the total at 2048. `DS4_PROMPT_HEAT=-1 DS4_HEAT_CAP=0` restores the old rule. Without any prompt before, the same questions give 15.0-15.8 tok/s. Raw figures: `docs/data/dsv41-1214-sessions-2026-12-24.tsv`.
 
 DSpark, the draft model of this checkpoint, does not help this engine yet (one exploratory run per arm): on a code prompt 17.2 tok/s without it, 15.9 with it (3.5 tokens per round) and 17.7 when only confident drafts are checked; on a Spanish text 17.5, 17.1 and 16.7. A verify window needs more different experts than one token, and they are read on the CPU.
 

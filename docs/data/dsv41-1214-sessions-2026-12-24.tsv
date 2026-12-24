@@ -1,0 +1,64 @@
+setting	session	request	tok_s	cpu_experts_per_token
+0001-0008, no prompt before	1	question 1	15.78	116.9
+0001-0008, no prompt before	1	question 2	15.60	133.9
+0001-0008, no prompt before	1	question 3	15.01	146.8
+0001-0008	1	32 tokens after the 2K prompt	15.50	109.9
+0001-0008	1	question 1	13.19	184.4
+0001-0008	1	question 2	13.31	187.1
+0001-0008	1	question 3	12.98	202.1
+0001-0008	1	about the 4K document	13.53	144.9
+0001-0008	1	question 1 after the document	13.71	188.6
+DS4_PROMPT_HEAT=0	1	32 tokens after the 2K prompt	14.41	122.0
+DS4_PROMPT_HEAT=0	1	question 1	15.62	119.9
+DS4_PROMPT_HEAT=0	1	question 2	15.54	135.3
+DS4_PROMPT_HEAT=0	1	question 3	14.98	147.8
+DS4_PROMPT_HEAT=0	1	about the 4K document	12.56	174.8
+DS4_PROMPT_HEAT=0	1	question 1 after the document	16.61	125.0
+DS4_PROMPT_HEAT=512	1	32 tokens after the 2K prompt	15.39	100.9
+DS4_PROMPT_HEAT=512	1	question 1	15.17	129.9
+DS4_PROMPT_HEAT=512	1	question 2	15.20	142.2
+DS4_PROMPT_HEAT=512	1	question 3	14.66	153.1
+DS4_PROMPT_HEAT=512	1	about the 4K document	12.83	165.2
+DS4_PROMPT_HEAT=512	1	question 1 after the document	16.81	121.0
+DS4_PROMPT_HEAT=512 DS4_HEAT_CAP=2048	1	32 tokens after the 2K prompt	15.40	102.0
+DS4_PROMPT_HEAT=512 DS4_HEAT_CAP=2048	1	question 1	15.08	130.5
+DS4_PROMPT_HEAT=512 DS4_HEAT_CAP=2048	1	question 2	15.68	131.4
+DS4_PROMPT_HEAT=512 DS4_HEAT_CAP=2048	1	question 3	16.08	125.9
+DS4_PROMPT_HEAT=512 DS4_HEAT_CAP=2048	1	about the 4K document	13.27	157.3
+DS4_PROMPT_HEAT=512 DS4_HEAT_CAP=2048	1	question 1 after the document	16.51	122.8
+DS4_PROMPT_HEAT=512 DS4_HEAT_CAP=2048	2	32 tokens after the 2K prompt	16.09	94.2
+DS4_PROMPT_HEAT=512 DS4_HEAT_CAP=2048	2	question 1	15.09	129.5
+DS4_PROMPT_HEAT=512 DS4_HEAT_CAP=2048	2	question 2	16.00	128.4
+DS4_PROMPT_HEAT=512 DS4_HEAT_CAP=2048	2	question 3	15.87	126.9
+DS4_PROMPT_HEAT=512 DS4_HEAT_CAP=2048	2	about the 4K document	13.12	157.3
+DS4_PROMPT_HEAT=512 DS4_HEAT_CAP=2048	2	question 1 after the document	16.81	119.9
+DS4_PROMPT_HEAT=512	2	32 tokens after the 2K prompt	16.15	99.9
+DS4_PROMPT_HEAT=512	2	question 1	15.36	128.7
+DS4_PROMPT_HEAT=512	2	question 2	15.37	141.0
+DS4_PROMPT_HEAT=512	2	question 3	14.63	154.6
+DS4_PROMPT_HEAT=512	2	about the 4K document	13.14	165.4
+DS4_PROMPT_HEAT=512	2	question 1 after the document	16.75	123.3
+DS4_PROMPT_HEAT=0	2	32 tokens after the 2K prompt	14.77	120.9
+DS4_PROMPT_HEAT=0	2	question 1	15.72	119.3
+DS4_PROMPT_HEAT=0	2	question 2	15.46	134.6
+DS4_PROMPT_HEAT=0	2	question 3	14.79	150.9
+DS4_PROMPT_HEAT=0	2	about the 4K document	12.95	170.8
+DS4_PROMPT_HEAT=0	2	question 1 after the document	17.29	116.6
+0001-0008	2	32 tokens after the 2K prompt	15.86	113.0
+0001-0008	2	question 1	13.30	181.9
+0001-0008	2	question 2	13.17	187.8
+0001-0008	2	question 3	12.97	200.0
+0001-0008	2	about the 4K document	13.89	145.7
+0001-0008	2	question 1 after the document	13.82	185.6
+0001-0009 as built	1	32 tokens after the 2K prompt	15.70	108.7
+0001-0009 as built	1	question 1	15.61	126.1
+0001-0009 as built	1	question 2	15.63	130.7
+0001-0009 as built	1	question 3	15.74	127.1
+0001-0009 as built	1	about the 4K document	12.96	159.4
+0001-0009 as built	1	question 1 after the document	16.53	122.9
+0001-0009 as built	2	32 tokens after the 2K prompt	15.99	105.9
+0001-0009 as built	2	question 1	15.21	130.5
+0001-0009 as built	2	question 2	15.58	132.8
+0001-0009 as built	2	question 3	16.10	125.9
+0001-0009 as built	2	about the 4K document	13.19	160.0
+0001-0009 as built	2	question 1 after the document	16.59	121.5

@@ -42,6 +42,7 @@ Each chart keeps the card, model, quantization and protocol fixed, so every step
 | 2026-12-23 | 64-token verify windows (0046-0050) | 20 file edits on Qwen4 IQ2_S 222 -> 440 tok/s, 19 of 20 identical; new text unchanged |
 | 2026-12-24 | Better choice of window size (0051) | Short edits on Qwen4 UD-IQ4_XS +8 to +30 %, same text |
 | 2026-12-24 | Prompt kernels (0052-0054) | Qwen4 IQ2_S prompts 1710 -> 2168 tok/s at 4K, 1848 -> 2336 at 16K |
+| 2026-12-24 | Expert cache no longer pinned by a prompt (dsv41-0009) | DeepSeek questions after a 2K prompt 13.2 -> 15.6 tok/s |
 | 2026-12-24 | GPU queue evictions stopped (dsv41-0008) | DeepSeek decode a steady 17.2 tok/s (17.1-17.4); slowest token 2.7 s -> 0.1 s |
 
 The charts are drawn by `tools/charts.py` from `docs/data/`; a new milestone is a new line in `docs/data/milestones.tsv`, and the CI fails if a chart does not match its data. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
@@ -143,7 +144,7 @@ The RTX 3090 is about three times as fast here. The experts of this model take 7
 | Prompt, 4K tokens, tok/s | 2357 | 1681 | -29 % |
 | Prompt, 16K tokens, tok/s | 2466 | 1835 | -26 % |
 
-**Update (2026-12-24):** patches 0052-0054 raise the prompt speeds to **2168** and **2336** tok/s (-8 % and -5 % against the RTX 3060). Same model and settings, medians of three interleaved rounds; output checks, one of them still pending for patch 0054, in `docs/report-phase11-gfx906.md`. The table shows the runs made with patches 0001-0045.
+**Update (2026-12-24):** patches 0052-0054 raise the prompt speeds to **2168** and **2336** tok/s (-8 % and -5 % against the RTX 3060). Same model and settings, medians of three interleaved rounds; output checks in `docs/report-phase11-gfx906.md`. The table shows the runs made with patches 0001-0045.
 
 The RTX 3060 is clearly ahead at prompts. Decode is a tie: the RTX 3060 figure has a range of 104.8-170.2 tok/s, and a second batch of ours gave 120.7 (chat) and 113.1 (agent). The Radeon VII does not win here even though it holds all 10 240 experts in VRAM and the RTX 3060 holds 8139.
 
@@ -249,7 +250,7 @@ HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0
 | + `HSA_USERPTR_FOR_PAGED_MEM=0` | 16.8 (16.4-17.2) | 80-181 ms | 1.9-9.6 s |
 | + `HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0` | **17.2 (17.1-17.4)** | 75-98 ms | 0.0-0.0 s |
 
-**17.2 tok/s** is the stable figure for this one benchmark text in a fresh process. Ordinary questions give 15.0-15.8, and 12.5-13.4 after a long prompt, because the VRAM expert cache stays fitted to that prompt (a fix is being measured). In that last case Project Maya is faster on the same file: 16.5 tok/s. Patch 0008 sets both variables inside the engine; the engine built with it gave 17.5 tok/s in three of three runs (12.3, 12.4 and 10.8 without patches 0003-0008 in the same batch) and no eviction. After a 30K-token prompt decode is 13.8 tok/s instead of 9.3 (three pairs), and the prompt runs at the same speed (235 tok/s). Runs on a quiet host, stock clocks; data: `docs/data/dsv41-1214-evictions-2026-12-24.tsv`.
+**17.2 tok/s** is the stable figure for this one benchmark text in a fresh process. Ordinary questions give 15.0-15.8. After a long prompt they fell to 13.0-13.3, because the VRAM expert cache stayed fitted to that prompt; patch 0009 brings them back to 15.2-16.1 (an answer about a 4K document itself loses about 4 %). Project Maya is still slightly faster on the same file: 16.5 tok/s. Patch 0008 sets both variables inside the engine; the engine built with it gave 17.5 tok/s in three of three runs (12.3, 12.4 and 10.8 without patches 0003-0008 in the same batch) and no eviction. After a 30K-token prompt decode is 13.8 tok/s instead of 9.3 (three pairs), and the prompt runs at the same speed (235 tok/s). Runs on a quiet host, stock clocks; data: `docs/data/dsv41-1214-evictions-2026-12-24.tsv`.
 
 The generated tokens are identical and perplexity is unchanged. The copies use the spare RAM (about 44 GB here) and give it back when a prompt needs it. These speeds were measured before the final fix to that memory handling, which was then tested for memory and quality, not for decode speed. After a 30K prompt, decode went from 8.4 to 13.5 tok/s in a single pair of runs. Details: `docs/report-dsv41-cpu-lane.md`.
 

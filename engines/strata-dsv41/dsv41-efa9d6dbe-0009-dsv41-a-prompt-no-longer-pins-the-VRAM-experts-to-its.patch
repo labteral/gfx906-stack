@@ -1,0 +1,120 @@
+From f0e0b4e57bc0a5394ad28f248e8fecc22fd7808d Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 24 Dec 2026 20:06:11 +0000
+Subject: [PATCH] dsv41: a prompt no longer pins the VRAM experts to its text
+ (DS4_PROMPT_HEAT, DS4_HEAT_CAP)
+
+A chunked prompt added its raw routing counts to the expert cache ranking: 12,288 hits a layer for 2048 tokens, where the
+profile starts with 512 and an answer adds 6 a token. The VRAM experts then stayed on that prompt text for the answers after
+it. Now a prompt adds at most 512 hits a layer, in its own proportions, and a layer holds at most 2048 in all.
+DS4_PROMPT_HEAT=-1 DS4_HEAT_CAP=0: as before. DS4_SERVE_STATS=1: one line of counters an answer (--serve).
+
+Radeon VII, Xeon E5-2697 v4, --serve, cold requests, 2 sessions each (mean):
+- three unrelated 256-token answers after a 2048-token prompt: 13.2 -> 15.6 tok/s, CPU experts a token 191 -> 129;
+- an unrelated answer after a 4384-token document: 13.8 -> 16.7 tok/s;
+- the answer about that document itself: 13.7 -> 13.2 tok/s (CPU experts 145 -> 157).
+---
+ src/dsv41/ds4_main.cpp |  8 ++++++++
+ src/dsv41/ds4_model.cu | 32 +++++++++++++++++++++++++++++++-
+ 2 files changed, 39 insertions(+), 1 deletion(-)
+
+diff --git a/src/dsv41/ds4_main.cpp b/src/dsv41/ds4_main.cpp
+index 09c03d840..d3d0bdd24 100644
+--- a/src/dsv41/ds4_main.cpp
++++ b/src/dsv41/ds4_main.cpp
+@@ -1484,6 +1484,14 @@ int serve(strata::ds4::Model& m, const std::string& eos_list, bool spec, float c
+                      t1 > t0 ? 1000.0 * (double) (r.ids.size() - from) / (t1 - t0) : 0.0, produced, t2 - t1,
+                      t2 > t1 ? 1000.0 * (double) produced / (t2 - t1) : 0.0,
+                      s.experts ? 100.0 * (double) s.cpu_experts / (double) s.experts : 0.0);
++        if (std::getenv("DS4_SERVE_STATS") != nullptr && s.tokens > s_dec.tokens) {   // (the answer alone, a token)
++            const double nt = (double) (s.tokens - s_dec.tokens), cx = (double) (s.cpu_experts - s_dec.cpu_experts);
++            std::fprintf(stderr, "serve decode: %.0f tokens %.2f ms a token; CPU experts %.1f, fast share %.3f, swaps %lld, copies made %lld; "
++                                 "CPU lane %.2f ms, launches %.2f, head wait %.2f, Engram %.2f\n", nt, (t2 - t1) / nt, cx / nt,
++                         cx > 0 ? (double) (s.fast_experts - s_dec.fast_experts) / cx : 0.0, (long long) (s.swaps - s_dec.swaps),
++                         (long long) (s.fast_made - s_dec.fast_made), (s.cpu_ms - s_dec.cpu_ms) / nt, (s.layer_ms - s_dec.layer_ms) / nt,
++                         (s.head_ms - s_dec.head_ms) / nt, (s.engram_ms - s_dec.engram_ms) / nt);
++        }
+         if (d_off > 0) std::fprintf(stderr, "maya ds4 serve: drafts %lld of %lld kept; %s\n", d_acc, d_off,
+                                     per_position(s_dec, s).c_str());
+         if (nan_stop) {   // (its state holds the NaNs: the next request starts from nothing)
+diff --git a/src/dsv41/ds4_model.cu b/src/dsv41/ds4_model.cu
+index 38e8f1b22..2829772e7 100644
+--- a/src/dsv41/ds4_model.cu
++++ b/src/dsv41/ds4_model.cu
+@@ -915,6 +915,7 @@ struct Layer {
+     std::vector<int> last_picks;                // the picks of a run's last rows through the layer, kPicks a row (warm_after)
+     std::array<uint8_t*, 4> spare_host = {nullptr, nullptr, nullptr, nullptr};
+     std::vector<float> heat;
++    std::vector<float> pheat;                   // a chunked prompt's picks, not in heat yet (heat_prompt)
+     std::vector<int> cpu_hits;                  // CPU-lane experts used since the cache last looked
+     bool swap_pending = false;
+     int sw_in = -1;                             // the expert a swap under way brings in (-1: none)
+@@ -5597,6 +5598,7 @@ struct Model::Impl {
+                 x.vram_base = (uint8_t*) v;
+             }
+             l.heat.assign((size_t) l.n_exp, 0.0f);
++            l.pheat.assign((size_t) l.n_exp, 0.0f);
+             {   // the profile as the starting heat: its counts scaled to ~512 hits a layer
+                 double sum = 0;
+                 for (int e = 0; e < l.n_exp; ++e) sum += p[e];
+@@ -9114,6 +9116,32 @@ struct Model::Impl {
+         const size_t n = store->shrink_chunks(chunks);
+         if (n > 0) std::fprintf(stderr, "ds4: RAM store: %.1f GB free: gave back %zu chunks (%zu slots left)\n", avail / 1e9, n, store->slots_allocated());
+     }
++    // What a chunked prompt picked, into the heat.  Its raw counts (2048 tokens: 12,288 hits a layer, where the profile starts with 512
++    // and an answer adds 6 a token) kept the VRAM experts on that prompt's text for the answers after it, whatever they were about.
++    // DS4_PROMPT_HEAT=<hits> (512): a prompt adds at most this many a layer, in its own proportions (0: none, < 0: its raw counts).
++    // DS4_HEAT_CAP=<hits> (2048): a layer's heat in all, scaled down to it (0: no limit), so old text fades as new text comes.
++    void heat_prompt() {
++        static const float most = env_f("DS4_PROMPT_HEAT", 512.0f);
++        for (Layer& l : L) {
++            float sum = 0.0f;
++            for (float h : l.pheat) sum += h;
++            if (sum <= 0.0f) continue;
++            const float k = most < 0.0f || sum <= most ? 1.0f : most / sum;
++            for (size_t e = 0; e < l.pheat.size(); ++e) l.heat[e] += k * l.pheat[e];
++            std::fill(l.pheat.begin(), l.pheat.end(), 0.0f);
++        }
++    }
++    void heat_limit() {
++        static const float cap = env_f("DS4_HEAT_CAP", 2048.0f);
++        if (cap <= 0.0f) return;
++        for (Layer& l : L) {
++            float sum = 0.0f;
++            for (float h : l.heat) sum += h;
++            if (sum <= cap) continue;
++            const float k = cap / sum;
++            for (float& h : l.heat) h *= k;
++        }
++    }
+     void cache_tick_swaps(int T) {
+         if (!o.expert_cache || cache_ths.empty()) return;
+         cache_switch();
+@@ -9123,6 +9151,7 @@ struct Model::Impl {
+             for (Layer& l : L)
+                 for (float& h : l.heat) h *= c_decay;
+         }
++        heat_limit();
+         cache_queue();
+     }
+     // ---- the recent slots (Project Maya #344)
+@@ -12068,7 +12097,7 @@ struct Model::Impl {
+                 pr[e] += (uint32_t) cnt;
+                 if (cnt > 0) {   // (the expert cache learns from a chunked prompt as from windows: heat, and the CPU lane's hits)
+                     ++n_picked;
+-                    l.heat[(size_t) e] += (float) cnt;
++                    l.pheat[(size_t) e] += (float) cnt;
+                     if (l.slot[(size_t) e] < 0) l.cpu_hits.push_back(e);
+                 }
+             }
+@@ -13480,6 +13509,7 @@ struct Model::Impl {
+         }
+         pos += took;
+         st.tokens += took;
++        heat_prompt();
+         cache_tick(took);
+         if (lm_end_.on) {   // (the layer cache's RAM back before the store and the swaps want it)
+             lm_end();
+-- 
+2.53.0
+

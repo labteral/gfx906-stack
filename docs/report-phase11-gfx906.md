@@ -40,6 +40,7 @@ A profile showed the GPU busy 96-98 % of the time, so only faster kernels help. 
 
 - On the 1620-token prompt the value comes from one position, the first token after the prompt (KL 1.73; controls 0.45 and 0.78), with the same top token.
 - Decode hashes are unchanged.
+- **First token of an answer.** The prompt set above has only four first tokens, so 20 questions on long documents were added: 20 of 20 answers right and the same first token in all 20, with the patches and with every control. Mean KL of that token: 0.89 and 0.17 in two runs with the patches, 1.27 for a repetition of the engine before them and 0.74 for FP16 products. Two runs of the same engine already differ this much, so the test shows no loss but cannot resolve a small one.
 
 # Switches
 
@@ -47,7 +48,6 @@ A profile showed the GPU busy 96-98 % of the time, so only faster kernels help. 
 
 # Not verified
 
-- **Patch 0054, first token of an answer.** Four prompts give only four first tokens, and one of them moved more than in the controls. A test with 20 questions on long documents, which measures exactly that token, is queued. Until it passes, use `STRATA_GFX906_EXPERT_W8=0` if you want to be safe.
 - UD-IQ4_XS and other quantizations with experts on the CPU: the kept weights do not fit there, so 0052 will gain less. Being measured.
 - Pictures, several conversations, Radeon Pro VII, MI50 and MI60.
 
