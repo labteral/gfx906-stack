@@ -29,3 +29,4 @@ deepseek-decode	2026-12-22	Engine port	decode	12.34	docs/data/dsv41-1214-cpu-lan
 deepseek-decode	2026-12-22	New AVX2 rows	decode	15.66	docs/data/dsv41-1214-cpu-lane-2026-12-22.tsv
 deepseek-decode	2026-12-22	Recoded copies	decode	17.17	docs/data/dsv41-1214-cpu-lane-2026-12-22.tsv
 deepseek-decode	2026-12-22	Copies follow text	decode	17.56	docs/data/dsv41-1214-cpu-lane-2026-12-22.tsv
+deepseek-decode	2026-12-24	No evictions	decode	17.20	docs/data/dsv41-1214-evictions-2026-12-24.tsv

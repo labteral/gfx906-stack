@@ -36,8 +36,9 @@ Each chart keeps the card, model, quantization and protocol fixed, so every step
 | 2026-12-22 | From-scratch builds fixed (0034), W8A8 at two waves per SIMD (0035) | Flash-Next 4K prompt 832 tok/s |
 | 2026-12-22 | Prompt scheduling and copies (0038-0045) | Flash-Next 4K prompt 1002 tok/s, past the published RTX 3060 run |
 | 2026-12-22 | DeepSeek int8 prompt sets (dsv41-0002) | 4K prompt 96 -> 130 tok/s |
-| 2026-12-22 | Faster CPU experts (dsv41-0003 to -0007) | DeepSeek decode 12.3 -> 17.6 tok/s at best, identical output; stalls under investigation |
+| 2026-12-22 | Faster CPU experts (dsv41-0003 to -0007) | DeepSeek decode 12.3 -> 17.6 tok/s at best, identical output, with occasional stalls |
 | 2026-12-23 | 64-token verify windows (0046-0050) | 20 file edits on Qwen4 IQ2_S 222 -> 440 tok/s, 19 of 20 identical; new text unchanged |
+| 2026-12-24 | GPU queue evictions stopped (two ROCm variables) | DeepSeek decode a steady 17.2 tok/s (17.1-17.4); slowest token 2.7 s -> 0.1 s |
 
 The charts are drawn by `tools/charts.py` from `docs/data/`; a new milestone is a new line in `docs/data/milestones.tsv`, and the CI fails if a chart does not match its data. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
 
@@ -208,7 +209,20 @@ The newest DeepSeek V4.1 Flash checkpoint (December 14), in a mixed 1- to 2-bit 
 | New CPU kernels | 15.7 | not measured |
 | + recoded copies (default) | **17.6** | **17.2-18.4** |
 
-> **Under investigation (2026-12-23).** 17.6 tok/s is a best case, not a reliable speed. It was measured in two batches on 2026-12-22 (17.2 and 17.6 with the copies). In later runs the engine often stalled while waiting for the GPU: 5.9-14.5 tok/s, with the final patches at 10.4-10.7. Part of that is another virtual machine that loaded the host (the old engine fell from 12.3 to 9.2 at the same time), but runs with the copies stalled more often, and the memory they take is the main suspect. `--fast-copies off` keeps the new kernels without the copies.
+**Stalls explained and fixed (2026-12-24).** The speeds of 2026-12-22 did not repeat the next night. The driver's own counter shows why: the kernel moves host pages that the GPU has mapped, and the driver then evicts the GPU queues for seconds at a time. The recoded copies leave little free RAM, which makes it worse. Two environment variables for the engine's process stop it:
+
+```sh
+HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0
+```
+
+| DeepSeek 1214 Mix-128G, 6 interleaved runs each | Decode, tok/s, median (range) | Slowest token | GPU queues evicted, per run |
+|---|---:|---:|---:|
+| Without patches 0003-0007 | 12.3 (11.8-12.3) | 113-856 ms | 14.8-41.9 s |
+| Patches 0003-0007 | 16.7 (13.6-17.3) | 76-2713 ms | 25.3-54.2 s |
+| + `HSA_USERPTR_FOR_PAGED_MEM=0` | 16.8 (16.4-17.2) | 80-181 ms | 1.9-9.6 s |
+| + `HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0` | **17.2 (17.1-17.4)** | 75-98 ms | 0.0-0.0 s |
+
+Use **17.2 tok/s** as the reliable figure. A patch that sets both variables inside the engine is being tested. Runs on a quiet host, stock clocks; data: `docs/data/dsv41-1214-evictions-2026-12-24.tsv`.
 
 The generated tokens are identical and perplexity is unchanged. The copies use the spare RAM (about 44 GB here) and give it back when a prompt needs it. These speeds were measured before the final fix to that memory handling, which was then tested for memory and quality, not for decode speed. After a 30K prompt, decode went from 8.4 to 13.5 tok/s in a single pair of runs. Details: `docs/report-dsv41-cpu-lane.md`.
 

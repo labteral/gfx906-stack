@@ -23,7 +23,7 @@
 
 - Strata removed its DeepSeek engine upstream (commit `e5806740a`). The repository recovers it from `efa9d6dbe` and builds it for gfx906 with a small patch (`engines/strata-dsv41`).
 - Mix-128G (225 GB: experts IQ1/IQ2, dense Q4-Q6, Engram table) needs ~160 GB of RAM; copy the model to local disk first (a network or virtiofs filesystem with slow random reads drops decode to 0.3 tok/s).
-- DeepSeek-V4.1-Flash-1214 on a Radeon VII: decode up to 17.6 tok/s with patches 0003-0007, not yet reliable: stalls under investigation (12.3 without; CPU-bound: GPU patches and overdrive do not change it), prompt 130 / 257 tok/s at 4K / 30K with the int8 prompt sets (96 / 178 without). llama.cpp with `--cpu-moe`: 6.4 tok/s decode.
+- DeepSeek-V4.1-Flash-1214 on a Radeon VII: decode 17.2 tok/s with patches 0003-0007 and `HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0`, which stop the driver from evicting the GPU queues; without the variables it stalls now and then (12.3 without the patches; CPU-bound: GPU patches and overdrive do not change it), prompt 130 / 257 tok/s at 4K / 30K with the int8 prompt sets (96 / 178 without). llama.cpp with `--cpu-moe`: 6.4 tok/s decode.
 
 - Project Maya (v1.2.35) also runs DeepSeek V4.1 on gfx906 without patches. Set `DS4_STREAM_WIN=1 DS4_LAND=1 DS4_STREAM_ZC=1 DS4_IQ1S_ROWS=1` for its one-GPU path (off by default on AMD): 17-21 instead of 13 tok/s with Maya-XS and DSpark on a Radeon VII. See the repository's `docs/report-maya-gfx906.md`.
 

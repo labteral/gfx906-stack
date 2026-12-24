@@ -6,7 +6,17 @@ lang: en
 
 > In this repository `patches/0001` to `0005` are `engines/strata-dsv41/dsv41-efa9d6dbe-0003` to `-0007`. The run tables are in `docs/data/dsv41-1214-cpu-lane-2026-12-22.tsv`; other paths are local to the run.
 
-> **Under investigation (2026-12-23).** The speeds with fast copies below were not reproduced the next night: 5.9-14.5 tok/s, with stalls in which the GPU sits idle at 700 MHz. The host was loaded by another virtual machine for part of that time, but the runs with copies stalled in 6 of 7 cases and the old engine in none of 2. Suspected cause, not proven: the copies leave little free RAM, the kernel moves pages that the GPU driver has mapped, and the driver evicts and restores the GPU queues.
+> **Update (2026-12-24).** The speeds below are right when the engine does not stall; the next night it did. Cause: the kernel compacts memory and moves host pages mapped by the GPU, and the amdgpu driver evicts and restores the GPU queues. The driver counts it in `/sys/class/kfd/kfd/proc/<pid>/stats_*/evicted_ms`. `HSA_USERPTR_FOR_PAGED_MEM=0` removes most of it and `HSA_USE_SVM=0` the rest. The engine without the copies is evicted too, but rarely during decode.
+
+| DeepSeek 1214 Mix-128G, 6 interleaved runs each | Decode, tok/s, median (range) | Slowest token | GPU queues evicted, per run |
+|---|---:|---:|---:|
+| Without patches 0003-0007 | 12.3 (11.8-12.3) | 113-856 ms | 14.8-41.9 s |
+| Patches 0003-0007 | 16.7 (13.6-17.3) | 76-2713 ms | 25.3-54.2 s |
+| + `HSA_USERPTR_FOR_PAGED_MEM=0` | 16.8 (16.4-17.2) | 80-181 ms | 1.9-9.6 s |
+| + `HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0` | **17.2 (17.1-17.4)** | 75-98 ms | 0.0-0.0 s |
+
+Open question: one early run with both variables took 244 s to load, against 89-121 s for the others.
+
 
 # Result
 

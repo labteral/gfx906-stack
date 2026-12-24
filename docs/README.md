@@ -30,7 +30,7 @@ Read in this order for the full story; each report states its method, repetition
 - [Phase 10](report-phase10-gfx906.md): 64-token verify windows; file edits on Qwen4 IQ2_S at twice the speed (patches 0046-0050).
 - [Phase 9](report-phase9-gfx906.md): prompt scheduling, copies and GDN (patches 0038-0045); Flash-Next prompts pass a single RTX 3060 at 4K and 32K.
 - [Project Maya on a Radeon VII](report-maya-gfx906.md): DeepSeek-V4.1-Flash-1214 with DSpark, 13 tok/s as shipped, 17-21 with the one-GPU path.
-- [DeepSeek decode on the CPU](report-dsv41-cpu-lane.md): AVX2 kernels for 1-bit experts and lossless recoded copies, 12.3 -> 17.6 tok/s.
+- [DeepSeek decode on the CPU](report-dsv41-cpu-lane.md): AVX2 kernels for 1-bit experts and lossless recoded copies, 12.3 -> 17.2 tok/s, and the GPU queue evictions behind its stalls.
 - [Decode kernels](report-decode-kernels.md): multi-column IQ4_XS GEMV; nine grouped-expert kernel designs that did not win; memory-layout microbenchmark.
 
 ## llama.cpp
