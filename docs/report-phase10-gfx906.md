@@ -57,6 +57,20 @@ The routed experts are now the largest stage (about 35 ms). An expert tile saved
 - The new kernels are not bitwise (another order of float sums, differences of about 1e-6 of the rms). Teacher-forced on an essay, the mean KL is 2.8e-2, against 3.8e-2 for another summation order of the old kernels and 5.5e-2 for changing the KV cache from int8 to Q4_0. On a code edit it is 2.6e-5 with every top-1 token equal.
 - Windows of up to 8 rows run the old kernels, and a wide window opens only after 12 (16 rows) or 32 (64 rows) matched tokens, so text that does not copy keeps its exact output.
 
+# Through the server
+
+UD-IQ4_XS with a production configuration (OpenAI API, 256K context, int8 KV, MTP `--spec 4 --spec-min-p 0.5`, pictures on), 2026-12-24, one server start per engine, stock clocks:
+
+| Check | 0001-0037 | 0001-0050 |
+|---|---:|---:|
+| File edit of 1152 tokens at temperature 0.6, five seeds, tok/s (median) | 203 | 347 |
+| Same, edits exactly as requested | 5 of 5 | 5 of 5 |
+| New text at temperature 0.6, four prompts, tok/s (median) | 106 | 105 |
+| Four simultaneous requests (one slot, queued): all answers valid, total time | yes, 14.3 s | yes, 11.9 s |
+| VRAM free with everything loaded | 812 MiB | 582 MiB |
+
+In an earlier test of the new engine alone, a 52 555-token prompt was read at 1562 tok/s and a fact in it answered correctly, and 5 of 5 tool calls were valid.
+
 # Cost and switches
 
 - 224 MiB more VRAM; the number of expert slots does not change on either quantization.
@@ -69,6 +83,6 @@ The first commit split of this series lost the line that returns the chosen toke
 # Not verified
 
 - The expert tiles on UD-IQ4_XS, where the microbenchmark saves more (17-47 %).
-- Several conversations at once, Radeon Pro VII, MI50 and MI60.
+- Batched slots (`"parallel"` above 1), Radeon Pro VII, MI50 and MI60.
 
 Raw figures: `docs/data/wide-windows-iq2s-2026-12-23.tsv` and `docs/data/wide-windows-iq4xs-2026-12-23.tsv`.
