@@ -1,0 +1,437 @@
+From e4b3a91ab3bb337d35ce60f101cb3372c3f3629c Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 24 Dec 2026 17:29:51 +0000
+Subject: [PATCH 52/53] gfx906 prefill: dense products with int8 weights kept
+ in VRAM and one-pass activations (bitwise; STRATA_GFX906_PREP=0)
+
+- the int8 form of a dense weight stays in VRAM after its first product while 900 MiB stay free
+  (STRATA_GFX906_W8_CACHE_MIB, STRATA_GFX906_W8_RESERVE_MIB); without room it is prepared for every product, as before
+- BF16 / FP16 activations go to int8 in one pass, the row held in registers
+- the hyper-connection read's down and inject products share one int8 copy of their activations
+- inject's four columns on their own kernel instead of a 128-column tile
+
+Radeon VII, Qwen4-35B-A3B GSQ-RCO IQ2_S, bench mode, one run each: 16383 tokens 8988 -> 8393 ms, 4499 tokens 2767 -> 2647 ms.
+Logits and window hashes identical to the previous engine on four prompts (1620, 3653, 4499 and 16383 tokens, teacher-forced).
+
+With the next commit, server mode, medians of three interleaved rounds: 4096 tokens 1709.5 -> 1881.5 tok/s (+10.1 %),
+16384 tokens 1848.0 -> 2010.1 tok/s (+8.8 %).  Kept weights: 588 of them, 1659 MiB; free VRAM after a 16383-token prompt
+2765 -> 901 MiB.  With STRATA_GFX906_W8_CACHE_MIB=0 (bench mode): 4095 tokens 2513 -> 2376 ms, 16383 tokens 9010 -> 8526 ms.
+---
+ engine/include/strata/prefill/gemm.hpp |  19 ++++
+ engine/src/prefill/gemm.cu             | 127 ++++++++++++++++++++++
+ engine/src/prefill/gfx906_prep.hip.h   | 140 +++++++++++++++++++++++++
+ engine/src/prefill/prefill.cpp         |  12 +++
+ 4 files changed, 298 insertions(+)
+ create mode 100644 engine/src/prefill/gfx906_prep.hip.h
+
+diff --git a/engine/include/strata/prefill/gemm.hpp b/engine/include/strata/prefill/gemm.hpp
+index 5f457acdd..e01774932 100644
+--- a/engine/include/strata/prefill/gemm.hpp
++++ b/engine/include/strata/prefill/gemm.hpp
+@@ -67,6 +67,12 @@ public:
+     /// Disable MXFP8 weight-pointer caching for the next bf16() call when W points to a reused scratch buffer.
+     void set_bf16_nocache(bool nocache) { mxfp8_nocache_ = nocache; }
+ 
++    /// gfx906 (STRATA_GFX906_PREP): the next products' weight stays where it is for the engine's life, so its int8 form may
++    /// be kept in VRAM (set and cleared by the projection wrappers); no effect elsewhere.
++    void keep_w(bool on) { keep_w_ = on; }
++    /// gfx906: 1 = the next product's X is read again, unchanged, by a later product called under share_x(2); 0 = neither.
++    void share_x(int s) { share_x_ = s; }
++
+     /// Caller-owned buffers only: the scratch and workspace moved (the prompt path laid its buffers out again).
+     void rebind(uint16_t* scratch, int64_t scratch_elems, void* workspace, size_t ws_bytes);
+ 
+@@ -145,6 +151,19 @@ private:
+     // per-row scales (gemm.cu, gfx906_gemm_f16), grown on demand, never shrunk
+     void* g906_buf_ = nullptr;
+     size_t g906_bytes_ = 0;
++    // STRATA_GFX906_PREP (gemm.cu, gfx906_prep): the int8 weights kept in VRAM (in arenas; freed with the Gemm) and the int8
++    // activations two products share
++    struct W8Entry { const void* p; int type; int64_t n, k; void* d; };   // type -1: BF16
++    std::vector<W8Entry> g906_w8_;
++    std::vector<void*> g906_arenas_;
++    int64_t g906_arena_off_ = 0, g906_arena_size_ = 0, g906_w8_used_ = 0, g906_w8_left_ = -1;   // left -1: env not read yet
++    void* g906_xk_ = nullptr;
++    size_t g906_xk_bytes_ = 0;
++    const void* g906_xk_src_ = nullptr;
++    int64_t g906_xk_t_ = 0, g906_xk_k_ = 0;
++    bool keep_w_ = false;
++    int share_x_ = 0;
++    bool gfx906_prep(const uint16_t* X, bool x_bf16, int type, const void* W, float* Y, int64_t T, int64_t N, int64_t K, int64_t ldy);
+     void* mmq_ctx_ = nullptr;
+     void* mmq_buf_ = nullptr;
+     bool mmq_failed_ = false;
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index fbb6acd2e..a8e000548 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -779,6 +779,8 @@ Gemm::~Gemm() {
+     if (tc_x_) cudaFree(tc_x_);
+     if (unpadded_x_) cudaFree(unpadded_x_);
+     if (g906_buf_) cudaFree(g906_buf_);
++    if (g906_xk_) cudaFree(g906_xk_);
++    for (void* a : g906_arenas_) (void) cudaFree(a);
+     if (!external_) {
+         if (scratch_) cudaFree(scratch_);
+         if (workspace_) cudaFree(workspace_);
+@@ -1163,6 +1165,9 @@ __global__ void f16_to_bf16_kernel(const __half* __restrict__ in, uint16_t* __re
+     const int64_t i = (int64_t) blockIdx.x * blockDim.x + threadIdx.x;
+     if (i < n) out[i] = (uint16_t) (__float_as_uint(__half2float(in[i])) >> 16);   // exact: the value was a BF16
+ }
++#if defined(STRATA_HIP_GFX906)
++#include "gfx906_prep.hip.h"
++#endif
+ void Gemm::bf16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64_t N, int64_t K, int64_t ldy,
+                 float beta, int64_t ldx, bool x_f16) {
+     if (T <= 0 || N <= 0) return;
+@@ -1215,6 +1220,7 @@ void Gemm::bf16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64
+     static const bool via_f16 = [] { const char* v = std::getenv("STRATA_GFX906_BF16_VIA_F16"); return v == nullptr || std::atoi(v) != 0; }();
+     static const int64_t via_min_t = [] { const char* v = std::getenv("STRATA_GFX906_BF16_VIA_F16_MIN_T"); return v ? std::atoll(v) : kGfx906PromptMinT; }();
+     if (via_f16 && T >= via_min_t && ldx == 0 && beta == 0.0f && N > 1 && K > 0) {
++        if (!x_f16 && gfx906_prep(X, true, -1, W, Y, T, N, K, ldy)) return;
+         const int64_t rows = std::max<int64_t>(1, std::min<int64_t>(T, (16ll << 20) / K));
+         if (tc_w_elems_ < N * K || tc_x_elems_ < rows * K) (void) hipStreamSynchronize((hipStream_t) stream_);
+         // rdna2_grow counts FP32 elements (2 u16 each): N * K / 2 of them hold N * K FP16 values
+@@ -1432,6 +1438,124 @@ bool gfx906_gemm_f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T,
+     return e == hipSuccess;
+ }
+ }  // namespace
++
++// STRATA_GFX906_PREP (on unless 0): the W8A8 products of the prompt with their operands prepared once.
++//   - the int8 weight and its scales stay in VRAM after their first product (keep_w: the projection wrappers, whose weights never
++//     move), while the card keeps STRATA_GFX906_W8_RESERVE_MIB (900) free, up to STRATA_GFX906_W8_CACHE_MIB (default: no other
++//     bound; 0: none).  Without room a weight is dequantized and quantized for every product, as before.
++//   - activations go to int8 in one pass, from BF16 too (quant_row), and the hyper-connection read's down and inject products
++//     share them (share_x); inject's 4 columns have their own kernel.
++// The bits of the paths it replaces: Gemm::bf16 cuts X into slices of 16 M elements and gives a last slice of fewer than
++// STRATA_GFX906_GEMM_MIN_T rows to rocBLAS as FP16; so does this.
++bool Gemm::gfx906_prep(const uint16_t* X, bool x_bf16, int type, const void* W, float* Y, int64_t T, int64_t N, int64_t K,
++                       int64_t ldy) {
++    static const bool on = [] { const char* v = std::getenv("STRATA_GFX906_PREP"); return v == nullptr || std::atoi(v) != 0; }();
++    static const int64_t min_t = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_T"); return v ? std::atoll(v) : kGfx906PromptMinT; }();
++    static const int64_t reserve = [] { const char* v = std::getenv("STRATA_GFX906_W8_RESERVE_MIB"); return (v ? std::atoll(v) : 900ll) << 20; }();
++    static const bool ksplit_on = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_KSPLIT"); return v == nullptr || std::atoi(v) != 0; }();
++    if (g906_w8_left_ < 0) {
++        const char* v = std::getenv("STRATA_GFX906_W8_CACHE_MIB");
++        g906_w8_left_ = v ? std::max<int64_t>(0, std::atoll(v)) << 20 : 1ll << 40;
++    }
++    if (!on || gfx906_gemm_mode() != 2 || T < min_t || N < 4 || (N & 3) != 0 || (K & 63) != 0 || (ldy & 3) != 0 || K <= 0 ||
++        T > INT_MAX || N > INT_MAX || ldy > INT_MAX || N * K > scratch_elems_ || !gfx906_gemm::quant_row_covers(K) ||
++        (((uintptr_t) X | (uintptr_t) W | (uintptr_t) Y) & 15) != 0)
++        return false;
++    hipStream_t st = (hipStream_t) stream_;
++    const auto up = [](int64_t v) { return (v + 255) & ~(int64_t) 255; };
++    const auto grow_to = [&](void*& p, size_t& have, size_t want) {
++        if (have >= want) return true;
++        (void) hipStreamSynchronize(st);   // an earlier product may still read the old buffer
++        if (p) (void) hipFree(p);
++        p = nullptr;
++        have = 0;
++        if (hipMalloc(&p, want) != hipSuccess) { (void) hipGetLastError(); p = nullptr; return false; }
++        have = want;
++        return true;
++    };
++    const int64_t slice = std::max<int64_t>(1, std::min<int64_t>(T, (16ll << 20) / K));
++    const int64_t tail = x_bf16 && T % slice < min_t ? T % slice : 0, T8 = T - tail;   // T % slice = 0: no tail
++    // the activations: all rows at once when the next product reads them again, else in slices
++    const int share = share_x_;
++    bool have_x = share == 2 && g906_xk_src_ == X && g906_xk_t_ == T8 && g906_xk_k_ == K;
++    bool all_x = have_x;
++    if (share == 1) all_x = grow_to(g906_xk_, g906_xk_bytes_, (size_t) (up(T8 * K) + up(T8 * 4)));
++    if (share != 0) g906_xk_src_ = nullptr;
++    // the weight: kept, or prepared into the product buffer
++    const int64_t wb = up(N * K), wneed = wb + up(N * 4);
++    int8_t* wq = nullptr;
++    for (const W8Entry& e : g906_w8_)
++        if (e.p == W && e.type == type && e.n == N && e.k == K) { wq = (int8_t*) e.d; break; }
++    bool fill = wq == nullptr;
++    if (fill && keep_w_ && g906_w8_left_ >= wneed) {
++        constexpr int64_t kArena = 64ll << 20;
++        if (g906_arenas_.empty() || g906_arena_off_ + wneed > g906_arena_size_) {
++            const int64_t want = std::max(kArena, wneed);
++            size_t fb = 0, tb = 0;
++            void* a = nullptr;
++            if (hipMemGetInfo(&fb, &tb) == hipSuccess && (int64_t) fb >= want + reserve && hipMalloc(&a, (size_t) want) == hipSuccess) {
++                g906_arenas_.push_back(a);
++                g906_arena_off_ = 0;
++                g906_arena_size_ = want;
++            } else {
++                (void) hipGetLastError();
++                g906_w8_left_ = 0;   // no room: stop trying
++                std::fprintf(stderr, "strata prefill: gfx906 int8 weights kept in VRAM: %zu, %lld MiB; the rest is prepared for every product\n",
++                             g906_w8_.size(), (long long) (g906_w8_used_ >> 20));
++            }
++        }
++        if (g906_w8_left_ >= wneed) {
++            wq = (int8_t*) g906_arenas_.back() + g906_arena_off_;
++            g906_arena_off_ += wneed;
++            g906_w8_used_ += wneed;
++            g906_w8_left_ -= wneed;
++            g906_w8_.push_back({W, type, N, K, wq});
++        }
++    }
++    const int64_t wtmp = wq == nullptr ? wneed : 0;
++    const int64_t xneed = all_x ? 0 : up(slice * K) + up(slice * 4);
++    if (wtmp + xneed > 0 && !grow_to(g906_buf_, g906_bytes_, (size_t) (wtmp + xneed))) {
++        if (fill && wq != nullptr) g906_w8_.pop_back();   // its int8 form was not written
++        return false;
++    }
++    if (wq == nullptr) wq = (int8_t*) g906_buf_;
++    float* sw = (float*) (wq + wb);
++    if (fill) {
++        if (type < 0) bf16_to_f16_rows<<<1024, 256, 0, (cudaStream_t) stream_>>>((const uint16_t*) W, (__half*) scratch_, N * K);
++        else strata::kernels::dequant_f16(type, W, 0, N, K, scratch_, stream_);
++        gfx906_gemm::check(gfx906_gemm::quantize<0>(scratch_, (int) N, (int) K, wq, sw, st), "gfx906 int8 weight");
++    }
++    int8_t* xq = all_x ? (int8_t*) g906_xk_ : (int8_t*) g906_buf_ + wtmp;
++    const int64_t step = all_x ? T8 : slice;
++    float* sx = (float*) (xq + up(step * K));
++    const bool one_wave = (K % 2048) == 0 && N <= 2048;
++    for (int64_t t0 = 0; t0 < T8; t0 += step) {
++        const int64_t n = std::min<int64_t>(step, T8 - t0);
++        if (!have_x)
++            gfx906_gemm::check((x_bf16 ? gfx906_gemm::quantize_rows<true>(X + t0 * K, (int) n, (int) K, xq, sx, st)
++                                     : gfx906_gemm::quantize_rows<false>(X + t0 * K, (int) n, (int) K, xq, sx, st)), "gfx906 int8 activations");
++        float* y = Y + t0 * ldy;
++        const int64_t tiles = ((N + 127) / 128) * ((n + 127) / 128);
++        const int ks = ksplit_on && tiles < (all_x ? 240 : 120) ? (int) std::max<int64_t>(1, std::min<int64_t>((239 + tiles) / tiles, K / 512)) : 1;
++        gfx906_gemm::check((N == 4 && K % 1024 == 0 ? gfx906_gemm::launch_gemv4(xq, sx, wq, sw, y, (int) n, (int) K, (int) ldy, st)
++           : ks > 1 ? gfx906_gemm::launch_i8k<8, 8, 0, 0, 0, false>(xq, sx, wq, sw, y, (int) n, (int) N, (int) K, (int) ldy, st, ks)
++           : one_wave ? gfx906_gemm::launch_i8<8, 8, 0>(xq, sx, wq, sw, y, (int) n, (int) N, (int) K, (int) ldy, st)
++                      : gfx906_gemm::launch_i8<8, 8, 0, 0, 0, false>(xq, sx, wq, sw, y, (int) n, (int) N, (int) K, (int) ldy, st)),
++           "gfx906 W8A8 product");
++    }
++    if (share == 1 && all_x) { g906_xk_src_ = X; g906_xk_t_ = T8; g906_xk_k_ = K; }
++    if (tail > 0) {   // bf16()'s last short slice: FP16 copies, f16()
++        if (tc_w_elems_ < N * K || tc_x_elems_ < tail * K) (void) hipStreamSynchronize(st);
++        if (!rdna2_grow(tc_w_, tc_w_elems_, (N * K + 1) / 2) || !rdna2_grow(tc_x_, tc_x_elems_, (tail * K + 1) / 2)) {
++            std::fprintf(stderr, "prefill gemm: no GPU memory for the FP16 copies of a %lld x %lld product\n", (long long) N, (long long) K);
++            std::exit(1);
++        }
++        bf16_to_f16_rows<<<1024, 256, 0, (cudaStream_t) stream_>>>((const uint16_t*) W, (__half*) tc_w_, N * K);
++        bf16_to_f16_rows<<<1024, 256, 0, (cudaStream_t) stream_>>>(X + T8 * K, (__half*) tc_x_, tail * K);
++        f16(tc_x_, tc_w_, Y + T8 * ldy, tail, N, K, ldy, 0.0f);
++    }
++    return true;
++}
+ #endif
+ 
+ void Gemm::f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64_t N, int64_t K, int64_t ldy,
+@@ -1779,6 +1903,9 @@ void Gemm::native(const uint16_t* X, int ggml_type, const void* W_blocks, float*
+             return;
+         }
+     }
++#endif
++#if defined(STRATA_HIP_GFX906)
++    if (beta == 0.0f && (ldx == 0 || ldx == K) && gfx906_prep(X, false, ggml_type, W_blocks, Y, T, N, K, ldy > 0 ? ldy : N)) return;
+ #endif
+     if (N * K > scratch_elems_) {
+         // Too large for the scratch at once: in row slices.
+diff --git a/engine/src/prefill/gfx906_prep.hip.h b/engine/src/prefill/gfx906_prep.hip.h
+new file mode 100644
+index 000000000..4a68ea9f7
+--- /dev/null
++++ b/engine/src/prefill/gfx906_prep.hip.h
+@@ -0,0 +1,140 @@
++// gfx906 prompt GEMMs: the operands' preparation around gfx906_gemm.hip.h's W8A8 product (Gemm::gfx906_prep, gemm.cu).
++// quant_row: a row of BF16 or FP16 -> int8 with one scale, the row read once and held in registers; the values and the
++// scale are those of bf16_to_f16_rows + quant_i8<0>, bit for bit.  i8_gemv4: T x K int8 rows by a 4 x K int8 weight.
++#pragma once
++#include "gfx906_gemm.hip.h"
++#include <cstdio>
++#include <cstdlib>
++
++namespace gfx906_gemm {
++
++inline void check(hipError_t e, const char* what) {
++    if (e == hipSuccess) return;
++    std::fprintf(stderr, "prefill gemm: %s: %s\n", what, hipGetErrorString(e));
++    std::exit(1);
++}
++
++// V: what a thread loads at once (uint2: 4 values, uint4: 8), BS threads a row, C loads a thread: K = BS * C * values
++template <class V, int BS, int C, bool BF>
++__global__ void __launch_bounds__(BS) quant_row(const uint16_t* __restrict__ X, int K, int8_t* __restrict__ Q,
++                                                float* __restrict__ S) {
++    constexpr int H = sizeof(V) / 4, R = BS / 16;
++    __shared__ float red[BS];
++    const int r = blockIdx.x, tid = threadIdx.x;
++    const V* src = (const V*) (X + (int64_t) r * K);
++    V u[C];
++#pragma unroll
++    for (int c = 0; c < C; ++c) u[c] = src[c * BS + tid];
++    float v[C * H * 2];
++    float amax = 0.0f;
++#pragma unroll
++    for (int c = 0; c < C; ++c) {
++        const uint32_t* w = (const uint32_t*) &u[c];
++#pragma unroll
++        for (int h = 0; h < H; ++h) {
++            float a, b;
++            if constexpr (BF) {   // bf16_to_f16_rows' conversion: clamped to FP16's range, a NaN stays one
++                a = __uint_as_float(w[h] << 16);
++                b = __uint_as_float(w[h] & 0xffff0000u);
++                a = __half2float(__float2half(isnan(a) ? a : fminf(fmaxf(a, -65504.0f), 65504.0f)));
++                b = __half2float(__float2half(isnan(b) ? b : fminf(fmaxf(b, -65504.0f), 65504.0f)));
++            } else {
++                const h2_t p = __builtin_bit_cast(h2_t, w[h]);
++                a = (float) p[0];
++                b = (float) p[1];
++            }
++            v[(c * H + h) * 2] = a;
++            v[(c * H + h) * 2 + 1] = b;
++            amax = fmaxf(amax, fmaxf(fabsf(a), fabsf(b)));
++        }
++    }
++    red[tid] = amax;
++    __syncthreads();
++    if (tid < R) {
++        for (int i = 1; i < 16; ++i) amax = fmaxf(amax, red[tid + i * R]);
++        red[tid] = amax;
++    }
++    __syncthreads();
++    amax = red[0];
++#pragma unroll
++    for (int i = 1; i < R; ++i) amax = fmaxf(amax, red[i]);
++    const float id = amax > 0.0f ? 127.0f / amax : 0.0f;
++    uint32_t* dst = (uint32_t*) (Q + (int64_t) r * K);
++#pragma unroll
++    for (int c = 0; c < C; ++c) {
++        uint32_t o[H / 2];
++#pragma unroll
++        for (int h = 0; h < H / 2; ++h) {
++            uint32_t p = 0;
++#pragma unroll
++            for (int q = 0; q < 4; ++q)
++                p |= ((uint32_t) (uint8_t) __float2int_rn(v[(c * H + h * 2) * 2 + q] * id)) << (8 * q);
++            o[h] = p;
++        }
++        if constexpr (H == 4) *(uint2*) (dst + (c * BS + tid) * 2) = make_uint2(o[0], o[1]);
++        else dst[c * BS + tid] = o[0];
++    }
++    if (tid == 0) S[r] = amax / 127.0f;
++}
++
++inline bool quant_row_covers(int64_t K) {
++    return K == 256 || K == 512 || K == 2048 || K == 4096 || K == 6144 || K == 8192 || K == 10240;
++}
++template <bool BF>
++inline hipError_t quantize_rows(const uint16_t* X, int rows, int K, int8_t* Q, float* S, hipStream_t st) {
++    const dim3 g((unsigned) rows);
++    switch (K) {
++        case 256: hipLaunchKernelGGL((quant_row<uint2, 64, 1, BF>), g, dim3(64), 0, st, X, K, Q, S); break;
++        case 512: hipLaunchKernelGGL((quant_row<uint2, 64, 2, BF>), g, dim3(64), 0, st, X, K, Q, S); break;
++        case 2048: hipLaunchKernelGGL((quant_row<uint4, 256, 1, BF>), g, dim3(256), 0, st, X, K, Q, S); break;
++        case 4096: hipLaunchKernelGGL((quant_row<uint4, 256, 2, BF>), g, dim3(256), 0, st, X, K, Q, S); break;
++        case 6144: hipLaunchKernelGGL((quant_row<uint4, 256, 3, BF>), g, dim3(256), 0, st, X, K, Q, S); break;
++        case 8192: hipLaunchKernelGGL((quant_row<uint4, 256, 4, BF>), g, dim3(256), 0, st, X, K, Q, S); break;
++        case 10240: hipLaunchKernelGGL((quant_row<uint4, 256, 5, BF>), g, dim3(256), 0, st, X, K, Q, S); break;
++        default: return hipErrorInvalidValue;
++    }
++    return hipGetLastError();
++}
++
++// 4 output columns (the hyper-connection's inject product): one wave takes 4 rows, int32 sums over K, the scaling of
++// gemm_i8_dot4's epilogue: the same bits.  K a multiple of 1024.
++__global__ void __launch_bounds__(64) i8_gemv4(const int8_t* __restrict__ Xq, const float* __restrict__ sx,
++                                               const int8_t* __restrict__ Wq, const float* __restrict__ sw,
++                                               float* __restrict__ Y, int T, int K, int ldy) {
++    __shared__ int red[16][65];
++    const int tid = threadIdx.x, t0 = blockIdx.x * 4;
++    int s[4][4] = {};
++    for (int k = tid * 16; k < K; k += 1024) {
++        uint4 w[4], x[4];
++#pragma unroll
++        for (int j = 0; j < 4; ++j) w[j] = *(const uint4*) (Wq + (int64_t) j * K + k);
++#pragma unroll
++        for (int i = 0; i < 4; ++i) x[i] = *(const uint4*) (Xq + (int64_t) (t0 + i < T ? t0 + i : T - 1) * K + k);
++#pragma unroll
++        for (int i = 0; i < 4; ++i)
++#pragma unroll
++            for (int j = 0; j < 4; ++j)
++                s[i][j] = dot4(x[i].w, w[j].w, dot4(x[i].z, w[j].z, dot4(x[i].y, w[j].y, dot4(x[i].x, w[j].x, s[i][j]))));
++    }
++#pragma unroll
++    for (int i = 0; i < 16; ++i) red[i][tid] = s[i >> 2][i & 3];
++    __syncthreads();
++    const int o = tid & 15, part = tid >> 4;
++    int a = 0;
++#pragma unroll
++    for (int i = 0; i < 16; ++i) a += red[o][part * 16 + i];
++    __syncthreads();
++    red[o][part] = a;
++    __syncthreads();
++    if (tid < 16) {
++        const int t = t0 + (o >> 2), j = o & 3;
++        const int sum = red[o][0] + red[o][1] + red[o][2] + red[o][3];
++        if (t < T) Y[(int64_t) t * ldy + j] = (float) sum * sx[t] * sw[j];
++    }
++}
++inline hipError_t launch_gemv4(const int8_t* Xq, const float* sx, const int8_t* Wq, const float* sw, float* Y, int T, int K,
++                               int ldy, hipStream_t st) {
++    hipLaunchKernelGGL(i8_gemv4, dim3((unsigned) ((T + 3) / 4)), dim3(64), 0, st, Xq, sx, Wq, sw, Y, T, K, ldy);
++    return hipGetLastError();
++}
++}  // namespace gfx906_gemm
+diff --git a/engine/src/prefill/prefill.cpp b/engine/src/prefill/prefill.cpp
+index dee0e0ce9..212673b39 100644
+--- a/engine/src/prefill/prefill.cpp
++++ b/engine/src/prefill/prefill.cpp
+@@ -4356,7 +4356,9 @@ bool native_proj(Gemm& gm, const core::WeightRef* w, const uint16_t* X, float* Y
+                  std::string& err, int64_t ldy = 0, int64_t ldx = 0) {
+     if (!w->native_data) { err = "prefill: " + name + " has no native GGUF blocks (run with --native)"; return false; }
+     const bool ct = g_cold.begin();
++    gm.keep_w(true);
+     gm.native(X, w->native_type, w->native_data, Y, T, w->ne1, w->ne0, ldy, 0.0f, ldx);
++    gm.keep_w(false);
+     if (ct) g_cold.end("native", name, T, w->ne1, w->ne0);
+     return true;
+ }
+@@ -4384,7 +4386,9 @@ bool bf16_proj(Gemm& gm, const core::WeightRef* w, const uint16_t* X, float* Y,
+     // never key the MXFP8 weight cache by a transient scratch address across layers.
+     const bool transient_w = (w->hc_q8 != nullptr || w->q8_scale != nullptr);
+     gm.set_bf16_nocache(transient_w);
++    gm.keep_w(!transient_w);
+     gm.bf16(X, wb, Y, T, w->ne1 > 0 ? w->ne1 : 1, w->ne0, ldy, 0.0f, ldx, x_f16);
++    gm.keep_w(false);
+     if (ct) g_cold.end("bf16", name, T, w->ne1, w->ne0);
+     if (X_lo) gm.bf16(X_lo, wb, Y, T, w->ne1 > 0 ? w->ne1 : 1, w->ne0, ldy, 1.0f);
+     if (transient_w) gm.set_bf16_nocache(false);
+@@ -5781,7 +5785,9 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                     }
+                     hcd = true;
+                 }
++                m.gemm.share_x(1);   // down and inject read the same xn16 (gfx906: one int8 copy)
+                 if (!hcd && !hdown && !bf16_proj(m.gemm, wd, m.xn16, m.lo, T, sd, err, 0, m.xn16_lo, ldx != D ? ldx : 0, m.cs, xf16)) return false;
++                m.gemm.share_x(0);
+                 gr_silu(m.lo, m.lo16, T, m.cs, m.lo16_lo);
+                 pt.mark(kPfHcUp, cs);
+                 // On half == 0 (GDN / QSA) without a looped adapter or DFlash2 hidden-state tap on this layer, every
+@@ -5855,7 +5861,9 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                     }
+                 }
+ #endif
++                m.gemm.share_x(2);
+                 if (!hcd && !inj_ready && !bf16_proj(m.gemm, wi, m.xn16, inj_cur, T, si, err, 0, m.xn16_lo, ldx != D ? ldx : 0, m.cs, xf16)) return false;
++                m.gemm.share_x(0);
+                 inj_ready = false;
+                 pt.mark(kPfHcMix, cs);
+                 if (upmixed) {
+@@ -10621,10 +10629,14 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
+                     if (gr_unfused()) gr_norm(m.R, (const float*) wn->data, EPS, m.xn, m.xn16, T, cs, m.xn16_lo);
+                     else if (!normed) gr_norm_rs(m.R, (const float*) wn->data, EPS, m.grs, m.xn16, T, cs, m.xn16_lo);
+                     normed = false;
++                    m.gemm.share_x(1);   // down and inject read the same xn16 (gfx906: one int8 copy)
+                     if (!bf16_proj(m.gemm, wd, m.xn16, m.lo, T, sd, err, 0, m.xn16_lo, 0, cs)) return false;
++                    m.gemm.share_x(0);
+                     gr_silu(m.lo, m.lo16, T, cs, m.lo16_lo);
+                     if (!bf16_proj(m.gemm, wu, m.lo16, m.gated, T, su, err, 0, m.lo16_lo, 0, cs)) return false;
++                    m.gemm.share_x(2);
+                     if (!bf16_proj(m.gemm, wi, m.xn16, m.inj, T, si, err, 0, m.xn16_lo, 0, cs)) return false;
++                    m.gemm.share_x(0);
+                     if (gr_unfused()) gr_mix(m.xn, m.gated, m.mixed, m.mixed_bf, T, cs, m.mixed_h, m.mixed_bf_lo);
+                     else gr_mix_r(m.R, m.grs, (const float*) wn->data, m.gated, m.mixed, m.mixed_bf, T, cs, m.mixed_h,
+                                   m.mixed_bf_lo);
+-- 
+2.53.0
+

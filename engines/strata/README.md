@@ -53,6 +53,11 @@ Base: the commit in `UPSTREAM` (Niko1221/Strata v0.2.31, engine 0.1.80). Apply w
 | 0049 | A wide window opens only once a copy has held; prompts stay on narrow windows | new text keeps its exact output | - | `STRATA_LOOKUP_HOLD` |
 | 0050 | 64-row windows by default in the q4_lite build | enables 0046-0049 | - | `-DSTRATA_WINDOW_MAX_T=8` |
 | 0051 | 32 or 64 rows by accepted tokens per ms, not by one cold window | short edits on UD-IQ4_XS +8 to +30 % | - | `STRATA_LOOKUP_WIDE_RATE=0` |
+| 0052 | Dense products with int8 weights kept in VRAM, one-pass activations | IQ2_S, with 0053: 4K 1710 -> 1882, 16K 1848 -> 2010 (server) | yes | `STRATA_GFX906_PREP=0`, `STRATA_GFX906_W8_CACHE_MIB=0` |
+| 0053 | The shared expert's gate product on a dot kernel | see 0052 | no | `STRATA_GFX906_GATE_DOT=0` |
+| 0054 | Expert groups as W8A8 products with one scale a row | IQ2_S 4K 1876 -> 2168, 16K 2009 -> 2336 (server) | no | `STRATA_GFX906_EXPERT_W8=0` |
+
+Patches 0052-0054 are described in `docs/report-phase11-gfx906.md`.
 
 Patches 0046-0051 are described in `docs/report-phase10-gfx906.md`; the idea and the engine plumbing of wide windows are upstream's (pull requests 8211 by Zachary Blasczyk and 8149 by RubenTorney).
 

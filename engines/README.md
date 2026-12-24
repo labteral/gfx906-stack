@@ -4,7 +4,7 @@ Inference engines tuned for the gfx906 family (Radeon VII, Radeon Pro VII, Insti
 
 | Engine | Models | Source | Prebuilt |
 |---|---|---|---|
-| `strata/` | Qwen4-35B-A3B (`q4_lite` build) and Qwen3.8-Flash-Next (default build) | Strata v0.2.31 + 51 patches | 0001-0045 |
+| `strata/` | Qwen4-35B-A3B (`q4_lite` build) and Qwen3.8-Flash-Next (default build) | Strata v0.2.31 + 54 patches | 0001-0045 |
 | `strata-dsv41/` | DeepSeek-V4.1-Flash | the engine Strata removed + 8 patches | 0001-0007 |
 | `llama.cpp/` | any GGUF | llama.cpp + 4 patches | no, build it with `llama.cpp/README.md` |
 

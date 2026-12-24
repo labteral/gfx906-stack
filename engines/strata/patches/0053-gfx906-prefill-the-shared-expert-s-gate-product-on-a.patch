@@ -1,0 +1,105 @@
+From c175122504f5d198b1fc75bb5a0eb40b2b469880 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 24 Dec 2026 17:29:51 +0000
+Subject: [PATCH 53/53] gfx906 prefill: the shared expert's gate product on a
+ dot kernel (not bitwise; STRATA_GFX906_GATE_DOT=0)
+
+rocBLAS runs this T x 2048 by one-column BF16 product as a GEMM: 0.58 ms a layer at 4095 tokens, 1.04 ms at 8192.
+Radeon VII, Qwen4-35B-A3B GSQ-RCO IQ2_S, bench mode, one run each: 16383 tokens 8393 -> 8325 ms, 4499 tokens 2647 -> 2622 ms.
+
+FP32 sums in another order.  Teacher-forced against the previous engine, mean KL (top-1 agreement), beside two controls of the
+previous engine, FP16 dense products and a Q4_0 KV cache:
+  16383 tokens  2.4e-2 (231/237)   controls 2.6e-2 (224/237), 3.3e-2 (231/237)
+  4499 tokens   2.4e-1 (213/236)   controls 1.8e-1 (219/236), 3.9e-1 (209/236)
+  3653 tokens   9.6e-5 (399/399)   controls 2.5e-4 (399/399), 7.1e-5 (399/399)
+  1620 tokens   1.3e-4 (399/399)   controls 1.1e-3 (399/399), 2.0e-3 (399/399)
+Decode window hashes unchanged (62-token prompt, 256 tokens).
+---
+ engine/src/prefill/gemm.cu           |  8 +++++
+ engine/src/prefill/gfx906_prep.hip.h | 46 ++++++++++++++++++++++++++++
+ 2 files changed, 54 insertions(+)
+
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index a8e000548..a65aa51e2 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -1219,6 +1219,14 @@ void Gemm::bf16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64
+     // keeps the BF16 GEMM, so its results (and the replies to short prompts) stay those of the released engine.
+     static const bool via_f16 = [] { const char* v = std::getenv("STRATA_GFX906_BF16_VIA_F16"); return v == nullptr || std::atoi(v) != 0; }();
+     static const int64_t via_min_t = [] { const char* v = std::getenv("STRATA_GFX906_BF16_VIA_F16_MIN_T"); return v ? std::atoll(v) : kGfx906PromptMinT; }();
++    // one output column (the shared expert's gate): rocBLAS runs it as a GEMM at 0.6 ms per 4095 x 2048 product, 3 % of the
++    // FP32 rate; bf16_dot1 instead (not bitwise: another summation order; STRATA_GFX906_GATE_DOT=0 for rocBLAS)
++    static const bool gate_dot = [] { const char* v = std::getenv("STRATA_GFX906_GATE_DOT"); return v == nullptr || std::atoi(v) != 0; }();
++    if (gate_dot && N == 1 && T >= via_min_t && ldx == 0 && beta == 0.0f && !x_f16 && K > 0 && K % 512 == 0 && T <= INT_MAX && ldy <= INT_MAX &&
++        (((uintptr_t) X | (uintptr_t) W) & 15) == 0) {
++        gfx906_gemm::check(gfx906_gemm::launch_dot1(X, W, Y, (int) T, (int) K, (int) ldy, (hipStream_t) stream_), "gfx906 gate product");
++        return;
++    }
+     if (via_f16 && T >= via_min_t && ldx == 0 && beta == 0.0f && N > 1 && K > 0) {
+         if (!x_f16 && gfx906_prep(X, true, -1, W, Y, T, N, K, ldy)) return;
+         const int64_t rows = std::max<int64_t>(1, std::min<int64_t>(T, (16ll << 20) / K));
+diff --git a/engine/src/prefill/gfx906_prep.hip.h b/engine/src/prefill/gfx906_prep.hip.h
+index 4a68ea9f7..1832f94c3 100644
+--- a/engine/src/prefill/gfx906_prep.hip.h
++++ b/engine/src/prefill/gfx906_prep.hip.h
+@@ -1,6 +1,7 @@
+ // gfx906 prompt GEMMs: the operands' preparation around gfx906_gemm.hip.h's W8A8 product (Gemm::gfx906_prep, gemm.cu).
+ // quant_row: a row of BF16 or FP16 -> int8 with one scale, the row read once and held in registers; the values and the
+ // scale are those of bf16_to_f16_rows + quant_i8<0>, bit for bit.  i8_gemv4: T x K int8 rows by a 4 x K int8 weight.
++// bf16_dot1: T x K BF16 rows by one BF16 row, FP32 sums.
+ #pragma once
+ #include "gfx906_gemm.hip.h"
+ #include <cstdio>
+@@ -137,4 +138,49 @@ inline hipError_t launch_gemv4(const int8_t* Xq, const float* sx, const int8_t*
+     hipLaunchKernelGGL(i8_gemv4, dim3((unsigned) ((T + 3) / 4)), dim3(64), 0, st, Xq, sx, Wq, sw, Y, T, K, ldy);
+     return hipGetLastError();
+ }
++// one output column (the shared expert's gate): a wave takes 8 rows, FP32 FMA chains, one a lane, then a tree over the
++// lanes.  Not the bits of rocBLAS's BF16 GEMM (another summation order).  K a multiple of 512.
++__global__ void __launch_bounds__(64) bf16_dot1(const uint16_t* __restrict__ X, const uint16_t* __restrict__ W,
++                                                float* __restrict__ Y, int T, int K, int ldy) {
++    __shared__ float red[8][65];
++    const int tid = threadIdx.x, t0 = blockIdx.x * 8;
++    float s[8] = {};
++    for (int k = tid * 8; k < K; k += 512) {
++        const uint4 w = *(const uint4*) (W + k);
++        uint4 x[8];
++#pragma unroll
++        for (int i = 0; i < 8; ++i) x[i] = *(const uint4*) (X + (int64_t) (t0 + i < T ? t0 + i : T - 1) * K + k);
++        const uint32_t wd[4] = {w.x, w.y, w.z, w.w};
++#pragma unroll
++        for (int i = 0; i < 8; ++i) {
++            const uint32_t xd[4] = {x[i].x, x[i].y, x[i].z, x[i].w};
++#pragma unroll
++            for (int q = 0; q < 4; ++q) {
++                s[i] = __builtin_fmaf(__uint_as_float(xd[q] << 16), __uint_as_float(wd[q] << 16), s[i]);
++                s[i] = __builtin_fmaf(__uint_as_float(xd[q] & 0xffff0000u), __uint_as_float(wd[q] & 0xffff0000u), s[i]);
++            }
++        }
++    }
++#pragma unroll
++    for (int i = 0; i < 8; ++i) red[i][tid] = s[i];
++    __syncthreads();
++    const int o = tid & 7, part = tid >> 3;
++    float a = 0.0f;
++#pragma unroll
++    for (int i = 0; i < 8; ++i) a += red[o][part * 8 + i];
++    __syncthreads();
++    red[o][part] = a;
++    __syncthreads();
++    if (tid < 8 && t0 + o < T) {
++        a = 0.0f;
++#pragma unroll
++        for (int i = 0; i < 8; ++i) a += red[o][i];
++        Y[(int64_t) (t0 + o) * ldy] = a;
++    }
++}
++inline hipError_t launch_dot1(const uint16_t* X, const uint16_t* W, float* Y, int T, int K, int ldy, hipStream_t st) {
++    hipLaunchKernelGGL(bf16_dot1, dim3((unsigned) ((T + 7) / 8)), dim3(64), 0, st, X, W, Y, T, K, ldy);
++    return hipGetLastError();
++}
++
+ }  // namespace gfx906_gemm
+-- 
+2.53.0
+
