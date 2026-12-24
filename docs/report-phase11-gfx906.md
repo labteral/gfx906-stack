@@ -47,6 +47,7 @@ A profile showed the GPU busy 96-98 % of the time, so only faster kernels help. 
 
 # Not verified
 
+- **Patch 0054, first token of an answer.** Four prompts give only four first tokens, and one of them moved more than in the controls. A test with 20 questions on long documents, which measures exactly that token, is queued. Until it passes, use `STRATA_GFX906_EXPERT_W8=0` if you want to be safe.
 - UD-IQ4_XS and other quantizations with experts on the CPU: the kept weights do not fit there, so 0052 will gain less. Being measured.
 - Pictures, several conversations, Radeon Pro VII, MI50 and MI60.
 

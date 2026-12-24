@@ -143,7 +143,7 @@ The RTX 3090 is about three times as fast here. The experts of this model take 7
 | Prompt, 4K tokens, tok/s | 2357 | 1681 | -29 % |
 | Prompt, 16K tokens, tok/s | 2466 | 1835 | -26 % |
 
-**Update (2026-12-24):** patches 0052-0054 raise the prompt speeds to **2168** and **2336** tok/s (-8 % and -5 % against the RTX 3060). Same model and settings, medians of three interleaved rounds; output checks in `docs/report-phase11-gfx906.md`. The table shows the runs made with patches 0001-0045.
+**Update (2026-12-24):** patches 0052-0054 raise the prompt speeds to **2168** and **2336** tok/s (-8 % and -5 % against the RTX 3060). Same model and settings, medians of three interleaved rounds; output checks, one of them still pending for patch 0054, in `docs/report-phase11-gfx906.md`. The table shows the runs made with patches 0001-0045.
 
 The RTX 3060 is clearly ahead at prompts. Decode is a tie: the RTX 3060 figure has a range of 104.8-170.2 tok/s, and a second batch of ours gave 120.7 (chat) and 113.1 (agent). The Radeon VII does not win here even though it holds all 10 240 experts in VRAM and the RTX 3060 holds 8139.
 
