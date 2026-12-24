@@ -203,6 +203,8 @@ The generated tokens are identical and perplexity is unchanged. The copies use t
 - The int8 prompt sets add 35 % at 4K and 44 % at 30K. Overdrive shows no gain at 30K, and the 4K runs are too scattered to quote one.
 - Quality of the int8 path: perplexity 9.75 against 9.81, top-1 agreement inside the FP32 path's own run-to-run noise.
 
+Another engine, Project Maya, runs this checkpoint on gfx906 without patches. With its own Maya-XS quantization and the DSpark drafter it decodes at 12.8-13.1 tok/s as shipped and 17.4-20.5 with a path it enables only on NVIDIA by default; the published run with the same settings on an RTX 5070 gives 32.0. Switches and details: `docs/report-maya-gfx906.md`.
+
 Raw data: `docs/data/dsv41-1214-table-2026-12-22.tsv`; analysis: `docs/report-dsv41-gfx906.md`.
 
 ### Energy (Radeon VII, Qwen4 IQ2_S, board power)
