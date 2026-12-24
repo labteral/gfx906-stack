@@ -115,18 +115,19 @@ The RTX 3060 ran an engine from October (0.1.41), ours is 0.1.80 with this repos
 
 ### Against one RTX 3090 24 GB (Qwen3.8-Flash-Next UD-Q4_K_XL, same files and benchmark)
 
-| Tokens per second | RTX 3090 | Radeon VII | Radeon / RTX 3090 |
-|---|---:|---:|---:|
-| Decode, short prompt | 68.7 | 22.1 (21.8-22.4) | 0.32x |
-| Decode after 4K / 16K tokens | 65.5 / 64.8 | 20.6 / 20.7 | 0.31x / 0.32x |
-| Prompt, 4K tokens | 1384 | 431 (395-442) | 0.31x |
-| Prompt, 16K tokens | 2899 | 694 (660-699) | 0.24x |
+| Tokens per second | RTX 3090 | Radeon VII, same settings (two starts) | Radeon / RTX 3090 | Radeon VII, all experts in RAM (not like for like) |
+|---|---:|---:|---:|---:|
+| Decode, short prompt | 68.7 | 22.1 / 22.4 | 0.32x | 28.3 |
+| Decode after 4K tokens | 65.5 | 20.6 / 21.7 | 0.32x | 26.0 |
+| Decode after 16K tokens | 64.8 | 20.7 / 21.9 | 0.33x | 28.1 |
+| Prompt, 4K tokens | 1384 | 441 / 431 | 0.32x | 541 |
+| Prompt, 16K tokens | 2899 | 699 / 694 | 0.24x | 1024 |
 
-The RTX 3090 is about three times as fast here. The experts of this model take 72 GiB and the Radeon VII holds 8.4 GiB of them, so most of the work falls on the CPU, the RAM and PCIe 3.0.
+The RTX 3090 is about three times as fast here. The experts of this model take 72 GiB and the Radeon VII holds 8.4 GiB of them, so most of the work falls on the CPU, the RAM and PCIe 3.0. The last column (median of three starts, `--resident-budget-gib 80`, `STRATA_SSD_GBPS=1.6`) is the better setting for a machine with enough RAM.
 
-- Same: the published model files (checked by hash), engine arguments and `strata bench` protocol of the community run of 2026-11-20.
-- Different: host, engine version, and the RTX 3090 used a learned expert profile that was not published; ours is the stock one. The published 64 GiB RAM budget makes our engine read experts from disk again during prompts.
-- Radeon figures are the median and range of three server starts; another virtual machine used 2-3 host cores during the first one, which was not slower than the others.
+- Same: the published model files (checked by hash), engine arguments, requests and sampling of the community run of 2026-11-20.
+- Different: host (Threadripper PRO 3945WX there), engine version (0.1.63 there), and the RTX 3090 used a learned expert profile that was not published; ours is the stock one.
+- Correction (2026-12-24): this table first showed three starts. In one of them a container memory limit made the engine lower its RAM budget and prompt chunk, so it was not like for like and is left out.
 
 ### Against one RTX 3060 12 GB (Qwen4-35B-A3B GSQ-RCO IQ2_S, same quantization and benchmark suite)
 
@@ -142,6 +143,17 @@ The RTX 3060 is clearly ahead at prompts. Decode is a tie: the RTX 3060 figure h
 - Source: [vmsysadm's test](https://github.com/Niko1221/Strata/pull/8211#issuecomment-7464478375) of an experimental NVIDIA-tuned Strata branch (pull request 8211, not merged as such), so each card runs an engine tuned for it.
 - Both use the DFlash2 drafter and a 256K context. The RTX 3060 host is faster (Ryzen 9 7950X, PCIe 4.0).
 - The published test does not state the PLE table type, the draft length or the file revision; we assumed IQ4_NL, 6 and the revision current on its date.
+
+### Against one RTX 3060 12 GB (Qwen4-35B-A3B UD-Q4_K_XL, same quantization and benchmark suite)
+
+| Measure | RTX 3060 | Radeon VII | Reading |
+|---|---:|---:|---|
+| Chat decode, tok/s | 88.2 | 87.1 (85.9-88.9) | tie |
+| Agent session decode, tok/s | 94.2 | 95.0 (91.9-97.7) | tie |
+| Prompt, 4K tokens, tok/s | 2201 | 1563 (1558-1565) | RTX 3060 1.41x faster |
+| Prompt, 16K tokens, tok/s | 2312 | 1666 (1663-1666) | RTX 3060 1.39x faster |
+
+Same source and host as above. The RTX 3060 used a learned expert profile, ours a uniform one; the Radeon VII holds 5877 experts in VRAM, the RTX 3060 3499. The draft length, prefill setting and file revision are not stated there; we assumed 6, `auto` and the revision of that date. Radeon figures: median and range of three server starts.
 
 Raw figures and the settings read back from the engine logs: `docs/data/matched/`.
 
