@@ -39,7 +39,7 @@ Each chart keeps the card, model, quantization and protocol fixed, so every step
 | 2026-12-22 | Faster CPU experts (dsv41-0003 to -0007) | DeepSeek decode 12.3 -> 17.6 tok/s at best, identical output, with occasional stalls |
 | 2026-12-23 | 64-token verify windows (0046-0050) | 20 file edits on Qwen4 IQ2_S 222 -> 440 tok/s, 19 of 20 identical; new text unchanged |
 | 2026-12-24 | Better choice of window size (0051) | Short edits on Qwen4 UD-IQ4_XS +8 to +30 %, same text |
-| 2026-12-24 | GPU queue evictions stopped (two ROCm variables) | DeepSeek decode a steady 17.2 tok/s (17.1-17.4); slowest token 2.7 s -> 0.1 s |
+| 2026-12-24 | GPU queue evictions stopped (dsv41-0008) | DeepSeek decode a steady 17.2 tok/s (17.1-17.4); slowest token 2.7 s -> 0.1 s |
 
 The charts are drawn by `tools/charts.py` from `docs/data/`; a new milestone is a new line in `docs/data/milestones.tsv`, and the CI fails if a chart does not match its data. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
 
@@ -223,7 +223,7 @@ HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0
 | + `HSA_USERPTR_FOR_PAGED_MEM=0` | 16.8 (16.4-17.2) | 80-181 ms | 1.9-9.6 s |
 | + `HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0` | **17.2 (17.1-17.4)** | 75-98 ms | 0.0-0.0 s |
 
-Use **17.2 tok/s** as the reliable figure. A patch that sets both variables inside the engine is being tested. Runs on a quiet host, stock clocks; data: `docs/data/dsv41-1214-evictions-2026-12-24.tsv`.
+Use **17.2 tok/s** as the reliable figure. Patch 0008 sets both variables inside the engine; the engine built with it gave 17.5 tok/s in three of three runs (12.3, 12.4 and 10.8 without patches 0003-0008 in the same batch) and no eviction. After a 30K-token prompt decode is 13.8 tok/s instead of 9.3 (three pairs), and the prompt runs at the same speed (235 tok/s). Runs on a quiet host, stock clocks; data: `docs/data/dsv41-1214-evictions-2026-12-24.tsv`.
 
 The generated tokens are identical and perplexity is unchanged. The copies use the spare RAM (about 44 GB here) and give it back when a prompt needs it. These speeds were measured before the final fix to that memory handling, which was then tested for memory and quality, not for decode speed. After a 30K prompt, decode went from 8.4 to 13.5 tok/s in a single pair of runs. Details: `docs/report-dsv41-cpu-lane.md`.
 

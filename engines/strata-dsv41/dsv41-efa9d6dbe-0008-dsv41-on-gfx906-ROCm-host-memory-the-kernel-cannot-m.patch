@@ -1,0 +1,59 @@
+From cbcd9bcf32645eda4c1f8f2e79a5cf81e1dc7209 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 24 Dec 2026 03:22:27 +0000
+Subject: [PATCH] dsv41 on gfx906: ROCm host memory the kernel cannot move (no
+ more GPU queue evictions)
+
+Decodes stalled now and then: single tokens of 0.6-2.7 s, the GPU idle at 700 MHz. With the RAM nearly full the kernel
+migrates pages (compaction). Two kinds of ROCm host memory are movable: userptr allocations and the compute queues' context
+save areas (SVM ranges). Moving a page of either makes amdgpu evict all queues of the process and restore them later.
+
+The engine now sets HSA_USERPTR_FOR_PAGED_MEM=0 and HSA_USE_SVM=0 before the runtime starts, keeps values already set by
+the user, and logs both. gfx906 builds only: not tested on other GPUs. The engine uses no SVM or managed memory itself.
+
+Evidence from the driver (kfd evicted_ms) and a kernel trace, Radeon VII, 157 GB of RAM with about 16 GB available:
+- With the first variable alone, all 525 evictions traced in one run came through svm_range_evict, called from page
+  migration (try_to_migrate_one -> svm_range_cpu_invalidate_pagetables).
+- Evicted time a run, load included, 4 interleaved runs each: default 25-54 s, first variable 1.9-9.6 s, both 0.
+- Slowest token: default 76-2713 ms, both 85-98 ms.
+- Decode, 256 forced tokens, median (range): default 15.1 (13.6-17.3), both 17.2 (17.1-17.2) tok/s.
+- With compaction provoked during the decode, 3 runs each: evictions ending in the decode 0.3-3.4 s with the first
+  variable, 0 with both.
+Host-to-GPU copy speed is unchanged (13.0-13.1 against 12.8-12.9 GB/s).
+
+These runs set the variables from outside, on a development build with the same CPU lane.
+---
+ src/dsv41/ds4_main.cpp | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/src/dsv41/ds4_main.cpp b/src/dsv41/ds4_main.cpp
+index 4a42ccecd..09c03d840 100644
+--- a/src/dsv41/ds4_main.cpp
++++ b/src/dsv41/ds4_main.cpp
+@@ -2484,7 +2484,23 @@ int check_multi(strata::ds4::Model& m, const std::vector<int>& ids, int n) {
+ #if defined(STRATA_METAL)
+ #include "sampler_stat.inc"
+ #endif
++#if defined(STRATA_HIP_GFX906) && defined(__linux__)
++// Host memory the ROCm runtime hands to the GPU, kept out of the kernel's reach.  By default it is ordinary memory the kernel may move: host
++// allocations are "userptr" ranges (HSA_USERPTR_FOR_PAGED_MEM), a compute queue's context save area is an SVM range (HSA_USE_SVM).  With the
++// RAM nearly full the kernel does move it (compaction), and each move makes amdgpu evict all of this process's GPU queues: tokens of
++// up to 2.7 s.  Set before the runtime starts, which reads them once; a value the user has set stays.
++void rocm_host_memory() {
++    (void) setenv("HSA_USERPTR_FOR_PAGED_MEM", "0", 0);
++    (void) setenv("HSA_USE_SVM", "0", 0);
++    std::fprintf(stderr, "ds4: ROCm host memory: HSA_USERPTR_FOR_PAGED_MEM=%s HSA_USE_SVM=%s (0 0: the kernel cannot move it and stall the GPU)\n",
++                 std::getenv("HSA_USERPTR_FOR_PAGED_MEM"), std::getenv("HSA_USE_SVM"));
++}
++#endif
++
+ int main(int argc, char** argv) {
++#if defined(STRATA_HIP_GFX906) && defined(__linux__)
++    rocm_host_memory();
++#endif
+     strata::ds4::os::fine_timer();
+     strata::platform::restore_normal_io_priority();   // #4733
+ #if defined(STRATA_METAL)
+-- 
+2.53.0
+

@@ -15,6 +15,12 @@ lang: en
 | + `HSA_USERPTR_FOR_PAGED_MEM=0` | 16.8 (16.4-17.2) | 80-181 ms | 1.9-9.6 s |
 | + `HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0` | **17.2 (17.1-17.4)** | 75-98 ms | 0.0-0.0 s |
 
+Patch 0008 sets both variables before the ROCm runtime starts and keeps values set by the user. Engine built with it, three interleaved runs: 17.45-17.52 tok/s, slowest token 74-77 ms, no eviction; without patches 0003-0008: 10.8-12.4 tok/s. After a 30K-token prompt, three pairs: 13.8 against 9.3 tok/s, prompt 235-236 against 232-234 tok/s.
+
+DSpark, the draft model of this checkpoint, does not help this engine yet (one exploratory run per arm): on a code prompt 17.2 tok/s without it, 15.9 with it (3.5 tokens per round) and 17.7 when only confident drafts are checked; on a Spanish text 17.5, 17.1 and 16.7. A verify window needs more different experts than one token, and they are read on the CPU.
+
+Known limit of patch 0002: the engine's own test of the int8 prompt kernels is slightly over its tolerance for one format, IQ1_M gate/up experts (1.1-1.3 % against 1 %). `STRATA_DS4_SET_I8=0` passes. The perplexity comparison of that patch showed no loss.
+
 Open question: one early run with both variables took 244 s to load, against 89-121 s for the others.
 
 
