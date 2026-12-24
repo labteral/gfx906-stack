@@ -9,11 +9,16 @@
 SERVICES=${SERVICES:-${SERVICE:-qwen4-gfx906.service}}
 GPU_LOCK=${GPU_LOCK:-/tmp/gfx906-gpu.lock}
 STATE=${GPU_LOCK}.d
+# A batch started from inside another batch inherits its open lock files and would wait for itself for ever:
+# close every inherited descriptor that points to a lock file.
+for fd in /proc/$$/fd/*; do
+  case "$(readlink "$fd" 2>/dev/null)" in "$GPU_LOCK"|/tmp/gfx906-cpu.lock) n=${fd##*/}; eval "exec $n>&-" ;; esac
+done
 mkdir -p "$STATE/waiters"
 me=$STATE/waiters/$$
 : > "$me"
 trap 'rm -f "$me"' EXIT
-flock "$GPU_LOCK" bash -c '
+flock -o "$GPU_LOCK" bash -c '
   services=$1 state=$2 me=$3; shift 3
   rm -f "$me"
   for svc in $services; do
