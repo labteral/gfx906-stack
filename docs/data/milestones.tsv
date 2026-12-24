@@ -36,3 +36,5 @@ qwen4-prompt	2026-12-24	+ 0052-0053	4096	1881.5	docs/data/qwen4-iq2s-prompts-202
 qwen4-prompt	2026-12-24	+ 0052-0053	16384	2010.1	docs/data/qwen4-iq2s-prompts-2026-12-24.tsv
 qwen4-prompt	2026-12-24	+ 0054	4096	2168.3	docs/data/qwen4-iq2s-prompts-2026-12-24.tsv
 qwen4-prompt	2026-12-24	+ 0054	16384	2335.9	docs/data/qwen4-iq2s-prompts-2026-12-24.tsv
+qwen4-prompt	2026-12-24	+ 0055-0058	4096	2328.6	docs/data/qwen4-prompts-0058-2026-12-24.tsv
+qwen4-prompt	2026-12-24	+ 0055-0058	16384	2425.1	docs/data/qwen4-prompts-0058-2026-12-24.tsv

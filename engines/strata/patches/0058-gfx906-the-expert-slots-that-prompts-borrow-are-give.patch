@@ -1,0 +1,231 @@
+From db8e9af4217ba697e0e529abad4a0b8bf0cf07c7 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 24 Dec 2026 22:20:04 +0000
+Subject: [PATCH 58/58] gfx906: the expert slots that prompts borrow are given
+ back from a copy in free VRAM (same bytes; STRATA_GFX906_SHADOW_MIB=0)
+
+IQ2_S, server: giving back the 1948 slots of a 4096-token prompt takes 10 ms instead of 157, the 3105 of a 16384-token one 104
+instead of 250.  The copy covers the arena's last slots, as many as leave 600 MiB free (STRATA_GFX906_SHADOW_RESERVE_MIB; 1876
+slots here), and is keyed by expert.  STRATA_GFX906_SHADOW_CHECK=1 compared every slot given back with the pack's bytes: equal.
+The int8 dense weights of STRATA_GFX906_PREP are now kept only where 3 GiB more are free: without the copy (one run) they give the
+same speed at 16384 tokens and 2175 tok/s at 4096.  On UD-IQ4_XS neither takes VRAM: 6965 slots and 596 MiB free, as before.
+
+The series 0055-0058 together, server mode, medians of three interleaved rounds: GSQ-RCO IQ2_S 4096 tokens 2158.1 -> 2328.6 tok/s
+(+7.9 %), 16384 tokens 2333.6 -> 2425.1 (+3.9 %).  UD-IQ4_XS, 0052-0058 against the engine before them: 4096 tokens
+1680.8 -> 2094.1 (+24.6 %), 16384 tokens 1718.8 -> 2344.3 (+36.4 %).  Teacher-forced window hashes equal with and without the
+series on four prompts of 1620 to 16383 tokens (IQ2_S).
+---
+ engine/include/strata/core/expert_cache.hpp | 14 ++++
+ engine/src/core/expert_cache.cpp            | 89 +++++++++++++++++++++
+ engine/src/prefill/gemm.cu                  |  6 +-
+ engine/src/program/generate.cpp             | 21 +++++
+ 4 files changed, 129 insertions(+), 1 deletion(-)
+
+diff --git a/engine/include/strata/core/expert_cache.hpp b/engine/include/strata/core/expert_cache.hpp
+index 9b8c56742..42303e67d 100644
+--- a/engine/include/strata/core/expert_cache.hpp
++++ b/engine/include/strata/core/expert_cache.hpp
+@@ -229,6 +229,13 @@ public:
+     /// of the slot (the pieces tile the blob).  Same queue, same `sync_queued`.
+     bool fill_slot_queued_parts(int32_t slot, const BlobPart* parts, int n, std::string& err);
+     bool sync_queued(std::string& err);
++    /// gfx906 (STRATA_GFX906_SHADOW_MIB: unset = what the card has free beyond STRATA_GFX906_SHADOW_RESERVE_MIB (600), 0 = off): a copy in free VRAM of
++    /// the last slots of the arena, the ones every prompt borrows, so that they are given back by a device copy instead of over PCIe.
++    /// `lent`: (expert index, slot) of the loan, `first`: its first slot.  `restore` queues the copies and marks what it covers (`restored`);
++    /// the caller fills the rest as before.  `capture`, once the slots hold their experts again, refreshes and extends the copy.
++    void shadow_restore(const std::vector<std::pair<int32_t, int32_t>>& lent, int32_t first);
++    bool shadow_restored(int32_t slot) const { return (size_t) slot < sh_done_.size() && sh_done_[(size_t) slot] != 0; }
++    void shadow_capture(const std::vector<std::pair<int32_t, int32_t>>& lent, int32_t first);
+ 
+     /// Reads `slot` back to the host and compares it to `host_blob`, byte for byte.  **THE ONLY THING THAT SAYS
+     /// THE CACHE HOLDS THE EXPERT IT CLAIMS TO.**  A slot table that is right about indices and wrong about
+@@ -293,6 +300,13 @@ private:
+     /// round-robin on.  One HIP stream moves a 1.35 MB blob every ~196 us (6.9 GB/s), three keep a PCIe 3.0 link busy (12.4 GB/s).
+     void* q_streams_[4] = {};
+     int q_streams_n_ = -1;              ///< -1: not asked yet
++    struct ShadowSeg { int32_t lo, hi; uint8_t* mem; };   ///< slots [lo, hi); the segments go down from the arena's end without gaps
++    std::vector<ShadowSeg> sh_;
++    std::vector<int32_t> sh_id_;        ///< [slots] the expert index whose bytes the copy holds (-1: none)
++    std::vector<char> sh_done_;         ///< [slots] given back by the last shadow_restore
++    const uint8_t* sh_base_ = nullptr;  ///< the arena the copy belongs to
++    int64_t sh_left_ = -1;              ///< bytes the copy may still take (-1: not asked yet)
++    void shadow_drop();
+     int64_t q_pending_ = 0;             ///< queued fills since the last sync_queued
+     void* queued_stream();              ///< the stream of the next queued fill (null: the legacy stream)
+     /// R4.2g.  `per_layer_` off (the default) leaves `next_free_` as the only admission counter, so the
+diff --git a/engine/src/core/expert_cache.cpp b/engine/src/core/expert_cache.cpp
+index fd066e3d2..4dfaff951 100644
+--- a/engine/src/core/expert_cache.cpp
++++ b/engine/src/core/expert_cache.cpp
+@@ -737,6 +737,7 @@ bool ExpertCache::open_sized(const std::vector<int64_t>& slot_bytes, int64_t n_l
+ }
+ 
+ void ExpertCache::close() {
++    shadow_drop();
+ #if defined(STRATA_USE_HIP)
+     if (blocking_staging_) (void) cudaFreeHost(blocking_staging_);
+     blocking_staging_ = nullptr;
+@@ -1028,6 +1029,94 @@ bool ExpertCache::fill_slot_queued_parts(int32_t slot, const BlobPart* parts, in
+     return true;
+ }
+ 
++void ExpertCache::shadow_drop() {
++    for (ShadowSeg& s : sh_) (void) cudaFree(s.mem);
++    sh_.clear();
++    sh_id_.clear();
++    sh_done_.clear();
++    sh_base_ = nullptr;
++}
++
++void ExpertCache::shadow_restore(const std::vector<std::pair<int32_t, int32_t>>& lent, int32_t first) {
++    sh_done_.clear();
++    if (sh_.empty() || sealed_) return;
++    if (sh_base_ != base_ || (int64_t) sh_id_.size() != slots_) { shadow_drop(); return; }
++    std::vector<int32_t> want((size_t) slots_, -1);
++    for (const auto& [i, slot] : lent) want[(size_t) slot] = i;
++    sh_done_.assign((size_t) slots_, 0);
++    for (const ShadowSeg& s : sh_) {
++        int32_t a = std::max(s.lo, first);
++        while (a < s.hi) {   // runs of slots whose expert is the copy's (a slot nobody lent holds nothing to keep)
++            if (want[(size_t) a] >= 0 && want[(size_t) a] != sh_id_[(size_t) a]) { ++a; continue; }
++            int32_t b = a;
++            while (b < s.hi && !(want[(size_t) b] >= 0 && want[(size_t) b] != sh_id_[(size_t) b])) ++b;
++            const int64_t o0 = slot_end(a), o1 = slot_end(b);   // slot_end(n): the byte where slot n starts
++            if (cudaMemcpyAsync(base_ + o0, s.mem + (o0 - slot_end(s.lo)), (size_t) (o1 - o0), cudaMemcpyDeviceToDevice, (cudaStream_t) 0) != cudaSuccess) {
++                (void) cudaGetLastError();
++                return;   // what is not marked goes up from the arena
++            }
++            for (int32_t k = a; k < b; ++k) sh_done_[(size_t) k] = want[(size_t) k] >= 0;
++            a = b;
++        }
++    }
++}
++
++void ExpertCache::shadow_capture(const std::vector<std::pair<int32_t, int32_t>>& lent, int32_t first) {
++#if defined(STRATA_HIP_GFX906)
++    static const int64_t reserve = [] { const char* v = std::getenv("STRATA_GFX906_SHADOW_RESERVE_MIB"); return (v ? std::atoll(v) : 600ll) << 20; }();
++    if (sh_left_ < 0) {
++        const char* v = std::getenv("STRATA_GFX906_SHADOW_MIB");
++        sh_left_ = v ? std::max<int64_t>(0, std::atoll(v)) << 20 : (int64_t) 1 << 40;
++    }
++    if (sealed_ || lent.empty() || first < 0 || base_ == nullptr) return;
++    if (sh_base_ != base_ || (int64_t) sh_id_.size() != slots_) {
++        shadow_drop();
++        if (sh_left_ == 0) return;
++        sh_base_ = base_;
++        sh_id_.assign((size_t) slots_, -1);
++    }
++    std::vector<int32_t> want((size_t) slots_, -1);
++    for (const auto& [i, slot] : lent) want[(size_t) slot] = i;
++    bool queued = false;
++    const auto copy_in = [&](const ShadowSeg& s, int32_t a, int32_t b) {
++        const int64_t o0 = slot_end(a), o1 = slot_end(b);
++        if (cudaMemcpyAsync(s.mem + (o0 - slot_end(s.lo)), base_ + o0, (size_t) (o1 - o0), cudaMemcpyDeviceToDevice, (cudaStream_t) 0) != cudaSuccess) {
++            (void) cudaGetLastError();
++            return;
++        }
++        queued = true;
++        for (int32_t k = a; k < b; ++k) sh_id_[(size_t) k] = want[(size_t) k];
++    };
++    for (const ShadowSeg& s : sh_)   // slots that took another expert since
++        for (int32_t k = std::max(s.lo, first); k < s.hi; ++k)
++            if (want[(size_t) k] >= 0 && want[(size_t) k] != sh_id_[(size_t) k]) copy_in(s, k, k + 1);
++    const int32_t hi = sh_.empty() ? (int32_t) slots_ : sh_.back().lo;
++    if (first < hi && sh_left_ > 0) {
++        size_t fb = 0, tb = 0;
++        int64_t room = cudaMemGetInfo(&fb, &tb) == cudaSuccess ? std::min<int64_t>((int64_t) fb - reserve, sh_left_) : 0;
++        int32_t lo = hi;
++        while (lo > first && slot_end(hi) - slot_end(lo - 1) <= room) --lo;
++        const int64_t bytes = slot_end(hi) - slot_end(lo);
++        uint8_t* mem = nullptr;
++        if (lo < hi && (lo == first || bytes >= (int64_t) 64 << 20)) {
++            if (cudaMalloc((void**) &mem, (size_t) bytes) == cudaSuccess) {
++                sh_.push_back({lo, hi, mem});
++                sh_left_ -= bytes;
++                copy_in(sh_.back(), lo, hi);
++                std::fprintf(stderr, "strata: the last %d expert slots, which prompts borrow, have a copy in free VRAM (+%lld MiB): given back without PCIe\n",
++                             (int) (slots_ - lo), (long long) (bytes >> 20));
++            } else {
++                (void) cudaGetLastError();
++                sh_left_ = 0;
++            }
++        }
++    }
++    if (queued) (void) cudaStreamSynchronize((cudaStream_t) 0);   // the next loan writes these slots on other streams
++#else
++    (void) lent; (void) first;
++#endif
++}
++
+ bool ExpertCache::sync_queued(std::string& err) {
+     cudaError_t e = cudaStreamSynchronize((cudaStream_t) 0);
+     for (int i = 0; i < q_streams_n_ && q_streams_n_ > 1; ++i) {   // the fills' own streams (queued_stream)
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index 27c5fdeec..4118d0408 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -1459,7 +1459,11 @@ bool Gemm::gfx906_prep(const uint16_t* X, bool x_bf16, int type, const void* W,
+                        int64_t ldy) {
+     static const bool on = [] { const char* v = std::getenv("STRATA_GFX906_PREP"); return v == nullptr || std::atoi(v) != 0; }();
+     static const int64_t min_t = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_T"); return v ? std::atoll(v) : kGfx906PromptMinT; }();
+-    static const int64_t reserve = [] { const char* v = std::getenv("STRATA_GFX906_W8_RESERVE_MIB"); return (v ? std::atoll(v) : 900ll) << 20; }();
++    static const int64_t reserve = [] { const char* v = std::getenv("STRATA_GFX906_W8_RESERVE_MIB"); 
++        // unset: 900 MiB beyond what the copy of the borrowed expert slots may take (ExpertCache::shadow_capture), which saves about
++        // four times as much per MiB as a kept weight does
++        const char* s = std::getenv("STRATA_GFX906_SHADOW_MIB");
++        return (v ? std::atoll(v) : s != nullptr && std::atoll(s) == 0 ? 900ll : 900ll + 3072ll) << 20; }();
+     static const bool ksplit_on = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_KSPLIT"); return v == nullptr || std::atoi(v) != 0; }();
+     if (g906_w8_left_ < 0) {
+         const char* v = std::getenv("STRATA_GFX906_W8_CACHE_MIB");
+diff --git a/engine/src/program/generate.cpp b/engine/src/program/generate.cpp
+index ae712c729..1f820151a 100644
+--- a/engine/src/program/generate.cpp
++++ b/engine/src/program/generate.cpp
+@@ -22521,16 +22521,19 @@ int main(int argc, char** argv) {
+                 tr("refill start", (long long) p.lent.size());
+                 const strata::core::OnDevice on(p.dev);
+                 if (p.cache != nullptr && p.first_now >= 0 && !p.cache->scrub_loan_boundary(p.first_now, e)) return false;
++                p.cache->shadow_restore(p.lent, p.first_now);
+ #if defined(STRATA_HAVE_Q4S)
+                 const auto& rlay = strata::kernels::cpu::expert_layout();
+                 for (const auto& [i, slot] : p.lent) {   // D-4: queued, one wait (STRATA_REFILL_BLOCKING=1: each)
+                     strata::core::BlobPart parts[3];
++                    if (p.cache->shadow_restored(slot)) { host_res[(size_t) i] = slot; continue; }
+                     const bool want_parts = rlay.sk || (refill_parts && !refill_blocking());
+                     const int np = want_parts ? srcp->blob_parts(i / g.n_expert, i % g.n_expert, parts) : 0;
+                     if (np > 0) {   // the GGUF read in place (or Q4S header+body): pieces go straight to the slot
+ #else
+                 for (const auto& [i, slot] : p.lent) {   // D-4: queued, one wait (STRATA_REFILL_BLOCKING=1: each)
+                     strata::core::BlobPart parts[3];
++                    if (p.cache->shadow_restored(slot)) { host_res[(size_t) i] = slot; continue; }
+                     const int np = refill_parts && !refill_blocking() ? srcp->blob_parts(i / g.n_expert, i % g.n_expert, parts) : 0;
+                     if (np > 0) {   // the GGUF read in place: the tensors' pieces go from the mapping to the slot, no assembled copy
+ #endif
+@@ -22555,6 +22558,24 @@ int main(int argc, char** argv) {
+             auto refill_wait = [&](PfPart& p, std::string& e) -> bool {
+                 const strata::core::OnDevice on(p.dev);
+                 if (!p.cache->sync_queued(e)) return false;
++                // STRATA_GFX906_SHADOW_CHECK=1 (diagnostic): every slot given back is compared with the pack's bytes
++                static const bool sh_check = std::getenv("STRATA_GFX906_SHADOW_CHECK") != nullptr;
++                if (sh_check) {
++                    int64_t n_sh = 0, n_all = 0;
++                    for (const auto& [i, slot] : p.lent) {
++                        const uint8_t* b = srcp->blob_stable(i / g.n_expert, i % g.n_expert);
++#if defined(STRATA_HAVE_Q4S)
++                        const int64_t nb = (int64_t) strata::kernels::cpu::expert_layout().blob_bytes(i / g.n_expert, i % g.n_expert);
++#else
++                        const int64_t nb = (int64_t) strata::kernels::cpu::expert_layout().blob_bytes(i / g.n_expert);
++#endif
++                        if (b == nullptr || !p.cache->verify_slot(slot, b, e, nb)) return false;
++                        ++n_all;
++                        n_sh += p.cache->shadow_restored(slot);
++                    }
++                    std::fprintf(stderr, "strata shadow check: %lld slots equal the pack's bytes, %lld of them given back from VRAM\n", (long long) n_all, (long long) n_sh);
++                }
++                p.cache->shadow_capture(p.lent, p.first_now);
+ #if defined(_WIN32)
+                 // The copies have landed: the file pages touched by the loan need not stay in the working set.
+                 for (const auto& [i, slot] : p.lent)
+-- 
+2.53.0
+

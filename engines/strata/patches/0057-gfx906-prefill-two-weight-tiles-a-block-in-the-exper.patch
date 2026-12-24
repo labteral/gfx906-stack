@@ -1,0 +1,123 @@
+From 38466f493ab3a6c1ce8fee31d97f0858429040f9 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 24 Dec 2026 22:20:04 +0000
+Subject: [PATCH 57/58] gfx906 prefill: two weight tiles a block in the expert
+ down product (same bits; STRATA_GFX906_W8_DOWN_TILES=1)
+
+A down tile is 8 steps of K and paid a block's start each time.  A small gain: IQ2_S, 16383 tokens, 665 -> 644 ms of kernel time;
+server mode, one run, 16384 tokens 2407 tok/s with one tile against 2425 with two; no difference at 4096.
+
+The series 0055-0058 together, server mode, medians of three interleaved rounds: GSQ-RCO IQ2_S 4096 tokens 2158.1 -> 2328.6 tok/s
+(+7.9 %), 16384 tokens 2333.6 -> 2425.1 (+3.9 %).  UD-IQ4_XS, 0052-0058 against the engine before them: 4096 tokens
+1680.8 -> 2094.1 (+24.6 %), 16384 tokens 1718.8 -> 2344.3 (+36.4 %).  Teacher-forced window hashes equal with and without the
+series on four prompts of 1620 to 16383 tokens (IQ2_S).
+---
+ engine/src/kernels/cuda/gfx906_expert_w8.cuh | 39 ++++++++++++--------
+ 1 file changed, 24 insertions(+), 15 deletions(-)
+
+diff --git a/engine/src/kernels/cuda/gfx906_expert_w8.cuh b/engine/src/kernels/cuda/gfx906_expert_w8.cuh
+index 9d60c4080..691ea2f12 100644
+--- a/engine/src/kernels/cuda/gfx906_expert_w8.cuh
++++ b/engine/src/kernels/cuda/gfx906_expert_w8.cuh
+@@ -163,7 +163,8 @@ __global__ void __launch_bounds__(256) w8_prep_kernel(const unsigned long long*
+ 
+ // 128 entries x 128 weight rows, 8 x 8 outputs a thread, K in steps of 64 through double-buffered LDS (exactly 32 KB: two blocks a
+ // CU).  GU: gate and up sums of the same 4 features and 8 entries are in one thread, which writes H = silu(gate) * up as FP16.
+-template <bool GU>
++// PT: weight tiles a block walks one after the other (a down tile is only 8 steps of K, and every block pays its start)
++template <bool GU, int PT>
+ __global__ void __launch_bounds__(256) __attribute__((amdgpu_waves_per_eu(2, 2)))
+ w8_tile_kernel(const int32_t* __restrict__ grp_start, const int32_t* __restrict__ n_groups, const int32_t* __restrict__ tile_off,
+                const int32_t* __restrict__ ent_idx, const int8_t* __restrict__ Xq, const float* __restrict__ Sx,
+@@ -185,13 +186,13 @@ w8_tile_kernel(const int32_t* __restrict__ grp_start, const int32_t* __restrict_
+     const int mr = (tid >> 6) * 32 + (tid & 31), kc = (tid >> 5) & 1;
+     const int er = e_lo + min(mr, nv - 1);
+     const int8_t* xp = Xq + (size_t) (GU ? ent_idx[er] : er) * K + kc * 16;
+-    const int8_t* wp = Wq + ((size_t) g * N + blockIdx.y * 128 + mr) * K + kc * 16;
++    const int8_t* wp = Wq + ((size_t) g * N + blockIdx.y * PT * 128 + mr) * K + kc * 16;
+     uint4 rx[2], rw[2];
+-    auto load = [&](int kt) {
++    auto load = [&](const int8_t* w, int kt) {
+ #pragma unroll
+         for (int j = 0; j < 2; ++j) {
+             rx[j] = *(const uint4*) (xp + kt * 64 + j * 32);
+-            rw[j] = *(const uint4*) (wp + kt * 64 + j * 32);
++            rw[j] = *(const uint4*) (w + kt * 64 + j * 32);
+         }
+     };
+     auto store = [&](int b) {
+@@ -202,18 +203,21 @@ w8_tile_kernel(const int32_t* __restrict__ grp_start, const int32_t* __restrict_
+             pw[0] = rw[j].x; pw[128] = rw[j].y; pw[256] = rw[j].z; pw[384] = rw[j].w;
+         }
+     };
++    load(wp, 0);
++    store(0);
++    __syncthreads();
++    int b = 0;
++#pragma unroll 1
++    for (int pt = 0; pt < PT; ++pt, wp += 128 * K) {
+     int s[8][8];
+ #pragma unroll
+     for (int i = 0; i < 8; ++i)
+ #pragma unroll
+         for (int j = 0; j < 8; ++j) s[i][j] = 0;
+-    load(0);
+-    store(0);
+-    __syncthreads();
+-    int b = 0;
+     for (int kt = 0; kt < NK; ++kt) {
+-        const bool more = kt + 1 < NK;
+-        if (more) load(kt + 1);
++        const bool more = kt + 1 < NK || pt + 1 < PT;
++        if (kt + 1 < NK) load(wp, kt + 1);
++        else if (pt + 1 < PT) load(wp + 128 * K, 0);
+ #pragma unroll 2
+         for (int kp = 0; kp < 16; ++kp) {
+             const uint4 w0 = *(const uint4*) (sw[b] + kp * 128 + tx * 4), w1 = *(const uint4*) (sw[b] + kp * 128 + tx * 4 + 64);
+@@ -237,7 +241,8 @@ w8_tile_kernel(const int32_t* __restrict__ grp_start, const int32_t* __restrict_
+         __syncthreads();
+         b ^= 1;
+     }
+-    const float* swg = Sw + (size_t) g * N + blockIdx.y * 128 + tx * 4;
++    const int wt = blockIdx.y * PT + pt;
++    const float* swg = Sw + (size_t) g * N + wt * 128 + tx * 4;
+     const float4 f0 = *(const float4*) swg, f1 = *(const float4*) (swg + 64);
+     const float fw[8] = {f0.x, f0.y, f0.z, f0.w, f1.x, f1.y, f1.z, f1.w};
+ #pragma unroll
+@@ -253,14 +258,15 @@ w8_tile_kernel(const int32_t* __restrict__ grp_start, const int32_t* __restrict_
+                 const float gv = (float) s[i][j] * fx * fw[j], uv = (float) s[i][4 + j] * fx * fw[4 + j];
+                 h[j] = __float2half((gv / (1.0f + __expf(-gv))) * uv);
+             }
+-            *(uint2*) (H + (size_t) (e_lo + e) * W8_FF + blockIdx.y * 64 + tx * 4) = *(const uint2*) h;
++            *(uint2*) (H + (size_t) (e_lo + e) * W8_FF + wt * 64 + tx * 4) = *(const uint2*) h;
+         } else {
+             const float fx = Sx[e_lo + e];
+-            float4* o = (float4*) (out + (size_t) id * W8_K + blockIdx.y * 128 + tx * 4);
++            float4* o = (float4*) (out + (size_t) id * W8_K + wt * 128 + tx * 4);
+             o[0] = make_float4((float) s[i][0] * fx * fw[0], (float) s[i][1] * fx * fw[1], (float) s[i][2] * fx * fw[2], (float) s[i][3] * fx * fw[3]);
+             o[16] = make_float4((float) s[i][4] * fx * fw[4], (float) s[i][5] * fx * fw[5], (float) s[i][6] * fx * fw[6], (float) s[i][7] * fx * fw[7]);
+         }
+     }
++    }
+ }
+ 
+ int64_t w8_min_t() {   // 0: off
+@@ -314,10 +320,13 @@ bool w8_run(const NativeExpertLayout& L, const unsigned long long* grp_ptr, cons
+     w8_prep<false>(L.d_type, grp_ptr, n_groups, w + w_d, (float*) (w + w_sd), L, (unsigned) G, s);
+     i8_tiles_kernel<<<1, 256, 0, s>>>(grp_start, n_groups, 128, tile_off);
+     const unsigned tiles = (unsigned) (E / 128 + G);   // an upper bound: the blocks past the last tile return at once
+-    w8_tile_kernel<true><<<dim3(tiles, 2 * W8_FF / 128), 256, 0, s>>>(grp_start, n_groups, tile_off, ent_tok, x, (const float*) (x + (size_t) g_w8.rows * W8_K),
++    w8_tile_kernel<true, 1><<<dim3(tiles, 2 * W8_FF / 128), 256, 0, s>>>(grp_start, n_groups, tile_off, ent_tok, x, (const float*) (x + (size_t) g_w8.rows * W8_K),
+                                                                     w, (const float*) (w + w_sg), (__half*) h, nullptr);
+     w8_rows_kernel<true><<<(unsigned) E, 64, 0, s>>>(h, h + h_q, (float*) (h + h_s));
+-    w8_tile_kernel<false><<<dim3(tiles, W8_K / 128), 256, 0, s>>>(grp_start, n_groups, tile_off, ent_dst, h + h_q, (const float*) (h + h_s), w + w_d,
++    static const bool two = [] { const char* e = std::getenv("STRATA_GFX906_W8_DOWN_TILES"); return e == nullptr || std::atoi(e) != 1; }();
++    if (two) w8_tile_kernel<false, 2><<<dim3(tiles, W8_K / 256), 256, 0, s>>>(grp_start, n_groups, tile_off, ent_dst, h + h_q, (const float*) (h + h_s), w + w_d,
++                                                                            (const float*) (w + w_sd), nullptr, out);
++    else w8_tile_kernel<false, 1><<<dim3(tiles, W8_K / 128), 256, 0, s>>>(grp_start, n_groups, tile_off, ent_dst, h + h_q, (const float*) (h + h_s), w + w_d,
+                                                                 (const float*) (w + w_sd), nullptr, out);
+     check("gfx906 expert W8A8");
+     return true;
+-- 
+2.53.0
+

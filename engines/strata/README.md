@@ -56,8 +56,12 @@ Base: the commit in `UPSTREAM` (Niko1221/Strata v0.2.31, engine 0.1.80). Apply w
 | 0052 | Dense products with int8 weights kept in VRAM, one-pass activations | IQ2_S, with 0053: 4K 1710 -> 1882, 16K 1848 -> 2010 (server) | yes | `STRATA_GFX906_PREP=0`, `STRATA_GFX906_W8_CACHE_MIB=0` |
 | 0053 | The shared expert's gate product on a dot kernel | see 0052 | no | `STRATA_GFX906_GATE_DOT=0` |
 | 0054 | Expert groups as W8A8 products with one scale a row | IQ2_S 4K 1876 -> 2168, 16K 2009 -> 2336 (server) | no | `STRATA_GFX906_EXPERT_W8=0` |
+| 0055 | Faster int8 form of dense weights | IQ4_XS weights 49 -> 3 ms a chunk | yes | `STRATA_DEQUANT_WIDE=0` |
+| 0056 | Sparse-attention union with a bitmap | 179 -> 10 ms at 16K | yes | `STRATA_GFX906_QSA_UNION=0` |
+| 0057 | Two blocks per workgroup in the experts' down product | +0.7 % at 16K | yes | `STRATA_GFX906_W8_DOWN_TILES=1` |
+| 0058 | Borrowed expert slots restored from free VRAM | 157 -> 10 ms at 4K, 250 -> 104 ms at 16K | yes | `STRATA_GFX906_SHADOW_MIB=0` |
 
-Patches 0052-0054 are described in `docs/report-phase11-gfx906.md`.
+Patches 0052-0058 are described in `docs/report-phase11-gfx906.md`.
 
 Patches 0046-0051 are described in `docs/report-phase10-gfx906.md`; the idea and the engine plumbing of wide windows are upstream's (pull requests 8211 by Zachary Blasczyk and 8149 by RubenTorney).
 

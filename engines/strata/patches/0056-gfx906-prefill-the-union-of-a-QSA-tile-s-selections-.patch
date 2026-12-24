@@ -1,0 +1,122 @@
+From c239be8bff6106d4217b8cd4ba0c83774cc69bd5 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 24 Dec 2026 22:20:04 +0000
+Subject: [PATCH 56/58] gfx906 prefill: the union of a QSA tile's selections
+ through a bitmap (same entries; STRATA_GFX906_QSA_UNION=0)
+
+union_kernel's lanes wait for one global load per output cell.  union_bits_kernel scatters the four lists as nibbles in LDS and
+places the cells with a prefix sum: IQ2_S, 16383 tokens, 179 -> 10 ms; 4095 tokens, 27 -> 2 ms.
+
+The series 0055-0058 together, server mode, medians of three interleaved rounds: GSQ-RCO IQ2_S 4096 tokens 2158.1 -> 2328.6 tok/s
+(+7.9 %), 16384 tokens 2333.6 -> 2425.1 (+3.9 %).  UD-IQ4_XS, 0052-0058 against the engine before them: 4096 tokens
+1680.8 -> 2094.1 (+24.6 %), 16384 tokens 1718.8 -> 2344.3 (+36.4 %).  Teacher-forced window hashes equal with and without the
+series on four prompts of 1620 to 16383 tokens (IQ2_S).
+---
+ engine/src/kernels/cuda/qsa_tile_gfx906.hip.h | 77 ++++++++++++++++++-
+ 1 file changed, 75 insertions(+), 2 deletions(-)
+
+diff --git a/engine/src/kernels/cuda/qsa_tile_gfx906.hip.h b/engine/src/kernels/cuda/qsa_tile_gfx906.hip.h
+index ca5a1f62d..c94b212a1 100644
+--- a/engine/src/kernels/cuda/qsa_tile_gfx906.hip.h
++++ b/engine/src/kernels/cuda/qsa_tile_gfx906.hip.h
+@@ -19,6 +19,7 @@
+ #include <hip/hip_fp16.h>
+ #include <stdint.h>
+ #include <float.h>
++#include <cstdlib>
+ 
+ namespace gfx906_qsa {
+ 
+@@ -72,6 +73,72 @@ __global__ void __launch_bounds__(256) union_kernel(const int32_t* __restrict__
+     if (lane == 0) uni_n[tile] = n < cap_u ? n : cap_u;
+ }
+ 
++// The same union through a bitmap in LDS: 256 threads scatter the QT = 4 id lists as 4-bit query masks, a window of 32768 cells at a
++// time, and a prefix sum over the non-empty cells places them.  union_kernel's lanes wait for one global load per output cell;
++// here every load of a list is independent.  The same entries in the same order.
++template <int QT>
++__global__ void __launch_bounds__(256) union_bits_kernel(const int32_t* __restrict__ ids, const int32_t* __restrict__ steps, int cap, int n_q,
++                                                         int cap_u, int32_t* __restrict__ uni, int32_t* __restrict__ uni_n) {
++    static_assert(QT == 4, "a nibble per cell");
++    constexpr int WB = 15, NW = (1 << WB) / 8;   // cells a window (log2), dwords of the window
++    __shared__ uint32_t bits[NW];
++    __shared__ int cnt[256], tot[16];
++    const int tile = blockIdx.x, tid = threadIdx.x;
++    int width[QT], last = -1;
++#pragma unroll
++    for (int q = 0; q < QT; ++q) {
++        const int qi = tile * QT + q;
++        width[q] = qi < n_q ? steps[(size_t) qi * kStepCountN + kStepWidthIdx] : 0;
++        if (width[q] > 0) last = max(last, ids[(size_t) qi * cap + width[q] - 1]);   // ascending lists
++    }
++    int32_t* out = uni + (size_t) tile * cap_u;
++    int n = 0;
++    for (int win = 0; win <= (last >> WB) && last >= 0; ++win) {
++#pragma unroll
++        for (int i = 0; i < NW / 256; ++i) bits[tid + i * 256] = 0u;
++        __syncthreads();
++        for (int q = 0; q < QT; ++q) {
++            const int32_t* my = ids + (size_t) (tile * QT + q) * cap;
++            for (int i = tid; i < width[q]; i += 4 * 256) {
++                int c[4];
++#pragma unroll
++                for (int k = 0; k < 4; ++k) c[k] = i + k * 256 < width[q] ? my[i + k * 256] : -1;
++#pragma unroll
++                for (int k = 0; k < 4; ++k)
++                    if (c[k] >= 0 && (c[k] >> WB) == win) atomicOr(&bits[(c[k] & ((1 << WB) - 1)) >> 3], 1u << (q + 4 * (c[k] & 7)));
++            }
++        }
++        __syncthreads();
++        // bit 0 of a nibble: a query selected the cell
++        const auto cells_of = [](uint32_t x) { x |= x >> 1; x |= x >> 2; return x & 0x11111111u; };
++        int c = 0;
++#pragma unroll
++        for (int i = 0; i < NW / 256; ++i) c += __popc(cells_of(bits[tid * (NW / 256) + i]));
++        cnt[tid] = c;
++        __syncthreads();
++        const int blk = tid >> 4;
++        int before = 0;
++        for (int i = blk * 16; i < tid; ++i) before += cnt[i];
++        if ((tid & 15) == 15) tot[blk] = before + c;
++        __syncthreads();
++        int all = 0;
++#pragma unroll
++        for (int i = 0; i < 16; ++i) { if (i < blk) before += tot[i]; all += tot[i]; }
++        int pos = n + before;
++        for (int i = 0; i < NW / 256; ++i) {
++            const int d = tid * (NW / 256) + i;
++            const uint32_t x = bits[d];
++            for (uint32_t m = cells_of(x); m != 0u; m &= m - 1u, ++pos) {
++                const int b = __ffs(m) - 1;
++                if (pos < cap_u) out[pos] = (int32_t) ((uint32_t) ((win << WB) + d * 8 + (b >> 2)) | (((x >> b) & 15u) << 24));
++            }
++        }
++        n += all;
++        __syncthreads();
++    }
++    if (tid == 0) uni_n[tile] = n < cap_u ? n : cap_u;
++}
++
+ struct Pools {
+     const int8_t* k_q; const int8_t* v_q;
+     const uint16_t* k_scale; const uint16_t* v_scale;   // fp16, one per 64 values of a row
+@@ -351,8 +418,14 @@ inline bool run(const float* q, const Pools& p, const int32_t* ids, const int32_
+         const int nt = n_tiles - t0 < batch ? n_tiles - t0 : batch;
+         // the union kernel sees the tiles of this batch as tiles 0 .. nt-1 of shifted ids / steps
+         const int qb = t0 * QT, nqb = (n_q - qb) < nt * QT ? (n_q - qb) : nt * QT;
+-        hipLaunchKernelGGL((union_kernel<QT>), dim3((nt + 3) / 4), dim3(256), 0, st, ids + (size_t) qb * cap,
+-                           steps + (size_t) qb * kStepCountN, cap, nqb, nt, cap_u, uni, uni_n);
++        // STRATA_GFX906_QSA_UNION=0: the serial merge (the same entries)
++        static const bool bits = [] { const char* v = std::getenv("STRATA_GFX906_QSA_UNION"); return v == nullptr || std::atoi(v) != 0; }();
++        if (bits)
++            hipLaunchKernelGGL((union_bits_kernel<QT>), dim3(nt), dim3(256), 0, st, ids + (size_t) qb * cap,
++                               steps + (size_t) qb * kStepCountN, cap, nqb, cap_u, uni, uni_n);
++        else
++            hipLaunchKernelGGL((union_kernel<QT>), dim3((nt + 3) / 4), dim3(256), 0, st, ids + (size_t) qb * cap,
++                               steps + (size_t) qb * kStepCountN, cap, nqb, nt, cap_u, uni, uni_n);
+         if (!union_only) hipLaunchKernelGGL((tile_kernel<G, QT, NCH, WPE>), dim3(nt, p.n_kv_heads), dim3(256), 0, st,
+                            q + (size_t) qb * p.n_kv_heads * G * HD, p, uni, uni_n, cap_u, nqb, 0, scale,
+                            attn + (size_t) qb * p.n_kv_heads * G * HD);
+-- 
+2.53.0
+

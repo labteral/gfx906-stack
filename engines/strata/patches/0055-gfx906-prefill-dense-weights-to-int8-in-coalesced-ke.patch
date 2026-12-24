@@ -1,0 +1,53 @@
+From b9119bcb6dde81d1cbecf73d727e2652fd9b4dcf Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 24 Dec 2026 22:20:04 +0000
+Subject: [PATCH 55/58] gfx906 prefill: dense weights to int8 in coalesced
+ kernels (bitwise; STRATA_DEQUANT_WIDE=0 for the old dequantization)
+
+The wide dequantization kernels of this file, bitwise by their parity test, are on for gfx906: the 54 IQ4_XS weights of an IQ2_S
+chunk take 3 ms instead of 49.  BF16 weights go to int8 in one pass and FP16 ones on quant_row.  Without VRAM of its own, so it
+also serves files that leave none free, as UD-IQ4_XS does.
+
+The series 0055-0058 together, server mode, medians of three interleaved rounds: GSQ-RCO IQ2_S 4096 tokens 2158.1 -> 2328.6 tok/s
+(+7.9 %), 16384 tokens 2333.6 -> 2425.1 (+3.9 %).  UD-IQ4_XS, 0052-0058 against the engine before them: 4096 tokens
+1680.8 -> 2094.1 (+24.6 %), 16384 tokens 1718.8 -> 2344.3 (+36.4 %).  Teacher-forced window hashes equal with and without the
+series on four prompts of 1620 to 16383 tokens (IQ2_S).
+---
+ engine/src/kernels/cuda/dequant_bf16.cu | 3 +++
+ engine/src/prefill/gemm.cu              | 6 +++---
+ 2 files changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/engine/src/kernels/cuda/dequant_bf16.cu b/engine/src/kernels/cuda/dequant_bf16.cu
+index 142ba42fe..7e6d43fb3 100644
+--- a/engine/src/kernels/cuda/dequant_bf16.cu
++++ b/engine/src/kernels/cuda/dequant_bf16.cu
+@@ -288,6 +288,9 @@ bool dequant_wide_on() {
+     static const int env = [] { const char* v = std::getenv("STRATA_DEQUANT_WIDE"); return v != nullptr && v[0] != '\0' ? (std::atoi(v) != 0 ? 1 : 0) : -1; }();
+     if (g_dequant_wide >= 0) return g_dequant_wide != 0;
+     if (env >= 0) return env != 0;
++#if defined(STRATA_HIP_GFX906)
++    return true;   // a 8192 x 2048 IQ4_XS weight took 1.25 ms on the per-group kernel, ten times a Q4_K one
++#endif
+     // 0 unknown, 1 no, 2 yes: sm_61 (measured on a Tesla P40), sm_86 (RTX 3060 / A4000, 0.1.45: short-prompt TTFT -12..-17%,
+     // bitwise) and sm_80 (CMP 170HX: a 3,259-token prompt 857 -> 792 ms of GPU time, prompts +4-7%, bitwise)
+     static int per_dev[64];
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index a65aa51e2..27c5fdeec 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -1529,9 +1529,9 @@ bool Gemm::gfx906_prep(const uint16_t* X, bool x_bf16, int type, const void* W,
+     if (wq == nullptr) wq = (int8_t*) g906_buf_;
+     float* sw = (float*) (wq + wb);
+     if (fill) {
+-        if (type < 0) bf16_to_f16_rows<<<1024, 256, 0, (cudaStream_t) stream_>>>((const uint16_t*) W, (__half*) scratch_, N * K);
+-        else strata::kernels::dequant_f16(type, W, 0, N, K, scratch_, stream_);
+-        gfx906_gemm::check(gfx906_gemm::quantize<0>(scratch_, (int) N, (int) K, wq, sw, st), "gfx906 int8 weight");
++        if (type >= 0) strata::kernels::dequant_f16(type, W, 0, N, K, scratch_, stream_);
++        gfx906_gemm::check(type < 0 ? gfx906_gemm::quantize_rows<true>((const uint16_t*) W, (int) N, (int) K, wq, sw, st)
++                                    : gfx906_gemm::quantize_rows<false>(scratch_, (int) N, (int) K, wq, sw, st), "gfx906 int8 weight");
+     }
+     int8_t* xq = all_x ? (int8_t*) g906_xk_ : (int8_t*) g906_buf_ + wtmp;
+     const int64_t step = all_x ? T8 : slice;
+-- 
+2.53.0
+

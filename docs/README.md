@@ -27,7 +27,7 @@ Read in this order for the full story; each report states its method, repetition
 - [Phase 7](report-phase7-gfx906.md): real decode profile with the fixed rocprofiler-sdk (GPU busy 84 %, per-stage shares), speculation sweep, MTP drafter experiments.
 - [DeepSeek V4.1 Flash on a Radeon VII](report-dsv41-gfx906.md): baselines, where the time goes, int8 prompt sets (+36-42 % prompt speed).
 - [Phase 8](report-phase8-gfx906.md): a configure-order bug that made from-scratch builds slower (fixed by 0034), W8A8 at two waves per SIMD, Flash-Next short prompts (patches 0034-0037).
-- [Phase 11](report-phase11-gfx906.md): Qwen4 IQ2_S prompts 1848 -> 2336 tok/s at 16K (patches 0052-0054).
+- [Phase 11](report-phase11-gfx906.md): Qwen4 prompts at 16K 1848 -> 2425 tok/s on IQ2_S and 1719 -> 2344 on UD-IQ4_XS (patches 0052-0058).
 - [Phase 10](report-phase10-gfx906.md): 64-token verify windows; file edits on Qwen4 IQ2_S at twice the speed (patches 0046-0050).
 - [Phase 9](report-phase9-gfx906.md): prompt scheduling, copies and GDN (patches 0038-0045); Flash-Next prompts pass a single RTX 3060 at 4K and 32K.
 - [Project Maya on a Radeon VII](report-maya-gfx906.md): DeepSeek-V4.1-Flash-1214 with DSpark, 13 tok/s as shipped, 18-20 with four more switches, and faster than strata-dsv41 in a normal session.
