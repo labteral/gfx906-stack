@@ -26,13 +26,37 @@ Same model files, settings and benchmark. The hosts differ, and the published ru
 DS4_STREAM_WIN=1 DS4_LAND=1 DS4_STREAM_ZC=1 DS4_IQ1S_ROWS=1
 ```
 
-The first three stream experts from RAM over PCIe during draft windows and keep them in VRAM; the fourth turns on Maya's own AVX2 rows for 1-bit experts, which the same default switches off on AMD. The two effects have not been separated yet. Maya's changelog says the path was measured on one NVIDIA card only; no fault on discrete AMD cards is described there. Answers were read and are coherent; greedy text matches the default path for 66-162 tokens and then diverges.
+The first three stream experts from RAM over PCIe during draft windows and keep them in VRAM; the fourth turns on Maya's own AVX2 rows for 1-bit experts, which the same default switches off on AMD. Maya's changelog says the path was measured on one NVIDIA card only; no fault on discrete AMD cards is described there. Answers were read and are coherent.
+
+Effect of each switch: Maya-XS, Maya's benchmark session, three starts of three 256-token answers each, medians of the nine answers, host quiet:
+
+| Setting | Decode, tok/s, median (range) |
+|---|---:|
+| No drafter | 14.4 (5.5-16.7) |
+| DSpark, as shipped | 12.2 (7.2-14.9) |
+| DSpark + `DS4_IQ1S_ROWS=1` only | 16.6 (15.1-18.3) |
+| DSpark + the three path switches only | 17.5 (14.1-19.3) |
+| DSpark + all four | 18.2 (15.9-20.3) |
+| DSpark + all four + `MAYA_DS4_EXPERT_MMQ=1` | 19.9 (16.0-21.1); second batch 18.6 (12.6-21.6) |
+
+As shipped, the drafter makes this card slower than no drafter. Speeds vary a lot between starts, for a reason not found; `HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0`, which stops the stalls of `strata-dsv41`, does not help here (17.1, range 10.2-21.9).
 
 # Prompts
 
-Prompts are far from the published figures. `MAYA_DS4_EXPERT_MMQ=1` (Maya's int8 expert path, off by default) gave 118 / 216 tok/s at 2K / 8K in an indicative run, and with `DS4_PLACE_UNIFORM=1` 124 / 225. Their effect on quality and on decode speed is not measured yet.
+`MAYA_DS4_EXPERT_MMQ=1`, Maya's int8 expert path, is off by default. It reads 2K / 8K prompts at 118 / 208 tok/s instead of 88 / 145 (medians of nine). Perplexity over 8190 tokens is 9.445 with it and 9.474 without. `DS4_PLACE_UNIFORM=1` adds nothing (117 / 199) and lowers decode. The published RTX 5070 figures, 459 / 1094, remain far away: this card has no tensor cores and half the PCIe bandwidth.
+
+# Against strata-dsv41 on the same file
+
+Mix-128G quantization of the same checkpoint, no drafter, 16K context, Maya's benchmark session (a 2K prompt first, then three questions of 256 tokens, then prompts), three starts each:
+
+| Tokens per second, median (range) | strata-dsv41, patches 0001-0008 | Maya, switches above |
+|---|---:|---:|
+| Decode | 12.8 (12.5-13.4) | **16.5** (16.2-17.4) |
+| Prompt, 2K | 114 (102-126) | 119 (116-120) |
+| Prompt, 8K | 210 (183-211) | 200 (192-215) |
+
+Maya is about 29 % faster at decode in this session. `strata-dsv41` reaches 15.0-15.8 on the same questions when no long prompt came before: the prompt leaves its VRAM expert cache fitted to that prompt. A fix is being measured.
 
 # Not verified
 
-- Perplexity of the int8 prompt path; the separate effect of the path and of the CPU rows.
-- A comparison with `strata-dsv41` on the same model file (queued).
+- Other DeepSeek quantizations, more than one card, several conversations.

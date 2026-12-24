@@ -244,14 +244,14 @@ HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0
 | + `HSA_USERPTR_FOR_PAGED_MEM=0` | 16.8 (16.4-17.2) | 80-181 ms | 1.9-9.6 s |
 | + `HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0` | **17.2 (17.1-17.4)** | 75-98 ms | 0.0-0.0 s |
 
-**17.2 tok/s** is the stable figure for this one benchmark text, not for every text: in a first comparison through the server protocol, three ordinary questions gave 12.5-13.4 tok/s with this engine and 16.5-17.4 with Project Maya on the same model file (preliminary, being explained). Patch 0008 sets both variables inside the engine; the engine built with it gave 17.5 tok/s in three of three runs (12.3, 12.4 and 10.8 without patches 0003-0008 in the same batch) and no eviction. After a 30K-token prompt decode is 13.8 tok/s instead of 9.3 (three pairs), and the prompt runs at the same speed (235 tok/s). Runs on a quiet host, stock clocks; data: `docs/data/dsv41-1214-evictions-2026-12-24.tsv`.
+**17.2 tok/s** is the stable figure for this one benchmark text in a fresh process. Ordinary questions give 15.0-15.8, and 12.5-13.4 after a long prompt, because the VRAM expert cache stays fitted to that prompt (a fix is being measured). In that last case Project Maya is faster on the same file: 16.5 tok/s. Patch 0008 sets both variables inside the engine; the engine built with it gave 17.5 tok/s in three of three runs (12.3, 12.4 and 10.8 without patches 0003-0008 in the same batch) and no eviction. After a 30K-token prompt decode is 13.8 tok/s instead of 9.3 (three pairs), and the prompt runs at the same speed (235 tok/s). Runs on a quiet host, stock clocks; data: `docs/data/dsv41-1214-evictions-2026-12-24.tsv`.
 
 The generated tokens are identical and perplexity is unchanged. The copies use the spare RAM (about 44 GB here) and give it back when a prompt needs it. These speeds were measured before the final fix to that memory handling, which was then tested for memory and quality, not for decode speed. After a 30K prompt, decode went from 8.4 to 13.5 tok/s in a single pair of runs. Details: `docs/report-dsv41-cpu-lane.md`.
 
 - The int8 prompt sets add 35 % at 4K and 44 % at 30K. Overdrive shows no gain at 30K, and the 4K runs are too scattered to quote one.
 - Quality of the int8 path: perplexity 9.75 against 9.81, top-1 agreement inside the FP32 path's own run-to-run noise.
 
-Another engine, Project Maya, runs this checkpoint on gfx906 without patches. With its own Maya-XS quantization and the DSpark drafter it decodes at 12.8-13.1 tok/s as shipped and 17.4-20.5 with a path it enables only on NVIDIA by default; the published run with the same settings on an RTX 5070 gives 32.0. Switches and details: `docs/report-maya-gfx906.md`.
+Another engine, Project Maya, runs this checkpoint on gfx906 without patches. With its own Maya-XS quantization and the DSpark drafter it decodes at about 13 tok/s as shipped and 18-20 with switches it leaves off on AMD; the published run with the same benchmark on an RTX 5070 gives 32.0. Switches and details: `docs/report-maya-gfx906.md`.
 
 Raw data: `docs/data/dsv41-1214-table-2026-12-22.tsv`; analysis: `docs/report-dsv41-gfx906.md`.
 
