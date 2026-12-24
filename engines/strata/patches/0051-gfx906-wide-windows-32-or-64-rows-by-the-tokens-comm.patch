@@ -1,0 +1,195 @@
+From 2ccbbe1bf987e093810cb5b554f7ffd9a4373a9f Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Thu, 24 Dec 2026 03:25:46 +0000
+Subject: [PATCH] gfx906 wide windows: 32 or 64 rows by the tokens committed
+ per ms, not by one cold window (STRATA_LOOKUP_WIDE_RATE=0 for the old rule)
+
+The first 64-row window of a server runs on cold experts (UD-IQ4_XS: 157-165 ms against 120-133 later, although the start-up warm-up has
+already captured it).  With that one sample and a geometric estimate of the acceptance, most server starts then took 32 rows for the rest of
+the run.
+
+DraftPolicy::wide_pick, only for lookup windows past 16 rows and only where the hold limits are set (wide gfx906 builds): the first sample of a
+size is dropped, the widest size is tried until it has 3 more, then the size with the most measured tokens per ms is taken; a narrower size is
+measured when the widest commits less than 70 % of its rows, must win by 5 %, and a size not used for 48 wide windows is measured again.
+Fixed cost tables (--draft-costs) are not affected.
+
+Radeon VII, tok/s, medians of 3 interleaved server starts, 512 tokens, greedy, before -> after:
+  UD-IQ4_XS  code edits 288.4 -> 348.3 and 366.1 -> 409.0, JSON edit 245.3 -> 319.1, quotation 403.9 -> 434.5; same texts in all 6 runs
+             20 whole-file edits (one run) 365.2 -> 365.4, 17 of 20 files identical (this mode is not deterministic; 17 of 20 against each
+             of three 8-row runs too)
+  IQ2_S      copying prompts +0.0 to +0.6 %, 8 fresh prompts -0.1 to +0.1 %, same texts in all 6 runs; 20 whole-file edits 438.8 -> 438.1,
+             20 of 20 identical
+Fresh prompts never opened a window past 16 rows.  In a simulation, copies cut every ~40 tokens lose about 3 % against the old rule.
+draft_policy_test: 7 new checks.
+---
+ engine/include/strata/spec/draft_policy.hpp | 13 ++++++
+ engine/src/spec/draft_policy.cpp            | 47 ++++++++++++++++++++-
+ engine/src/spec/draft_policy_test.cpp       | 42 ++++++++++++++++++
+ 3 files changed, 101 insertions(+), 1 deletion(-)
+
+diff --git a/engine/include/strata/spec/draft_policy.hpp b/engine/include/strata/spec/draft_policy.hpp
+index e1dc2c839..c941ef2a9 100644
+--- a/engine/include/strata/spec/draft_policy.hpp
++++ b/engine/include/strata/spec/draft_policy.hpp
+@@ -321,6 +321,15 @@ public:
+     /// STRATA_LOOKUP_HOLD=m16,mfull wins over it (0 = no limit).
+     static void set_hold_default(int m16, int mfull);
+     static int hold_rows(int match);       // the widest lookup window for a match of that length
++    /// Which window past 16 rows a copy that has held (a match of `mfull` tokens) takes: the size with the most tokens COMMITTED per ms, both
++    /// measured.  The geometric estimate of choose() prices a long window below what a copy accepts, and the first window of a size runs on
++    /// cold experts (157 ms against 120-128 at 64 rows, UD-IQ4_XS): one such sample kept 64 rows out for the rest of the run.  So the
++    /// first sample of a size is dropped, the widest size is tried until it has kWideN more, a narrower one is measured only when the widest
++    /// commits less than kWideFull of its rows and must beat it by kWideEdge, and a size not run for kWideRetry wide windows is measured again.
++    /// 0: no opinion (choose() decides as before).  Only where set_hold_default has set a limit; STRATA_LOOKUP_WIDE_RATE=0: off.
++    int wide_pick(int t_full, double q, double base) const;
++    static constexpr int kWideN = 3, kWideRetry = 48;
++    static constexpr double kWideFull = 0.7, kWideEdge = 1.05;
+     void disable(int t);                   // drop one size (its window graph did not fit)
+     bool allowed(int t) const {
+         if (t < 1 || t > max_t_) return false;
+@@ -365,6 +374,10 @@ private:
+     std::array<double, kBuckets> ok_{}, bad_{};            // lookup drafts accepted / windows cut short, decayed
+     std::array<double, kBuckets> cok_{}, cbad_{};          // chained lookup drafts, the same (reached rounds only)
+     double rounds_ = 0;                                    // rounds observed so far
++    struct WideStat { double ms = 0.0, tok = 0.0; int tries = 0, n = 0; int64_t last = 0; };   // windows past 16 rows: running means, runs, samples kept
++    std::array<WideStat, kMaxT + 1> wide_{};
++    int64_t wide_rounds_ = 0;
++    bool wide_observe(int t, int accepted, double ms);     // false: a size's first (cold) sample, no cost is learned from it
+     bool robust_ = false;
+     bool fixed_ = false;                                   // set_fixed_costs: no round time changes a cost
+     bool learning_ = false;                                // set_learning: round times also go to learner_
+diff --git a/engine/src/spec/draft_policy.cpp b/engine/src/spec/draft_policy.cpp
+index 283a912f0..cd4d06198 100644
+--- a/engine/src/spec/draft_policy.cpp
++++ b/engine/src/spec/draft_policy.cpp
+@@ -606,6 +606,44 @@ int DraftPolicy::hold_rows(int match) {
+     return match < a ? 8 : match < b ? 16 : kMaxT;
+ }
+ 
++namespace {
++bool wide_rate_on() {
++    static const bool on = [] { const char* v = std::getenv("STRATA_LOOKUP_WIDE_RATE"); return v == nullptr || v[0] != '0'; }();
++    return on && g_hold_full > 0;
++}
++}  // namespace
++
++bool DraftPolicy::wide_observe(int t, int accepted, double ms) {
++    if (t <= 16 || !wide_rate_on()) return true;
++    WideStat& w = wide_[(size_t) t];
++    if (w.tries > 0 && wide_rounds_ - w.last >= kWideRetry) { w.tries = 1; w.n = 0; }   // a retry measures the size again: the text may have changed
++    w.last = ++wide_rounds_;
++    if (w.tries++ == 0) return false;
++    if (ms <= 0.0) return true;            // no time (observe_committed): the attempt counts, the means stay
++    const double a = std::max(1.0 / 48.0, 1.0 / (double) ++w.n);
++    w.ms += a * (ms - w.ms);
++    w.tok += a * (accepted + 1.0 - w.tok);
++    return true;
++}
++
++int DraftPolicy::wide_pick(int t_full, double q, double base) const {
++    if (fixed_ || t_full <= 16 || !wide_rate_on()) return 0;
++    const bool sure = q >= 0.85;           // a copy that keeps failing is not explored
++    auto due = [&](const WideStat& w) { return w.tries <= kWideN || wide_rounds_ - w.last >= kWideRetry; };
++    const WideStat& f = wide_[(size_t) t_full];
++    if (sure && due(f)) return t_full;
++    if (f.n < kWideN) return 0;
++    int best_t = t_full;
++    double best = f.tok / f.ms;
++    for (int t = t_full - 1; t > 16; --t) {
++        if (!allowed(t)) continue;
++        const WideStat& w = wide_[(size_t) t];
++        if (sure && f.tok < kWideFull * t_full && due(w)) return t;
++        if (w.n >= kWideN && w.tok / w.ms > best * kWideEdge) { best = w.tok / w.ms; best_t = t; }
++    }
++    return best > base * (1.0 + margin_) ? best_t : 0;
++}
++
+ DraftPolicy::Pick DraftPolicy::choose(int t_mtp, int lookup_k, int match, int pad_cap) const {
+     Pick p;
+     p.t = std::clamp(t_mtp, 1, max_t_);
+@@ -622,6 +660,11 @@ DraftPolicy::Pick DraftPolicy::choose(int t_mtp, int lookup_k, int match, int pa
+     }
+     const double base = mtp_tokens(p.t) / cost_ms(p.t);
+     const double q = lookup_rate(match);
++    if (const int tw = wide_pick(fit(std::min(lookup_k, max_t_ - 1) + 1), q, base); tw > 0) {
++        p.lookup = true;
++        p.t = tw;
++        return p;
++    }
+     double e = 1.0, qi = 1.0, best = 0.0;
+     int best_t = 0;
+     for (int k = 1; k <= std::min(lookup_k, max_t_ - 1); ++k) {
+@@ -702,7 +745,8 @@ void DraftPolicy::observe(bool lookup, int t, int accepted, int match, double ro
+     t = std::clamp(t, 1, kMaxT);
+     if (learning_ && round_ms > 0) learner_.add(bk_, t, round_ms, busy_age_);
+     if (calib_on_ && round_ms > 0) calib_add(bk_, t, round_ms, busy_age_);
+-    if (round_ms > 0 && !fixed_) {
++    const bool warm = !lookup || wide_observe(t, accepted, round_ms);
++    if (round_ms > 0 && !fixed_ && warm) {
+         round_ms = clamp_sample(t, round_ms);
+         const double alpha = robust_ ? std::max(kCostAlpha, 1.0 / (cost_n_[bk_][t] + 1.0)) : kCostAlpha;   // a running mean for the first samples
+         cost_[bk_][t] = cost_n_[bk_][t] > 0 ? (1.0 - alpha) * cost_[bk_][t] + alpha * round_ms : round_ms;
+@@ -945,6 +989,7 @@ void DraftPolicy::observe_committed(bool lookup, int t, int accepted, int match)
+     t = std::clamp(t, 1, kMaxT);
+     rounds_ += 1.0;
+     if (lookup) {
++        (void) wide_observe(t, accepted, 0.0);
+         tried_[bk_][t] += 1.0;
+         last_[bk_][t] = rounds_;   // tried now: not stale within this generation
+         const int b = bucket(match);
+diff --git a/engine/src/spec/draft_policy_test.cpp b/engine/src/spec/draft_policy_test.cpp
+index 362bad188..118e3159c 100644
+--- a/engine/src/spec/draft_policy_test.cpp
++++ b/engine/src/spec/draft_policy_test.cpp
+@@ -952,6 +952,48 @@ int main() {
+         std::error_code ec;
+         fs::remove_all(dir, ec);
+     }
++    {   // windows past 16 rows: tokens committed per ms, not one cold sample (Radeon VII, UD-IQ4_XS: 64 rows 157 ms cold, 122 warm; 32 rows 70)
++        DraftPolicy::set_hold_default(12, 32);
++        auto ms = [](int t) { return t == 64 ? 122.0 : t == 32 ? 70.0 : t == 16 ? 47.0 : t == 8 ? 37.0 : 22.0; };
++        auto fresh = [&] {
++            DraftPolicy p(64);
++            p.set_sizes(0x1ull << 1 | 1ull << 2 | 1ull << 3 | 1ull << 4 | 1ull << 8 | 1ull << 16 | 1ull << 32, 1ull);
++            for (int i = 0; i < 20; ++i) p.observe(false, 4, 2, 0, ms(4));
++            for (int i = 0; i < 3; ++i) p.observe(true, 16, 15, 20, ms(16));
++            return p;
++        };
++        auto run = [&](DraftPolicy& p, int rounds, int copy) {   // a copy that holds for `copy` more tokens at each window; returns the windows of 64 / 32 rows
++            std::pair<int, int> n{0, 0};
++            for (int i = 0; i < rounds; ++i) {
++                const DraftPolicy::Pick k = p.choose(4, 63, 64);
++                n.first += k.t == 64; n.second += k.t == 32;
++                p.observe(k.lookup, k.t, std::min(k.t - 1, copy), 64, ms(k.t));
++            }
++            return n;
++        };
++        DraftPolicy a = fresh();
++        check(a.choose(4, 63, 64).t == 64, "wide: a held copy starts at the widest size");
++        a.observe(true, 64, 40, 64, 157.0);
++        a.observe(true, 16, 15, 14, 70.0);   // the rounds after it, as traced
++        a.observe(true, 16, 15, 29, 54.0);
++        const auto na = run(a, 40, 63);
++        check(na.first == 40, "wide: one cold sample does not push a full copy to 32 rows");
++        DraftPolicy b = fresh();
++        b.observe(true, 64, 63, 64, 157.0);
++        const auto nb = run(b, 60, 31);
++        check(nb.second >= 50 && nb.first >= 4, "wide: copies of 31 tokens settle on 32 rows, 64 is still retried");
++        (void) run(b, 80, 63);
++        check(b.choose(4, 63, 64).t == 64, "wide: 64 rows come back when the copies get longer");
++        DraftPolicy c = fresh();
++        for (int i = 0; i < 12; ++i) { const DraftPolicy::Pick k = c.choose(4, 63, 64); c.observe(k.lookup, k.t, k.lookup ? 1 : 2, 64, ms(k.t)); }
++        check(c.choose(4, 63, 64).t < 64, "wide: copies that keep failing leave the widest size");
++        check(fresh().choose(4, 63, 20).t <= 16 && fresh().choose(4, 63, 5).t <= 8, "wide: short matches keep their limits");
++        DraftPolicy::set_hold_default(0, 0);
++        DraftPolicy d(64);
++        for (int i = 0; i < 20; ++i) d.observe(false, 4, 2, 0, ms(4));
++        d.observe(true, 64, 40, 64, 157.0);
++        check(std::fabs(d.cost_ms(64) - 157.0) < 1e-9, "wide: without the hold limits every sample is learned as before");
++    }
+     std::printf(g_fail ? "FAIL\n" : "PASS\n");
+     return g_fail ? 1 : 0;
+ }
+-- 
+2.53.0
+

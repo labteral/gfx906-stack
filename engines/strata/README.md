@@ -52,8 +52,9 @@ Base: the commit in `UPSTREAM` (Niko1221/Strata v0.2.31, engine 0.1.80). Apply w
 | 0048 | Wide windows: router and BF16 projections on tiles | router 10.0 -> 2.0 ms | no | `STRATA_GFX906_WIDE_ROUTER=0`, `STRATA_GFX906_WIDE_BF16=0` |
 | 0049 | A wide window opens only once a copy has held; prompts stay on narrow windows | new text keeps its exact output | - | `STRATA_LOOKUP_HOLD` |
 | 0050 | 64-row windows by default in the q4_lite build | enables 0046-0049 | - | `-DSTRATA_WINDOW_MAX_T=8` |
+| 0051 | 32 or 64 rows by accepted tokens per ms, not by one cold window | short edits on UD-IQ4_XS +8 to +30 % | - | `STRATA_LOOKUP_WIDE_RATE=0` |
 
-Patches 0046-0050 are described in `docs/report-phase10-gfx906.md`; the idea and the engine plumbing of wide windows are upstream's (pull requests 8211 by Zachary Blasczyk and 8149 by RubenTorney).
+Patches 0046-0051 are described in `docs/report-phase10-gfx906.md`; the idea and the engine plumbing of wide windows are upstream's (pull requests 8211 by Zachary Blasczyk and 8149 by RubenTorney).
 
 Patches 0038-0045 are described in `docs/report-phase9-gfx906.md`.
 

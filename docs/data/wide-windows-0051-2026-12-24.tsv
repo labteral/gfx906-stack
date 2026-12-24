@@ -1,0 +1,49 @@
+model	prompt	engine	tok_s_median	tok_s_min	tok_s_max	text
+UD-IQ4_XS	code_cpp	0001-0050	288.4	287.8	289.1	identical
+UD-IQ4_XS	code_cpp	0001-0051	348.3	345.6	348.4	identical
+UD-IQ4_XS	code_py	0001-0050	366.1	360.1	378.3	identical
+UD-IQ4_XS	code_py	0001-0051	409.0	305.3	411.3	identical
+UD-IQ4_XS	json_edit	0001-0050	245.3	242.1	257.9	identical
+UD-IQ4_XS	json_edit	0001-0051	319.1	316.5	326.3	identical
+UD-IQ4_XS	quote	0001-0050	403.9	401.4	406.7	identical
+UD-IQ4_XS	quote	0001-0051	434.5	430.6	437.7	identical
+UD-IQ4_XS	essay	0001-0050	84.7	82.5	92.6	varies in both engines
+UD-IQ4_XS	essay	0001-0051	87.8	86.7	87.9	varies in both engines
+UD-IQ4_XS	code_lru	0001-0050	135.8	121.9	136.4	varies in both engines
+UD-IQ4_XS	code_lru	0001-0051	134.7	134.3	135.6	varies in both engines
+UD-IQ4_XS	es_carta	0001-0050	78.0	71.3	78.6	varies in both engines
+UD-IQ4_XS	es_carta	0001-0051	84.2	79.9	84.3	varies in both engines
+UD-IQ4_XS	explain	0001-0050	122.3	121.2	129.2	varies in both engines
+UD-IQ4_XS	explain	0001-0051	120.3	120.0	133.5	varies in both engines
+UD-IQ4_XS	math	0001-0050	137.3	135.0	138.7	varies in both engines
+UD-IQ4_XS	math	0001-0051	135.6	121.9	136.9	varies in both engines
+UD-IQ4_XS	cpp_parser	0001-0050	137.5	136.6	140.3	varies in both engines
+UD-IQ4_XS	cpp_parser	0001-0051	139.6	136.8	140.9	varies in both engines
+UD-IQ4_XS	story	0001-0050	82.9	79.7	83.2	varies in both engines
+UD-IQ4_XS	story	0001-0051	80.3	79.5	84.5	varies in both engines
+UD-IQ4_XS	compare	0001-0050	100.1	97.1	109.3	varies in both engines
+UD-IQ4_XS	compare	0001-0051	103.5	100.6	105.3	varies in both engines
+IQ2_S	code_cpp	0001-0050	480.3	479.5	480.5	identical
+IQ2_S	code_cpp	0001-0051	480.5	480.3	481.2	identical
+IQ2_S	code_py	0001-0050	529.5	529.3	530.7	identical
+IQ2_S	code_py	0001-0051	530.2	529.5	531.1	identical
+IQ2_S	json_edit	0001-0050	423.8	422.6	425.4	identical
+IQ2_S	json_edit	0001-0051	426.2	426.0	426.3	identical
+IQ2_S	quote	0001-0050	543.3	542.1	543.4	identical
+IQ2_S	quote	0001-0051	543.3	542.6	543.3	identical
+IQ2_S	essay	0001-0050	93.2	93.2	93.4	identical
+IQ2_S	essay	0001-0051	93.2	93.2	93.3	identical
+IQ2_S	code_lru	0001-0050	169.0	168.9	169.1	identical
+IQ2_S	code_lru	0001-0051	168.8	168.5	169.1	identical
+IQ2_S	es_carta	0001-0050	82.2	82.1	82.4	identical
+IQ2_S	es_carta	0001-0051	82.3	82.1	82.3	identical
+IQ2_S	explain	0001-0050	149.0	149.0	149.1	identical
+IQ2_S	explain	0001-0051	149.0	149.0	149.4	identical
+IQ2_S	math	0001-0050	147.2	146.9	147.3	identical
+IQ2_S	math	0001-0051	147.2	146.9	147.3	identical
+IQ2_S	cpp_parser	0001-0050	144.8	144.7	144.9	identical
+IQ2_S	cpp_parser	0001-0051	144.8	144.8	145.1	identical
+IQ2_S	story	0001-0050	94.5	94.2	94.5	identical
+IQ2_S	story	0001-0051	94.4	94.4	94.6	identical
+IQ2_S	compare	0001-0050	119.2	119.1	119.2	identical
+IQ2_S	compare	0001-0051	119.1	119.0	119.3	identical

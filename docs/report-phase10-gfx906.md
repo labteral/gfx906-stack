@@ -57,6 +57,25 @@ The routed experts are now the largest stage (about 35 ms). An expert tile saved
 - The new kernels are not bitwise (another order of float sums, differences of about 1e-6 of the rms). Teacher-forced on an essay, the mean KL is 2.8e-2, against 3.8e-2 for another summation order of the old kernels and 5.5e-2 for changing the KV cache from int8 to Q4_0. On a code edit it is 2.6e-5 with every top-1 token equal.
 - Windows of up to 8 rows run the old kernels, and a wide window opens only after 12 (16 rows) or 32 (64 rows) matched tokens, so text that does not copy keeps its exact output.
 
+# Choosing between 32 and 64 rows (patch 0051)
+
+On UD-IQ4_XS the first 64-row window of an answer takes 157-163 ms instead of 120-138, and the policy judged the width by that one sample, so short edits stayed on 32 rows. Patch 0051 drops the first sample of each width, takes three more, and then compares accepted tokens per millisecond. Three interleaved rounds, medians in tok/s:
+
+| UD-IQ4_XS | 0001-0050 | 0001-0051 | Change |
+|---|---:|---:|---:|
+| C++ edit | 288 | 348 | +21 % |
+| Python edit | 366 | 409 | +12 % |
+| JSON edit | 245 | 319 | +30 % |
+| Quotation | 404 | 435 | +8 % |
+| 20 whole-file edits (one round) | 365 | 365 | 0 % |
+
+- The four texts are identical in all six runs. 17 of the 20 files are identical, in the range of this mode's own variation (15 to 17).
+- Whole files do not gain: they already used 64 rows. IQ2_S is unchanged: every text and all 20 files identical, speeds within 0.6 %.
+- One Python run fell to 305 tok/s because of a single 556 ms window; its cause is unknown.
+- In a simulation, copies cut about every 40 tokens lose about 3 % with the new rule. Not measured on the card.
+
+`STRATA_LOOKUP_WIDE_RATE=0` restores the old rule. Raw figures: `docs/data/wide-windows-0051-2026-12-24.tsv`.
+
 # Through the server
 
 UD-IQ4_XS with a production configuration (OpenAI API, 256K context, int8 KV, MTP `--spec 4 --spec-min-p 0.5`, pictures on), 2026-12-24, one server start per engine, stock clocks:
