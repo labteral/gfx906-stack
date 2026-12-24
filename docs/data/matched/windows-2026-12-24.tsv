@@ -1,0 +1,21 @@
+p2-r1	2026-12-23T09:36:48Z	2026-12-23T09:47:25Z	0.10	0.55	ok-steal
+p2-r2	2026-12-23T14:12:24Z	2026-12-23T14:22:43Z	0.03	0.49	ok-steal	OK n=13 max=0.0 mean=0.0	ran
+p2-r3	2026-12-23T14:22:48Z	2026-12-23T14:32:36Z	0.03	0.49	ok-steal	OK n=10 max=0.0 mean=0.0	ran
+p2x-full-r1	2026-12-24T02:07:55Z	2026-12-24T02:17:03Z	0.03	0.54	ok-steal	OK n=12 max=0.0 mean=0.0	ran
+p2x-full-r2	2026-12-24T02:17:08Z	2026-12-24T02:25:25Z	0.04	0.94	ok-steal	OK n=11 max=0.0 mean=0.0	ran
+p2x-full-r3	2026-12-24T03:03:01Z	2026-12-24T03:11:31Z	0.02	0.49	ok-steal	OK n=11 max=0.0 mean=0.0	ran
+p6q-df2-r1	2026-12-24T03:11:36Z	2026-12-24T03:14:07Z	0.02	0.35	ok-steal	OK n=3 max=0.0 mean=0.0	ran
+p6q-df2-r2	2026-12-24T03:14:12Z	2026-12-24T03:16:29Z	0.02	0.63	ok-steal	OK n=3 max=0.0 mean=0.0	ran
+p6q-df2-r3	2026-12-24T03:16:35Z	2026-12-24T03:18:53Z	0.03	0.31	ok-steal	OK n=3 max=0.0 mean=0.0	ran
+p6x-df2-r1	2026-12-24T03:18:58Z	2026-12-24T03:21:02Z	0.02	0.25	ok-steal	OK n=2 max=0.0 mean=0.0	ran
+p6x-mtp-r1	2026-12-24T03:21:07Z	2026-12-24T03:23:18Z	0.02	0.19	ok-steal	OK n=3 max=0.0 mean=0.0	ran
+p6x-df2-r2	2026-12-24T03:23:23Z	2026-12-24T03:25:27Z	0.03	0.50	ok-steal	OK n=3 max=0.0 mean=0.0	ran
+p6x-mtp-r2	2026-12-24T04:07:26Z	2026-12-24T04:09:46Z	0.03	0.31	ok-steal	OK n=3 max=0.0 mean=0.0	ran
+p6x-df2-r3	2026-12-24T04:09:51Z	2026-12-24T04:11:47Z	0.03	0.22	ok-steal	OK n=3 max=0.0 mean=0.0	ran
+p6x-mtp-r3	2026-12-24T04:11:52Z	2026-12-24T04:13:47Z	0.03	0.31	ok-steal	OK n=2 max=0.0 mean=0.0	ran
+p3-dflash2-r1	2026-12-24T04:13:52Z	2026-12-24T04:18:27Z	0.03	0.42	ok-steal	OK n=6 max=0.0 mean=0.0	ran
+p3-mtp-r3	2026-12-24T04:18:33Z	2026-12-24T04:22:39Z	0.04	0.40	ok-steal	OK n=6 max=0.0 mean=0.0	ran
+p3-dflash2-r2	2026-12-24T04:22:44Z	2026-12-24T04:26:35Z	0.03	0.22	ok-steal	OK n=5 max=0.0 mean=0.0	ran
+p3-mtp-r4	2026-12-24T04:26:40Z	2026-12-24T04:30:22Z	0.04	0.31	ok-steal	OK n=5 max=0.0 mean=0.0	ran
+p3-dflash2-r3	2026-12-24T05:30:47Z	2026-12-24T05:34:54Z	0.02	0.29	ok-steal	OK n=5 max=0.0 mean=0.0	ran
+p3-mtp-r5	2026-12-24T05:34:59Z	2026-12-24T05:38:30Z	0.01	0.16	ok-steal	OK n=5 max=0.0 mean=0.0	ran

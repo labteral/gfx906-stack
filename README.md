@@ -157,6 +157,27 @@ The RTX 3060 is clearly ahead at prompts. Decode is a tie: the RTX 3060 figure h
 
 Same source and host as above. The RTX 3060 used a learned expert profile, ours a uniform one; the Radeon VII holds 5877 experts in VRAM, the RTX 3060 3499. The draft length, prefill setting and file revision are not stated there; we assumed 6, `auto` and the revision of that date. Radeon figures: median and range of three server starts.
 
+### Against one RTX 3060 12 GB (Qwen4-35B-A3B GSQ-RCO IQ3_XXS, same quantization and benchmark suite)
+
+| Tokens per second | RTX 3060, DFlash2 | Radeon VII, DFlash2 | RTX 3060, MTP | Radeon VII, MTP |
+|---|---:|---:|---:|---:|
+| Chat decode | 112.5 | 101.3 (99.9-103.8) | 109.2 | 97.7 (97.2-101.3) |
+| Agent session decode | 118.1 | 102.6 (96.3-103.9) | 110.1 | 109.8 (105.7-110.0) |
+| Prompt, 4K tokens | 2431 | 1685 (1679-1692) | 2406 | 1717 (1698-1718) |
+| Prompt, 16K tokens | 2475 | 1837 (1829-1838) | 2433 | 1833 (1824-1836) |
+
+The RTX 3060 wins here: decode is 10-13 % faster there (a tie for agent sessions with MTP) and prompts are 1.33-1.44 times as fast. Its engine checked up to 64 tokens per pass; ours, with patches 0001-0045, 8 or 12. Same host and assumptions as above ([source](https://github.com/Niko1221/Strata/pull/8211#issuecomment-7470498538)); median and range of three server starts.
+
+### Against our own RTX 3090 24 GB (Qwen3.8-Flash-Next IQ3_S, same virtual machine and settings)
+
+| Tokens per second | RTX 3090 | Radeon VII | Radeon / RTX 3090 |
+|---|---:|---:|---:|
+| Decode, one request | 100.5 (97.2-102.3) | 39.5 (39.3-40.9) | 0.39x |
+| Prompt, 4K tokens | 939 (929-945) | 785 (776-817) | 0.84x |
+| Prompt, 32K tokens | 2619 (2596-2646) | 946 (944-947) | 0.36x |
+
+Same host, drafter file, expert profile, context and client. Different: the RTX 3090 ran Strata engine 0.1.59, ours is 0.1.80 with patches 0001-0045, and the hash of the model file used on the RTX 3090 could not be checked any more. Ten runs there, three server starts here.
+
 Raw figures and the settings read back from the engine logs: `docs/data/matched/`.
 
 ### Rule for comparisons with other cards
