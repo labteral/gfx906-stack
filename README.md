@@ -113,6 +113,21 @@ In two of the five runs of the new build the engine's start-up trial chose its s
 
 The RTX 3060 ran an engine from October (0.1.41), ours is 0.1.80 with this repository's patches, so this compares two published setups, not only two cards.
 
+### Against one RTX 3090 24 GB (Qwen3.8-Flash-Next UD-Q4_K_XL, same files and benchmark)
+
+| Tokens per second | RTX 3090 | Radeon VII | Radeon / RTX 3090 |
+|---|---:|---:|---:|
+| Decode, short prompt | 68.7 | 22.1 (21.8-22.4) | 0.32x |
+| Decode after 4K / 16K tokens | 65.5 / 64.8 | 20.6 / 20.7 | 0.31x / 0.32x |
+| Prompt, 4K tokens | 1384 | 431 (395-442) | 0.31x |
+| Prompt, 16K tokens | 2899 | 694 (660-699) | 0.24x |
+
+The RTX 3090 is about three times as fast here. The experts of this model take 72 GiB and the Radeon VII holds 8.4 GiB of them, so most of the work falls on the CPU, the RAM and PCIe 3.0.
+
+- Same: the published model files (checked by hash), engine arguments and `strata bench` protocol of the community run of 2026-11-20.
+- Different: host, engine version, and the RTX 3090 used a learned expert profile that was not published; ours is the stock one. The published 64 GiB RAM budget makes our engine read experts from disk again during prompts.
+- Radeon figures are the median and range of three server starts; another virtual machine used 2-3 host cores during the first one, which was not slower than the others.
+
 ### Against one RTX 3060 12 GB (Qwen4-35B-A3B GSQ-RCO IQ2_S, same quantization and benchmark suite)
 
 | Measure | RTX 3060 | Radeon VII | Difference |
