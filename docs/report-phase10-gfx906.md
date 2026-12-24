@@ -59,7 +59,7 @@ The routed experts are now the largest stage (about 35 ms). An expert tile saved
 
 # Choosing between 32 and 64 rows (patch 0051)
 
-On UD-IQ4_XS the first 64-row window of an answer takes 157-163 ms instead of 120-138, and the policy judged the width by that one sample, so short edits stayed on 32 rows. Patch 0051 drops the first sample of each width, takes three more, and then compares accepted tokens per millisecond. Three interleaved rounds, medians in tok/s:
+On UD-IQ4_XS the first 64-row window after a server start takes 157-165 ms, later ones about 120-133, and the policy judged the width by that one sample, so short edits stayed on 32 rows. Patch 0051 drops the first sample of each width, takes three more, and then compares accepted tokens per millisecond. Three interleaved rounds, medians in tok/s:
 
 | UD-IQ4_XS | 0001-0050 | 0001-0051 | Change |
 |---|---:|---:|---:|
