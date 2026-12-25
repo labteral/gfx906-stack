@@ -91,7 +91,7 @@ When an answer copies text from the prompt, the engine now checks up to 64 token
 | Letter in Spanish | 98 | 108 | +10 % |
 | **All eight** | 127.1 | **145.3** | **+14 %** |
 
-Qwen4 IQ2_S on the Radeon VII, tokens per second, medians of three rounds. Method and output checks: `docs/report-phase13-gfx906.md`.
+Qwen4 IQ2_S on the Radeon VII, tokens per second, medians of three rounds. Method and output checks: `docs/report-phase13-gfx906.md`. A test of whether the changed answers are as good, not only close, is still running.
 
 ### Several agents at once (patch 0067, off by default)
 

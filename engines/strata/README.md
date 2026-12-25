@@ -72,7 +72,7 @@ Base: the commit in `UPSTREAM` (Niko1221/Strata v0.2.31, engine 0.1.80). Apply w
 
 Patch 0067 is described in `docs/report-phase14-gfx906.md`.
 
-Patches 0064-0066 are described in `docs/report-phase13-gfx906.md`.
+Patches 0064-0066 are described in `docs/report-phase13-gfx906.md`. The messages of 0065 and 0066 say that only the order of the sums changes; that is wrong, see the correction in that report. Their effect on quality is being tested.
 
 Patches 0062-0063 are described in `docs/report-phase12-gfx906.md`.
 

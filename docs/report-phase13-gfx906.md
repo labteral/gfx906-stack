@@ -20,7 +20,7 @@ Radeon VII, stock clocks, Qwen4-35B-A3B GSQ-RCO IQ2_S (all experts in VRAM), ser
 | Letter in Spanish | 98 | 108 | +10 % |
 | **All eight** | 127.1 | **145.3** | **+14 %** |
 
-Each engine gives the same eight answers in all three rounds. The answers differ between the two engines, because the sums run in another order.
+Each engine gives the same eight answers in all three rounds. The answers differ between the two engines, because the arithmetic of the new kernels is not the same (see the correction below).
 
 # What changed
 
@@ -45,6 +45,15 @@ Patch 0064, KL (top-1 agreement), against the FP16 prompt kernels:
 |---|---:|---:|
 | Essay, 400 tokens | 0.045 (142 of 149) | 0.027 (148) |
 | Code, 397 tokens | 0.0015 (147 of 148) | 0.0003 (148) |
+
+# Correction (2026-12-25)
+
+The messages of patches 0065 and 0066 say that only the order of the sums changes. **That is wrong.** A review found two more differences:
+
+- The old kernels keep, for every block of 32 activations, the sum of the original values and use it for the minimum term of Q4_K and Q5_K weights. The new ones use the sum of the rounded values. This is another formula, not another order.
+- 0065 leaves out the clamp that protects that sum from overflowing in fp16. No overflow has been seen, but it is a defect.
+
+A version with the old formula and the clamp is in the test described under "Not verified". The code or the messages will be corrected according to its result.
 
 # What did not help
 
