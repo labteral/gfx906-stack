@@ -42,9 +42,16 @@ if d:
     print("```\n%s\n```\n" % "\n".join(d.splitlines()[-15:]))
 
 s = rd("rocm_smoke.txt")
-if s:
+smoke_rc = rd("smoke.rc").strip()
+if s or smoke_rc:
     k = kv(s)
     print("## ROCm smoke test (rocm_smoke)\n")
+    if smoke_rc and smoke_rc != "0":
+        print("**FAILED or incomplete (exit %s)** — see smoke-build.txt, rocminfo.txt and rocm_smoke.txt.\n" % smoke_rc)
+        for line in s.splitlines():
+            if line.startswith("FAIL "):
+                print("- `%s`" % line)
+        print()
     print("| metric | value |\n|---|---|")
     for key in ["gcnArchName", "hbm_copy_GBps", "hbm_triad_GBps", "d2d_memcpy_GBps", "h2d_pinned_GBps", "d2h_pinned_GBps",
                 "sgemm_4096_TFLOPS", "hgemm_4096_TFLOPS", "gemmex_f16f32_4096_TFLOPS", "smoke_failures"]:

@@ -10,7 +10,7 @@
 #   1. ROCm smoke: rocminfo + rocm_smoke (hipBLAS/rocBLAS SGEMM/HGEMM, HBM BW)
 #   2. build llama.cpp $LLAMA_REF (HIP gfx906 + Vulkan/RADV)   ci/build_llama.sh
 #   3. test-backend-ops -m test, ROCm0 and Vulkan0 vs CPU, chunked per op
-#   4. llama-bench: Llama-3.1-8B Q4_K_M; Qwen4-35B-A3B UD-Q4_K_XL with --n-cpu-moe
+#   4. llama-bench: Qwen4-35B-A3B UD-Q4_K_XL with --n-cpu-moe; optional LLAMA8B
 #   5. Strata: short Qwen4-35B-A3B UD-IQ4_XS bench (bench/ab_run.sh, STRATA_REPS runs)
 #      + a --deterministic --spec-follow --window-hashes run compared byte for byte
 #      with a stored reference (created on the first run, kept in $STRATA_REF)
@@ -32,7 +32,7 @@ CI_ROOT=${CI_ROOT:-$HOME/gfx906-ci}
 R=${NIGHTLY_R:-$CI_ROOT/$(date +%Y%m%d-%H%M)}; mkdir -p "$R"
 export WORK=${WORK:-$CI_ROOT/work} MODELS=${MODELS:-/models} CPUS=${CPUS:-16-29}
 THREADS=${THREADS:-14}; SKIP=" ${SKIP:-} "; CHUNK=${TBO_CHUNK:-10}
-LLAMA8B=${LLAMA8B:-Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf}
+LLAMA8B=${LLAMA8B:-}
 QWEN35=${QWEN35:-Qwen4-35B-A3B-UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf}
 QWEN_NCMOE=${QWEN_NCMOE:-"16 20 28 99"}   # --n-cpu-moe values tried in order; first that runs is kept (16 = most expert layers that fit in 16 GB at llama-bench defaults; 12 OOMs)
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$R/nightly.log"; }
@@ -58,12 +58,20 @@ log "results in $R"
 gpu_health.sh "$R/health-pre.txt"; log "health pre rc=$?"
 
 # ---- 1. ROCm smoke ----------------------------------------------------------------
+smoke_rc=0
 if ! skip smoke; then
-  [ -x "$HERE/bin/rocm_smoke" ] || { mkdir -p "$HERE/bin"; flock "${GFX906_CPU_LOCK:-/tmp/gfx906-cpu.lock}" nice -n 19 docker run --rm --cpuset-cpus="$CPUS" \
+  # Never run a cached binary from an older checkout or a failed build.
+  : > "$R/rocm_smoke.txt"
+  : > "$R/rocminfo.txt"
+  mkdir -p "$HERE/bin" && flock "${GFX906_CPU_LOCK:-/tmp/gfx906-cpu.lock}" nice -n 19 docker run --rm --cpuset-cpus="$CPUS" \
      -u "$(id -u):$(id -g)" -v "$SUP":/s --entrypoint hipcc "${ROCM_IMG:-mixa3607/rocm-gfx906:10.1-complete}" \
-     -O3 -w --offload-arch=gfx906 /s/ci/rocm_smoke.cpp -lhipblas -lrocblas -o /s/ci/bin/rocm_smoke; }
-  gpu-run -- bash -c "run_in.sh rocm rocminfo > $R/rocminfo.txt 2>&1; run_in.sh rocm /s/ci/bin/rocm_smoke > $R/rocm_smoke.txt 2>&1"
-  log "rocm smoke: $(grep -c '= PASS' $R/rocm_smoke.txt) pass, $(grep -c '= FAIL' $R/rocm_smoke.txt) fail"
+     -O3 -w --offload-arch=gfx906 /s/ci/rocm_smoke.cpp -lhipblas -lrocblas -o /s/ci/bin/rocm_smoke > "$R/smoke-build.txt" 2>&1 || smoke_rc=$?
+  if [ "$smoke_rc" = 0 ]; then
+    gpu-run -- bash -c 'run_in.sh rocm rocminfo > "$1/rocminfo.txt" 2>&1 && run_in.sh rocm /s/ci/bin/rocm_smoke > "$1/rocm_smoke.txt" 2>&1' _ "$R" || smoke_rc=$?
+    if [ "$smoke_rc" = 0 ] && ! grep -qx 'smoke_failures=0' "$R/rocm_smoke.txt"; then smoke_rc=1; fi
+  fi
+  echo "$smoke_rc" > "$R/smoke.rc"
+  log "rocm smoke: rc=$smoke_rc, $(grep -c '= PASS' "$R/rocm_smoke.txt") pass, $(grep -c '= FAIL' "$R/rocm_smoke.txt") fail"
 fi
 
 # ---- 2. build llama.cpp --------------------------------------------------------------
@@ -104,9 +112,11 @@ if ! skip bench; then
   for be in hip vulkan; do
     [ -x "$WORK/build-$be/bin/llama-bench" ] || continue
     dev=$(devname $be)
-    f=$R/bench-$be-llama8b.txt
-    gpu-run -- timeout 1800 run_in.sh $be "/w/build-$be/bin/llama-bench -m /models/$LLAMA8B -dev $dev -ngl 99 -fa 0,1 -p 512 -n 128 -r 3 -t $THREADS -o md 2>&1" > "$f" 2>&1
-    log "bench $be llama8b: $(bench_line $f)"
+    if [ -n "$LLAMA8B" ]; then
+      f=$R/bench-$be-llama8b.txt
+      gpu-run -- timeout 1800 run_in.sh $be "/w/build-$be/bin/llama-bench -m /models/$LLAMA8B -dev $dev -ngl 99 -fa 0,1 -p 512 -n 128 -r 3 -t $THREADS -o md 2>&1" > "$f" 2>&1
+      log "bench $be llama8b: $(bench_line "$f")"
+    fi
     [ -f "$MODELS/$QWEN35" ] || { log "qwen35 model missing"; continue; }
     for nc in $QWEN_NCMOE; do
       f=$R/bench-$be-qwen35-ncmoe$nc.txt
@@ -152,6 +162,7 @@ fi
 gpu_health.sh "$R/health-post.txt"; hrc=$?
 sudo -n journalctl -k -b --no-pager 2>/dev/null | tail -n +$((KLOG0 + 1)) | grep -iE 'amdgpu|kfd|drm' | grep -v 'hogged CPU' > "$R/klog-delta.txt"
 log "health post rc=$hrc, new amdgpu kernel lines: $(wc -l < $R/klog-delta.txt)"
-python3 "$HERE/summarize_ci.py" "$R" > "$R/SUMMARY.md"
+python3 "$HERE/summarize_ci.py" "$R" > "$R/SUMMARY.md" || exit 1
 ln -sfn "$R" "$CI_ROOT/latest"
 log "summary: $R/SUMMARY.md"
+exit "$smoke_rc"
