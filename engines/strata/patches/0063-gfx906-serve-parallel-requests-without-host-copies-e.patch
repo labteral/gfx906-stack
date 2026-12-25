@@ -1,0 +1,130 @@
+From 07be04edcdd1984049fc51fd0ba33a153ff2dc3d Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 25 Dec 2026 05:01:56 +0000
+Subject: [PATCH 63/63] gfx906 serve: parallel requests without host copies,
+ extra windows or late captures (same texts; each switch =0 turns one off)
+
+With 2 or more batch slots the engine now sets, unless the user did: STRATA_SLOT_COPY_DIRECT, STRATA_SLOT_COPY_BATCHSYNC,
+STRATA_SLOT_CKPT_KV_DIRECT (an admission copies the session to its slot inside VRAM, 100-140 ms through host memory before),
+STRATA_ADMIT_MERGE_FIRST and STRATA_SLOT_CKPT_MOVE with STRATA_CKPT_POOL (the last prompt tokens and the first token share a
+window, the checkpoint moves instead of being copied) and STRATA_BATCH_SIDE_MIXER (the GDN gates and the indexer run beside
+the projections). The window graph of every row count is captured at start (15 graphs, 0.57 s; STRATA_GFX906_BATCH_WARM=0).
+STRATA_SLOT_COPY_CHECK=1 reads both sessions back after a direct copy and compares them.
+
+This patch and the one before, built from scratch, against the series without them. Radeon VII, Qwen4-35B-A3B IQ2_S, 8K
+context, every prompt new (about 57 tokens), 300-token answers, three interleaved rounds, medians (totals and speeds
+within 1 % between rounds; 16 clients: after with --vram-reserve-mib 450):
+             total tok/s      all slots active   per client      time to first token, max
+  4 clients  144 -> 190       175 -> 223         40.5 -> 52.9    1.51 -> 0.98 s
+  8 clients  154 -> 217       191 -> 260         21.7 -> 30.3    3.19 -> 1.95 s
+ 16 clients  194 -> 322       262 -> 428         14.2 -> 23.6    6.85 -> 3.87 s
+STRATA_DETERMINISTIC=1, 8 clients, 200 tokens: 8 of 8 texts identical with the switches off and on.
+Slot copies compared byte for byte (running state and K/V, prompts of about 650 tokens): 24 of 24 equal.
+---
+ engine/include/strata/core/verify.hpp |  3 +++
+ engine/src/core/verify.cpp            | 14 +++++++++++
+ engine/src/program/generate.cpp       | 35 +++++++++++++++++++++++++++
+ 3 files changed, 52 insertions(+)
+
+diff --git a/engine/include/strata/core/verify.hpp b/engine/include/strata/core/verify.hpp
+index cde0e6a07..87f03d326 100644
+--- a/engine/include/strata/core/verify.hpp
++++ b/engine/include/strata/core/verify.hpp
+@@ -559,6 +559,9 @@ private:
+ #if defined(STRATA_HIP_GFX906)
+     // STRATA_GFX906_BATCH_ROWS (default on, =0 off): the per-slot steps of a one-row-per-slot batch window as one launch each
+     bool rows_tab_for(const int* rows, int S) const;
++public:
++    void warm_batch_graphs();   ///< capture the graph of every row count (after init_slots)
++private:
+     bool rows_tab_init();
+     bool rows_tab_stage(const int* rows, int S, std::string& err);
+     strata::kernels::G906Row* rows_tab_d_ = nullptr;   ///< device table, one entry per window row
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+index 49b7d18ae..21ec6e18c 100644
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -6369,6 +6369,20 @@ bool Verifier::rows_tab_init() {
+     std::memset(rows_tab_h_, 0, bytes);
+     return true;
+ }
++void Verifier::warm_batch_graphs() {
++    if (rows_tab_d_ == nullptr) return;
++    const OnDevice on_device(device_);
++    refresh_ar();
++    const Clock::time_point t0 = Clock::now();
++    int rows[strata::kernels::kVerifyMaxT], n = 0;
++    std::string err;
++    for (int S = (int) std::min<size_t>(slots_.size(), (size_t) std::min(max_t_, (int) strata::kernels::kVerifyMaxT)); S >= 2; --S, ++n) {
++        for (int t = 0; t < S; ++t) rows[t] = t;
++        if (!rows_tab_for(rows, S)) return;
++        if (!capture_batch(rows, S, 0, err)) { std::fprintf(stderr, "strata verify: batch graph of %d rows not captured at start: %s\n", S, err.c_str()); break; }
++    }
++    std::fprintf(stderr, "strata verify: %d batch window graphs captured at start in %.0f ms\n", n, ms_since(t0));
++}
+ bool Verifier::rows_tab_for(const int* rows, int S) const { return rows_tab_d_ != nullptr && S > 1 && batch_self_commits(rows, S); }
+ bool Verifier::rows_tab_stage(const int* rows, int S, std::string& err) {
+     // (the previous window has finished: run_slot_rows waits for it, so the pinned copy is free)
+diff --git a/engine/src/program/generate.cpp b/engine/src/program/generate.cpp
+index 1f820151a..e39fd1a45 100644
+--- a/engine/src/program/generate.cpp
++++ b/engine/src/program/generate.cpp
+@@ -4705,6 +4705,16 @@ int main(int argc, char** argv) {
+     // PARALLEL_STACK_ENV).  Each switch keeps =0 as its off switch and a value the user set is kept.  Before any engine code reads them.
+     strata::core::apply_parallel_defaults_cuda(true, o.batch);
+     strata::core::apply_gdn_defaults_cuda(true);   // STRATA_GDN_TC=1, STRATA_GDN_CONVL2=2 (owner yes 2026-11-07; was the launcher's GDN_STACK_CUDA)
++#endif
++#if defined(STRATA_HIP_GFX906)
++    // gfx906, 2 or more batch slots: the engine's own switches for parallel requests.  Each does the same work in another place (a value the user
++    // set is kept, =0 turns one off).  Radeon VII, Qwen4-35B-A3B IQ2_S, 16 clients: the slot copies stay in VRAM (100-140 ms an admission through
++    // host memory), an admission's last prompt tokens and first token share a window and its checkpoint moves instead of being copied (time to
++    // first token at most 5.1 -> 0.96 s), and the gates and the indexer run beside the projections (400 -> 428 tok/s with every slot active).
++    if (o.serve && o.batch >= 2)
++        for (const char* k : {"STRATA_SLOT_COPY_DIRECT", "STRATA_SLOT_COPY_BATCHSYNC", "STRATA_SLOT_CKPT_KV_DIRECT", "STRATA_ADMIT_MERGE_FIRST", "STRATA_SLOT_CKPT_MOVE",
++                              "STRATA_CKPT_POOL", "STRATA_BATCH_SIDE_MIXER"})
++            setenv(k, "1", 0);
+ #endif
+     if (!o.prefill_cap_warn.empty() && !o.prefill_cap_warn_skip)
+         std::fprintf(stderr, "strata: WARNING --prefill %s: prompt chunks of 8192 tokens or more crashed the engine "
+@@ -17862,6 +17872,12 @@ int main(int argc, char** argv) {
+             }
+         }
+         g_gpu_pause_idle.idle(gpu_pause_now());   // AMD on Linux: the gap before the first request starts here (the start-up's own pauses are not a "between")
++#if defined(STRATA_HIP_GFX906)
++        if (o.batch > 0 && !batch_mtp) {
++            static const bool warm = [] { const char* v = std::getenv("STRATA_GFX906_BATCH_WARM"); return v == nullptr || v[0] != '0'; }();
++            if (warm) ver.warm_batch_graphs();
++        }
++#endif
+         std::printf("READY %lld stop hold holdb\n", (long long) o.max_context);   // "stop": this engine honours STOP; "hold": GEN hold=N:ID; "holdb": the --batch slots end at the hold too (BDONE hold)
+         std::fflush(stdout);
+         std::string line;
+@@ -18518,6 +18534,25 @@ int main(int argc, char** argv) {
+ #endif
+             if (slot_copy_direct) {
+                 if (!direct_slot_copy(true, b, ids, e)) return false;
++                // STRATA_SLOT_COPY_CHECK=1 (diagnostic): read the running state and the K/V of both sessions back and compare the bytes
++                static const bool check = [] { const char* v = std::getenv("STRATA_SLOT_COPY_CHECK"); return v != nullptr && v[0] == '1'; }();
++                if (check) {
++                    strata::core::ConversationCheckpoint ca, cb;
++                    ca.ids = ids; cb.ids = ids;
++                    if (!strata::core::conversation_checkpoint_save(ca, ss, g, e) || !strata::core::conversation_checkpoint_save(cb, *bslot_ss[0][(size_t) b], g, e)) return false;
++                    bool same = ca.gdn == cb.gdn && ca.ple == cb.ple && ca.tails == cb.tails && ca.dead == cb.dead && ca.block_pos == cb.block_pos;
++                    size_t nb = ca.bytes();
++                    for (int64_t j = 0; j < ss.qsa_alloc; ++j) {
++                        strata::core::ConversationKv ka, kb;
++                        if (!strata::core::conversation_kv_save(ka, ss.qsa_states[ss.qsa_ord0 + j], g, upto, true, e) ||
++                            !strata::core::conversation_kv_save(kb, bslot_ss[0][(size_t) b]->qsa_states[ss.qsa_ord0 + j], g, upto, true, e) || cudaDeviceSynchronize() != cudaSuccess) return false;
++                        auto flat = [](auto& c) { std::vector<uint8_t> v(c.size()); c.visit(0, c.size(), [&](uint8_t* p, size_t n, size_t at) { std::memcpy(v.data() + at, p, n); return true; }); return v; };
++                        auto eq = [&](auto& p, auto& q) { return flat(p) == flat(q); };
++                        same = same && eq(ka.k, kb.k) && eq(ka.v, kb.v) && eq(ka.k_scale, kb.k_scale) && eq(ka.v_scale, kb.v_scale) && eq(ka.pooled, kb.pooled);
++                        nb += ka.bytes();
++                    }
++                    std::fprintf(stderr, "strata batch: slot copy check, slot %d, %lld tokens, %.1f MiB: %s\n", b, (long long) upto, (double) nb / 1048576.0, same ? "EQUAL" : "DIFFERENT");
++                }
+             } else
+             for (size_t k = 0; k < bslot_ss.size(); ++k) {
+                 strata::core::SessionState& from = k == 0 ? ss : stages[k - 1]->ss;
+-- 
+2.53.0
+

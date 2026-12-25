@@ -63,6 +63,10 @@ Base: the commit in `UPSTREAM` (Niko1221/Strata v0.2.31, engine 0.1.80). Apply w
 | 0059 | int8 rows padded by 256 bytes; the two-wave dense kernel for every shape | prompts +3-4 % on IQ2_S and UD-IQ4_XS | yes | `STRATA_GFX906_ROW_PAD=0` |
 | 0060 | One weight tile a block again in the experts' down product (takes back 0057) | IQ2_S 16K 6764 -> 6710 ms (bench) | yes | `STRATA_GFX906_W8_DOWN_TILES=2` |
 | 0061 | A 96-slot staging ring for Qwen4 when most experts are in VRAM | +0.3 to +2.5 % | yes | `STRATA_PREFILL_RING=384` |
+| 0062 | Batch slots: one launch per stage for all conversations | with 0063: 16 users 194 -> 322 tok/s in total | yes (deterministic texts) | `STRATA_GFX906_BATCH_ROWS=0` |
+| 0063 | Batch slots: faster admissions, copies on the card, parallel branches | see 0062 | yes (deterministic texts) | see the patch |
+
+Patches 0062-0063 are described in `docs/report-phase12-gfx906.md`.
 
 Patches 0052-0061 are described in `docs/report-phase11-gfx906.md`.
 

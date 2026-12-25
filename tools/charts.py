@@ -128,6 +128,14 @@ def charts():
                                    "Radeon VII, Qwen4-35B-A3B, stock clocks, tokens per second, 2026-12-23", g,
                                    ("Patches 0001-0045", "Patches 0001-0050"), (GREY, RED))
 
+    b = collections.defaultdict(list)
+    for r in rows("qwen4-iq2s-batch-2026-12-25.tsv")[1:]:
+        b[r[0], r[1]].append(float(r[3]))
+    yield "batch-users.svg", bars("Several conversations at once: total speed",
+                                  "Radeon VII, Qwen4-35B-A3B IQ2_S, stock clocks, tokens per second, new prompts, 2026-12-25",
+                                  [(f"{n} users", [statistics.median(b[n, e]) for e in ("0001-0061", "0001-0063")]) for n in ("4", "8", "16")],
+                                  ("Patches 0001-0061", "Patches 0001-0063"), (GREY, RED))
+
     ms = collections.OrderedDict()
     for chart, date, label, metric, v, _ in rows("milestones.tsv"):
         ms.setdefault(chart, collections.OrderedDict()).setdefault((label, date), {})[metric] = float(v)

@@ -1,0 +1,725 @@
+From c46d169bd26d843fa6b7210f8ef6f3c4a6f992ff Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 25 Dec 2026 05:01:56 +0000
+Subject: [PATCH 62/63] gfx906 batch windows: one launch per step over all
+ conversations, one graph per row count (bitwise; STRATA_GFX906_BATCH_ROWS=0)
+
+In a batch window the steps on a conversation own state (GDN convolution and recurrence, PLE history, indexer append,
+K/V append, block scores, attention) ran as one launch per row, each waiting for the one before, and the window graph
+was captured again for every set of active slots. Now each step is one launch: a row finds its slot through a table in
+VRAM that the host fills before the launch, so a graph depends on the number of rows only. The kernels run the one-row
+bodies. Resident INT8 K/V, one GPU, one row per slot; anything else keeps the old path.
+
+Radeon VII, Qwen4-35B-A3B IQ2_S, 8K context, ms per window: 4 clients 22.5 -> 18.8, 8 clients 41.5 -> 32.5, 16 clients
+63.5 -> 38.9 (the last with --vram-reserve-mib 450, which keeps every expert in VRAM; one or two bursts each).
+Per-conversation stages at 16 rows 18.3 -> 4.3 ms. Total tok/s for this patch and the next together: see the next.
+STRATA_DETERMINISTIC=1, 8 clients, 256 tokens: 8 of 8 texts identical with the switch off and on.
+---
+ engine/include/strata/core/verify.hpp         |  12 ++
+ engine/include/strata/kernels/gfx906_rows.hpp |  41 +++++++
+ engine/src/core/verify.cpp                    | 110 +++++++++++++++++-
+ engine/src/kernels/cuda/kv_q8.cu              |  44 +++++++
+ engine/src/kernels/cuda/native_ple_postops.cu |  41 +++++++
+ engine/src/kernels/cuda/native_qsa_indexer.cu |  32 +++++
+ engine/src/kernels/cuda/qsa_decode_attn.cu    |  29 +++++
+ engine/src/kernels/cuda/qsa_select.cu         |  22 ++++
+ engine/src/kernels/cuda/verify_kernels.cu     |  83 +++++++++++++
+ 9 files changed, 413 insertions(+), 1 deletion(-)
+ create mode 100644 engine/include/strata/kernels/gfx906_rows.hpp
+
+diff --git a/engine/include/strata/core/verify.hpp b/engine/include/strata/core/verify.hpp
+index a49960811..cde0e6a07 100644
+--- a/engine/include/strata/core/verify.hpp
++++ b/engine/include/strata/core/verify.hpp
+@@ -24,6 +24,7 @@
+ #include <array>
+ #include <cstdio>
+ 
++#include "strata/kernels/gfx906_rows.hpp"
+ #include "strata/core/expert_source.hpp"
+ #include "strata/core/flag_order.hpp"
+ #include "strata/core/layer.hpp"
+@@ -555,9 +556,20 @@ private:
+     std::map<std::vector<int>, cudaGraphExec_t> exec_bm_, commit_bm_;   ///< full row layout avoids slot-ID collisions
+     std::map<std::vector<int>, uint64_t> bm_used_;   ///< last use of each captured layout (LRU)
+     uint64_t bm_tick_ = 0;
++#if defined(STRATA_HIP_GFX906)
++    // STRATA_GFX906_BATCH_ROWS (default on, =0 off): the per-slot steps of a one-row-per-slot batch window as one launch each
++    bool rows_tab_for(const int* rows, int S) const;
++    bool rows_tab_init();
++    bool rows_tab_stage(const int* rows, int S, std::string& err);
++    strata::kernels::G906Row* rows_tab_d_ = nullptr;   ///< device table, one entry per window row
++    strata::kernels::G906Row* rows_tab_h_ = nullptr;   ///< pinned host copy of what the device holds
++#endif
+     size_t batch_graph_limit_ = 0;         ///< 0: keep every captured batch graph (0.1.39); N: LRU-evict beyond N layouts
+     int last_rows_[strata::kernels::kWindowMaxT] = {};                ///< the slots of the last batch window's rows
+     std::vector<int> bkey(const int* rows, int S, int hbase) const {   // #871: the doorbell variant has its own graphs
++#if defined(STRATA_HIP_GFX906)
++        if (rows_tab_for(rows, S)) return {hbase, -1 - S, ar_off_ ? 1 : 0};   // the rows' slots are data (gfx906_rows.hpp): one graph per row count
++#endif
+         std::vector<int> k = batch_key(rows, S, hbase);
+         k.push_back(ar_off_ ? 1 : 0);
+         return k;
+diff --git a/engine/include/strata/kernels/gfx906_rows.hpp b/engine/include/strata/kernels/gfx906_rows.hpp
+new file mode 100644
+index 000000000..e96542b60
+--- /dev/null
++++ b/engine/include/strata/kernels/gfx906_rows.hpp
+@@ -0,0 +1,41 @@
++// include/strata/kernels/gfx906_rows.hpp - batch windows on gfx906: every per-slot step of a window whose rows are each
++// another conversation's one token runs as ONE launch over all rows.  A row finds its conversation's state (GDN, PLE
++// history, indexer, K/V) through a table in device memory that the host fills before the launch, so a captured window
++// graph depends on the number of rows only, not on which slots they are.  Each kernel runs the one-row kernel's body per row.
++#pragma once
++#include "strata/kernels/qsa.hpp"
++#include "strata/kernels/rope_scaling.hpp"
++#include <cstdint>
++
++namespace strata::kernels {
++struct PleWeights;
++inline constexpr int kG906RowQsa = 16;   // QSA layers a row's entry holds (Qwen4-35B-A3B: 10)
++struct G906RowQsa {
++    float* tail; float* dead; float* pooled; int32_t* block_pos;
++    int8_t* k_q; int8_t* v_q; uint16_t* k_scale; uint16_t* v_scale; const int32_t* page_table;
++};
++struct G906Row {
++    float* gdn;          // the slot's GDN states and conv histories, all layers
++    float* ple_hist;
++    int64_t max_cells;
++    G906RowQsa q[kG906RowQsa];
++};
++/// gdn_conv_l2_multi(commit) for one token per row; the row's history is tab[row].gdn + off
++void g906_rows_conv_l2(const G906Row* tab, int64_t off, const float* qkv, const float* conv_w, float* h, int channels, int qk_heads,
++                       float eps, int T, void* stream);
++/// gdn_step_norm_multi keeping its one token, per row; the row's state is tab[row].gdn + off
++void g906_rows_gdn_step(const G906Row* tab, int64_t off, const float* h, int channels, const float* gate, const float* beta,
++                        const float* z, const float* gamma, float eps, float* y, int h_k, int h_v, int T, void* stream);
++void g906_rows_idx_append(const G906Row* tab, int qi, const float* raw, const int32_t* pos, int pos_stride, const float* gamma,
++                          float eps, const RopeScaling& scaling, int T, void* stream);
++void g906_rows_kv_append_q8(const G906Row* tab, int qi, const int32_t* step, int step_stride, const float* kcur, const float* vcur,
++                            int cur_stride, const QsaShapes& s, int T, void* stream);
++void g906_rows_scores(const G906Row* tab, int qi, const float* q_idx, const int32_t* steps, int64_t max_blocks, float* scores, int T,
++                      void* stream);
++/// the INT8 decode attention (qsa_decode_attn_batch's gfx906 kernel), row t over its own pools
++void g906_rows_attn(const G906Row* tab, int qi, const float* q, const int32_t* ids, const int32_t* steps, int64_t cap,
++                    const QsaShapes& s, float* scratch, float* attn, int T, void* stream);
++/// native_ple_postops_slot_batch without snapshots, row t's history from the table
++void g906_rows_ple(const G906Row* tab, float* key, float* hidden, const float* value, const PleWeights& w, float* query_norm,
++                   float* gated, float* gate, int T, void* stream);
++}  // namespace strata::kernels
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+index 00608ee1f..49b7d18ae 100644
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -891,6 +891,10 @@ Verifier::~Verifier() {
+     for (auto& kv : commit_bm_)
+         if (kv.second) cudaGraphExecDestroy(kv.second);
+     if (arena_b_) cudaFree(arena_b_);
++#if defined(STRATA_HIP_GFX906)
++    if (rows_tab_d_) cudaFree(rows_tab_d_);
++    if (rows_tab_h_) cudaFreeHost(rows_tab_h_);
++#endif
+     if (h_commitb_) cudaFreeHost(h_commitb_);
+     for (auto* m : {&save_bm_, &dcommit_bm_})
+         for (auto& kv : *m)
+@@ -2010,6 +2014,9 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+     const int hrow0 = batch_rec_ ? row_base_ : 0;   // a slot group's own hand-off rows
+     // STRATA_BATCH_SELF_COMMIT: the window keeps its rows (no commit graph, nothing to snapshot for one)
+     const bool keep_rows = batch_rec_ && batch_self_commits(brow_, T);
++#if defined(STRATA_HIP_GFX906)
++    const strata::kernels::G906Row* const rtab = batch_rec_ && rows_tab_for(brow_, T) ? rows_tab_d_ : nullptr;   // gfx906_rows.hpp
++#endif
+ 
+     // ---- the window's inputs, from mapped staging.  With branches the steps and positions (first read by the first
+     // layer's mixer) cross PCIe on side 1 beside the embedding and the first hyper-connection read.
+@@ -2213,7 +2220,11 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+                                   (ple_post_env || tree_rec_);
+ #else
+             const bool ple_post = (ple_batch_kv || (batched && (ple_native_postops_enabled() || tree_rec_))) &&
+-                                  (ple_post_env || tree_rec_) && (!batch_rec_ || (slot_runs && !keep_rows));
++                                  (ple_post_env || tree_rec_) && (!batch_rec_ || (slot_runs && !keep_rows)
++#if defined(STRATA_HIP_GFX906)
++                                                                                 || rtab != nullptr
++#endif
++                                                                                 );
+ #endif
+             if (tree_rec_ && !ple_post) {
+                 err = "verify: tree PLE requires BF16 or native key and BF16 value projections";
+@@ -2251,6 +2262,11 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+                                                       histories, ss.ple.w, qn, gated, pgate, n,
+                                                       keep_rows ? nullptr : hist_snap_ + (size_t) tb * HS, cs);
+ #else
++#if defined(STRATA_HIP_GFX906)
++                        if (rtab != nullptr)
++                            g906_rows_ple(rtab, pk_buf + (size_t) tb * HC * N, Rt(tb), pv_buf + (size_t) tb * N, ss.ple.w, qn, gated, pgate, n, cs);
++                        else
++#endif
+                         for (int t = tb; t < te;) {
+                             const int first = t;
+                             t = run_end(first, te, true);
+@@ -2482,6 +2498,12 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+                 if (!side_proj) mm(wqkv, qkv + (size_t) tb * C, (int) N, (int) C);   // with side_proj: above, first
+ #endif
+                 stamp(l, 2, grp);
++#if defined(STRATA_HIP_GFX906)
++                if (rtab != nullptr)
++                    g906_rows_conv_l2(rtab, (int64_t) (gi * gdn_floats + (uint64_t) g.ssm_state_size * g.ssm_v_heads * g.ssm_state_size), qkv,
++                                      (const float*) wc->data, hb, (int) C, (int) (2 * HK), EPS, T, cs);
++                else
++#endif
+ #if !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_HIP)
+                 if (batch_rec_ && g_batch_gdn_groups && te - tb <= (nv8211_batch_wide() ? (int) strata::kernels::kVerifyMaxT : 8)) {
+                     strata::kernels::GdnConvGroups cg;
+@@ -2584,6 +2606,12 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+                     }
+                 }
+                 bool gdn_q_done = false;
++#if defined(STRATA_HIP_GFX906)
++                if (rtab != nullptr)
++                    g906_rows_gdn_step(rtab, (int64_t) (gi * gdn_floats), hb, (int) C, gate, beta, z_, (const float*) wnm->data, EPS, y_,
++                                       (int) HK, (int) HV, T, cs);
++                else
++#endif
+                 if (batch_rec_ && g_batch_gdn_groups && n_gdn_grp > 0 &&
+                     (nv8211_batch_wide() ? n_gdn_grp <= (int) strata::kernels::kVerifyMaxT : te - tb <= 8)) {   // 0.1.75.1: te - tb <= 8
+                     strata::kernels::GdnGroups gg;
+@@ -2786,6 +2814,13 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+                 };
+                 auto idx_append = [&](cudaStream_t ns) {
+                     if (tree_rec_) return;
++#if defined(STRATA_HIP_GFX906)
++                    if (rtab != nullptr) {
++                        g906_rows_idx_append(rtab, (int) qi, idx_raw, step_ + kStepPos, kStepCount, (const float*) wikn->data, EPS,
++                                             rope_scaling(), T, ns);
++                        return;
++                    }
++#endif
+ #if !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
+                     if (batch_rec_ && !g_no_batch_kv && te - tb <= QsaIndexerAppendGroups::kMax) {
+                         QsaIndexerAppendGroups groups{};
+@@ -2916,6 +2951,13 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+                 auto idx_select = [&](cudaStream_t ns) {
+                     if (batch_rec_) {
+                         const int n_rows = te - tb;
++#if defined(STRATA_HIP_GFX906)
++                        if (rtab != nullptr) {
++                            g906_rows_scores(rtab, (int) qi, qidx_, step_, max_blocks_, scores_, T, ns);
++                            qsa_block_topk(scores_, step_, T, max_blocks_, cap_, s, sel_, ns);
++                            return;
++                        }
++#endif
+                         if (stream_opt_ok) {
+                             if (!strata::kernels::qsa_block_scores_slot_groups(
+                                     sg, qidx_ + tb * IQ * ID, step_ + tb * kStepCount, max_blocks_, s,
+@@ -3088,6 +3130,12 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+                 if (!sidem) idx_snap(cs);
+                 // Batch slot runs with distinct Q8 pools share one append launch; unsupported layouts keep the old path.
+                 bool appended_q8_groups = false;
++#if defined(STRATA_HIP_GFX906)
++                if (rtab != nullptr) {
++                    g906_rows_kv_append_q8(rtab, (int) qi, step_, kStepCount, kcur_, vcur_, (int) (NKV * HD), s, T, cs);
++                    appended_q8_groups = true;
++                }
++#endif
+ #if !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
+                 if (batch_rec_ && !g_no_batch_kv && te - tb <= kKvAppendMaxGroups) {
+                     KvAppendQ8Groups groups{};
+@@ -3193,6 +3241,16 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
+                     if (!sidem) idx_query(cs);
+                 }
+                 stamp(l, 10, grp);
++#if defined(STRATA_HIP_GFX906)
++                if (rtab != nullptr) {
++                    if (!sidem) idx_select(cs);
++                    else if (cudaStreamWaitEvent(cs, mjoin_, 0) != cudaSuccess) { err = "verify: the indexer's branch could not join"; return false; }
++                    stamp(l, 11, grp);
++                    stamp(l, 12, grp);
++                    if (side_proj && cudaStreamWaitEvent(cs, pjoin_, 0) != cudaSuccess) { err = "verify: the queries' branch could not join"; return false; }
++                    g906_rows_attn(rtab, (int) qi, qcur_, sel_, step_, cap_, s, attn_scratch_, attn_, T, cs);
++                } else
++#endif
+                 if (stream_opt_ok) {
+                     if (!sidem) idx_select(cs);
+                     else if (cudaStreamWaitEvent(cs, mjoin_, 0) != cudaSuccess) {
+@@ -6271,6 +6329,9 @@ bool Verifier::init_slots(const std::vector<SessionState*>& slots, std::string&
+     slot_sp_.assign(slots.size(), sampling_);   // greedy until set_slot_sampling
+     slot_bias_dev_.assign(slots.size(), nullptr);
+     slot_tail_.assign(slots.size(), {});
++#if defined(STRATA_HIP_GFX906)
++    if (rows_tab_init()) std::fprintf(stderr, "strata verify: gfx906 batch rows: one launch per step over all rows, one graph per row count\n");
++#endif
+     std::fprintf(stderr, "strata verify: batch windows of up to %lld sequences (layers [%lld, %lld))%s\n", (long long) S,
+                  (long long) lb_, (long long) le_, g_batch_self_commit ? ", one-row windows keep their rows" : "");
+     if (g_batch_attn_rows || g_batch_gdn_groups) {   // #2234: which are on, and when attention cannot use its own
+@@ -6287,6 +6348,50 @@ bool Verifier::init_slots(const std::vector<SessionState*>& slots, std::string&
+     return true;
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++bool Verifier::rows_tab_init() {
++    static const bool on = [] { const char* e = std::getenv("STRATA_GFX906_BATCH_ROWS"); return e == nullptr || e[0] != '0'; }();
++    if (!on || lb_ != 0 || le_ != g_->n_layers || next_ != nullptr || g_->n_qsa_layers() > strata::kernels::kG906RowQsa) return false;
++    for (const SessionState* x : slots_) {   // resident INT8 K/V, unrotated: what the table's kernels read
++        if (x->gdn_ord0 != 0 || x->qsa_ord0 != 0 || x->gdn_defer != nullptr) return false;
++        for (int64_t j = 0; j < g_->n_qsa_layers(); ++j) {
++            const QsaState& q = x->qsa_states[j];
++            if (q.kv_mode != 0 || !q.kv_int8 || q.kv_q4 || q.kv_hybrid || q.kv_rot || q.host.present() || strata::kernels::kv_fp8_enabled()) return false;
++        }
++    }
++    const size_t bytes = sizeof(strata::kernels::G906Row) * strata::kernels::kVerifyMaxT;
++    if (cudaMalloc((void**) &rows_tab_d_, bytes) != cudaSuccess || cudaMallocHost((void**) &rows_tab_h_, bytes) != cudaSuccess) {
++        (void) cudaGetLastError();
++        if (rows_tab_d_) cudaFree(rows_tab_d_);
++        rows_tab_d_ = nullptr;
++        return false;
++    }
++    std::memset(rows_tab_h_, 0, bytes);
++    return true;
++}
++bool Verifier::rows_tab_for(const int* rows, int S) const { return rows_tab_d_ != nullptr && S > 1 && batch_self_commits(rows, S); }
++bool Verifier::rows_tab_stage(const int* rows, int S, std::string& err) {
++    // (the previous window has finished: run_slot_rows waits for it, so the pinned copy is free)
++    bool changed = false;
++    for (int t = 0; t < S; ++t) {
++        const SessionState& x = *slots_[(size_t) rows[t]];
++        strata::kernels::G906Row r;
++        std::memset(&r, 0, sizeof r);
++        r.gdn = x.gdn_state; r.ple_hist = x.ple_hist; r.max_cells = x.max_cells;
++        for (int64_t j = 0; j < g_->n_qsa_layers(); ++j) {
++            const QsaState& q = x.qsa_states[j];
++            r.q[j] = {q.idx_tail, q.idx_dead, q.idx_pooled, q.idx_block_pos, q.k_q, q.v_q, q.k_scale, q.v_scale, q.page_table};
++        }
++        if (std::memcmp(&r, rows_tab_h_ + t, sizeof r) != 0) { std::memcpy(rows_tab_h_ + t, &r, sizeof r); changed = true; }
++    }
++    if (changed && cudaMemcpyAsync(rows_tab_d_, rows_tab_h_, sizeof(strata::kernels::G906Row) * (size_t) S, cudaMemcpyHostToDevice, cs_) != cudaSuccess) {
++        err = "verify: the batch rows' table copy failed";
++        return false;
++    }
++    return true;
++}
++#endif
++
+ bool Verifier::capture_batch(const int* rows, int S, int hbase, std::string& err) {
+     cudaGraphExec_t& ex = exec_bm_[bkey(rows, S, hbase)];
+     if (ex != nullptr) return true;
+@@ -6959,6 +7064,9 @@ bool Verifier::stage_batch(const int* rows, int S, int hbase, const int32_t* tok
+     // (a pipelined window that commits after the verdict has its own commit graph: capture_deferred)
+     if (!capture_batch(rows, S, hbase, err) || (!staging_deferred_ && !capture_commit_batch(rows, S, hbase, err)))
+         return false;
++#if defined(STRATA_HIP_GFX906)
++    if (rows_tab_for(rows, S) && !rows_tab_stage(rows, S, err)) return false;
++#endif
+     const Clock::time_point t0 = Clock::now();
+     const QsaShapes s = shapes_of(g);
+     for (int t = 0; t < S; ++t) {
+diff --git a/engine/src/kernels/cuda/kv_q8.cu b/engine/src/kernels/cuda/kv_q8.cu
+index 85e935c15..dcbec2e49 100644
+--- a/engine/src/kernels/cuda/kv_q8.cu
++++ b/engine/src/kernels/cuda/kv_q8.cu
+@@ -2,6 +2,7 @@
+ #include "strata/kernels/kv_q8.hpp"
+ #include "strata/kernels/f16_bits.hpp"
+ #include "strata/kernels/kv_fp8.hpp"
++#include "strata/kernels/gfx906_rows.hpp"
+ 
+ #include <cuda_runtime.h>
+ 
+@@ -77,6 +78,38 @@ __global__ void kv_append_q8_kernel(int8_t* __restrict__ k_q, int8_t* __restrict
+         if (t == 0) (is_v ? host.v_scale : host.k_scale)[row * groups + g] = sbits;
+     }
+ }
++#if defined(STRATA_HIP_GFX906)
++// batch windows: kv_append_q8_kernel's INT8 cell for row blockIdx.z / 2, into its own slot's pools (resident K/V, no host copy)
++__global__ void g906_rows_append_kernel(const G906Row* tab, int qi, const int32_t* __restrict__ step, int step_stride,
++                                        const float* __restrict__ kcur, const float* __restrict__ vcur, int cur_stride, int kv_heads,
++                                        int head_dim, int page_size) {
++    const int row_t = blockIdx.z >> 1;
++    const bool is_v = (blockIdx.z & 1) == 1;
++    const G906RowQsa p = tab[row_t].q[qi];
++    const long long pos = (long long) step[(size_t) row_t * step_stride + kStepPos];
++    const int h = blockIdx.x, g = blockIdx.y, t = threadIdx.x;
++    const int groups = head_dim / KV_Q8_GROUP;
++    const float x = (is_v ? vcur : kcur)[(size_t) row_t * cur_stride + h * head_dim + g * KV_Q8_GROUP + t];
++    float a = fabsf(x);
++    for (int o = 16; o > 0; o >>= 1) a = fmaxf(a, __shfl_xor_sync(0xffffffffu, a, o));
++    __shared__ float warp_max[2];
++    if ((t & 31) == 0) warp_max[t >> 5] = a;
++    __syncthreads();
++    const float amax = fmaxf(warp_max[0], warp_max[1]);
++    const uint16_t sbits = f16_from_f32(amax / 127.0f);
++    const float sf = f32_from_f16(sbits);
++    int q = 0;
++    if (sf > 0.0f) {
++        q = __float2int_rn(x / sf);
++        q = q < -127 ? -127 : (q > 127 ? 127 : q);
++    }
++    const long long page = (long long) p.page_table[pos / page_size];
++    if (page < 0) return;
++    const long long row = (page * kv_heads + h) * page_size + (pos % page_size);
++    (is_v ? p.v_q : p.k_q)[row * head_dim + g * KV_Q8_GROUP + t] = (int8_t) q;
++    if (t == 0) (is_v ? p.v_scale : p.k_scale)[row * groups + g] = sbits;
++}
++#endif
+ #else
+ __device__ __forceinline__ void kv_append_q8_body(int8_t* __restrict__ k_q, int8_t* __restrict__ v_q,
+                                     uint16_t* __restrict__ k_scale, uint16_t* __restrict__ v_scale,
+@@ -276,6 +309,17 @@ void kv_append_q8_step(int8_t* k_q, int8_t* v_q, uint16_t* k_scale, uint16_t* v_
+     check("kv_append_q8 launch");
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++void g906_rows_kv_append_q8(const G906Row* tab, int qi, const int32_t* step, int step_stride, const float* kcur, const float* vcur,
++                            int cur_stride, const QsaShapes& s, int T, void* stream) {
++    validate(s, "g906_rows_kv_append_q8");
++    const dim3 grid((unsigned) s.n_head_kv, (unsigned) (s.head_dim / KV_Q8_GROUP), (unsigned) (2 * T));
++    g906_rows_append_kernel<<<grid, KV_Q8_GROUP, 0, (cudaStream_t) stream>>>(tab, qi, step, step_stride, kcur, vcur, cur_stride,
++                                                                             (int) s.n_head_kv, (int) s.head_dim, (int) s.page_size);
++    check("g906_rows_kv_append_q8");
++}
++#endif
++
+ #if !defined(__HIPCC__)
+ void kv_append_q8_groups(const KvAppendQ8Groups& groups, const int32_t* step, int step_stride,
+                          const float* kcur, const float* vcur, int cur_stride, int n_tok,
+diff --git a/engine/src/kernels/cuda/native_ple_postops.cu b/engine/src/kernels/cuda/native_ple_postops.cu
+index dd4a0896f..1da246e43 100644
+--- a/engine/src/kernels/cuda/native_ple_postops.cu
++++ b/engine/src/kernels/cuda/native_ple_postops.cu
+@@ -19,6 +19,7 @@
+ // SOFTWARE.
+ 
+ #include "strata/kernels/native_ple_postops.hpp"
++#include "strata/kernels/gfx906_rows.hpp"
+ #include "strata/kernels/tree_verify_kernels.hpp"
+ #include "strata/core/geometry.hpp"
+ #include "strata/kernels/native_gr_norm.hpp"
+@@ -325,6 +326,30 @@ __global__ void postops_slots_kernel(STRATA_PLE_GRID_CONSTANT PleSlotHistories h
+     }
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++// batch windows: postops_slots_kernel for one row per slot, row i / D's history from the table (gfx906_rows.hpp)
++__global__ void g906_rows_ple_kernel(const G906Row* tab, const float* normalized, const uint16_t* weights, float* hidden, const float* gated,
++                                     int T) {
++    const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
++    if (i >= size_t(T) * D) return;
++    const int c = int(i % D);
++    float* h = tab[i / D].ple_hist + size_t(c) * HISTORY;
++    float sum = 0;
++#pragma unroll
++    for (int k = 0; k < 4; ++k) {
++        const float x = k == 3 ? normalized[i] : h[3 * k];
++        const float w = __half2float(__ushort_as_half(weights[c * 4 + k]));
++        const float term = __fmul_rn(x, w);
++        sum = k == 0 ? term : __fadd_rn(sum, term);
++    }
++    const float activation = sum / (1.0f + expf(-sum));
++    hidden[i] = __fadd_rn(hidden[i], __fadd_rn(gated[i], activation));
++#pragma unroll
++    for (int r = 0; r < HISTORY - 1; ++r) h[r] = h[r + 1];
++    h[HISTORY - 1] = normalized[i];
++}
++#endif
++
+ struct Span { const void* p; size_t bytes; size_t alignment; };
+ bool overlaps(Span a, Span b) {
+     const auto x = reinterpret_cast<uintptr_t>(a.p), y = reinterpret_cast<uintptr_t>(b.p);
+@@ -426,6 +451,22 @@ void native_ple_postops_tree_snap(float* key, float* hidden, const float* value,
+     launch_check();
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++void g906_rows_ple(const G906Row* tab, float* key, float* hidden, const float* value, const PleWeights& w, float* query_norm,
++                   float* gated, float* gate, int T, void* stream) {
++    auto st = static_cast<cudaStream_t>(stream);
++    const unsigned rows = unsigned(T) * H;
++    const unsigned blocks = unsigned((size_t(T) * D + 255) / 256);
++    rms_rep_rt_kernel<<<rows, 1024, 0, st>>>(key, w.norm_key, key, N, NG_RMS_EPS);
++    rms_rep_rt_kernel<<<rows, 1024, 0, st>>>(hidden, w.norm_query, query_norm, N, NG_RMS_EPS);
++    gate_kernel<<<rows, 512, 0, st>>>(key, query_norm, gate, 1.0f / std::sqrt(float(N)));
++    broadcast_batch_kernel<<<blocks, 256, 0, st>>>(value, gate, gated, T);
++    rms_rep_rt_kernel<<<rows, 1024, 0, st>>>(gated, w.norm_conv, query_norm, N, NG_RMS_EPS);
++    g906_rows_ple_kernel<<<blocks, 256, 0, st>>>(tab, query_norm, w.conv1d_f16, hidden, gated, T);
++    launch_check();
++}
++#endif
++
+ void native_ple_postops_slot_batch(float* key, float* hidden, const float* value, float* const* histories,
+                                    const PleWeights& w, float* query_norm, float* gated, float* gate, int T,
+                                    float* snap, void* stream) {
+diff --git a/engine/src/kernels/cuda/native_qsa_indexer.cu b/engine/src/kernels/cuda/native_qsa_indexer.cu
+index 6f1dbc745..d2b297cbc 100644
+--- a/engine/src/kernels/cuda/native_qsa_indexer.cu
++++ b/engine/src/kernels/cuda/native_qsa_indexer.cu
+@@ -20,6 +20,7 @@
+ 
+ #include "strata/kernels/native_qsa_indexer.hpp"
+ #include "strata/core/geometry.hpp"
++#include "strata/kernels/gfx906_rows.hpp"
+ #include "strata/kernels/mrope.hpp"
+ #include "strata/kernels/qsa_batch_check.hpp"
+ #include <cuda_runtime.h>
+@@ -141,6 +142,19 @@ __global__ void append_groups(const float* raw, const int32_t* pos, int pos_stri
+ }
+ #endif  // !__HIPCC__
+ 
++#if defined(STRATA_HIP_GFX906)
++// batch windows: row blockIdx.x's cell into its own slot's indexer (gfx906_rows.hpp)
++template <bool TAB>
++__global__ void append_rows(const G906Row* tab, int qi, const float* raw, const int32_t* pos, int pos_stride, const float* gamma, float epsilon,
++                            float theta_scale, float freq_scale, float corr_low, float corr_high, float ext_factor, float mscale,
++                            const int32_t* mtab, RopeTab rt) {
++    const int t = blockIdx.x;
++    const G906RowQsa q = tab[t].q[qi];
++    append_body<TAB>(raw + (size_t) t * D, pos + (size_t) t * pos_stride, pos_stride, 1, 0, gamma, epsilon, q.tail, q.dead, q.pooled,
++                     q.block_pos, (int) tab[t].max_cells, theta_scale, freq_scale, corr_low, corr_high, ext_factor, mscale, mtab, rt);
++}
++#endif
++
+ // engine-latency: the commit's appends of several QSA layers in one launch, one block per layer (blockIdx.x); each block
+ // first restores its layer's tail from the window's snapshot (the commit's copy_from_mapped), then runs append's body
+ template <bool TAB>
+@@ -310,6 +324,24 @@ void native_qsa_indexer_append_steps(const float* raw, const int32_t* relative_p
+     if (error != cudaSuccess) throw std::runtime_error(cudaGetErrorString(error));
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++void g906_rows_idx_append(const G906Row* tab, int qi, const float* raw, const int32_t* pos, int pos_stride, const float* gamma,
++                          float eps, const RopeScaling& scaling, int T, void* stream) {
++    const float theta_scale = powf((float) scaling.freq_base, -2.0f / ROT);
++    const RopeKernelArgs k = scaling.kernel_args(ROT);
++    const RopeTab rt = rope_table_for(scaling);
++    const cudaStream_t st = static_cast<cudaStream_t>(stream);
++    if (rt.cos != nullptr)
++        append_rows<true><<<(unsigned) T, THREADS, 0, st>>>(tab, qi, raw, pos, pos_stride, gamma, eps, theta_scale, k.freq_scale, k.corr_low,
++                                                            k.corr_high, k.ext_factor, k.attn_factor, mrope_table(), rt);
++    else
++        append_rows<false><<<(unsigned) T, THREADS, 0, st>>>(tab, qi, raw, pos, pos_stride, gamma, eps, theta_scale, k.freq_scale, k.corr_low,
++                                                             k.corr_high, k.ext_factor, k.attn_factor, mrope_table(), rt);
++    const auto error = cudaGetLastError();
++    if (error != cudaSuccess) throw std::runtime_error(cudaGetErrorString(error));
++}
++#endif
++
+ #if !defined(__HIPCC__)
+ void native_qsa_indexer_append_groups(const float* raw, const int32_t* pos, int pos_stride,
+                                       const float* gamma, float epsilon, const QsaIndexerAppendGroups& groups,
+diff --git a/engine/src/kernels/cuda/qsa_decode_attn.cu b/engine/src/kernels/cuda/qsa_decode_attn.cu
+index c446abd85..c9a56d42f 100644
+--- a/engine/src/kernels/cuda/qsa_decode_attn.cu
++++ b/engine/src/kernels/cuda/qsa_decode_attn.cu
+@@ -16,6 +16,7 @@
+ #endif
+ #if defined(STRATA_HIP_GFX906)
+ #include "strata/kernels/gfx_arch.hpp"
++#include "strata/kernels/gfx906_rows.hpp"
+ #endif
+ 
+ #include <cuda_fp16.h>
+@@ -420,6 +421,17 @@ __global__ void __launch_bounds__(THREADS) attn_chunk_slots64_kernel(const float
+                                                      part_acc, part_m, part_l, n_chunks, cap, stride);
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++// batch windows: attn_chunk_kernel<1, false, true, true>, query blockIdx.z over its own slot's pools from the table (gfx906_rows.hpp)
++__global__ void __launch_bounds__(THREADS) g906_rows_attn_kernel(const G906Row* tab, int qi, const float* q, const int32_t* ids,
++        const int32_t* step, int n_kv_heads, int page_size, float scale, float* part_acc, float* part_m, float* part_l, int n_chunks,
++        int cap, long long stride) {
++    const G906RowQsa r = tab[blockIdx.z].q[qi];
++    const QsaAttnPools p = unpack_attn_slot<1>(QsaAttnSlotPtrs{r.k_q, r.v_q, r.k_scale, r.v_scale, r.page_table});
++    attn_chunk_body<1, false, true, true>(q, p, ids, step, n_kv_heads, page_size, scale, part_acc, part_m, part_l, n_chunks, cap, stride);
++}
++#endif
++
+ // Batch windows: query blockIdx.z attends over its own slot's pools (rows.p[z]); the default kernel otherwise.
+ template <int KV_MODE>
+ __global__ void __launch_bounds__(THREADS) attn_chunk_rows_kernel(const float* q, QsaAttnPoolsRows rows,
+@@ -1245,6 +1257,23 @@ void qsa_decode_attn_batch(const float* q, const QsaAttnPools& pools, const int3
+     }
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++void g906_rows_attn(const G906Row* tab, int qi, const float* q, const int32_t* ids, const int32_t* steps, int64_t cap,
++                    const QsaShapes& s, float* scratch, float* attn, int T, void* stream) {
++    const int n_chunks = (int) ((cap + CHUNK - 1) / CHUNK);
++    const long long stride = (long long) qsa_decode_attn_scratch_floats(cap, s);
++    float* part_acc = scratch;
++    float* part_m = scratch + (size_t) n_chunks * s.n_head * HD;
++    float* part_l = part_m + (size_t) n_chunks * s.n_head;
++    const cudaStream_t st = (cudaStream_t) stream;
++    g906_rows_attn_kernel<<<dim3((unsigned) n_chunks, (unsigned) s.n_head_kv, (unsigned) T), dim3(THREADS), 0, st>>>(
++        tab, qi, q, ids, steps, (int) s.n_head_kv, (int) s.page_size, 1.0f / sqrtf((float) HD), part_acc, part_m, part_l, n_chunks, (int) cap, stride);
++    launch_merge(attn_merge_v2(), part_acc, part_m, part_l, n_chunks, steps, attn, stride, (unsigned) s.n_head, (unsigned) T, st);
++    const cudaError_t e = cudaGetLastError();
++    if (e != cudaSuccess) { std::fprintf(stderr, "g906_rows_attn: %s\n", cudaGetErrorString(e)); std::exit(1); }
++}
++#endif
++
+ bool qsa_decode_attn_slots(const float* q, const QsaAttnSlotPools& pools, const int32_t* ids, const int32_t* steps,
+                            int64_t cap, const QsaShapes& s, float* scratch, float* attn, int64_t n_q, void* stream) {
+     if (n_q <= 0) return true;
+diff --git a/engine/src/kernels/cuda/qsa_select.cu b/engine/src/kernels/cuda/qsa_select.cu
+index ea8d1dc54..00e20d785 100644
+--- a/engine/src/kernels/cuda/qsa_select.cu
++++ b/engine/src/kernels/cuda/qsa_select.cu
+@@ -7,6 +7,7 @@
+ #include "strata/core/halo_env.hpp"
+ #include <cstdlib>
+ #include <cstring>
++#include "strata/kernels/gfx906_rows.hpp"
+ #include "strata/kernels/qsa_select.hpp"
+ #include "strata/kernels/qsa_two_pass.hpp"
+ #include "strata/kernels/qsa_two_pass_status.hpp"
+@@ -2094,6 +2095,16 @@ __global__ void __launch_bounds__(SCORE_WARPS * 32) block_scores_multi_tiled_ker
+                             out + (size_t) q0 * (size_t) max_blocks, early_exit, {});
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++// batch windows: row blockIdx.y is block_scores_multi_kernel's one-query call over its own slot's keys (gfx906_rows.hpp)
++__global__ void __launch_bounds__(SCORE_WARPS * 32) g906_rows_scores_kernel(const G906Row* tab, int qi, const float* q_idx,
++                                                                            const int32_t* steps, int64_t max_blocks, float* out) {
++    const int t = blockIdx.y;
++    block_scores_multi_body(tab[t].q[qi].pooled, tab[t].q[qi].dead, q_idx + (size_t) t * IDX_HEADS * IDX_DIM, steps + (size_t) t * kStepCount,
++                            1, max_blocks, out + (size_t) t * max_blocks, true, QsaScoreRows{});
++}
++#endif
++
+ // Queries of different slots, each with its own indexer keys: blockIdx.y is the query, and its CTAs run exactly the
+ // single-query call of block_scores_multi_kernel (qsa_block_scores_slots).
+ struct ScoreSlotKeys {
+@@ -3064,6 +3075,17 @@ __global__ void __launch_bounds__(MT_T) block_topk_multi_emit_kernel(const float
+ #endif  // !__HIPCC__ && STRATA_EXPERIMENTAL_SM60
+ }  // namespace
+ 
++#if defined(STRATA_HIP_GFX906)
++void g906_rows_scores(const G906Row* tab, int qi, const float* q_idx, const int32_t* steps, int64_t max_blocks, float* scores, int T,
++                      void* stream) {
++    const int64_t gx = (max_blocks + SCORE_WARPS - 1) / SCORE_WARPS;   // (the blocks stride over the grid: any width gives the same scores)
++    g906_rows_scores_kernel<<<dim3((unsigned) (gx < 256 ? gx : 256), (unsigned) T), SCORE_WARPS * 32, 0, (cudaStream_t) stream>>>(
++        tab, qi, q_idx, steps, max_blocks, scores);
++    const cudaError_t e = cudaGetLastError();
++    if (e != cudaSuccess) { std::fprintf(stderr, "g906_rows_scores: %s\n", cudaGetErrorString(e)); std::exit(1); }
++}
++#endif
++
+ bool qsa_block_scores_slots(const float* const* pooled, const float* const* dead, const float* q_idx,
+                             const int32_t* steps, int64_t nq, int64_t max_blocks, const QsaShapes& s, float* scores,
+                             void* stream) {
+diff --git a/engine/src/kernels/cuda/verify_kernels.cu b/engine/src/kernels/cuda/verify_kernels.cu
+index 96ad2dc8b..0caf88d99 100644
+--- a/engine/src/kernels/cuda/verify_kernels.cu
++++ b/engine/src/kernels/cuda/verify_kernels.cu
+@@ -25,6 +25,9 @@
+ #include <atomic>
+ #include <cstdint>
+ #include <cstdio>
++#if defined(STRATA_HIP_GFX906)
++#include "strata/kernels/gfx906_rows.hpp"
++#endif
+ #include <cstdlib>
+ #include <mutex>
+ #include <utility>
+@@ -82,6 +85,14 @@ __global__ void __launch_bounds__(S) gdn_conv_l2_multi_kernel(float* hist, const
+     gdn_conv_l2_body(blockIdx.x, blockIdx.y, hist, qkv, w, h, C, qk_heads, eps, t_begin, commit);
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++// batch windows, one token per row, the row's state from the table (gfx906_rows.hpp)
++__global__ void __launch_bounds__(S) g906_rows_conv_kernel(const G906Row* tab, int64_t off, const float* qkv, const float* w, float* h,
++                                                           int C, int qk_heads, float eps) {
++    const int t = (int) blockIdx.y;
++    gdn_conv_l2_body(blockIdx.x, 0, tab[t].gdn + off, qkv + (size_t) t * C, w, h + (size_t) t * C, C, qk_heads, eps, 0, true);
++}
++#endif
+ __global__ void __launch_bounds__(S) gdn_conv_l2_groups_kernel(GdnConvGroups groups, const float* qkv,
+                                                                const float* w, float* h, int C, int qk_heads,
+                                                                float eps, bool commit) {
+@@ -377,6 +388,63 @@ __device__ __forceinline__ void gdn_q8_1_store(GdnQ81* __restrict__ xq, size_t i
+     if (idx % 32 == 0) xq[idx / 32].ds = q8_1_ds(d, sum);   // #606: clamped (the QFUSE path bypassed the finite helper)
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++// gdn_step_norm_multi_kernel<false, false> for one token that the state keeps, row blockIdx.y's state from the table
++__global__ void __launch_bounds__(S * RG) g906_rows_step_kernel(const G906Row* tab, int64_t off, const float* __restrict__ hbuf, int C,
++                                                                const float* __restrict__ gate, const float* __restrict__ beta,
++                                                                const float* __restrict__ z, const float* __restrict__ gamma, float eps,
++                                                                float* __restrict__ y, int h_k, int h_v) {
++    __shared__ float sk[S], sq[S];
++    __shared__ float red_kv[RG][S];
++    __shared__ float red_o[RG][S];
++    __shared__ float wsum[S / 32];
++    const int row = blockIdx.y, head = blockIdx.x, col = threadIdx.x, rg = threadIdx.y;
++    const int qh = STRATA_GDN_QH(head, h_k, h_v), qk = S * h_k;
++    const float* ht = hbuf + (size_t) row * C;
++    if (rg == 0) sk[col] = ht[qk + qh * S + col];
++    else if (rg == 1) sq[col] = ht[qh * S + col];
++    const float gam = (rg == 0) ? gamma[col] : 0.0f;
++    float s[RPG];
++    float* base = tab[row].gdn + off + ((size_t) (rg * RPG) * h_v + head) * S + col;
++    const size_t row_stride = (size_t) h_v * S;
++#pragma unroll
++    for (int r = 0; r < RPG; ++r) s[r] = base[r * row_stride];
++    __syncthreads();
++    const float g = __expf(gate[(size_t) row * h_v + head]);
++    float kv = 0.0f;
++#pragma unroll
++    for (int r = 0; r < RPG; ++r) kv = fmaf(s[r], sk[rg * RPG + r], kv);
++    red_kv[rg][col] = kv;
++    __syncthreads();
++    const float kv_col = red_kv[0][col] + red_kv[1][col] + red_kv[2][col] + red_kv[3][col];
++    const float delta = (ht[2 * qk + head * S + col] - g * kv_col) * beta[(size_t) row * h_v + head];
++    float o = 0.0f;
++#pragma unroll
++    for (int r = 0; r < RPG; ++r) {
++        s[r] = fmaf(g, s[r], sk[rg * RPG + r] * delta);
++        o = fmaf(s[r], sq[rg * RPG + r], o);
++    }
++    red_o[rg][col] = o;
++    __syncthreads();
++    float oc = 0.0f, sq_part = 0.0f;
++    if (rg == 0) {
++        oc = (red_o[0][col] + red_o[1][col] + red_o[2][col] + red_o[3][col]) * rsqrtf((float) S);
++        sq_part = oc * oc;
++    }
++    for (int o2 = 16; o2 > 0; o2 >>= 1) sq_part += __shfl_xor_sync(0xffffffffu, sq_part, o2);
++    if (rg == 0 && (col & 31) == 0) wsum[col >> 5] = sq_part;
++    __syncthreads();
++    if (rg == 0) {
++        const float ss = wsum[0] + wsum[1] + wsum[2] + wsum[3];
++        const float scale = rsqrtf(ss / (float) S + eps);
++        const size_t at = (size_t) row * S * h_v + head * S + col;
++        y[at] = oc * scale * gam * (1.0f / (1.0f + __expf(-z[at])));
++    }
++#pragma unroll
++    for (int r = 0; r < RPG; ++r) base[r * row_stride] = s[r];
++}
++#endif
++
+ template <bool ALL_OUT, bool Q>
+ __global__ void __launch_bounds__(S * RG) gdn_step_norm_multi_kernel(float* __restrict__ state,
+                                                                      const float* __restrict__ hbuf, int C,
+@@ -1718,6 +1786,21 @@ void gdn_conv_l2_multi(const float* history, const float* qkv, const float* conv
+     check("gdn_conv_l2_multi");
+ }
+ 
++#if defined(STRATA_HIP_GFX906)
++void g906_rows_conv_l2(const G906Row* tab, int64_t off, const float* qkv, const float* conv_w, float* h, int channels, int qk_heads,
++                       float eps, int T, void* stream) {
++    g906_rows_conv_kernel<<<dim3((unsigned) (channels / S), (unsigned) T), S, 0, (cudaStream_t) stream>>>(tab, off, qkv, conv_w, h, channels,
++                                                                                                         qk_heads, eps);
++    check("g906_rows_conv_l2");
++}
++void g906_rows_gdn_step(const G906Row* tab, int64_t off, const float* h, int channels, const float* gate, const float* beta,
++                        const float* z, const float* gamma, float eps, float* y, int h_k, int h_v, int T, void* stream) {
++    g906_rows_step_kernel<<<dim3((unsigned) h_v, (unsigned) T), dim3(S, RG), 0, (cudaStream_t) stream>>>(tab, off, h, channels, gate, beta, z,
++                                                                                                        gamma, eps, y, h_k, h_v);
++    check("g906_rows_gdn_step");
++}
++#endif
++
+ void gdn_conv_l2_groups(const GdnConvGroups& groups, const float* qkv, const float* conv_w, float* h,
+                         int channels, int qk_heads, float eps, bool commit, void* stream) {
+     if (groups.n < 1 || groups.n > kVerifyMaxT || !qkv || !conv_w || !h || channels <= 0 || channels % S != 0) {
+-- 
+2.53.0
+
