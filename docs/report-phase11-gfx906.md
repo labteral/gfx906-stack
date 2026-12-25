@@ -89,7 +89,7 @@ The comparisons above are against the engine just before these patches. This one
 | Patches 0001-0063 | 0.030 | 115 of 1893 |
 | Control: Q4_0 KV cache instead of int8 | 0.031 | 111 of 1893 |
 
-Patches 0052-0063 add nothing to the loss that was there before. The int8 path as a whole moves the answers as much as a Q4_0 KV cache does and about twice as much as cutting the prompt elsewhere; the int8 dense products, in this series since patch 0027, are the largest part. 40 of 40 questions on 2700-token documents are answered correctly with 0001-0051 and with 0001-0063. Raw figures: `docs/data/qwen4-prompt-quality-2026-12-25.tsv`.
+Patches 0052-0063 add nothing to the loss that was there before. The int8 path as a whole moves the answers as much as a Q4_0 KV cache does and about twice as much as cutting the prompt elsewhere; the int8 dense products, the default since patch 0032, are the largest part. `STRATA_GFX906_GEMM=1` uses FP16 products instead, at a lower prompt speed. 40 of 40 questions on 2700-token documents are answered correctly with 0001-0051 and with 0001-0063. Raw figures: `docs/data/qwen4-prompt-quality-2026-12-25.tsv`.
 
 # Switches
 
