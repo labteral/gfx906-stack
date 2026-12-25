@@ -178,16 +178,18 @@ The RTX 3090 is about three times as fast here. The experts of this model take 7
 
 ### Against one RTX 3060 12 GB (Qwen4-35B-A3B GSQ-RCO IQ2_S, same quantization and benchmark suite)
 
-| Measure | RTX 3060 | Radeon VII | Difference |
-|---|---:|---:|---:|
-| Chat decode, tok/s | 121.5 | 116.7 (116.6-118.6) | -4 % |
-| Agent session decode, tok/s | 113.6 | 107.6 (106.8-110.1) | -5 % |
-| Prompt, 4K tokens, tok/s | 2357 | 1681 | -29 % |
-| Prompt, 16K tokens, tok/s | 2466 | 1835 | -26 % |
+| Measure | RTX 3060 | Radeon VII through 0050 | Radeon VII through 0061 | 0061 vs RTX 3060 |
+|---|---:|---:|---:|---:|
+| Chat decode, tok/s | 121.5 | 115.4 | 114.9 | -5.4 % |
+| Agent session decode, tok/s | 113.6 | 109.2 | 108.6 | -4.4 % |
+| Prompt, 4K tokens, tok/s | 2357 | 1686.0 | 2481.5 | +5.3 % |
+| Prompt, 16K tokens, tok/s | 2466 | 1834.1 | 2579.3 | +4.6 % |
 
-**Withdrawn (2026-12-25).** This place claimed that patches 0052-0061 put the Radeon VII 9 % and 6 % above the RTX 3060 at prompts (2576 and 2604 tok/s). The comparison was not valid: our runs used another benchmark program, another drafter (MTP instead of DFlash2), other context settings and a community fine-tune of the model. The gain of the patches over our own engine (1710 -> 2576 and 1848 -> 2604 tok/s, same files and protocol on both sides) stands; see `docs/report-phase11-gfx906.md`. A run with the official file and the protocol of the published test is queued, and its result will be entered here whatever it is.
+**Rerun (2026-12-25).** The Radeon reads prompts faster than the published RTX 3060 result but trails it in decode. On the Radeon alone, prompt speed rose 47.2 % at 4K and 40.6 % at 16K. Median agent time to first token fell from 2.19 to 1.51 s; chat stayed near 0.32 s.
 
-The RTX 3060 is clearly ahead at prompts. Decode is a tie: the RTX 3060 figure has a range of 104.8-170.2 tok/s, and a second batch of ours gave 120.7 (chat) and 113.1 (agent). The Radeon VII does not win here even though it holds all 10 240 experts in VRAM and the RTX 3060 holds 8139.
+[Six starts](docs/data/qwen4-iq2s-suite.csv), alternating base (0050) and p5 (0061) on the official pack with `strata_bench.py` from PR 8211, DFlash2, 262144 context and 4096 resident cells. Figures are medians of three suite medians per engine. One agent request returned no token in base start 3 and another in p5 start 2. Both starts are included; rates describe measured turns, not a clean reliability pass.
+
+The earlier +9 % and +6 % claims remain withdrawn. Those runs used a community fine-tune, MTP, different context settings and a different benchmark. See the [original Radeon-only A/B](docs/report-phase11-gfx906.md).
 
 - Source: [vmsysadm's test](https://github.com/Niko1221/Strata/pull/8211#issuecomment-7464478375) of an experimental NVIDIA-tuned Strata branch (pull request 8211, not merged as such), so each card runs an engine tuned for it.
 - Both use the DFlash2 drafter and a 256K context. The RTX 3060 host is faster (Ryzen 9 7950X, PCIe 4.0).
