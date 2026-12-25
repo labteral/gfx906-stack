@@ -81,6 +81,10 @@ With `reasoning_effort=none` instead of `medium`, the same four tasks took 460.5
 
 The run produced 4,469 tokens instead of 11,349, with zero reported reasoning characters. Weighted decode was 19.79 tok/s (median 20.27; 10/20 requests at or above 20), median TTFT 6.42 s and summed first-token waits 241.76 s. All four turns stopped normally and the driver counted 18 tool calls with no malformed calls. Those checks alone would have missed the failure. Reject this run even before considering control variance; it does not establish a general quality rate or a change in engine throughput.
 
+The subsequent `medium` control also failed a quality gate, but a different one. It wrote and re-read the correct configuration, and the saved Spanish summary had the correct total and all four changed limits. However, the third task used its entire six-request allowance on tool calls (the last was a memory operation). It never returned the requested explanation on that turn. All six responses contained zero visible answer text. The driver proceeded to task four. No response hit its token limit. This distinction matters: a complete session file and a correct workspace do not imply a complete user interaction.
+
+That control took 736.87 s for 9,045 output tokens in 22 requests with 23 tool calls. Weighted decode was 18.37 tok/s (median 19.27; 8/22 at least 20); median TTFT was 4.86 s, with 235.29 s of summed waits. The original and repeated `medium` runs differed by just 0.21 s in summed waits but by 132 s in wall time. Neither that difference nor the shorter `none` run measures an engine change.
+
 # Live coding: one successful retry, below 20 tok/s
 
 On 2026-12-25 the second XS attempt completed the first coding session (B1, workload `6ed05523cf8a0199`). This was live tool use, not replay. The bug fix and exact rename passed, 15 tests passed, and the harness recorded no invalid tool calls. One response reached its 4096-token limit. The earlier failed attempt below still counts against reliability. Both runs logged missing gfx906 rocBLASLt files, so those warnings alone do not distinguish failure from success.
