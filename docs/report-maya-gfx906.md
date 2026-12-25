@@ -59,7 +59,15 @@ Tuned switches, Maya-XS with DSpark and the IQ4_NL Engram tables, cold cache, 12
 
 Giving the drafter less VRAM leaves room for more experts of the main model and saves about 5 % of the time per token; 32 and 64 are equal within the noise. The fast copies, worth about 4 % without a drafter, make this case slower and take 36 GB of RAM, so they were dropped.
 
-# Agent workload: open failure, not a speed result
+# Live coding: one successful retry, below 20 tok/s
+
+On 2026-12-25 the second XS attempt completed the first coding session (B1, workload `6ed05523cf8a0199`). This was live tool use, not replay. The bug fix and exact rename passed, 15 tests passed, and the harness recorded no invalid tool calls. One response reached its 4096-token limit. The earlier failed attempt below still counts against reliability. Both runs logged missing gfx906 rocBLASLt files, so those warnings alone do not distinguish failure from success.
+
+[Per-request measurements](data/maya-b1.csv): 26 requests across five user turns, from 10,255 to 43,965 prompt tokens. For the 25 outputs of at least 32 tokens, decode was **19.88 tok/s** (`sum(output) / sum(output / decode_tps)`), median 19.43, with 10/25 at or above 20. Including the short response gives 19.87. These rates include reasoning and tool output, not just visible text.
+
+The session took **958.6 s** including tools and harness overhead, excluding startup and the failed attempt. Of 942 s in model requests, 265 s were waits for the first token (median 2.1 s, maximum 87 s). The 13,722 output tokens therefore amount to 14.3 tok/s end to end. This is one seed, not a sustained pass or a result for the separate general-agent workload.
+
+## First attempt: unresolved failure
 
 On 2026-12-25 the tuned XS configuration with `DS4_DRAFT_VRAM=32` returned `cublasGemmEx (cached attn f16): status 6` on the coding workload. The short benchmark above does **not** establish 20 tok/s for coding or tool use. The error alone does not establish an out-of-memory condition.
 
