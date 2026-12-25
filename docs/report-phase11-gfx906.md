@@ -6,7 +6,7 @@ lang: en
 
 # Summary
 
-**Model files (correction, 2026-12-25).** These runs used a community fine-tune of Qwen4-35B-A3B in the same architecture, quantization format and file size, not the official file. The effect of the patches (before against after) is measured on equal files and stands. The comparison with the RTX 3060 run, which used the official file, is therefore not strictly like for like; a repetition with the official file is queued.
+**Model files (correction, 2026-12-25).** These runs used a community fine-tune of Qwen4-35B-A3B in the same architecture, quantization format and file size, not the official file. The effect of the patches (before against after) is measured on equal files and stands.
 
 Radeon VII, stock clocks, Qwen4-35B-A3B GSQ-RCO IQ2_S (all experts in VRAM), server mode, medians of three interleaved rounds, tokens per second:
 
@@ -18,9 +18,8 @@ Radeon VII, stock clocks, Qwen4-35B-A3B GSQ-RCO IQ2_S (all experts in VRAM), ser
 | + 0055-0058 (second batch) | 2329 | 2425 |
 | + 0059-0061 (third batch) | **2576** | **2604** |
 | Change | +51 % | +41 % |
-| Published RTX 3060 12 GB, same suite | 2357 | 2466 |
 
-Prompts were 28 % and 25 % slower than on the RTX 3060; they are now 9 % and 6 % faster. The hosts and engine versions differ (see the README).
+An earlier version of this report compared these figures with a published RTX 3060 run. That was withdrawn: benchmark program, drafter, context settings and model file were not the same.
 
 UD-IQ4_XS, with part of the experts on the CPU, same protocol on a quiet host:
 

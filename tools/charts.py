@@ -150,9 +150,9 @@ def charts():
         [("RTX 3060, 4K: 882", RED, 882), ("RTX 3060, 512: 418", BLUE, 418)])
     yield "milestones-qwen4-prompt.svg", steps(
         "Milestones: prompt speed on Qwen4-35B-A3B IQ2_S",
-        "Radeon VII, stock clocks, server, tokens per second; the axis starts at 1500; dashed: a published RTX 3060 12 GB run",
+        "Radeon VII, stock clocks, server, tokens per second; the axis starts at 1500",
         list(ms["qwen4-prompt"]), [("16K prompt", RED, series("qwen4-prompt", "16384")), ("4K prompt", BLUE, series("qwen4-prompt", "4096"))],
-        [("RTX 3060, 16K: 2466", RED, 2466), ("RTX 3060, 4K: 2357", BLUE, 2357)], ymin=1500)
+        ymin=1500)
     yield "milestones-qwen4-decode.svg", steps(
         "Milestones: decode on Qwen4-35B-A3B UD-IQ4_XS",
         "Radeon Pro VII, bench mode with MTP, tokens per second; output identical at every step; the axis starts at 70",
