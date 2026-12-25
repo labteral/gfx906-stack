@@ -41,7 +41,7 @@ Each chart keeps the card, model, quantization and protocol fixed, so every step
 | 2026-12-22 | Faster CPU experts (dsv41-0003 to -0007) | DeepSeek decode 12.3 -> 17.6 tok/s at best, identical output, with occasional stalls |
 | 2026-12-23 | 64-token verify windows (0046-0050) | 20 file edits on Qwen4 IQ2_S 222 -> 440 tok/s, 19 of 20 identical; new text unchanged |
 | 2026-12-24 | Better choice of window size (0051) | Short edits on Qwen4 UD-IQ4_XS +8 to +30 %, same text |
-| 2026-12-24 | Prompt kernels (0052-0058) | Qwen4 IQ2_S prompts 1710 -> 2329 tok/s at 4K, 1848 -> 2425 at 16K; UD-IQ4_XS 1681 -> 2094 and 1719 -> 2344 |
+| 2026-12-25 | Prompt kernels (0052-0061) | Qwen4 IQ2_S prompts 1710 -> 2576 tok/s at 4K, 1848 -> 2604 at 16K; UD-IQ4_XS 1681 -> 2365 and 1719 -> 2522 |
 | 2026-12-24 | Expert cache no longer pinned by a prompt (dsv41-0009) | DeepSeek questions after a 2K prompt 13.2 -> 15.6 tok/s |
 | 2026-12-24 | GPU queue evictions stopped (dsv41-0008) | DeepSeek decode a steady 17.2 tok/s (17.1-17.4); slowest token 2.7 s -> 0.1 s |
 
@@ -144,7 +144,7 @@ The RTX 3090 is about three times as fast here. The experts of this model take 7
 | Prompt, 4K tokens, tok/s | 2357 | 1681 | -29 % |
 | Prompt, 16K tokens, tok/s | 2466 | 1835 | -26 % |
 
-**Update (2026-12-24):** patches 0052-0058 raise the prompt speeds to **2329** and **2425** tok/s (-1 % and -2 % against the RTX 3060): close to a tie. Same model and settings, medians of three interleaved rounds; output checks in `docs/report-phase11-gfx906.md`. The table shows the runs made with patches 0001-0045.
+**Update (2026-12-25):** patches 0052-0061 raise the prompt speeds to **2576** and **2604** tok/s, 9 % and 6 % above the RTX 3060. Same model and settings, medians of three interleaved rounds on a build from scratch; output checks in `docs/report-phase11-gfx906.md`. The table shows the runs made with patches 0001-0045.
 
 The RTX 3060 is clearly ahead at prompts. Decode is a tie: the RTX 3060 figure has a range of 104.8-170.2 tok/s, and a second batch of ours gave 120.7 (chat) and 113.1 (agent). The Radeon VII does not win here even though it holds all 10 240 experts in VRAM and the RTX 3060 holds 8139.
 
@@ -306,7 +306,7 @@ Then ask, for example: "I have a Radeon VII; set up Qwen4-35B-A3B and make it as
 
 | Directory | Contents |
 |---|---|
-| `engines/strata/` | 58 patches on the pinned Strata commit, one change each, with its measurement and parity status (`engines/strata/README.md`) |
+| `engines/strata/` | 61 patches on the pinned Strata commit, one change each, with its measurement and parity status (`engines/strata/README.md`) |
 | `engines/llama.cpp/` | Rows-per-wavefront MMVQ for MoE experts on GCN, test cases, a Vulkan fix, PR and issue drafts |
 | `engines/strata-dsv41/` | The DeepSeek V4.1 engine built for gfx906, int8 prompt kernels and faster AVX2 CPU experts |
 | `docker/` | Reproducible Strata image: pinned upstream + patch series + strata-dsv41 |

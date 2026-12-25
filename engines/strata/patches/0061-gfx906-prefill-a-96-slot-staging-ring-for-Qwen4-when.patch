@@ -1,0 +1,40 @@
+From f0f68c4a4a95913dc856f3c83aba3e751591e890 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 25 Dec 2026 00:13:21 +0000
+Subject: [PATCH 61/61] gfx906 prefill: a 96-slot staging ring for Qwen4 when
+ most experts are in VRAM (same bits; STRATA_PREFILL_RING=384)
+
+The ring lies in borrowed expert slots.  At 8192-token chunks the loan goes from 3106 to 2711 slots on GSQ-RCO IQ2_S and from 1875
+to 1587 on UD-IQ4_XS.  Only q4_lite builds, and only when at least 60 % of the experts are in VRAM; Flash-Next builds keep 384.
+
+Radeon VII, server mode, medians of three interleaved rounds (STRATA_PREFILL_RING=96 on the build before):
+  GSQ-RCO IQ2_S   4096 tokens 2451.2 -> 2488.5 tok/s (+1.5 %)   16384 tokens 2534.3 -> 2542.9 (+0.3 %)
+  UD-IQ4_XS       4096 tokens 2193.9 -> 2248.1 tok/s (+2.5 %)   16384 tokens 2433.4 -> 2456.7 (+1.0 %)
+---
+ engine/src/prefill/prefill.cpp | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/engine/src/prefill/prefill.cpp b/engine/src/prefill/prefill.cpp
+index 212673b39..2f00d09e8 100644
+--- a/engine/src/prefill/prefill.cpp
++++ b/engine/src/prefill/prefill.cpp
+@@ -950,7 +950,15 @@ inline int ring_slots(size_t T) {
+     // is not what is competing for VRAM.
+     // 0.1.39's ring (1024 fused / 384 pinned, 96 when a large share goes through host copies), and the #583 byte
+     // budget the auto scan chose for chunks past the size 0.1.39's rule would have picked (set_ring_budget)
+-    const int pinned_ring = g_pinned_share >= 0.9 ? (fused_ring_deep() ? 1024 : 384) : 96;
++    int pinned_ring = g_pinned_share >= 0.9 ? (fused_ring_deep() ? 1024 : 384) : 96;
++#if defined(STRATA_HIP_GFX906) && defined(STRATA_Q4_OPT)
++    // gfx906, Qwen4: 96 slots when the card holds at least 60 % of the experts (measured with 68 % and 100 %): three copy streams keep
++    // ahead of the kernels with that, and each slot less is an expert less to borrow, stream and give back.  Until the cache's size
++    // is known the plan is made with the larger ring, which holds this one.  STRATA_PREFILL_RING=384: as before
++    if (pinned_ring == 384 && switch_point_known() && g_sp_total.load(std::memory_order_relaxed) > 0 &&
++        g_sp_resident.load(std::memory_order_relaxed) * 10 >= g_sp_total.load(std::memory_order_relaxed) * 6)
++        pinned_ring = 96;
++#endif
+     const bool budget = ring_bytes_on() && g_ring_budget > 0 && (int64_t) T > g_ring_small_max;
+     const int r = v ? std::atoi(v) : g_ring_override > 0 ? g_ring_override : budget ? g_ring_budget : pinned_ring;
+     if (v && r == STAGE) return STAGE; // Explicit opt-in to routed-only staging, including large chunks.
+-- 
+2.53.0
+

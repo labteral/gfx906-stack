@@ -60,8 +60,11 @@ Base: the commit in `UPSTREAM` (Niko1221/Strata v0.2.31, engine 0.1.80). Apply w
 | 0056 | Sparse-attention union with a bitmap | 179 -> 10 ms at 16K | yes | `STRATA_GFX906_QSA_UNION=0` |
 | 0057 | Two blocks per workgroup in the experts' down product | +0.7 % at 16K | yes | `STRATA_GFX906_W8_DOWN_TILES=1` |
 | 0058 | Borrowed expert slots restored from free VRAM | 157 -> 10 ms at 4K, 250 -> 104 ms at 16K | yes | `STRATA_GFX906_SHADOW_MIB=0` |
+| 0059 | int8 rows padded by 256 bytes; the two-wave dense kernel for every shape | prompts +3-4 % on IQ2_S and UD-IQ4_XS | yes | `STRATA_GFX906_ROW_PAD=0` |
+| 0060 | One weight tile a block again in the experts' down product (takes back 0057) | IQ2_S 16K 6764 -> 6710 ms (bench) | yes | `STRATA_GFX906_W8_DOWN_TILES=2` |
+| 0061 | A 96-slot staging ring for Qwen4 when most experts are in VRAM | +0.3 to +2.5 % | yes | `STRATA_PREFILL_RING=384` |
 
-Patches 0052-0058 are described in `docs/report-phase11-gfx906.md`.
+Patches 0052-0061 are described in `docs/report-phase11-gfx906.md`.
 
 Patches 0046-0051 are described in `docs/report-phase10-gfx906.md`; the idea and the engine plumbing of wide windows are upstream's (pull requests 8211 by Zachary Blasczyk and 8149 by RubenTorney).
 

@@ -1,0 +1,364 @@
+From e892c271c2cecd00f2ae7106bdf886a864712efb Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 25 Dec 2026 00:13:21 +0000
+Subject: [PATCH 59/61] gfx906 prefill: int8 rows an odd number of 256-byte
+ units apart (same bits; STRATA_GFX906_ROW_PAD=0)
+
+The int8 operands of the dense and expert products had rows of 512 to 8192 bytes end to end: the 128 rows a tile reads at a time
+then start on a few of the memory channels.  The same hyper-connection product took 1.56 or 2.05 ms a launch depending on where its
+weight lay.  Rows are now 256 bytes further apart where their length is a multiple of 512.  With that the dense kernel at two waves
+per SIMD is the faster one for every shape, so it takes them all.
+
+Radeon VII, server mode, medians of three interleaved rounds, padding alone:
+  GSQ-RCO IQ2_S   4096 tokens 2350.0 -> 2451.2 tok/s (+4.3 %)   16384 tokens 2429.4 -> 2534.3 (+4.3 %)
+  UD-IQ4_XS       4096 tokens 2100.5 -> 2193.9 tok/s (+4.4 %)   16384 tokens 2354.7 -> 2433.4 (+3.3 %)
+Two waves for every shape, bench mode, IQ2_S, two runs: 4095 tokens 1928 -> 1890 ms, 16383 tokens 6764 -> 6612 ms.
+Teacher-forced window hashes equal on four prompts of 1620 to 16383 tokens (IQ2_S, padding).
+---
+ engine/src/kernels/cuda/gfx906_expert_w8.cuh | 44 +++++++++++---------
+ engine/src/prefill/gemm.cu                   | 28 +++++++------
+ engine/src/prefill/gfx906_gemm.hip.h         |  8 ++--
+ engine/src/prefill/gfx906_prep.hip.h         | 37 +++++++++-------
+ 4 files changed, 66 insertions(+), 51 deletions(-)
+
+diff --git a/engine/src/kernels/cuda/gfx906_expert_w8.cuh b/engine/src/kernels/cuda/gfx906_expert_w8.cuh
+index 691ea2f12..133557bdf 100644
+--- a/engine/src/kernels/cuda/gfx906_expert_w8.cuh
++++ b/engine/src/kernels/cuda/gfx906_expert_w8.cuh
+@@ -27,11 +27,15 @@ struct W8State {
+ };
+ W8State g_w8;
+ constexpr int W8_K = 2048, W8_FF = 512;   // Qwen4-35B-A3B
+-constexpr size_t W8_GU = (size_t) 2 * W8_FF * W8_K, W8_D = (size_t) W8_K * W8_FF;
++// bytes from one int8 row to the next (gfx906_prep.hip.h, row_stride): both lengths are even multiples of 256
++int w8_ld(int K) {
++    static const bool pad = [] { const char* v = std::getenv("STRATA_GFX906_ROW_PAD"); return v == nullptr || std::atoi(v) != 0; }();
++    return pad ? K + 256 : K;
++}
+ 
+ // rows of floats (HALF: of FP16) -> int8 with one scale a row; 8 values a thread
+ template <bool HALF>
+-__global__ void __launch_bounds__(HALF ? 64 : 256) w8_rows_kernel(const void* __restrict__ X, int8_t* __restrict__ Q, float* __restrict__ S) {
++__global__ void __launch_bounds__(HALF ? 64 : 256) w8_rows_kernel(const void* __restrict__ X, int8_t* __restrict__ Q, float* __restrict__ S, int ldq) {
+     constexpr int BS = HALF ? 64 : 256, R = BS / 16, K = BS * 8;
+     __shared__ float red[BS];
+     const int tid = threadIdx.x;
+@@ -68,7 +72,7 @@ __global__ void __launch_bounds__(HALF ? 64 : 256) w8_rows_kernel(const void* __
+     uint32_t o[2] = {0, 0};
+ #pragma unroll
+     for (int i = 0; i < 8; ++i) o[i >> 2] |= ((uint32_t) (uint8_t) __float2int_rn(v[i] * id)) << (8 * (i & 3));
+-    ((uint2*) (Q + row * K))[tid] = make_uint2(o[0], o[1]);
++    ((uint2*) (Q + row * ldq))[tid] = make_uint2(o[0], o[1]);
+     if (tid == 0) S[row] = amax / 127.0f;
+ }
+ 
+@@ -76,7 +80,7 @@ __global__ void __launch_bounds__(HALF ? 64 : 256) w8_rows_kernel(const void* __
+ // as the tiles read them: 64 gate features, then the same 64 up features.
+ template <int T, bool GU>
+ __global__ void __launch_bounds__(256) w8_prep_kernel(const unsigned long long* __restrict__ grp_ptr, const int32_t* __restrict__ n_groups,
+-                                                      int8_t* __restrict__ Q, float* __restrict__ S, NativeExpertLayout L) {
++                                                      int8_t* __restrict__ Q, float* __restrict__ S, NativeExpertLayout L, int ldq) {
+     constexpr int GW = (i8_grid_words(T) + 3) / 4 * 4, K = GU ? W8_K : W8_FF, N = GU ? 2 * W8_FF : W8_K;
+     constexpr int SB = K / 32, RP = 256 / SB, IT = 8, R = GU ? 8 : 4;   // sub-blocks a row, rows a pass, passes a block; R * R = SB
+     __shared__ __align__(16) uint32_t s_grid[GW];
+@@ -153,7 +157,7 @@ __global__ void __launch_bounds__(256) w8_prep_kernel(const unsigned long long*
+             for (int i = 0; i < 4; ++i) p |= ((uint32_t) (uint8_t) __float2int_rn(v[4 * k + i] * id)) << (8 * i);
+             o[k] = p;
+         }
+-        uint4* dst = (uint4*) (Q + ((size_t) g * N + row) * K + sb * 32);
++        uint4* dst = (uint4*) (Q + ((size_t) g * N + row) * ldq + sb * 32);
+         dst[0] = make_uint4(o[0], o[1], o[2], o[3]);
+         dst[1] = make_uint4(o[4], o[5], o[6], o[7]);
+         if (sb == 0) S[(size_t) g * N + row] = amax / 127.0f;
+@@ -168,7 +172,7 @@ template <bool GU, int PT>
+ __global__ void __launch_bounds__(256) __attribute__((amdgpu_waves_per_eu(2, 2)))
+ w8_tile_kernel(const int32_t* __restrict__ grp_start, const int32_t* __restrict__ n_groups, const int32_t* __restrict__ tile_off,
+                const int32_t* __restrict__ ent_idx, const int8_t* __restrict__ Xq, const float* __restrict__ Sx,
+-               const int8_t* __restrict__ Wq, const float* __restrict__ Sw, __half* __restrict__ H, float* __restrict__ out) {
++               const int8_t* __restrict__ Wq, const float* __restrict__ Sw, __half* __restrict__ H, float* __restrict__ out, int ldq) {
+     constexpr int K = GU ? W8_K : W8_FF, N = GU ? 2 * W8_FF : W8_K, NK = K / 64;
+     __shared__ __align__(16) uint32_t sx[2][16 * 128];
+     __shared__ __align__(16) uint32_t sw[2][16 * 128];
+@@ -185,8 +189,8 @@ w8_tile_kernel(const int32_t* __restrict__ grp_start, const int32_t* __restrict_
+     // loads: half a wave takes 32 consecutive rows, 16 bytes of each: conflict-free LDS stores
+     const int mr = (tid >> 6) * 32 + (tid & 31), kc = (tid >> 5) & 1;
+     const int er = e_lo + min(mr, nv - 1);
+-    const int8_t* xp = Xq + (size_t) (GU ? ent_idx[er] : er) * K + kc * 16;
+-    const int8_t* wp = Wq + ((size_t) g * N + blockIdx.y * PT * 128 + mr) * K + kc * 16;
++    const int8_t* xp = Xq + (size_t) (GU ? ent_idx[er] : er) * ldq + kc * 16;
++    const int8_t* wp = Wq + ((size_t) g * N + blockIdx.y * PT * 128 + mr) * ldq + kc * 16;
+     uint4 rx[2], rw[2];
+     auto load = [&](const int8_t* w, int kt) {
+ #pragma unroll
+@@ -208,7 +212,7 @@ w8_tile_kernel(const int32_t* __restrict__ grp_start, const int32_t* __restrict_
+     __syncthreads();
+     int b = 0;
+ #pragma unroll 1
+-    for (int pt = 0; pt < PT; ++pt, wp += 128 * K) {
++    for (int pt = 0; pt < PT; ++pt, wp += 128 * ldq) {
+     int s[8][8];
+ #pragma unroll
+     for (int i = 0; i < 8; ++i)
+@@ -217,7 +221,7 @@ w8_tile_kernel(const int32_t* __restrict__ grp_start, const int32_t* __restrict_
+     for (int kt = 0; kt < NK; ++kt) {
+         const bool more = kt + 1 < NK || pt + 1 < PT;
+         if (kt + 1 < NK) load(wp, kt + 1);
+-        else if (pt + 1 < PT) load(wp + 128 * K, 0);
++        else if (pt + 1 < PT) load(wp + 128 * ldq, 0);
+ #pragma unroll 2
+         for (int kp = 0; kp < 16; ++kp) {
+             const uint4 w0 = *(const uint4*) (sw[b] + kp * 128 + tx * 4), w1 = *(const uint4*) (sw[b] + kp * 128 + tx * 4 + 64);
+@@ -282,15 +286,15 @@ int64_t w8_min_t() {   // 0: off
+ void w8_note_x(const float* x, int64_t rows, int64_t cols, const void* y, cudaStream_t s) {
+     if (g_w8.key == y) g_w8.key = nullptr;
+     if (w8_min_t() == 0 || rows < w8_min_t() || cols != W8_K || ((uintptr_t) x & 15) != 0) return;
+-    if (!g_w8.x.grow((size_t) rows * (W8_K + 4), s)) return;
+-    w8_rows_kernel<false><<<(unsigned) rows, 256, 0, s>>>(x, (int8_t*) g_w8.x.p, (float*) ((int8_t*) g_w8.x.p + (size_t) rows * W8_K));
++    if (!g_w8.x.grow((size_t) rows * (w8_ld(W8_K) + 4), s)) return;
++    w8_rows_kernel<false><<<(unsigned) rows, 256, 0, s>>>(x, (int8_t*) g_w8.x.p, (float*) ((int8_t*) g_w8.x.p + (size_t) rows * w8_ld(W8_K)), w8_ld(W8_K));
+     g_w8.key = y;
+     g_w8.rows = rows;
+ }
+ template <bool GU>
+ bool w8_prep(int t, const unsigned long long* gp, const int32_t* ng, int8_t* q, float* sc, const NativeExpertLayout& L, unsigned groups, cudaStream_t s) {
+     const dim3 grid(groups, GU ? 32 : 16);   // 32 / 128 rows a block
+-#define W8_CASE(T) case T: w8_prep_kernel<T, GU><<<grid, 256, 0, s>>>(gp, ng, q, sc, L); return true;
++#define W8_CASE(T) case T: w8_prep_kernel<T, GU><<<grid, 256, 0, s>>>(gp, ng, q, sc, L, w8_ld(GU ? W8_K : W8_FF)); return true;
+     switch (t) {
+         W8_CASE(16) W8_CASE(17) W8_CASE(18) W8_CASE(21) W8_CASE(22) W8_CASE(12)
+         default: break;
+@@ -310,8 +314,10 @@ bool w8_run(const NativeExpertLayout& L, const unsigned long long* grp_ptr, cons
+         return false;
+     const auto up = [](size_t v) { return (v + 255) & ~(size_t) 255; };
+     const size_t G = (size_t) groups, E = (size_t) entries;
++    const int lk = w8_ld(W8_K), lf = w8_ld(W8_FF);
++    const size_t W8_GU = (size_t) 2 * W8_FF * lk, W8_D = (size_t) W8_K * lf;
+     const size_t w_d = G * W8_GU, w_sg = w_d + G * W8_D, w_sd = w_sg + G * 2 * W8_FF * 4;
+-    const size_t h_q = up(E * W8_FF * 2), h_s = h_q + up(E * W8_FF), h_t = h_s + up(E * 4);
++    const size_t h_q = up(E * W8_FF * 2), h_s = h_q + up(E * lf), h_t = h_s + up(E * 4);
+     // (weights: room for 24 experts at least, a launch has about 17)
+     if (!g_w8.w.grow(std::max<size_t>(G, 24) * (W8_GU + W8_D + (2 * W8_FF + W8_K) * 4), s) || !g_w8.h.grow(h_t + (G + 1) * 4, s)) return false;
+     int8_t *w = (int8_t*) g_w8.w.p, *h = (int8_t*) g_w8.h.p, *x = (int8_t*) g_w8.x.p;
+@@ -320,14 +326,14 @@ bool w8_run(const NativeExpertLayout& L, const unsigned long long* grp_ptr, cons
+     w8_prep<false>(L.d_type, grp_ptr, n_groups, w + w_d, (float*) (w + w_sd), L, (unsigned) G, s);
+     i8_tiles_kernel<<<1, 256, 0, s>>>(grp_start, n_groups, 128, tile_off);
+     const unsigned tiles = (unsigned) (E / 128 + G);   // an upper bound: the blocks past the last tile return at once
+-    w8_tile_kernel<true, 1><<<dim3(tiles, 2 * W8_FF / 128), 256, 0, s>>>(grp_start, n_groups, tile_off, ent_tok, x, (const float*) (x + (size_t) g_w8.rows * W8_K),
+-                                                                    w, (const float*) (w + w_sg), (__half*) h, nullptr);
+-    w8_rows_kernel<true><<<(unsigned) E, 64, 0, s>>>(h, h + h_q, (float*) (h + h_s));
++    w8_tile_kernel<true, 1><<<dim3(tiles, 2 * W8_FF / 128), 256, 0, s>>>(grp_start, n_groups, tile_off, ent_tok, x, (const float*) (x + (size_t) g_w8.rows * lk),
++                                                                    w, (const float*) (w + w_sg), (__half*) h, nullptr, lk);
++    w8_rows_kernel<true><<<(unsigned) E, 64, 0, s>>>(h, h + h_q, (float*) (h + h_s), lf);
+     static const bool two = [] { const char* e = std::getenv("STRATA_GFX906_W8_DOWN_TILES"); return e == nullptr || std::atoi(e) != 1; }();
+     if (two) w8_tile_kernel<false, 2><<<dim3(tiles, W8_K / 256), 256, 0, s>>>(grp_start, n_groups, tile_off, ent_dst, h + h_q, (const float*) (h + h_s), w + w_d,
+-                                                                            (const float*) (w + w_sd), nullptr, out);
++                                                                            (const float*) (w + w_sd), nullptr, out, lf);
+     else w8_tile_kernel<false, 1><<<dim3(tiles, W8_K / 128), 256, 0, s>>>(grp_start, n_groups, tile_off, ent_dst, h + h_q, (const float*) (h + h_s), w + w_d,
+-                                                                (const float*) (w + w_sd), nullptr, out);
++                                                                (const float*) (w + w_sd), nullptr, out, lf);
+     check("gfx906 expert W8A8");
+     return true;
+ }
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index 4118d0408..0bf4bb4a2 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -1474,6 +1474,7 @@ bool Gemm::gfx906_prep(const uint16_t* X, bool x_bf16, int type, const void* W,
+         (((uintptr_t) X | (uintptr_t) W | (uintptr_t) Y) & 15) != 0)
+         return false;
+     hipStream_t st = (hipStream_t) stream_;
++    const int L = gfx906_gemm::row_stride(K);
+     const auto up = [](int64_t v) { return (v + 255) & ~(int64_t) 255; };
+     const auto grow_to = [&](void*& p, size_t& have, size_t want) {
+         if (have >= want) return true;
+@@ -1491,10 +1492,10 @@ bool Gemm::gfx906_prep(const uint16_t* X, bool x_bf16, int type, const void* W,
+     const int share = share_x_;
+     bool have_x = share == 2 && g906_xk_src_ == X && g906_xk_t_ == T8 && g906_xk_k_ == K;
+     bool all_x = have_x;
+-    if (share == 1) all_x = grow_to(g906_xk_, g906_xk_bytes_, (size_t) (up(T8 * K) + up(T8 * 4)));
++    if (share == 1) all_x = grow_to(g906_xk_, g906_xk_bytes_, (size_t) (up(T8 * L) + up(T8 * 4)));
+     if (share != 0) g906_xk_src_ = nullptr;
+     // the weight: kept, or prepared into the product buffer
+-    const int64_t wb = up(N * K), wneed = wb + up(N * 4);
++    const int64_t wb = up(N * L), wneed = wb + up(N * 4);
+     int8_t* wq = nullptr;
+     for (const W8Entry& e : g906_w8_)
+         if (e.p == W && e.type == type && e.n == N && e.k == K) { wq = (int8_t*) e.d; break; }
+@@ -1525,7 +1526,7 @@ bool Gemm::gfx906_prep(const uint16_t* X, bool x_bf16, int type, const void* W,
+         }
+     }
+     const int64_t wtmp = wq == nullptr ? wneed : 0;
+-    const int64_t xneed = all_x ? 0 : up(slice * K) + up(slice * 4);
++    const int64_t xneed = all_x ? 0 : up(slice * L) + up(slice * 4);
+     if (wtmp + xneed > 0 && !grow_to(g906_buf_, g906_bytes_, (size_t) (wtmp + xneed))) {
+         if (fill && wq != nullptr) g906_w8_.pop_back();   // its int8 form was not written
+         return false;
+@@ -1534,25 +1535,26 @@ bool Gemm::gfx906_prep(const uint16_t* X, bool x_bf16, int type, const void* W,
+     float* sw = (float*) (wq + wb);
+     if (fill) {
+         if (type >= 0) strata::kernels::dequant_f16(type, W, 0, N, K, scratch_, stream_);
+-        gfx906_gemm::check(type < 0 ? gfx906_gemm::quantize_rows<true>((const uint16_t*) W, (int) N, (int) K, wq, sw, st)
+-                                    : gfx906_gemm::quantize_rows<false>(scratch_, (int) N, (int) K, wq, sw, st), "gfx906 int8 weight");
++        gfx906_gemm::check(type < 0 ? gfx906_gemm::quantize_rows<true>((const uint16_t*) W, (int) N, (int) K, wq, sw, st, L)
++                                    : gfx906_gemm::quantize_rows<false>(scratch_, (int) N, (int) K, wq, sw, st, L), "gfx906 int8 weight");
+     }
+     int8_t* xq = all_x ? (int8_t*) g906_xk_ : (int8_t*) g906_buf_ + wtmp;
+     const int64_t step = all_x ? T8 : slice;
+-    float* sx = (float*) (xq + up(step * K));
+-    const bool one_wave = (K % 2048) == 0 && N <= 2048;
++    float* sx = (float*) (xq + up(step * L));
++    // two waves per SIMD; with rows end to end (STRATA_GFX906_ROW_PAD=0) one wave with read-ahead is faster on these shapes
++    const bool one_wave = L == K && (K % 2048) == 0 && N <= 2048;
+     for (int64_t t0 = 0; t0 < T8; t0 += step) {
+         const int64_t n = std::min<int64_t>(step, T8 - t0);
+         if (!have_x)
+-            gfx906_gemm::check((x_bf16 ? gfx906_gemm::quantize_rows<true>(X + t0 * K, (int) n, (int) K, xq, sx, st)
+-                                     : gfx906_gemm::quantize_rows<false>(X + t0 * K, (int) n, (int) K, xq, sx, st)), "gfx906 int8 activations");
++            gfx906_gemm::check((x_bf16 ? gfx906_gemm::quantize_rows<true>(X + t0 * K, (int) n, (int) K, xq, sx, st, L)
++                                     : gfx906_gemm::quantize_rows<false>(X + t0 * K, (int) n, (int) K, xq, sx, st, L)), "gfx906 int8 activations");
+         float* y = Y + t0 * ldy;
+         const int64_t tiles = ((N + 127) / 128) * ((n + 127) / 128);
+         const int ks = ksplit_on && tiles < (all_x ? 240 : 120) ? (int) std::max<int64_t>(1, std::min<int64_t>((239 + tiles) / tiles, K / 512)) : 1;
+-        gfx906_gemm::check((N == 4 && K % 1024 == 0 ? gfx906_gemm::launch_gemv4(xq, sx, wq, sw, y, (int) n, (int) K, (int) ldy, st)
+-           : ks > 1 ? gfx906_gemm::launch_i8k<8, 8, 0, 0, 0, false>(xq, sx, wq, sw, y, (int) n, (int) N, (int) K, (int) ldy, st, ks)
+-           : one_wave ? gfx906_gemm::launch_i8<8, 8, 0>(xq, sx, wq, sw, y, (int) n, (int) N, (int) K, (int) ldy, st)
+-                      : gfx906_gemm::launch_i8<8, 8, 0, 0, 0, false>(xq, sx, wq, sw, y, (int) n, (int) N, (int) K, (int) ldy, st)),
++        gfx906_gemm::check((N == 4 && K % 1024 == 0 ? gfx906_gemm::launch_gemv4(xq, sx, wq, sw, y, (int) n, (int) K, (int) ldy, st, L)
++           : ks > 1 ? gfx906_gemm::launch_i8k<8, 8, 0, 0, 0, false>(xq, sx, wq, sw, y, (int) n, (int) N, (int) K, (int) ldy, st, ks, L)
++           : one_wave ? gfx906_gemm::launch_i8k<8, 8, 0>(xq, sx, wq, sw, y, (int) n, (int) N, (int) K, (int) ldy, st, 1, L)
++                      : gfx906_gemm::launch_i8k<8, 8, 0, 0, 0, false>(xq, sx, wq, sw, y, (int) n, (int) N, (int) K, (int) ldy, st, 1, L)),
+            "gfx906 W8A8 product");
+     }
+     if (share == 1 && all_x) { g906_xk_src_ = X; g906_xk_t_ = T8; g906_xk_k_ = K; }
+diff --git a/engine/src/prefill/gfx906_gemm.hip.h b/engine/src/prefill/gfx906_gemm.hip.h
+index 28b8e582c..0fd336b71 100644
+--- a/engine/src/prefill/gfx906_gemm.hip.h
++++ b/engine/src/prefill/gfx906_gemm.hip.h
+@@ -220,7 +220,7 @@ template <int TM, int TN, int KB, int ILV, int SW = 0, bool PF = true>
+ __global__ __launch_bounds__(256) __attribute__((amdgpu_waves_per_eu(PF ? 1 : 2, PF ? 1 : 2)))
+ void gemm_i8_dot4(const int8_t* __restrict__ Xq, const float* __restrict__ sxv, const int8_t* __restrict__ Wq,
+                   const float* __restrict__ swv, float* __restrict__ Y, int T, int N, int K, int ldy, int ldsx,
+-                  int ldsw, int ksplit) {
++                  int ldsw, int ksplit, int ldq) {   // ldq: bytes from one int8 row to the next, both operands
+     using C = Cfg<TM, TN>;
+     __shared__ __attribute__((aligned(16))) uint32_t sx[2][C::LDS_X];
+     __shared__ __attribute__((aligned(16))) uint32_t sw[2][C::LDS_W];
+@@ -229,7 +229,7 @@ void gemm_i8_dot4(const int8_t* __restrict__ Xq, const float* __restrict__ sxv,
+     tile_of<SW>(C::BT, C::BN, T, N, t0, n0);
+     const uint16_t* X16 = (const uint16_t*) Xq;
+     const uint16_t* W16 = (const uint16_t*) Wq;
+-    const int ld16 = K / 2;
++    const int ld16 = ldq / 2;
+     float acc[KB ? TM : 1][KB ? TN : 1];
+     int isum[TM][TN];
+     if constexpr (KB != 0) {
+@@ -481,7 +481,7 @@ __global__ void i8_split_scale(float* __restrict__ Y, const float* __restrict__
+ // the card idle (320 x 204 x 10240: 6 workgroups of 160 K steps on 60 CUs); the same bits as ksplit = 1
+ template <int TM, int TN, int KB, int ILV = 0, int SW = 0, bool PF = true>
+ inline hipError_t launch_i8k(const int8_t* Xq, const float* sx, const int8_t* Wq, const float* sw, float* Y, int T,
+-                             int N, int K, int ldy, hipStream_t st, int ksplit) {
++                             int N, int K, int ldy, hipStream_t st, int ksplit, int ldq = 0) {
+     const int ldsx = (T + 3) & ~3, ldsw = (N + 3) & ~3;
+     using C = Cfg<TM, TN>;
+     dim3 grid((N + C::BN - 1) / C::BN, (T + C::BT - 1) / C::BT);
+@@ -492,7 +492,7 @@ inline hipError_t launch_i8k(const int8_t* Xq, const float* sx, const int8_t* Wq
+         grid.z = (unsigned) ksplit;
+         hipLaunchKernelGGL(i8_split_zero, dim3(cells), dim3(256), 0, st, Y, T, N, ldy);
+     }
+-    hipLaunchKernelGGL((gemm_i8_dot4<TM, TN, KB, ILV, SW, PF>), grid, dim3(256), 0, st, Xq, sx, Wq, sw, Y, T, N, K, ldy, ldsx, ldsw, ksplit);
++    hipLaunchKernelGGL((gemm_i8_dot4<TM, TN, KB, ILV, SW, PF>), grid, dim3(256), 0, st, Xq, sx, Wq, sw, Y, T, N, K, ldy, ldsx, ldsw, ksplit, ldq > 0 ? ldq : K);
+     if (ksplit > 1) hipLaunchKernelGGL(i8_split_scale, dim3(cells), dim3(256), 0, st, Y, sx, sw, T, N, ldy);
+     return hipGetLastError();
+ }
+diff --git a/engine/src/prefill/gfx906_prep.hip.h b/engine/src/prefill/gfx906_prep.hip.h
+index 1832f94c3..ec4a5522a 100644
+--- a/engine/src/prefill/gfx906_prep.hip.h
++++ b/engine/src/prefill/gfx906_prep.hip.h
+@@ -18,7 +18,7 @@ inline void check(hipError_t e, const char* what) {
+ // V: what a thread loads at once (uint2: 4 values, uint4: 8), BS threads a row, C loads a thread: K = BS * C * values
+ template <class V, int BS, int C, bool BF>
+ __global__ void __launch_bounds__(BS) quant_row(const uint16_t* __restrict__ X, int K, int8_t* __restrict__ Q,
+-                                                float* __restrict__ S) {
++                                                float* __restrict__ S, int ldq) {
+     constexpr int H = sizeof(V) / 4, R = BS / 16;
+     __shared__ float red[BS];
+     const int r = blockIdx.x, tid = threadIdx.x;
+@@ -60,7 +60,7 @@ __global__ void __launch_bounds__(BS) quant_row(const uint16_t* __restrict__ X,
+ #pragma unroll
+     for (int i = 1; i < R; ++i) amax = fmaxf(amax, red[i]);
+     const float id = amax > 0.0f ? 127.0f / amax : 0.0f;
+-    uint32_t* dst = (uint32_t*) (Q + (int64_t) r * K);
++    uint32_t* dst = (uint32_t*) (Q + (int64_t) r * ldq);
+ #pragma unroll
+     for (int c = 0; c < C; ++c) {
+         uint32_t o[H / 2];
+@@ -78,20 +78,27 @@ __global__ void __launch_bounds__(BS) quant_row(const uint16_t* __restrict__ X,
+     if (tid == 0) S[r] = amax / 127.0f;
+ }
+ 
++// Bytes from one int8 row to the next: an odd number of 256-byte units, the interleaving of the memory channels.  Rows of a power of
++// two put the 128 rows that a tile reads at a time on a few of the channels.  STRATA_GFX906_ROW_PAD=0: rows end to end.
++inline int row_stride(int64_t K) {
++    static const bool pad = [] { const char* v = std::getenv("STRATA_GFX906_ROW_PAD"); return v == nullptr || std::atoi(v) != 0; }();
++    return (int) (pad && (K & 511) == 0 ? K + 256 : K);
++}
++
+ inline bool quant_row_covers(int64_t K) {
+     return K == 256 || K == 512 || K == 2048 || K == 4096 || K == 6144 || K == 8192 || K == 10240;
+ }
+ template <bool BF>
+-inline hipError_t quantize_rows(const uint16_t* X, int rows, int K, int8_t* Q, float* S, hipStream_t st) {
++inline hipError_t quantize_rows(const uint16_t* X, int rows, int K, int8_t* Q, float* S, hipStream_t st, int ldq) {
+     const dim3 g((unsigned) rows);
+     switch (K) {
+-        case 256: hipLaunchKernelGGL((quant_row<uint2, 64, 1, BF>), g, dim3(64), 0, st, X, K, Q, S); break;
+-        case 512: hipLaunchKernelGGL((quant_row<uint2, 64, 2, BF>), g, dim3(64), 0, st, X, K, Q, S); break;
+-        case 2048: hipLaunchKernelGGL((quant_row<uint4, 256, 1, BF>), g, dim3(256), 0, st, X, K, Q, S); break;
+-        case 4096: hipLaunchKernelGGL((quant_row<uint4, 256, 2, BF>), g, dim3(256), 0, st, X, K, Q, S); break;
+-        case 6144: hipLaunchKernelGGL((quant_row<uint4, 256, 3, BF>), g, dim3(256), 0, st, X, K, Q, S); break;
+-        case 8192: hipLaunchKernelGGL((quant_row<uint4, 256, 4, BF>), g, dim3(256), 0, st, X, K, Q, S); break;
+-        case 10240: hipLaunchKernelGGL((quant_row<uint4, 256, 5, BF>), g, dim3(256), 0, st, X, K, Q, S); break;
++        case 256: hipLaunchKernelGGL((quant_row<uint2, 64, 1, BF>), g, dim3(64), 0, st, X, K, Q, S, ldq); break;
++        case 512: hipLaunchKernelGGL((quant_row<uint2, 64, 2, BF>), g, dim3(64), 0, st, X, K, Q, S, ldq); break;
++        case 2048: hipLaunchKernelGGL((quant_row<uint4, 256, 1, BF>), g, dim3(256), 0, st, X, K, Q, S, ldq); break;
++        case 4096: hipLaunchKernelGGL((quant_row<uint4, 256, 2, BF>), g, dim3(256), 0, st, X, K, Q, S, ldq); break;
++        case 6144: hipLaunchKernelGGL((quant_row<uint4, 256, 3, BF>), g, dim3(256), 0, st, X, K, Q, S, ldq); break;
++        case 8192: hipLaunchKernelGGL((quant_row<uint4, 256, 4, BF>), g, dim3(256), 0, st, X, K, Q, S, ldq); break;
++        case 10240: hipLaunchKernelGGL((quant_row<uint4, 256, 5, BF>), g, dim3(256), 0, st, X, K, Q, S, ldq); break;
+         default: return hipErrorInvalidValue;
+     }
+     return hipGetLastError();
+@@ -101,16 +108,16 @@ inline hipError_t quantize_rows(const uint16_t* X, int rows, int K, int8_t* Q, f
+ // gemm_i8_dot4's epilogue: the same bits.  K a multiple of 1024.
+ __global__ void __launch_bounds__(64) i8_gemv4(const int8_t* __restrict__ Xq, const float* __restrict__ sx,
+                                                const int8_t* __restrict__ Wq, const float* __restrict__ sw,
+-                                               float* __restrict__ Y, int T, int K, int ldy) {
++                                               float* __restrict__ Y, int T, int K, int ldy, int ldq) {
+     __shared__ int red[16][65];
+     const int tid = threadIdx.x, t0 = blockIdx.x * 4;
+     int s[4][4] = {};
+     for (int k = tid * 16; k < K; k += 1024) {
+         uint4 w[4], x[4];
+ #pragma unroll
+-        for (int j = 0; j < 4; ++j) w[j] = *(const uint4*) (Wq + (int64_t) j * K + k);
++        for (int j = 0; j < 4; ++j) w[j] = *(const uint4*) (Wq + (int64_t) j * ldq + k);
+ #pragma unroll
+-        for (int i = 0; i < 4; ++i) x[i] = *(const uint4*) (Xq + (int64_t) (t0 + i < T ? t0 + i : T - 1) * K + k);
++        for (int i = 0; i < 4; ++i) x[i] = *(const uint4*) (Xq + (int64_t) (t0 + i < T ? t0 + i : T - 1) * ldq + k);
+ #pragma unroll
+         for (int i = 0; i < 4; ++i)
+ #pragma unroll
+@@ -134,8 +141,8 @@ __global__ void __launch_bounds__(64) i8_gemv4(const int8_t* __restrict__ Xq, co
+     }
+ }
+ inline hipError_t launch_gemv4(const int8_t* Xq, const float* sx, const int8_t* Wq, const float* sw, float* Y, int T, int K,
+-                               int ldy, hipStream_t st) {
+-    hipLaunchKernelGGL(i8_gemv4, dim3((unsigned) ((T + 3) / 4)), dim3(64), 0, st, Xq, sx, Wq, sw, Y, T, K, ldy);
++                               int ldy, hipStream_t st, int ldq) {
++    hipLaunchKernelGGL(i8_gemv4, dim3((unsigned) ((T + 3) / 4)), dim3(64), 0, st, Xq, sx, Wq, sw, Y, T, K, ldy, ldq);
+     return hipGetLastError();
+ }
+ // one output column (the shared expert's gate): a wave takes 8 rows, FP32 FMA chains, one a lane, then a tree over the
+-- 
+2.53.0
+

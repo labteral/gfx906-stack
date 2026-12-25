@@ -1,0 +1,28 @@
+From 89920eb864fa1163a08dd48de5423420cb621ae9 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 25 Dec 2026 00:13:21 +0000
+Subject: [PATCH 60/61] gfx906 prefill: one weight tile a block again in the
+ expert down product (same bits; STRATA_GFX906_W8_DOWN_TILES=2)
+
+Two tiles a block were 0.7 % faster at 16384 tokens with rows end to end.  With padded rows they are slower (their kernel spills
+20 dwords).  Bench mode, IQ2_S, two runs: 4095 tokens 1928 -> 1882 ms, 16383 tokens 6764 -> 6710 ms.
+---
+ engine/src/kernels/cuda/gfx906_expert_w8.cuh | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/engine/src/kernels/cuda/gfx906_expert_w8.cuh b/engine/src/kernels/cuda/gfx906_expert_w8.cuh
+index 133557bdf..5cb52ee8b 100644
+--- a/engine/src/kernels/cuda/gfx906_expert_w8.cuh
++++ b/engine/src/kernels/cuda/gfx906_expert_w8.cuh
+@@ -329,7 +329,7 @@ bool w8_run(const NativeExpertLayout& L, const unsigned long long* grp_ptr, cons
+     w8_tile_kernel<true, 1><<<dim3(tiles, 2 * W8_FF / 128), 256, 0, s>>>(grp_start, n_groups, tile_off, ent_tok, x, (const float*) (x + (size_t) g_w8.rows * lk),
+                                                                     w, (const float*) (w + w_sg), (__half*) h, nullptr, lk);
+     w8_rows_kernel<true><<<(unsigned) E, 64, 0, s>>>(h, h + h_q, (float*) (h + h_s), lf);
+-    static const bool two = [] { const char* e = std::getenv("STRATA_GFX906_W8_DOWN_TILES"); return e == nullptr || std::atoi(e) != 1; }();
++    static const bool two = [] { const char* e = std::getenv("STRATA_GFX906_W8_DOWN_TILES"); return e != nullptr && std::atoi(e) == 2; }();
+     if (two) w8_tile_kernel<false, 2><<<dim3(tiles, W8_K / 256), 256, 0, s>>>(grp_start, n_groups, tile_off, ent_dst, h + h_q, (const float*) (h + h_s), w + w_d,
+                                                                             (const float*) (w + w_sd), nullptr, out, lf);
+     else w8_tile_kernel<false, 1><<<dim3(tiles, W8_K / 128), 256, 0, s>>>(grp_start, n_groups, tile_off, ent_dst, h + h_q, (const float*) (h + h_s), w + w_d,
+-- 
+2.53.0
+
