@@ -1,6 +1,7 @@
 """Check Maya DS4 counters and attribute decode time to individual requests."""
 import argparse
 import csv
+import math
 import re
 from pathlib import Path
 
@@ -32,6 +33,34 @@ def extract(text, requests):
                    lookup_kept=kept - ds_kept, lookup_offered=offered - ds_offered)
 
 
+def latency(requests, wall):
+    """Partition serial client time; the first tool delta also counts as text."""
+    if not requests or not math.isfinite(wall) or wall <= 0:
+        raise ValueError('invalid session')
+    groups = {}
+    for i, row in enumerate(requests, 1):
+        first, text, total = (float(row[k]) for k in ('ttft_s', 'first_text_s', 'total_s'))
+        if int(row['request']) != i or not 0 <= first <= text <= total <= wall:
+            raise ValueError('invalid timeline at request %d' % i)
+        for key in ('all', 'turn-' + row['user_turn']):
+            sec = groups.setdefault(key, [0., 0., 0.])
+            sec[0] += first
+            sec[1] += text - first
+            sec[2] += total - text
+    wait, gap, tail = groups['all']
+    other = wall - sum(groups['all'])
+    if other < 0:
+        raise ValueError('wall time shorter than serial requests')
+    print('group ttft_s until_text_or_tool_s remaining_s')
+    for key, times in groups.items():
+        print(key, *(f'{t:.2f}' for t in times))
+    print(f'wall_s={wall:.2f} outside_requests_s={other:.2f} target_5x_s={wall/5:.2f}')
+    # Counterfactuals, not predictions. Keep all other phases and work fixed.
+    for key, saved in [('ttft', wait), ('gap', gap), ('post_first', gap + tail)]:
+        limit = wall / (wall - saved) if saved < wall else math.inf
+        print(f'zero_{key}_speedup={limit:.3f}x')
+
+
 def report(requests, counters, target=20):
     if not requests or len(requests) != len(counters):
         raise ValueError('incomplete counters')
@@ -59,6 +88,7 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('requests', type=Path)
     p.add_argument('counters', type=Path)
+    p.add_argument('--wall', type=float, help='measured serial session seconds, excluding server startup')
     p.add_argument('--extract', type=Path, help='extract counters from an engine log into a NEW file')
     args = p.parse_args()
     with args.requests.open() as f:
@@ -73,3 +103,5 @@ if __name__ == '__main__':
         with args.counters.open() as f:
             data = list(csv.DictReader(f))
     report(requests, data)
+    if args.wall is not None:
+        latency(requests, args.wall)

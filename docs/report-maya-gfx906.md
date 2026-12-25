@@ -69,6 +69,10 @@ The session took **958.6 s** including tools and harness overhead, excluding sta
 
 ## Where B1 spends its decode time
 
+For serial wall time, append `--wall 958.6` to the command below. Across **all** requests, 265.20 s elapsed before the first streamed token, 409.07 s from there to the first text or tool delta, and 268.15 s from that delta to request completion. Another 16.18 s fell outside requests. The middle interval includes reasoning and any buffering; if no text or tool delta arrived, the driver used request end. It is not a direct measure of thinking time.
+
+A fivefold wall-time speedup requires finishing in **191.72 s**. Removing the middle interval entirely would give only 1.74×, and instant generation after the first token would give 3.41×, holding the rest fixed. Turn 1 accounts for 165.35 s of first-token waits; turn 4 accounts for 298.22 s of the middle interval. These are separate optimization targets. Changing reasoning effort can change the work and must be evaluated live, not reported as an engine speedup.
+
 Run `python3 tools/maya_budget.py docs/data/maya-b1.csv docs/data/maya-b1-counters.csv` to reproduce the breakdown. The budget delta is the harness decode time minus output / 20, excluding responses shorter than 32 tokens. Positive means too slow. The last column uses engine time divided by all verified rows, including rejected drafts; it is not a kernel timing.
 
 | User turn | Output | Decode tok/s | Budget delta (s) | ms/verified row |
