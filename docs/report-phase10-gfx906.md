@@ -6,6 +6,8 @@ lang: en
 
 # Summary
 
+**Model files (correction, 2026-12-25).** These runs used a community fine-tune of Qwen4-35B-A3B in the same architecture, quantization format and file size, not the official file. The effect of the patches (before against after) is measured on equal files and stands.
+
 When an answer copies text from the prompt (editing a file, quoting a document), the drafter guesses long runs correctly and the engine can check many tokens in one pass. Upstream Strata has windows of up to 64 tokens for NVIDIA (pull requests 8211 by Zachary Blasczyk and 8149 by RubenTorney). The gfx906 build was limited to 8 rows, and widening it alone gave 0-6 %, because each extra row read the weights again. Patches 0046-0050 add gfx906 kernels that share those reads.
 
 Radeon VII, Qwen4-35B-A3B GSQ-RCO IQ2_S (all experts in VRAM), stock clocks, greedy, from-scratch build, three interleaved rounds, medians:

@@ -6,6 +6,8 @@ lang: en
 
 # Summary
 
+**Model files (correction, 2026-12-25).** These runs used a community fine-tune of Qwen4-35B-A3B in the same architecture, quantization format and file size, not the official file. The effect of the patches (before against after) is measured on equal files and stands. Quality figures and accepted drafts can differ with the official file.
+
 Radeon VII, stock clocks, Qwen4-35B-A3B GSQ-RCO IQ2_S (all experts in VRAM), server, one conversation, greedy, answers of 512 tokens, MTP drafts with `--spec-min-p 0.5`, build from scratch, medians of three interleaved rounds (tokens per second). Before and now are the same program with the two switches off and on:
 
 | New text | Before | Now | |

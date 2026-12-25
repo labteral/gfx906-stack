@@ -6,6 +6,8 @@ lang: en
 
 # Summary
 
+**Model files (correction, 2026-12-25).** These runs used a community fine-tune of Qwen4-35B-A3B in the same architecture, quantization format and file size, not the official file. The effect of the patches (before against after) is measured on equal files and stands.
+
 Radeon VII, stock clocks, Qwen4-35B-A3B GSQ-RCO IQ2_S, 8K context per slot, medians of three rounds on a build from scratch. Every agent has its own conversation of four turns: about 4500 tokens of instructions shared by all, about 500 new tokens per turn, answers of up to 250 tokens; all agents send at the same moment. Before -> with patch 0067; turns 2 to 4, with the conversation already cached, and the first turn in the last column:
 
 | Agents | Total, tok/s | | Median wait | Worst wait | Per agent, wait included | Worst wait, first turn |

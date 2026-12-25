@@ -6,6 +6,8 @@ lang: en
 
 # Summary
 
+**Model files (correction, 2026-12-25).** These runs used a community fine-tune of Qwen4-35B-A3B in the same architecture, quantization format and file size, not the official file. The effect of the patches (before against after) is measured on equal files and stands. The comparison with the RTX 3060 run, which used the official file, is therefore not strictly like for like; a repetition with the official file is queued.
+
 Radeon VII, stock clocks, Qwen4-35B-A3B GSQ-RCO IQ2_S (all experts in VRAM), server mode, medians of three interleaved rounds, tokens per second:
 
 | Engine | 4K prompt | 16K prompt |

@@ -6,6 +6,8 @@ lang: en
 
 # Summary
 
+**Model files (correction, 2026-12-25).** These runs used a community fine-tune of Qwen4-35B-A3B in the same architecture, quantization format and file size, not the official file. The effect of the patches (before against after) is measured on equal files and stands.
+
 Radeon VII, stock clocks, Qwen4-35B-A3B GSQ-RCO IQ2_S, server with batch slots, 8K context per slot, new prompts of about 57 tokens, 300-token answers, builds from scratch, medians of three interleaved rounds (tokens per second):
 
 | Users | Total before | Total now | | All generating, before -> now | Per user | Worst time to first token |
