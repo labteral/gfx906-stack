@@ -59,6 +59,22 @@ Tuned switches, Maya-XS with DSpark and the IQ4_NL Engram tables, cold cache, 12
 
 Giving the drafter less VRAM leaves room for more experts of the main model and saves about 5 % of the time per token; 32 and 64 are equal within the noise. The fast copies, worth about 4 % without a drafter, make this case slower and take 36 GB of RAM, so they were dropped.
 
+# Live general agent: first XS baseline, below 20 tok/s
+
+On 2026-12-25 XS completed A1, a synthetic four-turn agent workload with real sandbox tools, a fixture for the documentation page, medium reasoning and a simulated history rebuild on turn 4. No private conversations were used. This is a separate workload from B1, not a production app measurement. [Requests](data/maya-a1.csv) and [verification counters](data/maya-a1-counters.csv) cover one seed only.
+
+| User turn | Output | Decode tok/s | First-token waits (s) | Request time (s) |
+|---|---:|---:|---:|---:|
+| Meeting actions | 1168 | 17.85 | 102.15 | 166.16 |
+| CSV script and table | 2635 | 18.32 | 32.97 | 176.51 |
+| Documentation and client settings | 5938 | 17.82 | 21.43 | 354.37 |
+| Spanish status after rebuild | 1608 | 19.24 | 78.96 | 162.35 |
+| All | 11349 | **18.13** | **235.50** | **859.39** |
+
+All 18 requests generated at least 32 tokens; median decode 18.51 tok/s, only 4/18 reached 20. Median TTFT was 4.69 s, maximum 82.40 s. After rebuilding history, request 16 reused 10,873 of 22,870 tokens and waited 67.6 s. The session took **868.91 s** including tools, excluding startup (13.06 output tok/s). Fivefold would require **173.78 s**, less than first-token waits alone. Even removing all time after the first token of each request would give just 3.55× with unchanged waits and overhead. Reproduce with `python3 tools/maya_budget.py docs/data/maya-a1.csv docs/data/maya-a1-counters.csv --wall 868.91368`.
+
+The driver recorded 16 tool calls, no malformed calls and four normal stops. We checked the saved actions (four owner/reviewer/date matches), priorities, the script's recorded output (20/20 region-month amounts against a decimal reference, warning for order 10999), client limits and Spanish status including the 158,351.85 total. This checks the fixture, not arbitrary malformed CSV or financial rounding in general; the generated script used floats. No quality equivalence to a different reasoning policy or Engram quantization is implied.
+
 # Live coding: one successful retry, below 20 tok/s
 
 On 2026-12-25 the second XS attempt completed the first coding session (B1, workload `6ed05523cf8a0199`). This was live tool use, not replay. The bug fix and exact rename passed, 15 tests passed, and the harness recorded no invalid tool calls. One response reached its 4096-token limit. The earlier failed attempt below still counts against reliability. Both runs logged missing gfx906 rocBLASLt files, so those warnings alone do not distinguish failure from success.
