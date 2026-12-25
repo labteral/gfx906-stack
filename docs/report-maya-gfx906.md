@@ -67,6 +67,23 @@ On 2026-12-25 the second XS attempt completed the first coding session (B1, work
 
 The session took **958.6 s** including tools and harness overhead, excluding startup and the failed attempt. Of 942 s in model requests, 265 s were waits for the first token (median 2.1 s, maximum 87 s). The 13,722 output tokens therefore amount to 14.3 tok/s end to end. This is one seed, not a sustained pass or a result for the separate general-agent workload.
 
+## Where B1 spends its decode time
+
+Run `python3 tools/maya_budget.py docs/data/maya-b1.csv docs/data/maya-b1-counters.csv` to reproduce the breakdown. The budget delta is the harness decode time minus output / 20, excluding responses shorter than 32 tokens. Positive means too slow. The last column uses engine time divided by all verified rows, including rejected drafts; it is not a kernel timing.
+
+| User turn | Output | Decode tok/s | Budget delta (s) | ms/verified row |
+|---|---:|---:|---:|---:|
+| 1 | 1354 | 17.04 | +11.76 | 45.05 |
+| 2 | 3082 | 24.11 | -26.27 | 38.00 |
+| 3 | 411 | 20.98 | -0.96 | 40.32 |
+| 4 | 8426 | 19.26 | +16.19 | 43.60 |
+| 5 | 419 | 17.21 | +3.39 | 50.18 |
+| All | 13692 | 19.88 | +4.11 | 42.69 |
+
+The fast second turn masks three slower turns. Request 8 generated 2609 tokens with 2776 verified rows at 36.32 ms/row. Request 16 needed 5026 rows for 4096 tokens at 46.19 ms/row. It rejected 779 DSpark drafts and 152 lookup drafts. Even eliminating the extra rows at fixed average cost would give only about 21.65 tok/s on that request. This is a hypothetical limit at fixed cost, not a projected speedup: shorter windows can raise cost per row.
+
+Next isolated test: compare `DS4_DRAFT_COST=1` with the existing mixed CPU/GPU default on identical recorded requests, with a control on each side. Check verified rows **and** row cost, then repeat live with tests. Do not trade away the lookup gains on request 8 (1397/1483 accepted) or count a replay as live quality evidence.
+
 ## First attempt: unresolved failure
 
 On 2026-12-25 the tuned XS configuration with `DS4_DRAFT_VRAM=32` returned `cublasGemmEx (cached attn f16): status 6` on the coding workload. The short benchmark above does **not** establish 20 tok/s for coding or tool use. The error alone does not establish an out-of-memory condition.
