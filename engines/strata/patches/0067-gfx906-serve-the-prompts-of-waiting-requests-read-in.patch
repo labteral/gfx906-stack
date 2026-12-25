@@ -1,0 +1,1071 @@
+From 04d9da136cb70fefa9826c491a8956fcd053feba Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 25 Dec 2026 11:12:08 +0000
+Subject: [PATCH 67/68] gfx906 serve: the prompts of waiting requests read in
+ one chunk (opt-in: STRATA_COALESCE_PREFILL=16; STRATA_GFX906_PACKED_READ=0
+ for the old co-read)
+
+Agents that share a system prompt send a few hundred new tokens each, and the server read them one after the other: a chunk of
+500 tokens costs almost as much as one of 1500. Prefill::run_packed puts the new tokens of several requests into one ordinary
+chunk. The dense products, the hyper-connections, the router and the experts take all rows together; the PLE history, the GDN
+state, positions, K/V, indexer and attention are each request's own. A request goes on from its slot, from a checkpoint, or
+from the start it shares with the first one, which is read once and copied. At most 8192 rows a chunk, 4096 while other slots
+decode (STRATA_GFX906_PACKED_BUSY). The server counts only new tokens against STRATA_COALESCE_TOKENS and waits for requests it
+has accepted but not tokenized yet (at most 250 ms). Off by default. Measured with STRATA_COALESCE_PREFILL=16,
+STRATA_COALESCE_TOKENS=8192 and STRATA_COALESCE_WAIT_MS=20; the wait also delays a request to an idle server by about 20 ms.
+Not together with --batch-mtp.
+
+Radeon VII, Qwen4-35B-A3B IQ2_S, 8K context, 16 GiB RAM cache, one 4500-token system prompt, every turn 500 new tokens and
+250-token answers, all agents at once, three rounds with new texts, medians, turns 1-3, normal -> packed admission:
+              total tok/s    first token, median     maximum        tok/s per agent, wait included
+   4 agents   127 -> 172     2.2 -> 1.5 s        3.8 -> 1.7 s       32.6 -> 44.3
+   8 agents   131 -> 184     4.2 -> 2.6 s        7.7 -> 3.0 s       16.7 -> 23.5
+  16 agents   156 -> 254     8.2 -> 5.3 s       16.4 -> 6.1 s       10.1 -> 16.3
+First turn, nothing cached, 16 agents: last first token 34.5 -> 10.2 s. (16 agents: --vram-reserve-mib 450.)
+
+State: STRATA_GFX906_PACKED_CHECK=1 reads every request alone too and compares GDN state and K/V. With the same kernels on both
+sides (STRATA_GFX906_SHORT_INT8=1) 39 of 39 requests are exactly equal, cold and warm. The run before had failed: 2 of 39
+differed, one by 0.173 (GDN) / 0.043 (K/V) against a limit of 0.15 set in advance. Cause: the last rows of a chunk past a
+multiple of 2048, when few, went to rocBLAS in the BF16 products, so the last request changed kernels with its place in the
+chunk. Reading the same chunk both ways in one process shows it: with that slice on rocBLAS the last request differs (0.107 /
+0.049) and no other does. This was seen on one such chunk only. A packed chunk now keeps the slice on int8; chunks of one
+request are as before.
+
+Not bitwise against normal admission by default: 500 tokens read alone use rocBLAS, in a chunk of 1024 rows or more the int8
+kernels, whose loss on long prompts is about that of a Q4_0 K/V cache. Answers therefore differ in wording. In the 336 answers
+of each arm: no empty or looping one; of 517 table entries cited after packed reads none belongs only to another agent (normal
+admission: 1 of 371); 50 of 50 closed Python blocks compile (63 of 64).
+---
+ engine/include/strata/prefill/gemm.hpp    |   4 +
+ engine/include/strata/prefill/prefill.hpp |  11 +
+ engine/src/prefill/gemm.cu                |   4 +-
+ engine/src/prefill/prefill.cpp            | 144 +++++++-
+ engine/src/program/generate.cpp           | 393 ++++++++++++++++++----
+ terminal/serve/server.py                  |  85 ++++-
+ terminal/serve/server_parts/base.py       |   9 +
+ 7 files changed, 556 insertions(+), 94 deletions(-)
+
+diff --git a/engine/include/strata/prefill/gemm.hpp b/engine/include/strata/prefill/gemm.hpp
+index e01774932..a0822f6d6 100644
+--- a/engine/include/strata/prefill/gemm.hpp
++++ b/engine/include/strata/prefill/gemm.hpp
+@@ -72,6 +72,9 @@ public:
+     void keep_w(bool on) { keep_w_ = on; }
+     /// gfx906: 1 = the next product's X is read again, unchanged, by a later product called under share_x(2); 0 = neither.
+     void share_x(int s) { share_x_ = s; }
++    /// gfx906: a BF16 product's last short slice (rows past a multiple of 16 M / K, fewer than the int8 kernels' minimum) on int8 like the rest, not on
++    /// rocBLAS: for chunks that hold several prompts, whose numerics must not depend on their place in the chunk
++    void tail_int8(bool on) { tail_int8_ = on; }
+ 
+     /// Caller-owned buffers only: the scratch and workspace moved (the prompt path laid its buffers out again).
+     void rebind(uint16_t* scratch, int64_t scratch_elems, void* workspace, size_t ws_bytes);
+@@ -162,6 +165,7 @@ private:
+     const void* g906_xk_src_ = nullptr;
+     int64_t g906_xk_t_ = 0, g906_xk_k_ = 0;
+     bool keep_w_ = false;
++    bool tail_int8_ = false;
+     int share_x_ = 0;
+     bool gfx906_prep(const uint16_t* X, bool x_bf16, int type, const void* W, float* Y, int64_t T, int64_t N, int64_t K, int64_t ldy);
+     void* mmq_ctx_ = nullptr;
+diff --git a/engine/include/strata/prefill/prefill.hpp b/engine/include/strata/prefill/prefill.hpp
+index f4e73b165..cfdc0a4df 100644
+--- a/engine/include/strata/prefill/prefill.hpp
++++ b/engine/include/strata/prefill/prefill.hpp
+@@ -370,6 +370,15 @@ public:
+     /// prompt fills its own sessions; `on_chunk` / `on_stage_chunk` report the FIRST prompt only.  Returns false with `err`
+     /// when the layer-major walk does not apply (then nothing was read; the caller reads the prompts one by one).
+     bool run_multi(const std::vector<Seg>& segs, std::string& err);
++    /// Several prompts, or the new ends of several conversations, packed into ONE ordinary chunk of run_impl: the dense products, the
++    /// hyper-connections, the router and the experts take all the rows together; each prompt's PLE history, GDN state, K/V, indexer
++    /// and attention are its own session's, one prompt after the other.  The rows of all prompts together must fit chunk().  Every
++    /// prompt goes into its session (stage_ss[0]; none: the main one); `on_chunk` reports the first prompt only.  False with `err`
++    /// starting "prefill: packed read declined" when it does not apply: then nothing was touched.
++    bool run_packed(const std::vector<Seg>& segs, std::string& err);
++    /// run_packed: every row of the chunk on the same kernels (Gemm::tail_int8).  false: the last short slice of the BF16 products on rocBLAS, as in a
++    /// chunk of one prompt; then the chunk's last prompt differs from its own read (the check of STRATA_GFX906_PACKED_CHECK shows both)
++    bool packed_tail_int8 = true;
+ 
+     bool layer_major_mid() const {
+         const Prefill* p = this;
+@@ -388,6 +397,8 @@ private:
+     int64_t lm_prepare_chain(int64_t n, std::string& why);
+     void lm_release_chain();
+     bool run_layer_major(const int64_t* tokens, int64_t n, int64_t pos0, std::string& err);
++    struct PkSlice { core::SessionState* ss = nullptr; int64_t off = 0, n = 0, p0 = 0; };   ///< a packed chunk's rows [off, off + n): positions p0.. of ss
++    std::vector<PkSlice> pk_;      ///< run_packed: the slices of the chunk run_impl reads (empty: one prompt)
+     struct LmSub { int seg = 0; int64_t c0 = 0, T = 0, t0 = 0; };   ///< a sub-chunk: prompt, first token, tokens, row in the super-chunk
+     bool lm_run(const std::vector<Seg>& segs, int depth, const std::vector<LmSub>* given_super, std::string& err);
+     void lm_release();
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index 7325f69b8..ddc708615 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -1457,7 +1457,7 @@ bool gfx906_gemm_f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T,
+ //   - activations go to int8 in one pass, from BF16 too (quant_row), and the hyper-connection read's down and inject products
+ //     share them (share_x); inject's 4 columns have their own kernel.
+ // The bits of the paths it replaces: Gemm::bf16 cuts X into slices of 16 M elements and gives a last slice of fewer than
+-// STRATA_GFX906_GEMM_MIN_T rows to rocBLAS as FP16; so does this.
++// STRATA_GFX906_GEMM_MIN_T rows to rocBLAS as FP16; so does this, except in a chunk of several prompts (tail_int8).
+ bool Gemm::gfx906_prep(const uint16_t* X, bool x_bf16, int type, const void* W, float* Y, int64_t T, int64_t N, int64_t K,
+                        int64_t ldy) {
+     static const bool on = [] { const char* v = std::getenv("STRATA_GFX906_PREP"); return v == nullptr || std::atoi(v) != 0; }();
+@@ -1490,7 +1490,7 @@ bool Gemm::gfx906_prep(const uint16_t* X, bool x_bf16, int type, const void* W,
+         return true;
+     };
+     const int64_t slice = std::max<int64_t>(1, std::min<int64_t>(T, (16ll << 20) / K));
+-    const int64_t tail = x_bf16 && T % slice < min_t ? T % slice : 0, T8 = T - tail;   // T % slice = 0: no tail
++    const int64_t tail = x_bf16 && !tail_int8_ && T % slice < min_t ? T % slice : 0, T8 = T - tail;   // T % slice = 0: no tail
+     // the activations: all rows at once when the next product reads them again, else in slices
+     const int share = share_x_;
+     bool have_x = share == 2 && g906_xk_src_ == X && g906_xk_t_ == T8 && g906_xk_k_ == K;
+diff --git a/engine/src/prefill/prefill.cpp b/engine/src/prefill/prefill.cpp
+index 2f00d09e8..aec3466cc 100644
+--- a/engine/src/prefill/prefill.cpp
++++ b/engine/src/prefill/prefill.cpp
+@@ -4685,6 +4685,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+     const uint64_t gdn_floats = (uint64_t) g.ssm_state_size * g.ssm_v_heads * g.ssm_state_size +
+                                 (uint64_t) g.ssm_conv_channels * (g.ssm_d_conv - 1);
+     int32_t prev[2] = {ss.ple_prev[0], ss.ple_prev[1]};
++    const bool packed = !pk_.empty();   // run_packed: one chunk with the rows of several prompts
+     // layer split: a prompt of one chunk runs the stages one after the other, so the next stage's GPU idles while
+     // this one reads; it streams and computes a share of this stage's experts then (set_stage_helper), in the
+     // place of a --peer-device peer, and gives the stage back its own buffers when the run ends
+@@ -4745,11 +4746,20 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                            (ss.ple.w.key_bf16 != nullptr || ss.ple.w.key_native_data != nullptr) &&
+                            m.region_bytes / ((uint64_t) (3 * strata::kernels::NG_HC_DIM + N + 4) * 4 + (uint64_t) N * 2 + 4096) >= 64;
+     const int32_t prev0[2] = {prev[0], prev[1]};
+-    auto ple_gather = [&m, &ss, tokens, n, prev0, C](int64_t c0, int buf, std::string& e) -> bool {
++    auto ple_gather = [this, &m, &ss, tokens, n, prev0, C](int64_t c0, int buf, std::string& e) -> bool {
+         const int64_t T = std::min(C, n - c0);
++        for (const PkSlice& sl : pk_) {   // a packed chunk: every prompt's n-grams start from its own last two tokens
++            int32_t pq[2] = {sl.ss->ple_prev[0], sl.ss->ple_prev[1]};
++            for (int64_t t = sl.off; t < sl.off + sl.n; ++t) {
++                const int32_t tok = (int32_t) tokens[t];
++                strata::kernels::ngram_rows(&tok, pq, 1, ss.ple.consts, m.ple_rows[buf].data() + t * strata::kernels::PLE_N_HEADS);
++                pq[0] = pq[1];
++                pq[1] = tok;
++            }
++        }
+         auto at = [&](int64_t i) { return i < 2 ? prev0[i] : (int32_t) tokens[i - 2]; };   // prev0, then the tokens
+         int32_t pv[2] = {at(c0), at(c0 + 1)};
+-        for (int64_t t = 0; t < T; ++t) {
++        for (int64_t t = 0; pk_.empty() && t < T; ++t) {
+             const int32_t tok = (int32_t) tokens[c0 + t];
+             strata::kernels::ngram_rows(&tok, pv, 1, ss.ple.consts,
+                                         m.ple_rows[buf].data() + t * strata::kernels::PLE_N_HEADS);
+@@ -5027,7 +5037,12 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+         };
+         for (int64_t t = 0; t < T; ++t) { prev[0] = prev[1]; prev[1] = (int32_t) tokens[c0 + t]; }
+         // ---- the QSA step records of every position in the chunk
+-        for (int64_t t = 0; t < T; ++t) strata::kernels::qsa_step_fill(m.steps_host.data() + t * strata::kernels::kStepCount, p0 + t, s);
++        // the chunk's prompts: one, or run_packed's (each with its session, its rows and its first position)
++        const int64_t conv_ch = g.ssm_conv_channels;   // (the file's C, the width of qkv and hbuf, is hidden here by the chunk's C)
++        const std::vector<PkSlice> slices = packed ? pk_ : std::vector<PkSlice>{{&ss, 0, T, p0}};
++        for (const PkSlice& sl : slices)
++            for (int64_t t = 0; t < sl.n; ++t)
++                strata::kernels::qsa_step_fill(m.steps_host.data() + (sl.off + t) * strata::kernels::kStepCount, sl.p0 + t, s);
+         if (!m.steps_up.upload(m.steps_dev, m.steps_host.data(), (size_t) T * strata::kernels::kStepCount, m.cs)) {
+             err = "prefill: the QSA step records' upload failed";
+             return false;
+@@ -5683,8 +5698,13 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                     m.gemm.bf16(e16, pw.value_bf16, val, nb, N, N);
+                     if (e16_lo) m.gemm.bf16(e16_lo, pw.value_bf16, val, nb, N, N, 0, 1.0f);
+                     try {
+-                        strata::kernels::native_ple_postops_batch(key, m.R + s0 * D, val, ss.ple.hist, pw, qn, gated,
+-                                                                  gate, (int) nb, m.cs);
++                        for (const PkSlice& sl : slices) {   // the convolution reads the prompt's own history
++                            const int64_t a = std::max(s0, sl.off), z = std::min(s0 + nb, sl.off + sl.n), o = a - s0;
++                            if (z <= a) continue;
++                            strata::kernels::native_ple_postops_batch(key + o * HD, m.R + a * D, val + o * N,
++                                                                      sl.ss == &ss ? ss.ple.hist : sl.ss->ple_hist, pw, qn + o * HD,
++                                                                      gated + o * HD, gate + o * 4, (int) (z - a), m.cs);
++                        }
+                     } catch (const std::exception& e) { err = std::string("prefill PLE: ") + e.what(); return false; }
+                 }
+                 stats_.ms_ple += ms_since(tp);
+@@ -5948,14 +5968,32 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                         fused_gdn = gdn_conv_recurrence_fused(conv, m.qkv, (const float*) wc->data, m.hbuf, state, m.gate, m.beta, m.z,
+                                                               (const float*) wnm->data, EPS, EPS, m.y, m.y_h, T, m.cs, ld_y);
+ #endif
+-                    if (!fused_gdn) gdn_conv(conv, m.qkv, (const float*) wc->data, m.hbuf, T, EPS, m.cs);
++                    // the convolution and the recurrence of a prompt run over its own rows and state
++#ifdef STRATA_WITH_LOOP
++                    const int64_t gdn_at_index = gi;
++#else
++                    const int64_t gdn_at_index = gdn_index;
++#endif
++                    auto gdn_at = [&](const PkSlice& sl) {
++                        if (sl.ss == &ss) return state;
++                        return sl.ss->gdn_state + (size_t) (gdn_at_index - sl.ss->gdn_ord0) * gdn_floats;
++                    };
++                    const size_t conv_off = (size_t) (conv - state);
++                    if (packed)
++                        for (const PkSlice& sl : slices)
++                            if (sl.ss != &ss) sl.ss->flush_gdn_deferred_layer(gdn_at_index, cs);
++                    if (!fused_gdn)
++                        for (const PkSlice& sl : slices)
++                            gdn_conv(gdn_at(sl) + conv_off, m.qkv + sl.off * conv_ch, (const float*) wc->data, m.hbuf + sl.off * conv_ch, sl.n, EPS, m.cs);
+                     pt.mark(kPfGdnRec, cs);
+                     if (fused_gdn) {
+                     } else if (kva_state_only && !kva_gdn_norm)   // KVA: the recurrence without the output normalization
+                         gdn_recurrence_state_only(state, m.hbuf, m.gate, m.beta, m.y, T, m.cs);
+                     else
+-                        gdn_recurrence(state, m.hbuf, m.gate, m.beta, m.z, (const float*) wnm->data, EPS, m.y, m.y_h, T, m.cs,
+-                                       ld_y);
++                        for (const PkSlice& sl : slices)
++                            gdn_recurrence(gdn_at(sl), m.hbuf + sl.off * conv_ch, m.gate + sl.off * HV, m.beta + sl.off * HV, m.z + sl.off * ZV,
++                                           (const float*) wnm->data, EPS, m.y + sl.off * ZV, m.y_h + sl.off * (ld_y > 0 ? ld_y : ZV), sl.n,
++                                           m.cs, ld_y);
+                     pt.mark(kPfGdnOut, cs);
+ #ifdef STRATA_WITH_LOOP
+                     if (!kva_state_only) {   // KVA: the out projection feeds only the residual write and the MoE half
+@@ -6012,6 +6050,29 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                     pt.mark(kPfQsaIdxG, cs);   // STRATA_PREFILL_TIMING: "qsa proj" is the k, v and q projections
+                     if (!bf16_proj(m.gemm, wik, m.mixed_bf, m.idx_raw, T, v.name("indexer.k_proj.weight"), err, 0, m.mixed_bf_lo)) return false;
+                     if (!kva_state_only && !bf16_proj(m.gemm, wiq, m.mixed_bf, m.q_idx, T, v.name("indexer.q_proj.weight"), err, 0, m.mixed_bf_lo)) return false;
++                    // From here to the output gate a prompt has its own positions, K/V and indexer: the block runs once per prompt, over
++                    // its rows of the chunk's buffers (the names below are the prompt's; ld_a and the gate are the chunk's)
++                    const int64_t T_chunk = T;
++                    const int64_t ld_a = pf_pad() && T_chunk >= std::max<int64_t>(pf_switch_min_t(), 64) ? ZV + ZV_PAD : 0;
++                    bool gated = false, kva_done = false;
++                    core::SessionState& ss_main = ss;
++                    for (const PkSlice& sl : slices) {
++                    const int64_t T = sl.n, p0 = sl.p0;
++#ifdef STRATA_WITH_LOOP
++                    const core::QsaState& st = (sl.ss == &ss_main ? ss_main : *sl.ss).qsa_states[qi];
++#else
++                    const core::QsaState& st = (sl.ss == &ss_main ? ss_main : *sl.ss).qsa_states[qsa_index];
++#endif
++                    const int32_t* const steps_h = m.steps_host.data() + sl.off * strata::kernels::kStepCount;
++                    struct Shift {   // the chunk's buffers from the prompt's first row on
++                        Impl& m; int64_t o, a;
++                        void by(int64_t d) {
++                            m.Kc += d * kKvW; m.Vc += d * kKvW; m.Qf += d * kQFull; m.q += d * kQW; m.idx_raw += d * kIdxK; m.q_idx += d * kIdxQW;
++                            m.attn += d * kQW; m.attn_h += d * a; m.steps_dev += d * strata::kernels::kStepCount; m.sel_ids += d * m.cap;
++                        }
++                        Shift(Impl& m_, int64_t o_, int64_t a_) : m(m_), o(o_), a(a_) { by(o); }
++                        ~Shift() { by(-o); }
++                    } shift(m, sl.off, ld_a > 0 ? ld_a : ZV);
+                     pt.mark(kPfQsaPrep, cs);
+                     if (qsa_fuse_nr()) {
+                         rms_rope_rows(m.Kc, kKvW, kHeadDim, m.Kc, kKvW, (const float*) wkn->data, T, kNKv, kHeadDim, EPS, p0, strata::kernels::rope_scaling(), m.cs);
+@@ -6127,6 +6188,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                         consumed = std::max(consumed, seq_start[(size_t) l + 1]);
+ #endif
+                         give_back(consumed);
++                        kva_done = true;
+                         break;
+                     }
+                     pt.mark(kPfQsaSel, cs);
+@@ -6140,7 +6202,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                     static const bool tp_check = tp_on && strata::kernels::qsa_two_pass_check_on();
+                     static const int64_t tp_min = strata::kernels::qsa_two_pass_min_blocks();
+                     const uint64_t tp_bytes = (uint64_t) m.T * ZV * sizeof(float);
+-                    const int64_t tp_nbid = T > 0 ? (int64_t) m.steps_host[(size_t) ((T - 1) * strata::kernels::kStepCount +
++                    const int64_t tp_nbid = T > 0 ? (int64_t) steps_h[(size_t) ((T - 1) * strata::kernels::kStepCount +
+                                                                                     strata::kernels::kStepNBid)] : 0;
+                     const bool tp_ok = tp_on && tp_nbid + 1 >= tp_min &&
+                                        strata::kernels::qsa_two_pass_keys(st.idx_pooled, tp_nbid, m.sel_batch, m.max_blocks,
+@@ -6150,7 +6212,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                         const int64_t nb = std::min(m.sel_batch, T - t0);
+                         const int32_t* steps0 = m.steps_dev + t0 * strata::kernels::kStepCount;
+                         // C-1: the grid reaches the batch's last query's n_bid (they rise with the position)
+-                        const int64_t active = (int64_t) m.steps_host[(size_t) ((t0 + nb - 1) * strata::kernels::kStepCount +
++                        const int64_t active = (int64_t) steps_h[(size_t) ((t0 + nb - 1) * strata::kernels::kStepCount +
+                                                                                 strata::kernels::kStepNBid)] + 1;
+                         // the scores on tensor cores (3xTF32: FP32-level, not bitwise), below sm_80 the FP32 tiled kernel with STRATA_SELECT_SIMT=1;
+                         // STRATA_SELECT_OLD=1: the warp kernel
+@@ -6316,8 +6378,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                     // decode kernel, 32 queries at a time (K8V4 runs the tensor kernel's mode 3: INT8 K,
+                     // V dequantized from its q4_0 blocks to fp16 at gather)
+                     static const bool old_attn = std::getenv("STRATA_PROMPT_ATTN_OLD") != nullptr;
+-                    const int64_t ld_a = pf_pad() && T >= std::max<int64_t>(pf_switch_min_t(), 64) ? ZV + ZV_PAD : 0;
+-                    const bool gated = !old_attn && !st.kv_rot && !st.kv_hybrid && qsa_fuse_gate() &&
++                    gated = !old_attn && !st.kv_rot && !st.kv_hybrid && qsa_fuse_gate() &&
+                                        strata::kernels::qsa_prompt_attn_batch_gated(m.q, pools, m.sel_ids, m.steps_dev, m.cap, s, m.Qf,
+                                                                                     m.attn_h, ld_a > 0 ? ld_a : ZV, T, m.cs);
+                     {
+@@ -6351,6 +6412,8 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                                                                    s, m.attn_scratch, m.attn + t0 * kQW, nb, m.cs);
+                         }
+                     if (st.kv_rot || st.kv_hybrid) strata::kernels::fwht256_inplace_cuda(m.attn, T * kNHead, m.cs);
++                    }   // (the chunk's prompts)
++                    if (kva_done) break;
+                     pt.mark(kPfQsa, cs);
+                     if (!gated) gate_attn(m.attn, m.Qf, m.attn_h, T, m.cs, ld_a);
+                     if (!native_proj(m.gemm, wo, m.attn_h, m.bo, T, v.name("attn_output.weight"), err, 0, ld_a)) return false;
+@@ -9213,8 +9276,8 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+                 return false;
+             }
+             const auto toc2 = Clock::now();
+-            if (on_stage_chunk && !on_stage_chunk(p0 + T, err)) return false;
+-            if (on_chunk && !on_chunk(m.R, T, p0, err)) return false;
++            if (on_stage_chunk && slices[0].ss == &ss && !on_stage_chunk(p0 + slices[0].n, err)) return false;
++            if (on_chunk && slices[0].ss == &ss && !on_chunk(m.R, slices[0].n, p0, err)) return false;   // (a packed chunk: the first prompt's rows)
+             host_sync_ms += std::chrono::duration<double, std::milli>(toc2 - toc).count();
+             host_chunk_ms += ms_since(toc2);
+         }
+@@ -9222,14 +9285,21 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+     // Do not drain the successor here. This is the overlap: an intermediate
+     // stage can return while later GPUs are still processing the previous chunk.
+ #ifdef STRATA_WITH_LOOP
+-    if (cyc_vis_ == nullptr || cyc_vis_->owner_first) {   // (a cyclic stage's later visits read the same tokens again)
++    if (!packed && (cyc_vis_ == nullptr || cyc_vis_->owner_first)) {   // (a cyclic stage's later visits read the same tokens again)
+         ss.ple_prev[0] = prev[0];
+         ss.ple_prev[1] = prev[1];
+     }
+ #else
+-    ss.ple_prev[0] = prev[0];
+-    ss.ple_prev[1] = prev[1];
++    if (!packed) {
++        ss.ple_prev[0] = prev[0];
++        ss.ple_prev[1] = prev[1];
++    }
+ #endif
++    for (const PkSlice& sl : pk_)
++        for (int64_t t = std::max<int64_t>(0, sl.n - 2); t < sl.n; ++t) {
++            sl.ss->ple_prev[0] = sl.ss->ple_prev[1];
++            sl.ss->ple_prev[1] = (int32_t) tokens[sl.off + t];
++        }
+     if (std::getenv("STRATA_DBG_NAN") != nullptr) {   // debug: the state the prompt leaves for the token path
+         cudaStreamSynchronize(m.cs);
+         auto bad = [&](const float* d, int64_t n) {
+@@ -9739,6 +9809,46 @@ bool Prefill::run_layer_major(const int64_t* tokens, int64_t n, int64_t pos0, st
+ // prompt ("segment") with its own sessions; a layer's attention halves run per sub-chunk against that segment's
+ // session (GDN / QSA / PLE state), and the layer's experts are staged ONCE for every sub-chunk of the super-chunk -
+ // the streamed experts cost is shared by the prompts.  A single segment with no sessions given is exactly the usual run.
++bool Prefill::run_packed(const std::vector<Seg>& segs, std::string& err) {
++    err.clear();
++    auto decline = [&](const char* why) { err = std::string("prefill: packed read declined: ") + why; return false; };
++#if defined(STRATA_GPU_METAL)
++    (void) segs;
++    return decline("not in this build");
++#else
++    if (!impl_ || segs.empty()) return decline("no prompt");
++#ifdef STRATA_WITH_LOOP   // (the q4_lite build has the looped-core adapter; without one loaded every layer runs once, as elsewhere)
++    if (cyc_ != nullptr || strata::kernels::loop_adapter().loaded()) return decline("a looped-core adapter");
++#endif
++    Impl& m = *impl_;
++    if (next_ != nullptr || hand_in_ != nullptr || helper_ != nullptr || m.pp) return decline("a layer split or a second card");
++    if (embd_rows != nullptr || !tap_layers_.empty() || kva_config().on || force_chunk_ > 0) return decline("pictures, prompt taps, STRATA_KVA or a planned chunk");
++    if (std::getenv("STRATA_DBG_FEAT") || std::getenv("STRATA_DBG_ROUTE_OVERRIDE") || std::getenv("STRATA_PREFILL_DUMP_R_ALL")) return decline("a debug dump");
++    core::SessionState& main = *m.ss;
++    if (main.ple.ready() && !(ple_batch_enabled() && strata::kernels::ple_native_postops_enabled() &&
++                              (main.ple.w.key_bf16 != nullptr || main.ple.w.key_native_data != nullptr) &&
++                              m.region_bytes / ((uint64_t) (3 * strata::kernels::NG_HC_DIM + N + 4) * 4 + (uint64_t) N * 2 + 4096) >= 64))
++        return decline("the PLE block runs token by token");
++    const strata::kernels::QsaShapes s = core::qsa_shapes(*m.g);
++    std::vector<PkSlice> sl;
++    std::vector<int64_t> tok;
++    for (const Seg& sg : segs) {
++        core::SessionState* t = !sg.stage_ss.empty() && sg.stage_ss[0] != nullptr ? sg.stage_ss[0] : &main;
++        if (sg.tokens == nullptr || sg.n <= 0 || sg.pos0 < 0) return decline("an empty prompt");
++        for (const PkSlice& o : sl) if (o.ss == t) return decline("two prompts in one session");
++        if (sg.pos0 + sg.n > t->max_cells || (sg.pos0 + sg.n) / s.idx_block + 2 > m.max_blocks) return decline("a prompt past its session's context");
++        if (t->qsa_ord0 != main.qsa_ord0 || t->gdn_ord0 != main.gdn_ord0 || (main.ple.ready() && t->ple_hist == nullptr)) return decline("a session of another shape");
++        sl.push_back({t, (int64_t) tok.size(), sg.n, sg.pos0});
++        tok.insert(tok.end(), sg.tokens, sg.tokens + sg.n);
++    }
++    if ((int64_t) tok.size() > m.T) return decline("more rows than the chunk holds");
++    pk_ = std::move(sl);
++    m.gemm.tail_int8(packed_tail_int8);
++    struct Off { std::vector<PkSlice>& v; Gemm& g; ~Off() { v.clear(); g.tail_int8(false); } } off{pk_, m.gemm};
++    return run_impl(tok.data(), (int64_t) tok.size(), segs[0].pos0, err);
++#endif
++}
++
+ bool Prefill::run_multi(const std::vector<Seg>& segs, std::string& err) {
+     err.clear();
+     if (segs.empty()) { err = "prefill: no prompt"; return false; }
+diff --git a/engine/src/program/generate.cpp b/engine/src/program/generate.cpp
+index e39fd1a45..49f8d5b56 100644
+--- a/engine/src/program/generate.cpp
++++ b/engine/src/program/generate.cpp
+@@ -22857,6 +22857,288 @@ int main(int argc, char** argv) {
+                     std::fprintf(stderr, "strata batch: CPU share for this read: %s (%d slot(s) decoding)\n", busy > 0 ? "off" : "on", busy);
+                 }
+             };
++            // Packed co-reads (STRATA_GFX906_PACKED_READ, default on; =0: run_multi as before): the waiting prompts the server sent (BCO) join this
++            // request's last part in one ordinary chunk (Prefill::run_packed).  A follower goes on from what its slot holds - all of it, or a
++            // checkpoint -, else from this request's own prefix [0, at) copied into its slot (agents with one system prompt), else from nothing.
++            // It is read up to its turn boundary, where its checkpoint is saved; its own admission reads the few tokens after it.  Rows together:
++            // at most a chunk, and at most STRATA_GFX906_PACKED_BUSY (4096) while other slots decode.
++            struct CoPlan { const CoReq* c = nullptr; int64_t pos0 = 0, end = 0; int src = 0; size_t ck = 0; };   // src 0: nothing, 1: the slot as it is, 2: its checkpoint ck, 3: this request's prefix, 4: a checkpoint ck of this request's
++            std::vector<CoPlan> co_plans;
++            static const bool co_packed_on = [] {
++#if defined(STRATA_HIP_GFX906)
++                const char* v = std::getenv("STRATA_GFX906_PACKED_READ");
++                return v == nullptr || v[0] != '0';
++#else
++                return false;
++#endif
++            }();
++            const bool co_packed = co_packed_on && !co_set.empty() && admit_slot >= 0 && stages.empty() && !multi_gpu && !batch_mtp && !batch_df2 && !kvg.on &&
++                                   req_imgs.empty() && !o.prefill_head_alias;
++            // the followers of the part [q, r); returns the rows the chunk holds with them
++            int64_t co_tail = 1;   // the tokens after a prompt's turn boundary (this request's)
++            bool co_done = false;  // the group was read (or nobody could join)
++            auto co_plan = [&](int64_t q, int64_t r) -> int64_t {
++                co_plans.clear();
++                int why[5] = {};   // busy slot, waits in RAM, no room in the chunk, no room in the slot, nothing to read
++                static const int64_t busy_cap = [] { const char* v = std::getenv("STRATA_GFX906_PACKED_BUSY"); return v != nullptr && std::atoll(v) > 0 ? (int64_t) std::atoll(v) : (int64_t) 4096; }();
++                const int64_t tail = co_tail, cap = std::min<int64_t>(o.prefill_chunk, batch_on() ? busy_cap : o.prefill_chunk);
++                int64_t rows = r - q;
++                if (!co_packed || co_done || tail > 64 || (r > q && n - r != tail)) return rows;   // (an earlier part of this prompt, its system prompt say, is read alone)
++                auto starts = [](const auto& a, const std::vector<int64_t>& b, int64_t k) {
++                    if ((int64_t) a.size() < k || (int64_t) b.size() < k) return false;
++                    for (int64_t i = 0; i < k; ++i) if ((int64_t) a[(size_t) i] != b[(size_t) i]) return false;
++                    return true;
++                };
++                for (const CoReq& c : co_set) {
++                    if (c.slot < 0 || c.slot >= (int) bs.size() || c.slot == admit_slot) continue;
++                    const BSlot& sl = bs[(size_t) c.slot];
++                    if (sl.active || sl.partial || std::any_of(co_plans.begin(), co_plans.end(), [&](const CoPlan& p) { return p.c->slot == c.slot; })) { ++why[0]; continue; }
++                    CoPlan pl;
++                    pl.c = &c;
++                    const int64_t cn = (int64_t) c.ids.size();
++                    pl.end = cn > tail && std::equal(c.ids.end() - tail, c.ids.end(), ids.end() - tail) ? cn - tail : cn - 1;   // the same end of the template: its turn boundary
++                    if (sl.cached && !sl.tainted && !sl.img && sl.cvec == want_cvec) {
++                        if ((int64_t) sl.ids.size() < pl.end && starts(sl.ids, c.ids, (int64_t) sl.ids.size())) { pl.pos0 = (int64_t) sl.ids.size(); pl.src = 1; }
++                        for (size_t i = 0; i < sl.checks.size(); ++i) {
++                            const ConvCheckpoint& ck = sl.checks[i];
++                            const int64_t k = (int64_t) ck.ids.size();
++                            if (k > pl.pos0 && k < pl.end && ck.imgs.empty() && starts(ck.ids, c.ids, k)) { pl.pos0 = k; pl.src = 2; pl.ck = i; }
++                        }
++                    }
++                    if (q > pl.pos0 && q < pl.end && starts(ids, c.ids, q)) { pl.pos0 = q; pl.src = 3; }
++                    for (size_t i = 0; i < checks.size(); ++i) {   // (the main session's: its K/V holds their tokens)
++                        const int64_t k = (int64_t) checks[i].ids.size();
++                        if (k > pl.pos0 && k <= q && k < pl.end && checks[i].imgs.empty() && starts(checks[i].ids, c.ids, k) && starts(checks[i].ids, ids, k)) { pl.pos0 = k; pl.src = 4; pl.ck = i; }
++                    }
++                    if (conversations.enabled() && (int64_t) conversations.best(c.ids, {}, want_cvec).tokens > pl.pos0 + 64) { ++why[1]; continue; }   // its conversation waits in RAM: its own admission
++                    if (pl.end <= pl.pos0) { ++why[4]; continue; }
++                    if (rows + pl.end - pl.pos0 > cap) { ++why[2]; continue; }
++                    if (pl.end + 64 > (int64_t) bslot_ss[0][(size_t) c.slot]->max_cells) { ++why[3]; continue; }
++                    rows += pl.end - pl.pos0;
++                    co_plans.push_back(pl);
++                }
++                co_done = true;
++                if (co_plans.size() < co_set.size())
++                    std::fprintf(stderr, "strata batch: packed read: %zu of %zu waiting prompts join (left out: %d slot busy, %d parked in RAM, %d chunk full, %d context full, %d nothing to read)\n",
++                                 co_plans.size(), co_set.size(), why[0], why[1], why[2], why[3], why[4]);
++                return rows;
++            };
++                // STRATA_BATCH_CONCURRENT_READ=1 (opt-in, one GPU, --batch with --no-prefill-borrow): the prompt is read on a
++                // thread of its own while this thread keeps the slots' batch windows going, so the decoding slots do not
++                // stop for an admission.  The prompt writes the main session, the windows the slots' sessions; the prompt
++                // borrows no cache slots (--no-prefill-borrow), so the windows' experts stay where they are.  The same
++                // bytes are computed as in the serial form (a window's rows do not depend on what else is on the GPU).
++                static const bool conc1 = [] {
++                    const char* v = std::getenv("STRATA_BATCH_CONCURRENT_READ");
++                    return v != nullptr && std::atoi(v) != 0;
++                }();
++                bool conc_read = false;   // the slots decode beside the read, so the CPU share stays off for all of it
++                auto beside = [&](const std::function<bool()>& fn, int64_t toks, std::string& be) -> bool {
++                    std::atomic<bool> done{false};
++                    bool read_ok = false;
++                    in_prompt_read = true;
++                    conc_read = true;
++                    strata::prefill::Prefill::set_share_blocked(true);
++                    std::thread reader([&] {
++                        try {   // (an exception leaving a std::thread ends the process: a failed read instead)
++                            read_ok = fn();
++                        } catch (const std::exception& x) {
++                            read_ok = false;
++                            be = std::string("the prompt read failed: ") + x.what();
++                        } catch (...) {
++                            read_ok = false;
++                            be = "the prompt read failed";
++                        }
++                        done.store(true, std::memory_order_release);
++                        { std::lock_guard<std::mutex> lk(in_mu); }
++                        in_cv.notify_all();
++                    });
++                    bool step_ok = true;
++                    int64_t windows0 = bt_windows;
++                    const auto tc = Clock::now();
++                    while (!done.load(std::memory_order_acquire)) {
++                        if (step_ok && batch_on()) {
++                            step_ok = batch_step();
++                        } else {
++                            std::unique_lock<std::mutex> lk(in_mu);
++                            in_cv.wait_for(lk, std::chrono::milliseconds(2),
++                                           [&] { return done.load(std::memory_order_acquire); });
++                        }
++                        std::lock_guard<std::mutex> lk(in_mu);   // a BSTOP that came meanwhile ends its slot at its next window
++                        for (auto it = in_lines.begin(); it != in_lines.end();) {
++                            if (it->rfind("BSTOP ", 0) == 0) {
++                                const int b = std::atoi(it->c_str() + 6);
++                                if (b >= 0 && b < (int) bs.size()) bs[(size_t) b].stop = true;
++                                it = in_lines.erase(it);
++                            } else {
++                                ++it;
++                            }
++                        }
++                    }
++                    reader.join();
++                    in_prompt_read = false;
++                    conc_read = false;
++                    std::fprintf(stderr, "strata batch: read %lld tokens on a thread of its own in %.0f ms; the slots ran %lld windows meanwhile\n",
++                                 (long long) toks, std::chrono::duration<double, std::milli>(Clock::now() - tc).count(),
++                                 (long long) (bt_windows - windows0));
++                    if (!step_ok) {
++                        batch_fatal = true;
++                        be = "a batch window failed";
++                        return false;
++                    }
++                    return read_ok;
++                };
++                auto packed_run = [&](int64_t q, int64_t r, std::string& ce) -> bool {
++                    using PSeg = strata::prefill::Prefill::Seg;
++                    int64_t rows = r - q;
++                    for (const CoPlan& p : co_plans) rows += p.end - p.pos0;
++                    const size_t L0 = r > q ? 1 : 0;   // 0: this request has nothing left to read in a chunk (it was read before its slot was free): the others alone
++                    while (rows > sp.chunk() && !co_plans.empty()) {   // (a loan smaller than asked for)
++                        rows -= co_plans.back().end - co_plans.back().pos0;
++                        co_plans.pop_back();
++                    }
++                    if (co_plans.empty()) return L0 == 0 || sp.run(ids.data() + q, r - q, q, ce);
++                    if (!conc_read) share_gate();
++                    const auto t0 = Clock::now();
++                    std::vector<PSeg> segs(L0);
++                    if (L0) { segs[0].tokens = ids.data() + q; segs[0].n = r - q; segs[0].pos0 = q; }
++                    int64_t reused = 0;
++                    std::vector<std::vector<ConvCheckpoint>> kept(co_plans.size());
++                    if (cudaDeviceSynchronize() != cudaSuccess) { ce = "packed read: device sync failed"; return false; }
++                    for (size_t i = 0; i < co_plans.size(); ++i) {
++                        const CoPlan& p = co_plans[i];
++                        const int b = p.c->slot;
++                        strata::core::SessionState& ts = *bslot_ss[0][(size_t) b];
++                        if (p.src == 2 && !checkpoint_restore(bs[(size_t) b].checks[p.ck], ts, g)) { ce = "packed read: a slot's checkpoint was not restored"; return false; }
++                        if (p.src == 1 || p.src == 2) {
++                            for (ConvCheckpoint& c : bs[(size_t) b].checks) if ((int64_t) c.ids.size() <= p.pos0) kept[i].push_back(std::move(c));
++                        } else park_slot(b);   // the conversation the slot holds, before this read overwrites it
++                        bs[(size_t) b] = BSlot{};   // (it holds nothing until the read is done)
++                        if (p.src >= 3) {
++                            const std::vector<int32_t> pre(ids.begin(), ids.begin() + p.pos0);
++                            if (!copy_to_slot(b, pre, ce)) return false;
++                            if (p.src == 4 && !checkpoint_restore(checks[p.ck], ts, g)) { ce = "packed read: a checkpoint was not restored"; return false; }
++                        } else if (p.src == 0) {
++                            strata::core::session_zero(ts, g, nullptr, nullptr);
++                            if (cudaDeviceSynchronize() != cudaSuccess) { ce = "packed read: device sync failed"; return false; }
++                        }
++                        PSeg sg;
++                        sg.tokens = p.c->ids.data() + p.pos0; sg.n = p.end - p.pos0; sg.pos0 = p.pos0;
++                        sg.stage_ss.push_back(&ts);
++                        segs.push_back(sg);
++                        reused += p.pos0;
++                    }
++                    // STRATA_GFX906_PACKED_CHECK=1 (diagnostic): every follower is first read alone, and alone in two pieces (what another cut of the same
++                    // prompt changes by itself); the state and the K/V the packed read leaves are compared with the first
++                    static const bool check = [] { const char* v = std::getenv("STRATA_GFX906_PACKED_CHECK"); return v != nullptr && v[0] == '1'; }();
++                    struct Img { ConvCheckpoint ck; std::vector<int8_t> kv; };
++                    std::vector<Img> alone(check ? co_plans.size() : 0), cut(alone.size()), old_tail(alone.size());
++                    auto image = [&](const CoPlan& p, Img& im) -> bool {
++                        strata::core::SessionState& ts = *bslot_ss[0][(size_t) p.c->slot];
++                        if (cudaDeviceSynchronize() != cudaSuccess || !checkpoint_save(im.ck, ts, g)) return false;
++                        im.kv.clear();
++                        for (int64_t j = 0; j < ts.qsa_alloc; ++j) {
++                            strata::core::ConversationKv kv;
++                            if (!strata::core::conversation_kv_save(kv, ts.qsa_states[ts.qsa_ord0 + j], g, p.end, true, ce) || cudaDeviceSynchronize() != cudaSuccess) return false;
++                            for (auto* c : {&kv.k, &kv.v}) {
++                                const size_t at = im.kv.size();
++                                im.kv.resize(at + c->size());
++                                c->visit(0, c->size(), [&](uint8_t* q8, size_t nb, size_t o8) { std::memcpy(im.kv.data() + at + o8, q8, nb); return true; });
++                            }
++                        }
++                        return true;
++                    };
++                    auto differ = [](const Img& a, const Img& b, double& gdn, double& kv) {
++                        const size_t nf = std::min(a.ck.gdn.size(), b.ck.gdn.size()) / 4;
++                        double d = 0, q2 = 0, dk = 0, qk = 0;
++                        for (size_t i = 0; i < nf; ++i) { float x, y; std::memcpy(&x, a.ck.gdn.data() + 4 * i, 4); std::memcpy(&y, b.ck.gdn.data() + 4 * i, 4); d += ((double) x - y) * ((double) x - y); q2 += (double) y * y; }
++                        for (size_t i = 0; i < std::min(a.kv.size(), b.kv.size()); ++i) { const double x = a.kv[i], y = b.kv[i]; dk += (x - y) * (x - y); qk += y * y; }
++                        gdn = std::sqrt(d / std::max(q2, 1e-300)); kv = std::sqrt(dk / std::max(qk, 1e-300));
++                    };
++                    if (check) {
++                        auto oc = std::exchange(sp.on_chunk, nullptr);
++                        bool ok = true;
++                        for (size_t i = 0; ok && i < co_plans.size(); ++i) {
++                            strata::core::SessionState& ts = *segs[i + L0].stage_ss[0];
++                            ConvCheckpoint start;
++                            const int32_t pv[2] = {ts.ple_prev[0], ts.ple_prev[1]};
++                            auto back = [&] { ok = ok && cudaDeviceSynchronize() == cudaSuccess && checkpoint_restore(start, ts, g); ts.ple_prev[0] = pv[0]; ts.ple_prev[1] = pv[1]; };
++                            start.ids.assign(co_plans[i].c->ids.begin(), co_plans[i].c->ids.begin() + co_plans[i].pos0);
++                            ok = checkpoint_save(start, ts, g);
++                            PSeg one = segs[i + L0], a = one, z = one;
++                            a.n = one.n / 2; z.tokens += a.n; z.n -= a.n; z.pos0 += a.n;
++                            ok = ok && (a.n == 0 || sp.run_packed({a}, ce)) && sp.run_packed({z}, ce) && image(co_plans[i], cut[i]);
++                            back();
++                            ok = ok && sp.run_packed({one}, ce) && image(co_plans[i], alone[i]);
++                            back();
++                        }
++                        // the same chunk with its last short slice on rocBLAS: what the choice of kernel changes by itself (only the chunk's last prompt has such rows)
++                        std::vector<ConvCheckpoint> at0(co_plans.size() + 1);
++                        std::vector<std::array<int32_t, 2>> prev(at0.size());
++                        auto session = [&](size_t i) -> strata::core::SessionState& { return i < co_plans.size() ? *segs[i + L0].stage_ss[0] : ss; };
++                        for (size_t i = 0; ok && i < at0.size(); ++i) {
++                            const bool lead = i == co_plans.size();
++                            if (lead && L0 == 0) continue;
++                            if (lead) at0[i].ids.assign(ids.begin(), ids.begin() + q);
++                            else at0[i].ids.assign(co_plans[i].c->ids.begin(), co_plans[i].c->ids.begin() + co_plans[i].pos0);
++                            prev[i] = {session(i).ple_prev[0], session(i).ple_prev[1]};
++                            ok = checkpoint_save(at0[i], session(i), g);
++                        }
++                        sp.packed_tail_int8 = false;
++                        ok = ok && sp.run_packed(segs, ce);
++                        sp.packed_tail_int8 = true;
++                        for (size_t i = 0; ok && i < co_plans.size(); ++i) ok = image(co_plans[i], old_tail[i]);
++                        for (size_t i = 0; ok && i < at0.size(); ++i) {
++                            if (i == co_plans.size() && L0 == 0) continue;
++                            ok = cudaDeviceSynchronize() == cudaSuccess && checkpoint_restore(at0[i], session(i), g);
++                            session(i).ple_prev[0] = prev[i][0];
++                            session(i).ple_prev[1] = prev[i][1];
++                        }
++                        sp.on_chunk = std::move(oc);
++                        if (!ok) { if (ce.empty()) ce = "packed read: the check failed"; return false; }
++                    }
++                    const auto t1 = Clock::now();
++                    // STRATA_BATCH_CONCURRENT_READ with the prompt path's own buffers: the slots go on decoding beside the packed read 
++                    const bool pack_ok = conc1 && o.no_prefill_borrow && batch_on()
++                                             ? beside([&] { return sp.run_packed(segs, ce); }, rows, ce) : sp.run_packed(segs, ce);
++                    if (!pack_ok) {
++                        if (ce.rfind("prefill: packed read declined", 0) != 0) return false;
++                        std::fprintf(stderr, "strata batch: %s\n", ce.c_str());   // nothing was read: the followers' slots are empty, this prompt alone
++                        ce.clear();
++                        co_plans.clear();
++                        return L0 == 0 || sp.run(ids.data() + q, r - q, q, ce);
++                    }
++                    const double ms_read = std::chrono::duration<double, std::milli>(Clock::now() - t1).count();
++                    for (size_t i = 0; i < co_plans.size(); ++i) {
++                        const CoPlan& p = co_plans[i];
++                        const int b = p.c->slot;
++                        if (check) {
++                            Img im;
++                            if (!image(p, im)) { ce = "packed read: the check failed"; return false; }
++                            double g1, k1, g2, k2, g3, k3;
++                            differ(im, alone[i], g1, k1);
++                            differ(cut[i], alone[i], g2, k2);
++                            differ(old_tail[i], alone[i], g3, k3);
++                            std::fprintf(stderr, "strata batch: packed check, slot %d, tokens %lld..%lld from %d: packed against alone: GDN %.2e K/V %.2e; alone in two pieces against alone: GDN %.2e K/V %.2e; packed with the last slice on rocBLAS: GDN %.2e K/V %.2e\n",
++                                         b, (long long) p.pos0, (long long) p.end, p.src, g1, k1, g2, k2, g3, k3);
++                        }
++                        BSlot& sl = bs[(size_t) b];
++                        sl = BSlot{};
++                        sl.ids.assign(p.c->ids.begin(), p.c->ids.begin() + p.end);
++                        sl.checks = std::move(kept[i]);
++                        sl.cached = true;
++                        sl.co_pending = true;
++                        sl.co_until_window = co_windows + 256;
++                        sl.co_until_time = Clock::now() + std::chrono::seconds(10);
++                        sl.cvec = want_cvec;
++                        slot_checkpoint(b);   // its turn boundary: the conversation's next turn goes on from here
++                        std::printf("BCOK %d %lld\n", b, (long long) sl.ids.size());
++                    }
++                    std::fflush(stdout);
++                    std::fprintf(stderr, "strata batch: packed read: %zu prompts in one chunk, %lld tokens in %.0f ms (%lld of the others' tokens reused; %.0f ms with the slots' states)\n",
++                                 co_plans.size() + L0, (long long) rows, ms_read, (long long) reused, std::chrono::duration<double, std::milli>(Clock::now() - t0).count());
++                    return true;
++                };
+             auto read_part = [&](int64_t a0, int64_t b0, std::string& e) -> bool {
+                 // --prefill-pipe on a layer split: the segment's chunk is planned ONCE, on its whole length (or taken
+                 // from the read it goes on from: resume_plan), and every run of it reads in that chunk (force_chunk) -
+@@ -22905,6 +23187,7 @@ int main(int argc, char** argv) {
+                 // the first run of a BGEN with co-reads: the waiting prompts are read in the same layer-major pass
+                 bool co_tried = false;
+                 auto co_run = [&](int64_t q, int64_t r, std::string& ce) -> bool {
++                    if (co_packed_on) return packed_run(q, r, ce);
+                     using PSeg = strata::prefill::Prefill::Seg;
+                     std::vector<PSeg> segs;
+                     PSeg lead;
+@@ -22981,12 +23264,11 @@ int main(int argc, char** argv) {
+                                  std::chrono::duration<double, std::milli>(Clock::now() - tco).count());
+                     return true;
+                 };
+-                bool conc_read = false;   // run_conc: the slots decode beside the read, so the share stays off for all of it
+                 auto run = [&](int64_t q, int64_t r) -> bool {
+                     if (planned) sp.force_chunk(plan.chunk, plan_single, plan.chunked);
+                     if (!conc_read) share_gate();   // STRATA_PREFILL_CPU_SHARE_BATCH: re-decided for every run (a piece beside decoding slots too)
+                     bool run_ok;
+-                    if (!co_set.empty() && !co_tried && admit_slot >= 0 && req_imgs.empty()) {
++                    if (co_packed_on ? !co_plans.empty() && !co_tried : !co_set.empty() && !co_tried && admit_slot >= 0 && req_imgs.empty()) {
+                         co_tried = true;
+                         run_ok = co_run(q, r, e);
+                     } else {
+@@ -23003,74 +23285,13 @@ int main(int argc, char** argv) {
+                     }
+                     return run_ok;
+                 };
+-                // STRATA_BATCH_CONCURRENT_READ=1 (opt-in, one GPU, --batch with --no-prefill-borrow): the prompt is read on a
+-                // thread of its own while this thread keeps the slots' batch windows going, so the decoding slots do not
+-                // stop for an admission.  The prompt writes the main session, the windows the slots' sessions; the prompt
+-                // borrows no cache slots (--no-prefill-borrow), so the windows' experts stay where they are.  The same
+-                // bytes are computed as in the serial form (a window's rows do not depend on what else is on the GPU).
+-                static const bool conc1 = [] {
+-                    const char* v = std::getenv("STRATA_BATCH_CONCURRENT_READ");
+-                    return v != nullptr && std::atoi(v) != 0;
+-                }();
+                 auto run_conc = [&](int64_t q, int64_t r) -> bool {
+                     if (!conc1 || piped || !stages.empty() || o.batch <= 0 || !o.no_prefill_borrow || !batch_on() ||
+                         !req_imgs.empty() || kvg.on || (!co_set.empty() && !co_tried && admit_slot >= 0))
+                         // co_run mutates follower slot sessions and may synchronize the device; do it before
+                         // starting a reader alongside batch windows (which may also pad those idle slots).
+                         return run(q, r);
+-                    std::atomic<bool> done{false};
+-                    bool read_ok = false;
+-                    in_prompt_read = true;
+-                    conc_read = true;
+-                    strata::prefill::Prefill::set_share_blocked(true);
+-                    std::thread reader([&] {
+-                        try {   // (an exception leaving a std::thread ends the process: a failed read instead)
+-                            read_ok = run(q, r);
+-                        } catch (const std::exception& x) {
+-                            read_ok = false;
+-                            e = std::string("the prompt read failed: ") + x.what();
+-                        } catch (...) {
+-                            read_ok = false;
+-                            e = "the prompt read failed";
+-                        }
+-                        done.store(true, std::memory_order_release);
+-                        { std::lock_guard<std::mutex> lk(in_mu); }
+-                        in_cv.notify_all();
+-                    });
+-                    bool step_ok = true;
+-                    int64_t windows0 = bt_windows;
+-                    const auto tc = Clock::now();
+-                    while (!done.load(std::memory_order_acquire)) {
+-                        if (step_ok && batch_on()) {
+-                            step_ok = batch_step();
+-                        } else {
+-                            std::unique_lock<std::mutex> lk(in_mu);
+-                            in_cv.wait_for(lk, std::chrono::milliseconds(2),
+-                                           [&] { return done.load(std::memory_order_acquire); });
+-                        }
+-                        std::lock_guard<std::mutex> lk(in_mu);   // a BSTOP that came meanwhile ends its slot at its next window
+-                        for (auto it = in_lines.begin(); it != in_lines.end();) {
+-                            if (it->rfind("BSTOP ", 0) == 0) {
+-                                const int b = std::atoi(it->c_str() + 6);
+-                                if (b >= 0 && b < (int) bs.size()) bs[(size_t) b].stop = true;
+-                                it = in_lines.erase(it);
+-                            } else {
+-                                ++it;
+-                            }
+-                        }
+-                    }
+-                    reader.join();
+-                    in_prompt_read = false;
+-                    conc_read = false;
+-                    std::fprintf(stderr, "strata batch: read %lld tokens on a thread of its own in %.0f ms; the slots ran %lld windows meanwhile\n",
+-                                 (long long) (r - q), std::chrono::duration<double, std::milli>(Clock::now() - tc).count(),
+-                                 (long long) (bt_windows - windows0));
+-                    if (!step_ok) {
+-                        batch_fatal = true;
+-                        e = "a batch window failed";
+-                        return false;
+-                    }
+-                    return read_ok;
++                    return beside([&] { return run(q, r); }, r - q, e);
+                 };
+                 // (a layer split reads its stages as a pipeline over one run's chunks: beside slots a chunk at a time, with
+                 // none decoding in pieces of STRATA_BATCH_YIELD_CHUNKS chunks (default 8; 0 = one run) so a BYIELD is taken)
+@@ -23746,11 +23967,32 @@ int main(int argc, char** argv) {
+                     std::fprintf(stderr, "strata serve: pin=%lld: the cache has no checkpoint there to pin (it resumed from "
+                                  "%lld)\n", (long long) req_pin, (long long) read_from);
+             }
++            co_tail = turn_at > 0 ? n - turn_at : 1;
++            int64_t shared_at = -1;   // packed co-reads: where the prompts of the group part (agents with one system prompt)
++            if (co_packed) {
++                std::vector<int64_t> common;
++                for (const CoReq& c : co_set) {
++                    const int64_t lim = std::min<int64_t>(n - co_tail, (int64_t) c.ids.size() - co_tail) - 1;
++                    int64_t k = 0;
++                    while (k < lim && ids[(size_t) k] == c.ids[(size_t) k]) ++k;
++                    if ((k = k / 64 * 64) >= read_from + 256) common.push_back(k);
++                }
++                std::sort(common.begin(), common.end());
++                int64_t best = 0;
++                for (size_t i = 0; i < common.size(); ++i) {   // the cut that saves the most tokens
++                    const int64_t saved = (common[i] - read_from) * (int64_t) (common.size() - i);
++                    if (saved > best) { best = saved; shared_at = common[i]; }
++                }
++            }
+             std::vector<int64_t> cuts = {reread_to, root_at, message_at, turn_at, n - 1};
+             if (pin_at >= 0) {
+                 cuts.push_back(pin_at);
+                 std::sort(cuts.begin(), cuts.end());   // the skipped -1s first, n - 1 still last
+             }
++            if (shared_at > 0) {
++                cuts.push_back(shared_at);
++                std::sort(cuts.begin(), cuts.end());
++            }
+             int64_t at = read_from;
+             // STRATA_ADMIT_MERGE_FIRST: the last part, when it goes through the windows, leaves its last tokens (up to
+             // max_t with the last prompt token) to the first window, which starts at merge_at (-1: the first window
+@@ -23761,7 +24003,7 @@ int main(int argc, char** argv) {
+             auto merge_from = [&](int64_t a0, int64_t to) -> int64_t {
+                 if (!admit_merge_first_env() || admit_slot < 0 || max_new != 1 || batch_mtp || pipe) return -1;
+                 if (hist_n > 0 && !pen_prompt) return -1;   // #4590: the merged window's prompt rows would join the reply-only penalty window
+-                if (to != n - 1 || to == turn_at || to == root_at || to == message_at || to == pin_at) return -1;
++                if (to != n - 1 || to == turn_at || to == root_at || to == message_at || to == pin_at || to == shared_at) return -1;
+                 if (!req_imgs.empty() || kvg.on || peer.valid() || remote_caches || remote_opt || fs_swap) return -1;
+                 if (std::getenv("STRATA_LOGPOS") != nullptr) return -1;
+                 if (host_res.empty() || !pending.empty() ||
+@@ -23775,10 +24017,25 @@ int main(int argc, char** argv) {
+                 if (mt < 2) return -1;
+                 return std::max(a0, n - mt);
+             };
++            // The group's leader has only its last tokens left (it was read on the solo path before the others came): the others' chunk now, without it
++            auto co_alone = [&](int64_t q) -> bool {
++                if (!co_packed || co_done) return true;
++                const int64_t rows = co_plan(q, q);
++                if (co_plans.empty()) return true;
++                if (!lend(rows, err, 0)) {
++                    std::printf("ERR lending the prompt path its slots failed: %s\n", err.c_str());
++                    return false;
++                }
++                if (packed_run(q, q, err)) return true;
++                std::printf("ERR %s\n", err.empty() ? "a packed read failed" : err.c_str());
++                return false;
++            };
++            if (at >= n - 1 && !co_alone(at)) return 1;   // (no part left at all: the loop below does nothing)
+             for (const int64_t to : cuts) {
+                 if (to <= at) continue;
+                 err.clear();
+                 const bool win = windows_ok(at, to);
++                if (win && !co_alone(at)) return 1;
+                 if (win && !refill(err)) {
+                     std::printf("ERR refilling a lent slot failed: %s\n", err.c_str());
+                     return 1;
+@@ -23787,7 +24044,9 @@ int main(int argc, char** argv) {
+                 // another, and the loan decides which experts are read in place: bits)
+                 const int64_t plan_lend = resume_plan.chunk > 0 && at == resume_plan_at && to == resume_plan_end
+                                               ? resume_plan.lend : 0;
+-                if (!win && !lend(to - at, err, plan_lend)) {
++                co_plans.clear();
++                const int64_t co_rows = win || plan_lend > 0 ? to - at : co_plan(at, to);   // (with the waiting prompts that join this part)
++                if (!win && !lend(co_rows, err, plan_lend)) {
+                     std::printf("ERR lending the prompt path its slots failed: %s\n", err.c_str());
+                     return 1;
+                 }
+@@ -23834,7 +24093,7 @@ int main(int argc, char** argv) {
+                     break;
+                 }
+                 at = to;
+-                if ((to == turn_at || to == root_at || to == message_at || to == pin_at) &&
++                if ((to == turn_at || to == root_at || to == message_at || to == pin_at || to == shared_at) &&
+                     !checkpoint_at(to, nullptr, to == message_at && to != turn_at && to != root_at && to != pin_at)) {   // the tail kind leaves first
+                     if (!ckpt_why.empty() || !checkpoint_failure_is_survivable()) {   // #3350: only an unwell GPU ends the request
+                         std::printf("ERR saving a conversation checkpoint failed%s\n", ckpt_why.c_str());
+diff --git a/terminal/serve/server.py b/terminal/serve/server.py
+index 462021ba8..28e74bb7c 100644
+--- a/terminal/serve/server.py
++++ b/terminal/serve/server.py
+@@ -77,8 +77,11 @@ from serve.server_parts.base import (  # noqa: F401  (moved unchanged, file spli
+     NO_ANSWER_STOP,
+     INKLING_BUDGET_BY_EFFORT,
+     ANSWER_ROOM_MIN_CAP,
++    ARRIVING,
+     COALESCE_BURST_MS,
++    COALESCE_BUSY_TOKENS,
+     COALESCE_MIN_REQS,
++    COALESCE_NEW_ONLY,
+     COALESCE_PREFILL,
+     COALESCE_TOKENS,
+     COALESCE_WAIT_MS,
+@@ -1127,6 +1130,8 @@ class StrataEngine:
+         # given back; slot_releasing: slots handed to the background BDONE wait.  A busy slot in neither has no owner
+         # (its flag leaked) and would keep every later request waiting for a slot that nothing will free.
+         self.slot_claims: set[int] = set()
++        self.co_recent = collections.deque(maxlen=8)    # ... the prompts of the last leaders
++        self.co_read: set[int] = set()                  # STRATA_COALESCE_PREFILL: slots whose waiting prompt the engine has read (BCOK)
+         self.slot_releasing: set[int] = set()
+         self._orphan_seen: dict[int, float] = {}
+         # what each slot's sessions hold (prompt + every token a window fed), so a conversation's next turn goes to
+@@ -1839,7 +1844,9 @@ class StrataEngine:
+                 self._ctl_result = ("badm", len(f) >= 3 and f[2] == "1")
+                 return
+             elif line.startswith("BCOK "):               # STRATA_COALESCE_PREFILL: <slot> <tokens>: the slot holds a waiting prompt
+-                pass
++                f = line.split()
++                if len(f) >= 2 and f[1].isdigit():
++                    self.co_read.add(int(f[1]))
+             elif line.startswith("YIELDED "):            # the read gave way (BYIELD): <slot> <tokens read>
+                 f = line.split()
+                 if len(f) >= 3 and f[1].lstrip("-").isdigit() and f[2].isdigit():
+@@ -2061,6 +2068,7 @@ class StrataEngine:
+         """Waits for the control lines (one prompt read at a time), yielding None heartbeats; False when cancelled.
+         `after_epoch`: a request whose read gave way lets the requests waiting then go first.
+         `new`: the request's first admission (STRATA_ADMIT_SHORT_FIRST orders only these)."""
++        ARRIVING.pop(threading.get_ident(), None)
+         entry = [plen, time.monotonic(), new, prompt, cancel]           # (length, arrival, ordered: STRATA_ADMIT_SHORT_FIRST; the prompt and request, for STRATA_COALESCE_PREFILL)
+         with self.slot_cv:
+             self.waiting += 1
+@@ -2138,12 +2146,34 @@ class StrataEngine:
+             self.slot_claims.discard(slot)
+             self.slot_cv.notify_all()
+ 
+-    def _coalesce(self, cancel, lead_prompt):
++    @staticmethod
++    def _await_arrivals() -> None:
++        """Requests the server has accepted but not tokenized yet belong to the burst: 16 prompts of 5000 tokens take longer than
++        COALESCE_WAIT_MS.  At most COALESCE_BURST_MS; none (one user): no wait."""
++        me, end = threading.get_ident(), time.monotonic() + COALESCE_BURST_MS / 1000.0
++        while time.monotonic() < end and any(t != me and time.monotonic() - t0 < 2.0 for t, t0 in list(ARRIVING.items())):
++            time.sleep(0.005)
++
++    def _coalesce(self, cancel, lead_prompt, lead_slot=None):
+         """STRATA_COALESCE_PREFILL (the caller holds the control lines and sends its BGEN right after): reserve free slots
+         for requests still waiting for the control lines and send their prompts as BCO lines; the engine reads them in the
+         same layer-major pass as the BGEN's prompt.  Each follower finds its slot in cancel._strata_preslot."""
+         picked = []
+         total = len(lead_prompt)
++
++        def shared(a, b) -> int:
++            n = min(len(a), len(b))
++            if a[:n] == b[:n]:
++                return n
++            lo, hi = 0, n                                # the longest common start, by halves (list slices compare in C)
++            while hi - lo > 1:
++                mid = (lo + hi) // 2
++                if a[lo:mid] == b[lo:mid]:
++                    lo = mid
++                else:
++                    hi = mid
++            return lo
++
+         def seen() -> int:
+             now = time.monotonic()
+             with self.slot_cv:
+@@ -2156,31 +2186,56 @@ class StrataEngine:
+             return                                   # one or two requests on this engine: a plain read, at most 10 ms lost
+         if COALESCE_WAIT_MS > 0:
+             time.sleep(COALESCE_WAIT_MS / 1000.0)    # the requests of a burst reach the server a few ms apart
++            self._await_arrivals()
++        budget = COALESCE_TOKENS
+         with self.slot_cv:
++            if COALESCE_NEW_ONLY:
++                # what the engine need not read of the leader's: its slot's prefix, or the start it shares with a prompt read lately (the
++                # engine finds that in another slot; if it does not, it leaves out what the chunk cannot hold)
++                old = self._slot_prefix(lead_slot, lead_prompt, {}) if lead_slot is not None else 0
++                total -= max([old] + [shared(p, lead_prompt) for p in self.co_recent])
++                if any(busy and b != lead_slot for b, busy in enumerate(self.slot_busy)):
++                    budget = min(budget, COALESCE_BUSY_TOKENS)
++            lead_new = total
+             for e in list(self.wait_lens):
+                 if len(picked) >= COALESCE_PREFILL - 1:
+                     break
+                 prompt = e[3] if len(e) > 4 else None
+                 rq = e[4] if len(e) > 4 else None
+-                if prompt is None or rq is None or rq is cancel or getattr(rq, "_strata_preslot", None) is not None:
++                if prompt is None or rq is None or rq is cancel:
++                    continue
++                pre = getattr(rq, "_strata_preslot", None)
++                if pre is not None:                      # given a slot by an earlier group
++                    if pre in self.co_read or total + getattr(rq, "_strata_new", len(prompt)) > budget:
++                        continue                         # it was read, or does not fit here either
++                    total += getattr(rq, "_strata_new", len(prompt))   # the chunk was full: it joins this one
++                    picked.append((pre, prompt))
+                     continue
+-                if getattr(rq, "_strata_co", False) or len(prompt) < 32 or total + len(prompt) > COALESCE_TOKENS:
++                if getattr(rq, "_strata_co", False) or len(prompt) < 32 or (not COALESCE_NEW_ONLY and total + len(prompt) > budget):
+                     continue
+                 slot = self.pick_slot(prompt)
+                 if slot is None:
+                     break
++                new = len(prompt)
++                if COALESCE_NEW_ONLY:
++                    new -= max(self._slot_prefix(slot, prompt, {}), shared(lead_prompt, prompt))
++                    if total + new > budget:
++                        continue
+                 self.slot_busy[slot] = True
+                 self.slot_claims.add(slot)
+                 self.slot_held[slot] = []
+                 rq._strata_preslot = slot
+                 rq._strata_co = True
+-                total += len(prompt)
++                rq._strata_new = new
++                self.co_read.discard(slot)
++                total += new
+                 picked.append((slot, prompt))
++        self.co_recent.append(lead_prompt)
+         for slot, prompt in picked:
+             self._send(f"BCO {slot} {','.join(str(int(t)) for t in prompt)}")
+         if picked:
+-            print(f"[strata] coalesce: {len(picked)} waiting prompt(s) ({total - len(lead_prompt)} tokens) read with this "
+-                  f"request's {len(lead_prompt)}", flush=True)
++            print(f"[strata] coalesce: {len(picked)} waiting prompt(s) ({total - lead_new} new tokens) read with this "
++                  f"request's {lead_new}", flush=True)
+ 
+     def _admit_next(self):
+         """STRATA_ADMIT_SHORT_FIRST=<tokens> (the caller holds slot_cv): the new request that takes the control lines
+@@ -2358,6 +2413,7 @@ class StrataEngine:
+         pre = getattr(cancel, "_strata_preslot", None)
+         if pre is not None:                             # STRATA_COALESCE_PREFILL: a request before this one read the prompt into this slot
+             slot, cancel._strata_preslot = pre, None
++        burst_seen = False
+         phase = "none"            # solo -> (admit -> slot) ; "done" once the engine has finished with this request
+         stop_sent = False
+         admission_pending, admission_before = False, None   # the admission's DONE is partial until BADM 0 or BDONE
+@@ -2372,6 +2428,15 @@ class StrataEngine:
+                         return
+                     holding, born = True, self.gen                  # (the engine it now has the control lines of)
+                     lines_q, sq = self.lines, self.slot_q           # (it holds no slot of the engine before: nothing to lose)
++                if COALESCE_PREFILL > 1 and COALESCE_WAIT_MS > 0 and not burst_seen and not pictures and not embeddings:
++                    # the first request of a burst: read alone on the solo path it would lead a group with nothing left to read.
++                    # It looks once, COALESCE_WAIT_MS long, whether others arrive with it
++                    burst_seen = True
++                    with self.slot_cv:
++                        first = not any(self.slot_busy) and self.waiting == 0
++                    if first:
++                        time.sleep(COALESCE_WAIT_MS / 1000.0)
++                        self._await_arrivals()
+                 with self.slot_cv:
+                     alone = not any(self.slot_busy) and self.waiting == 0
+                     slots_idle = not any(self.slot_busy)
+@@ -2562,7 +2627,7 @@ class StrataEngine:
+                     self.slot_live[slot] = live
+                     self._last_done = None                  # (#879: this admission's DONE decides below)
+                     if COALESCE_PREFILL > 1 and not embeddings:
+-                        self._coalesce(cancel, prompt)
++                        self._coalesce(cancel, prompt, slot)
+                     self._send(f"{head} {','.join(str(int(t)) for t in prompt)}")
+                     if deadline is not None:
+                         cancel._strata_queue_deadline = None
+@@ -8390,10 +8455,14 @@ def make_handler(svc: Service):
+                 self._json(404, {"error": {"message": "not found"}})
+ 
+         def do_POST(self):
++            if COALESCE_PREFILL > 1:
++                ARRIVING[threading.get_ident()] = time.monotonic()   # until it waits for the engine (_take_control) or ends
+             try:
+                 self._post()
+             except BadBody as e:                              # #893: a malformed or oversized chunked body
+                 self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
++            finally:
++                ARRIVING.pop(threading.get_ident(), None)
+ 
+         def _post(self):
+             if not self._authorized():
+diff --git a/terminal/serve/server_parts/base.py b/terminal/serve/server_parts/base.py
+index 9c4a1c7c3..71d12a9e8 100644
+--- a/terminal/serve/server_parts/base.py
++++ b/terminal/serve/server_parts/base.py
+@@ -290,6 +290,15 @@ COALESCE_PREFILL = max(0, int(os.environ.get("STRATA_COALESCE_PREFILL") or 0))
+ COALESCE_TOKENS = max(256, int(os.environ.get("STRATA_COALESCE_TOKENS") or 16384))   # prompt tokens read together at most
+ 
+ 
++# ... counted without what the engine finds in the request's slot or in the leader's prompt (an agent's 5000-token prompt with 500 new ones counts as
++# 500); 0: the whole prompts, as before.  While other slots decode a shared read stops them all: at most COALESCE_BUSY_TOKENS then.
++COALESCE_NEW_ONLY = (os.environ.get("STRATA_COALESCE_NEW_ONLY") or "1") != "0"
++COALESCE_BUSY_TOKENS = max(256, int(os.environ.get("STRATA_COALESCE_BUSY_TOKENS") or 4096))
++
++
++ARRIVING: dict[int, float] = {}   # handler thread -> when its request came in, until it waits for the engine (STRATA_COALESCE_PREFILL)
++
++
+ COALESCE_WAIT_MS = max(0, int(os.environ.get("STRATA_COALESCE_WAIT_MS") or 0))       # a burst's later requests register within this long
+ 
+ 
+-- 
+2.53.0
+

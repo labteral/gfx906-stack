@@ -68,6 +68,9 @@ Base: the commit in `UPSTREAM` (Niko1221/Strata v0.2.31, engine 0.1.80). Apply w
 | 0064 | Short prompts (256-1023 tokens) on the int8 kernels, off by default | first token of 572 tokens 775 -> 482 ms | no | `STRATA_GFX906_SHORT_INT8=1` turns it on |
 | 0065 | Hyper-connection read of 1-4 rows laid out for bytes in flight | IQ2_S forced text 146.5 -> 157.2 tok/s | no | `STRATA_GFX906_NARROW_HC=0` |
 | 0066 | Dense products and output head of 1-4 rows | forced text 157.2 -> 164.3; with 0065, new text on the server 127 -> 145 | no | `STRATA_GFX906_NARROW_DENSE=0` |
+| 0067 | Prompts of several conversations read in one chunk, off by default | 16 agents 156 -> 254 tok/s in total, worst wait 16.4 -> 6.1 s | same state on the same kernels | `STRATA_COALESCE_PREFILL=16` turns it on |
+
+Patch 0067 is described in `docs/report-phase14-gfx906.md`.
 
 Patches 0064-0066 are described in `docs/report-phase13-gfx906.md`.
 

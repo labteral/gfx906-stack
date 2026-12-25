@@ -27,6 +27,7 @@ Read in this order for the full story; each report states its method, repetition
 - [Phase 7](report-phase7-gfx906.md): real decode profile with the fixed rocprofiler-sdk (GPU busy 84 %, per-stage shares), speculation sweep, MTP drafter experiments.
 - [DeepSeek V4.1 Flash on a Radeon VII](report-dsv41-gfx906.md): baselines, where the time goes, int8 prompt sets (+36-42 % prompt speed).
 - [Phase 8](report-phase8-gfx906.md): a configure-order bug that made from-scratch builds slower (fixed by 0034), W8A8 at two waves per SIMD, Flash-Next short prompts (patches 0034-0037).
+- [Phase 14](report-phase14-gfx906.md): several agents read together, 16 agents 156 -> 254 tok/s in total (patch 0067, option).
 - [Phase 13](report-phase13-gfx906.md): new text in one conversation 127 -> 145 tok/s on Qwen4 IQ2_S (patches 0064-0066).
 - [Phase 12](report-phase12-gfx906.md): several conversations at once, 16 users 194 -> 322 tok/s in total (patches 0062-0063).
 - [Phase 11](report-phase11-gfx906.md): Qwen4 prompts at 16K 1848 -> 2604 tok/s on IQ2_S and 1719 -> 2522 on UD-IQ4_XS (patches 0052-0061).

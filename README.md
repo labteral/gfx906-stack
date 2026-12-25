@@ -46,6 +46,7 @@ Each chart keeps the card, model, quantization and protocol fixed, so every step
 | 2026-12-25 | Prompt kernels (0052-0061) | Qwen4 IQ2_S prompts 1710 -> 2576 tok/s at 4K, 1848 -> 2604 at 16K; UD-IQ4_XS 1681 -> 2365 and 1719 -> 2522 |
 | 2026-12-25 | One launch per stage for all conversations (0062-0063) | 16 users on Qwen4 IQ2_S 194 -> 322 tok/s in total, worst first token 6.8 -> 3.9 s |
 | 2026-12-25 | Kernels for narrow windows (0065-0066) | New text in one conversation on Qwen4 IQ2_S 127 -> 145 tok/s |
+| 2026-12-25 | Prompts of several agents read together (0067, option) | 16 agents on Qwen4 IQ2_S 156 -> 254 tok/s in total, worst wait 16.4 -> 6.1 s |
 | 2026-12-24 | Expert cache no longer pinned by a prompt (dsv41-0009) | DeepSeek questions after a 2K prompt 13.2 -> 15.6 tok/s |
 | 2026-12-24 | GPU queue evictions stopped (dsv41-0008) | DeepSeek decode a steady 17.2 tok/s (17.1-17.4); slowest token 2.7 s -> 0.1 s |
 
@@ -91,6 +92,16 @@ When an answer copies text from the prompt, the engine now checks up to 64 token
 | **All eight** | 127.1 | **145.3** | **+14 %** |
 
 Qwen4 IQ2_S on the Radeon VII, tokens per second, medians of three rounds. Method and output checks: `docs/report-phase13-gfx906.md`.
+
+### Several agents at once (patch 0067, off by default)
+
+| Agents | Total, tok/s | | Median wait | Worst wait | Per agent, wait included | Worst wait, first turn |
+|---:|---:|---:|---:|---:|---:|---:|
+| 4 | 127 -> **172** | +35 % | 2.2 -> 1.5 s | 3.8 -> **1.7 s** | 33 -> 44 | 8.0 -> 3.6 s |
+| 8 | 131 -> **184** | +41 % | 4.2 -> 2.6 s | 7.7 -> **3.0 s** | 17 -> 24 | 16.3 -> 5.4 s |
+| 16 | 156 -> **254** | +63 % | 8.2 -> 5.3 s | 16.4 -> **6.1 s** | 10 -> 16 | 34.5 -> 10.2 s |
+
+Agents with 4500 shared tokens and about 500 new ones per turn; Qwen4 IQ2_S on the Radeon VII, medians of three rounds. Settings, output checks and limits: `docs/report-phase14-gfx906.md`.
 
 ### Several conversations at once (patches 0062-0063)
 
@@ -336,7 +347,7 @@ Then ask, for example: "I have a Radeon VII; set up Qwen4-35B-A3B and make it as
 
 | Directory | Contents |
 |---|---|
-| `engines/strata/` | 66 patches on the pinned Strata commit, one change each, with its measurement and parity status (`engines/strata/README.md`) |
+| `engines/strata/` | 67 patches on the pinned Strata commit, one change each, with its measurement and parity status (`engines/strata/README.md`) |
 | `engines/llama.cpp/` | Rows-per-wavefront MMVQ for MoE experts on GCN, test cases, a Vulkan fix, PR and issue drafts |
 | `engines/strata-dsv41/` | The DeepSeek V4.1 engine built for gfx906, int8 prompt kernels and faster AVX2 CPU experts |
 | `docker/` | Reproducible Strata image: pinned upstream + patch series + strata-dsv41 |
