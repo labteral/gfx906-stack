@@ -54,6 +54,7 @@ Patch 0064, KL (top-1 agreement), against the FP16 prompt kernels:
 
 # Not verified
 
+- **Whether the changed answers are worse, not only different.** The KL above measures distance from the old kernels, not direction. In a first look at UD-IQ4_XS, with these patches and three more that are not published, two Spanish letters had more language errors than two from the old kernels; on IQ2_S both engines make such errors. That is too little to conclude anything. A test on human-written text and a blind reading are queued. Until then, `STRATA_GFX906_NARROW_HC=0 STRATA_GFX906_NARROW_DENSE=0` gives the old kernels.
 - UD-IQ4_XS: its output head (Q6_K) is not covered by 0066, and part of its time is on the CPU. Being measured.
 - Other cards of the family.
 
