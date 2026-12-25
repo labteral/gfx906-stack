@@ -161,13 +161,23 @@ static void gemm_tests(int N) {
                    hA, HIP_R_16F, depth, hB, HIP_R_16F, depth, &zero, dCf, HIP_R_32F, rows,
                    HIPBLAS_COMPUTE_32F, HIPBLAS_GEMM_DEFAULT));
   HC(hipMemcpy(C.data(), dCf, rows * cols * sizeof(float), hipMemcpyDeviceToHost));
-  bool ok = true;
+  // Cached attention in Maya also requests half output with FP32 compute.
+  // HGEMM above and GemmEx with float output do not test that dispatch.
+  printf("gemmex_probe=TN m=%d n=%d k=%d f16xf16->f16 compute=f32\n", rows, cols, depth);
+  HC(hipMemset(hC, 0xff, rows * cols * sizeof(__half)));
+  BC(hipblasGemmEx(h, HIPBLAS_OP_T, HIPBLAS_OP_N, rows, cols, depth, &one,
+                   hA, HIP_R_16F, depth, hB, HIP_R_16F, depth, &zero, hC, HIP_R_16F, rows,
+                   HIPBLAS_COMPUTE_32F, HIPBLAS_GEMM_DEFAULT));
+  HC(hipMemcpy(Ch.data(), hC, rows * cols * sizeof(__half), hipMemcpyDeviceToHost));
+  bool ok = true, half_ok = true;
   for (int j = 0; j < cols; ++j) for (int i = 0; i < rows; ++i) {
     double ref = 0;
     for (int k = 0; k < depth; ++k) ref += (double)Ar[i * depth + k] * Br[j * depth + k];
     if (!(fabs(C[i + j * rows] - ref) < 1e-3 * (fabs(ref) + 0.2))) ok = false;
+    if (!(fabs(__half2float(Ch[i + j * rows]) - ref) < 1e-3 * (fabs(ref) + 0.2))) half_ok = false;
   }
   check(ok, "hipblas_gemmex_tn_1023x17x512");
+  check(half_ok, "hipblas_gemmex_tn_f16out_1023x17x512");
   // throughput at N
   HC(hipMemset(dA, 0, big * 4)); HC(hipMemset(dB, 0, big * 4)); HC(hipMemset(hA, 0, big * 2)); HC(hipMemset(hB, 0, big * 2));
   double fl = 2.0 * N * N * N;

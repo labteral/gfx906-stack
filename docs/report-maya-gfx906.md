@@ -59,6 +59,14 @@ Tuned switches, Maya-XS with DSpark and the IQ4_NL Engram tables, cold cache, 12
 
 Giving the drafter less VRAM leaves room for more experts of the main model and saves about 5 % of the time per token; 32 and 64 are equal within the noise. The fast copies, worth about 4 % without a drafter, make this case slower and take 36 GB of RAM, so they were dropped.
 
+# Agent workload: open failure, not a speed result
+
+On 2026-12-25 the tuned XS configuration with `DS4_DRAFT_VRAM=32` returned `cublasGemmEx (cached attn f16): status 6` on the coding workload. The short benchmark above does **not** establish 20 tok/s for coding or tool use. The error alone does not establish an out-of-memory condition.
+
+In [Maya v1.2.35](https://github.com/mw00/project-maya/blob/48e7fc22b7821641eaef1f323f15aa414a63a418/src/ds4/ds4_model.cu#L26378-L26390), the HIP build calls `hipblasGemmEx` with transposed weights, FP16 inputs **and output**, and FP32 compute. The cache here holds reconstructed attention **weights**, not conversation history. The narrow TN smoke check exercises this type combination, not the unknown failing dimensions.
+
+Diagnostic plan (not validated fixes): capture the projection, dimensions, leading dimensions, hipBLAS error name and available memory. Replay the failing request with `DS4_ATTN_W_CACHE=0` alone to bypass cached weights. Separately test `DS4_ATTN_F16_OUT=0` against the original baseline: it gates the output projections but not the HIP query projection. Check correctness, prompt time and decode separately before adopting either change.
+
 # Prompts
 
 `MAYA_DS4_EXPERT_MMQ=1`, Maya's int8 expert path, is off by default. It reads 2K / 8K prompts at 118 / 208 tok/s instead of 88 / 145 (medians of nine). Perplexity over 8190 tokens is 9.445 with it and 9.474 without. `DS4_PLACE_UNIFORM=1` adds nothing (117 / 199) and lowers decode. The published RTX 5070 figures, 459 / 1094, remain far away: this card has no tensor cores and half the PCIe bandwidth.
