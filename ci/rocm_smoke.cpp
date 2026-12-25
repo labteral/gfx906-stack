@@ -4,7 +4,7 @@
 //  * hipMemcpy H2D/D2H (pinned) and D2D bandwidth
 //  * hipBLAS SGEMM, HGEMM, GemmEx(f16 in, f32 compute) and rocBLAS SGEMM:
 //    correctness vs a CPU double-precision reference (sampled entries) on
-//    1024^3, throughput on 4096^3 (or $SMOKE_N)
+//    1024^3 and a narrow transposed GemmEx, throughput on 4096^3 (or $SMOKE_N)
 // Exit code 0 = all checks passed.  Output: key=value lines (grep-able).
 // Build: hipcc -O3 --offload-arch=gfx906 rocm_smoke.cpp -lhipblas -lrocblas -o rocm_smoke
 #include <hip/hip_runtime.h>
@@ -12,6 +12,8 @@
 #include <hipblas/hipblas.h>
 #include <rocblas/rocblas.h>
 #include <chrono>
+#include <cerrno>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -20,8 +22,8 @@
 #include <vector>
 
 #define HC(x) do { hipError_t e_ = (x); if (e_ != hipSuccess) { printf("FAIL hip %s:%d %s\n", __FILE__, __LINE__, hipGetErrorString(e_)); exit(2); } } while (0)
-#define BC(x) do { hipblasStatus_t s_ = (x); if (s_ != HIPBLAS_STATUS_SUCCESS) { printf("FAIL hipblas %s:%d status=%d\n", __FILE__, __LINE__, (int)s_); exit(3); } } while (0)
-#define RC(x) do { rocblas_status s_ = (x); if (s_ != rocblas_status_success) { printf("FAIL rocblas %s:%d status=%d\n", __FILE__, __LINE__, (int)s_); exit(4); } } while (0)
+#define BC(x) do { hipblasStatus_t s_ = (x); if (s_ != HIPBLAS_STATUS_SUCCESS) { printf("FAIL hipblas %s:%d status=%d (%s)\n", __FILE__, __LINE__, (int)s_, hipblasStatusToString(s_)); exit(3); } } while (0)
+#define RC(x) do { rocblas_status s_ = (x); if (s_ != rocblas_status_success) { printf("FAIL rocblas %s:%d status=%d (%s)\n", __FILE__, __LINE__, (int)s_, rocblas_status_to_string(s_)); exit(4); } } while (0)
 
 static int g_fail = 0;
 static void check(bool ok, const char *what) { printf("check %s = %s\n", what, ok ? "PASS" : "FAIL"); if (!ok) g_fail++; }
@@ -96,8 +98,7 @@ static double ref_entry(const std::vector<float> &A, const std::vector<float> &B
   return acc;
 }
 
-static void gemm_tests() {
-  int N = getenv("SMOKE_N") ? atoi(getenv("SMOKE_N")) : 4096;
+static void gemm_tests(int N) {
   const int n = 1024;
   std::mt19937 rng(1234); std::uniform_real_distribution<float> U(-1, 1);
   std::vector<float> A(n * n), B(n * n), C(n * n);
@@ -106,7 +107,8 @@ static void gemm_tests() {
   std::vector<float> Ar(n * n), Br(n * n);  // half-rounded copies for the half reference
   for (int i = 0; i < n * n; i++) { Ah[i] = __float2half(A[i]); Bh[i] = __float2half(B[i]); Ar[i] = __half2float(Ah[i]); Br[i] = __half2float(Bh[i]); }
   float *dA, *dB, *dC; __half *hA, *hB, *hC; float *dCf;
-  size_t big = (size_t)N * N;
+  // The correctness suite always copies 1024^2 elements, even for small timing runs.
+  size_t big = N < n ? (size_t)n * n : (size_t)N * N;
   HC(hipMalloc(&dA, big * 4)); HC(hipMalloc(&dB, big * 4)); HC(hipMalloc(&dC, big * 4)); HC(hipMalloc(&dCf, big * 4));
   HC(hipMalloc(&hA, big * 2)); HC(hipMalloc(&hB, big * 2)); HC(hipMalloc(&hC, big * 2));
   HC(hipMemcpy(dA, A.data(), n * n * 4, hipMemcpyHostToDevice)); HC(hipMemcpy(dB, B.data(), n * n * 4, hipMemcpyHostToDevice));
@@ -150,6 +152,22 @@ static void gemm_tests() {
                    HIPBLAS_COMPUTE_32F, HIPBLAS_GEMM_DEFAULT));
   HC(hipMemcpy(C.data(), dCf, n * n * 4, hipMemcpyDeviceToHost));
   verify("hipblas_gemmex_f16f32_1024", [&](int i, int j) { return (double)C[i + (size_t)j * n]; }, Ar, Br, 1e-3);
+  // Probe a different Tensile dispatch from square NN. This is a coverage
+  // check, not a reconstruction of any particular model's attention trace.
+  constexpr int rows = 1023, cols = 17, depth = 512;
+  printf("gemmex_probe=TN m=%d n=%d k=%d f16xf16->f32\n", rows, cols, depth);
+  HC(hipMemset(dCf, 0xff, rows * cols * sizeof(float)));
+  BC(hipblasGemmEx(h, HIPBLAS_OP_T, HIPBLAS_OP_N, rows, cols, depth, &one,
+                   hA, HIP_R_16F, depth, hB, HIP_R_16F, depth, &zero, dCf, HIP_R_32F, rows,
+                   HIPBLAS_COMPUTE_32F, HIPBLAS_GEMM_DEFAULT));
+  HC(hipMemcpy(C.data(), dCf, rows * cols * sizeof(float), hipMemcpyDeviceToHost));
+  bool ok = true;
+  for (int j = 0; j < cols; ++j) for (int i = 0; i < rows; ++i) {
+    double ref = 0;
+    for (int k = 0; k < depth; ++k) ref += (double)Ar[i * depth + k] * Br[j * depth + k];
+    if (!(fabs(C[i + j * rows] - ref) < 1e-3 * (fabs(ref) + 0.2))) ok = false;
+  }
+  check(ok, "hipblas_gemmex_tn_1023x17x512");
   // throughput at N
   HC(hipMemset(dA, 0, big * 4)); HC(hipMemset(dB, 0, big * 4)); HC(hipMemset(hA, 0, big * 2)); HC(hipMemset(hB, 0, big * 2));
   double fl = 2.0 * N * N * N;
@@ -164,11 +182,19 @@ static void gemm_tests() {
 }
 
 int main() {
+  const char *arg = getenv("SMOKE_N");
+  char *end = nullptr;
+  errno = 0;
+  long size = arg ? strtol(arg, &end, 10) : 4096;
+  if (errno || (arg && *end) || size < 1 || size > INT_MAX) {
+    fprintf(stderr, "SMOKE_N must be a positive int\n");
+    return 2;
+  }
   int dev = 0; hipDeviceProp_t p; HC(hipGetDeviceProperties(&p, dev));
   printf("device=%s\ngcnArchName=%s\ncu=%d\nsclk_max_MHz=%d\nmem_GiB=%.1f\necc=%d\n", p.name, p.gcnArchName, p.multiProcessorCount,
          p.clockRate / 1000, p.totalGlobalMem / 1073741824.0, p.ECCEnabled);
   stream_test();
-  gemm_tests();
+  gemm_tests((int)size);
   printf("smoke_failures=%d\n", g_fail);
   return g_fail ? 1 : 0;
 }
