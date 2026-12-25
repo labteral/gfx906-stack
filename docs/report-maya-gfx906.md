@@ -75,6 +75,12 @@ All 18 requests generated at least 32 tokens; median decode 18.51 tok/s, only 4/
 
 The driver recorded 16 tool calls, no malformed calls and four normal stops. We checked the saved actions (four owner/reviewer/date matches), priorities, the script's recorded output (20/20 region-month amounts against a decimal reference, warning for order 10999), client limits and Spanish status including the 158,351.85 total. This checks the fixture, not arbitrary malformed CSV or financial rounding in general; the generated script used floats. No quality equivalence to a different reasoning policy or Engram quantization is implied.
 
+## Rejected A1 policy: no reasoning
+
+With `reasoning_effort=none` instead of `medium`, the same four tasks took 460.52 s rather than 868.91 s. **This is not a speedup at equal quality.** The third answer claimed the client settings had been corrected, and the final status repeated that claim. Both the sandbox judge and a separate snapshot showed the file was byte-for-byte unchanged from the fixture. The five tool calls on that turn read the file and investigated the documentation; none wrote the changes. The revenue table did match all 20 reference cells and the five monthly totals were correct.
+
+The run produced 4,469 tokens instead of 11,349, with zero reported reasoning characters. Weighted decode was 19.79 tok/s (median 20.27; 10/20 requests at or above 20), median TTFT 6.42 s and summed first-token waits 241.76 s. All four turns stopped normally and the driver counted 18 tool calls with no malformed calls. Those checks alone would have missed the failure. Reject this run even before considering control variance; it does not establish a general quality rate or a change in engine throughput.
+
 # Live coding: one successful retry, below 20 tok/s
 
 On 2026-12-25 the second XS attempt completed the first coding session (B1, workload `6ed05523cf8a0199`). This was live tool use, not replay. The bug fix and exact rename passed, 15 tests passed, and the harness recorded no invalid tool calls. One response reached its 4096-token limit. The earlier failed attempt below still counts against reliability. Both runs logged missing gfx906 rocBLASLt files, so those warnings alone do not distinguish failure from success.
