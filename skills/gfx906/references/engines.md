@@ -25,7 +25,7 @@
 - Mix-128G (225 GB: experts IQ1/IQ2, dense Q4-Q6, Engram table) needs ~160 GB of RAM; copy the model to local disk first (a network or virtiofs filesystem with slow random reads drops decode to 0.3 tok/s).
 - DeepSeek-V4.1-Flash-1214 on a Radeon VII: decode 17.2-17.5 tok/s on one forced text and 15.0-16.1 on ordinary questions through the server, with patches 0003-0009; 0008 sets `HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0`, which stop the driver from evicting the GPU queues (set them yourself with an older build, or it stalls now and then) (12.3 without the patches; CPU-bound: GPU patches and overdrive do not change it), prompt 130 / 257 tok/s at 4K / 30K with the int8 prompt sets (96 / 178 without). llama.cpp with `--cpu-moe`: 6.4 tok/s decode.
 
-- Project Maya (v1.2.35) also runs DeepSeek V4.1 on gfx906 without patches and is the better choice for normal use. Set `DS4_STREAM_WIN=1 DS4_LAND=1 DS4_STREAM_ZC=1 DS4_IQ1S_ROWS=1 MAYA_DS4_EXPERT_MMQ=1` (off by default on AMD): 18-20 instead of 12-13 tok/s with Maya-XS and DSpark, 16.5 against 12.8 for `strata-dsv41` on the same Mix-128G file. See the repository's `docs/report-maya-gfx906.md`.
+- Project Maya (v1.2.35) also runs DeepSeek V4.1 on gfx906 without patches and is the better choice for normal use. Set `DS4_STREAM_WIN=1 DS4_LAND=1 DS4_STREAM_ZC=1 DS4_IQ1S_ROWS=1 MAYA_DS4_EXPERT_MMQ=1` (off by default on AMD), plus `DS4_DRAFT_VRAM=32` with DSpark (about 5 % less time per token): 18-20 instead of 12-13 tok/s with Maya-XS and DSpark, 16.5 against 12.8 for `strata-dsv41` on the same Mix-128G file. See the repository's `docs/report-maya-gfx906.md`.
 
 ## vLLM
 

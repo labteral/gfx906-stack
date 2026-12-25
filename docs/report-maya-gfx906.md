@@ -44,6 +44,21 @@ Effect of each switch: Maya-XS, Maya's benchmark session, three starts of three 
 
 As shipped, the drafter makes this card slower than no drafter. Speeds vary a lot between starts, for a reason not found; `HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0`, which stops the stalls of `strata-dsv41`, does not help here (17.1, range 10.2-21.9).
 
+# Two more settings with the drafter
+
+Tuned switches, Maya-XS with DSpark and the IQ4_NL Engram tables, cold cache, 128K context, three sessions of three 256-token answers per row (2026-12-25). `HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0` was set in every row.
+
+| Setting | Decode, tok/s, median of nine (range) | ms per token |
+|---|---:|---:|
+| Tuned, first control | 20.1 (17.0-21.2) | 51.9 |
+| Tuned, second control | 19.8 (16.9-21.3) | 52.7 |
+| **`DS4_DRAFT_VRAM=32`** | **20.5** (17.9-23.2) | **49.4** |
+| `DS4_DRAFT_VRAM=64` | 20.4 (17.6-23.3) | 49.5 |
+| Fast copies of experts (own patch, not published) | 18.3 (12.2-19.5) | 56.0 |
+| Fast copies and `DS4_DRAFT_VRAM=32` | 19.5 (17.8-20.1) | 52.3 |
+
+Giving the drafter less VRAM leaves room for more experts of the main model and saves about 5 % of the time per token; 32 and 64 are equal within the noise. The fast copies, worth about 4 % without a drafter, make this case slower and take 36 GB of RAM, so they were dropped.
+
 # Prompts
 
 `MAYA_DS4_EXPERT_MMQ=1`, Maya's int8 expert path, is off by default. It reads 2K / 8K prompts at 118 / 208 tok/s instead of 88 / 145 (medians of nine). Perplexity over 8190 tokens is 9.445 with it and 9.474 without. `DS4_PLACE_UNIFORM=1` adds nothing (117 / 199) and lowers decode. The published RTX 5070 figures, 459 / 1094, remain far away: this card has no tensor cores and half the PCIe bandwidth.
