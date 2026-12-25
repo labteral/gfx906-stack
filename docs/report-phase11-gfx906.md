@@ -76,6 +76,21 @@ A profile showed the GPU busy 96-98 % of the time, so only faster kernels help. 
 - Decode hashes are unchanged. Decode with forced text on UD-IQ4_XS takes the same time as before the patches (2932 and 2932 ms for 240 tokens).
 - **First token of an answer.** The prompt set above has only four first tokens, so 20 questions on long documents were added: 20 of 20 answers right and the same first token in all 20, with the patches and with every control. Mean KL of that token: 0.89 and 0.17 in two runs with the patches, 1.27 for a repetition of the engine before them and 0.74 for FP16 products. Two runs of the same engine already differ this much, so the test shows no loss but cannot resolve a small one.
 
+# What the whole int8 prompt path costs
+
+The comparisons above are against the engine just before these patches. This one uses a stricter reference, every prompt kernel in FP16, on IQ2_S: five free texts (essay, story, Spanish article, report, dialogue) with 379 forced tokens each.
+
+| Compared with the reference | Mean KL | Top-1 changes |
+|---|---:|---:|
+| Control: same kernels as the reference, prompt cut elsewhere | 0.015 | 92 of 1893 |
+| 0001-0063 without the int8 dense products | 0.021 | 107 of 1893 |
+| 0001-0063, `STRATA_GFX906_EXPERT_W8=0` | 0.028 | 115 of 1893 |
+| Patches 0001-0051 | 0.030 | 130 of 1893 |
+| Patches 0001-0063 | 0.030 | 115 of 1893 |
+| Control: Q4_0 KV cache instead of int8 | 0.031 | 111 of 1893 |
+
+Patches 0052-0063 add nothing to the loss that was there before. The int8 path as a whole moves the answers as much as a Q4_0 KV cache does and about twice as much as cutting the prompt elsewhere; the int8 dense products, in this series since patch 0027, are the largest part. 40 of 40 questions on 2700-token documents are answered correctly with 0001-0051 and with 0001-0063. Raw figures: `docs/data/qwen4-prompt-quality-2026-12-25.tsv`.
+
 # Switches
 
 `STRATA_GFX906_PREP=0`, `STRATA_GFX906_W8_CACHE_MIB=0` (keeps no weights; about half of the gain of 0052 stays), `STRATA_GFX906_GATE_DOT=0`, `STRATA_GFX906_EXPERT_W8=0`.
