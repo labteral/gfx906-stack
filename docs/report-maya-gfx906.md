@@ -6,19 +6,22 @@ lang: en
 
 # Summary
 
-[Project Maya](https://github.com/mw00/project-maya) v1.2.35 builds for gfx906 without a patch, and its DeepSeek engine passes the parity tests that run on AMD (one is skipped there). With the Maya-XS model and its DSpark drafter it decodes at about 13 tok/s as shipped and 17-21 tok/s with its one-GPU decode path, which is on by default only for NVIDIA cards.
+[Project Maya](https://github.com/mw00/project-maya) v1.2.35 builds for gfx906 without a patch, and its DeepSeek engine passes the parity tests that run on AMD (one is skipped there). With the Maya-XS model and its DSpark drafter it decodes at 13 tok/s as shipped and about 20 tok/s with five switches that are off by default on AMD.
 
 Radeon VII, stock clocks, Xeon E5-2697 v4 (15 cores, AVX2), 157 GB DDR4-2400 in 4 channels, PCIe 3.0. `maya.sh --bench` with `--max-context 131072 --tp 1 --threads on --dspark on`, the settings of the published RTX 5070 run ([pull request 1812](https://github.com/mw00/project-maya/pull/1812)):
 
-| Run | Decode, median (range) | Prompt 2K | Prompt 8K | Drafts accepted |
+| Run (cold page cache, tables on NVMe, 2026-12-25) | Decode, median (range) | Prompt 2K | Prompt 8K | Drafts accepted |
 |---|---:|---:|---:|---:|
-| As shipped, 1 | 12.8 (11.8-13.6) | 87 | 146 | 85 % |
-| As shipped, 2 | 13.1 (12.0-13.3) | 86 | 144 | 85 % |
-| One-GPU path, 1 | 20.5 (13.8-20.6) | 88 | 147 | 84 % |
-| One-GPU path, 2 | 17.4 (16.7-21.6) | 85 | 144 | 86 % |
+| As shipped | 13.3 (12.2-14.4) | 86 | 144 | 87 % |
+| Tuned, 1 | **20.9** (17.4-21.8) | 119 | 209 | 87 % |
+| Tuned, 2 | **19.8** (17.3-21.9) | 119 | 210 | 86 % |
 | Published: RTX 5070 12 GB, EPYC 7302, DDR4-2666 in 4 channels, PCIe 4.0 | 32.0 (26.9-37.2) | 459 | 1094 | 87 % |
 
-Same model files, settings and benchmark. The hosts differ, and the published run used v1.2.21.
+Tuned: `DS4_STREAM_WIN=1 DS4_LAND=1 DS4_STREAM_ZC=1 DS4_IQ1S_ROWS=1 MAYA_DS4_EXPERT_MMQ=1`. The benchmark and its settings are those of the published run (v1.2.21 there). **One difference in the model:** for lack of space these runs use Maya-XS with the Engram tables of another file (IQ4_NL, 110.6 GB) instead of its own (Q6_K, 161.3 GB). The quality with that table was not measured.
+
+**Keep the Engram tables on a fast disk.** Earlier runs read them from a SATA SSD: with a cold page cache each read took 24-74 ms and answers fell to 5-13 tok/s; on NVMe a read takes 0.8 ms. Those runs gave 12.8-13.1 tok/s as shipped and 17.4-20.5 with the one-GPU path.
+
+What separates 20 from 32 tok/s: the accepted drafts are the same, so it is time per round. An estimate puts about 100 of the 165 ms of a typical round in the experts computed on the CPU (Xeon E5-2697 v4, AVX2) and 65 ms in the GPU, the PCIe 3.0 link and launches.
 
 # The one-GPU path
 
