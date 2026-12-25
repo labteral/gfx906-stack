@@ -37,6 +37,13 @@ QWEN35=${QWEN35:-Qwen4-35B-A3B-UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-0000
 QWEN_NCMOE=${QWEN_NCMOE:-"16 20 28 99"}   # --n-cpu-moe values tried in order; first that runs is kept (16 = most expert layers that fit in 16 GB at llama-bench defaults; 12 OOMs)
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$R/nightly.log"; }
 skip() { [[ "$SKIP" == *" $1 "* ]]; }
+suffix=${LLAMA_PATCHES:+-p}
+build_all() {
+  local rc
+  build_llama.sh all > "$R/build.txt" 2>&1; rc=$?
+  log "build rc=$rc $(head -1 "$R/build.txt")"
+  return "$rc"
+}
 
 # SERVICE: build without the GPU first (the service keeps serving), then rerun this script for the
 # GPU phases in one batch with the GPU to itself; inside that batch the lock is already held, so the
@@ -44,7 +51,7 @@ skip() { [[ "$SKIP" == *" $1 "* ]]; }
 if [ -n "${SERVICE:-}" ] && [ -z "${GFX906_GPU_EXCLUSIVE:-}" ]; then
   if ! skip build; then
     log "building llama.cpp (${LLAMA_REF:-origin/master}) before taking the GPU from $SERVICE"
-    build_llama.sh all > "$R/build.txt" 2>&1; log "build rc=$? $(head -1 $R/build.txt)"
+    build_all || exit 1
   fi
   log "GPU phases under serve/gpu-exclusive.sh (SERVICE=$SERVICE)"
   GFX906_GPU_EXCLUSIVE=1 NIGHTLY_R="$R" SKIP="$SKIP build" SERVICE="$SERVICE" exec "$SUP/serve/gpu-exclusive.sh" "$0"
@@ -77,27 +84,28 @@ fi
 # ---- 2. build llama.cpp --------------------------------------------------------------
 if ! skip build; then
   log "building llama.cpp (${LLAMA_REF:-origin/master})"
-  build_llama.sh all > "$R/build.txt" 2>&1; log "build rc=$? $(head -1 $R/build.txt)"
+  build_all || exit 1
 fi
 cp "$WORK/llama.sha" "$R/llama.sha" 2>/dev/null
 
 devname() {  # ggml device name of the GPU for backend $1
-  gpu-run -- run_in.sh "$1" "/w/build-$1/bin/llama-bench --list-devices 2>&1" 2>/dev/null \
+  gpu-run -- run_in.sh "$1" "/w/build-$1$suffix/bin/llama-bench --list-devices 2>&1" 2>/dev/null \
     | grep -oE '^ *(ROCm|HIP|Vulkan)[0-9]+' | head -1 | tr -d ' '
 }
 
 # ---- 3. test-backend-ops ----------------------------------------------------------------
 if ! skip tbo; then
   for be in hip vulkan; do
-    [ -x "$WORK/build-$be/bin/test-backend-ops" ] || { log "tbo $be: no binary"; continue; }
+    bin=build-$be$suffix/bin
+    [ -x "$WORK/$bin/test-backend-ops" ] || { log "tbo $be: no binary"; continue; }
     dev=$(devname $be); [ -n "$dev" ] || { log "tbo $be: no device"; continue; }
     # op list from the test binary itself (mode support prints one line per test case)
-    ops=$(gpu-run -- run_in.sh $be "/w/build-$be/bin/test-backend-ops support -b $dev 2>/dev/null" \
+    ops=$(gpu-run -- run_in.sh $be "/w/$bin/test-backend-ops support -b $dev 2>/dev/null" \
           | grep -oE '^ +[A-Z_0-9]+\(' | tr -d ' (' | sort -u | grep -E "${TBO_OPS:-.}")
     log "tbo $be ($dev): $(echo $ops | wc -w) ops, chunks of $CHUNK"
     : > "$R/tbo-$be.txt"
     for chunk in $(echo $ops | tr ' ' '\n' | xargs -n $CHUNK | tr ' ' ','); do
-      gpu-run -- timeout 1800 run_in.sh $be "/w/build-$be/bin/test-backend-ops test -b $dev -o $chunk 2>&1" >> "$R/tbo-$be.txt" 2>&1 \
+      gpu-run -- timeout 1800 run_in.sh $be "/w/$bin/test-backend-ops test -b $dev -o $chunk 2>&1" >> "$R/tbo-$be.txt" 2>&1 \
         || echo "CHUNK_RC=$? ops=$chunk" >> "$R/tbo-$be.txt"
       sed -i 's/\x1b\[[0-9;]*m//g' "$R/tbo-$be.txt"   # test-backend-ops colours OK/FAIL
     done
@@ -110,17 +118,18 @@ fi
 bench_line() { grep -E '\| *(pp|tg)[0-9]+' "$1" | awk -F'|' '{gsub(/ +/," ",$(NF-2)); gsub(/ +/," ",$(NF-1)); printf "%s=%s;", $(NF-2), $(NF-1)}'; }
 if ! skip bench; then
   for be in hip vulkan; do
-    [ -x "$WORK/build-$be/bin/llama-bench" ] || continue
-    dev=$(devname $be)
+    bin=build-$be$suffix/bin
+    [ -x "$WORK/$bin/llama-bench" ] || continue
+    dev=$(devname $be); [ -n "$dev" ] || { log "bench $be: no device"; continue; }
     if [ -n "$LLAMA8B" ]; then
       f=$R/bench-$be-llama8b.txt
-      gpu-run -- timeout 1800 run_in.sh $be "/w/build-$be/bin/llama-bench -m /models/$LLAMA8B -dev $dev -ngl 99 -fa 0,1 -p 512 -n 128 -r 3 -t $THREADS -o md 2>&1" > "$f" 2>&1
+      gpu-run -- timeout 1800 run_in.sh $be "/w/$bin/llama-bench -m /models/$LLAMA8B -dev $dev -ngl 99 -fa 0,1 -p 512 -n 128 -r 3 -t $THREADS -o md 2>&1" > "$f" 2>&1
       log "bench $be llama8b: $(bench_line "$f")"
     fi
     [ -f "$MODELS/$QWEN35" ] || { log "qwen35 model missing"; continue; }
     for nc in $QWEN_NCMOE; do
       f=$R/bench-$be-qwen35-ncmoe$nc.txt
-      gpu-run -- timeout 2400 run_in.sh $be "/w/build-$be/bin/llama-bench -m /models/$QWEN35 -dev $dev -ngl 99 --n-cpu-moe $nc -fa 1 -p 512 -n 128 -r 2 -t $THREADS -o md 2>&1" > "$f" 2>&1
+      gpu-run -- timeout 2400 run_in.sh $be "/w/$bin/llama-bench -m /models/$QWEN35 -dev $dev -ngl 99 --n-cpu-moe $nc -fa 1 -p 512 -n 128 -r 2 -t $THREADS -o md 2>&1" > "$f" 2>&1
       if grep -qE '\| *tg128' "$f"; then log "bench $be qwen35 ncmoe=$nc: $(bench_line $f)"; break; fi
       log "bench $be qwen35 ncmoe=$nc failed: $(grep -iE 'error|failed|out of memory|unknown' $f | head -1)"
     done

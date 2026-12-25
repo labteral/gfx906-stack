@@ -10,7 +10,7 @@ directory `$CI_ROOT/<YYYYmmdd-HHMM>/` with raw logs, `nightly.log` and `SUMMARY.
 | 1 | ROCm smoke: `rocminfo` + `rocm_smoke` (hipBLAS/rocBLAS SGEMM, HGEMM, GemmEx correctness vs fp64 CPU and throughput, HBM STREAM, PCIe) | yes |
 | 2 | `build_llama.sh`: llama.cpp `$LLAMA_REF` (default `origin/master`) for HIP (gfx906) and Vulkan (RADV, `docker/vulkan-build.Dockerfile`) | CPU lock, per backend |
 | 3 | `test-backend-ops test` on ROCm0 and Vulkan0 vs CPU, in chunks of `TBO_CHUNK` ops | yes, per chunk |
-| 4 | `llama-bench`: Llama-3.1-8B Q4_K_M (FA off/on); Qwen4-35B-A3B UD-Q4_K_XL with `--n-cpu-moe` 16/20/28/99 (first that fits) | yes, per run |
+| 4 | `llama-bench`: Qwen4-35B-A3B UD-Q4_K_XL with `--n-cpu-moe` 16/20/28/99 (first that fits); optional `LLAMA8B` | yes, per run |
 | 5 | Strata: `STRATA_REPS` x `bench/ab_run.sh` (Qwen4-35B-A3B UD-IQ4_XS, 62-token prompt, 256 tokens, MTP `--spec 4`) + one `--deterministic --spec-follow --window-hashes` run compared byte for byte with a stored reference | GPU + CPU lock, per run |
 | 6 | health again + amdgpu kernel-log lines that appeared during the run; `summarize_ci.py` -> `SUMMARY.md` | none |
 
@@ -29,7 +29,7 @@ table below), instead of competing with it for the VRAM.  Containers are niced (
 |---|---|---|
 | `CI_ROOT` | `$HOME/gfx906-ci` | results, llama.cpp checkout/builds (`$CI_ROOT/work`), Strata parity references (`$CI_ROOT/strata-ref`) |
 | `MODELS` | `/models` | host model directory, mounted at `/models` |
-| `LLAMA8B`, `QWEN35` | `Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf`, `Qwen4-35B-A3B-UD-Q4_K_XL/...-00001-of-00002.gguf` | GGUF paths relative to `MODELS` |
+| `LLAMA8B`, `QWEN35` | empty (disabled), `Qwen4-35B-A3B-UD-Q4_K_XL/...-00001-of-00002.gguf` | GGUF paths relative to `MODELS` |
 | `QWEN4_DIR` (`PACK`, `MODEL`, `PLE`, `MTPDIR`) | `/models/Qwen4-35B-A3B-UD-IQ4_XS` | Strata model files, as in `bench/ab_run.sh` |
 | `STRATA_IMG` | `local/strata-gfx906:<UPSTREAM>-p<N>` if built (`docker/strata-gfx906/build.sh`), else the community image | image whose engine is benchmarked |
 | `STRATA_REF` | `$CI_ROOT/strata-ref/qwen4-iq4xs-<tag>.wh` | reference window hashes; created on the first run; delete it to re-baseline |
