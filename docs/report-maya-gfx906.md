@@ -65,7 +65,11 @@ On 2026-12-25 the tuned XS configuration with `DS4_DRAFT_VRAM=32` returned `cubl
 
 In [Maya v1.2.35](https://github.com/mw00/project-maya/blob/48e7fc22b7821641eaef1f323f15aa414a63a418/src/ds4/ds4_model.cu#L26378-L26390), the HIP build calls `hipblasGemmEx` with transposed weights, FP16 inputs **and output**, and FP32 compute. The cache here holds reconstructed attention **weights**, not conversation history. The narrow TN smoke check exercises this type combination, not the unknown failing dimensions.
 
-Diagnostic plan (not validated fixes): capture the projection, dimensions, leading dimensions, hipBLAS error name and available memory. Replay the failing request with `DS4_ATTN_W_CACHE=0` alone to bypass cached weights. Separately test `DS4_ATTN_F16_OUT=0` against the original baseline: it gates the output projections but not the HIP query projection. Check correctness, prompt time and decode separately before adopting either change.
+**Static localization, not a runtime trace.** Of four calls in this revision, `wq_b` requires a WMMA slab; the [HIP device check](https://github.com/mw00/project-maya/blob/48e7fc22b7821641eaef1f323f15aa414a63a418/src/ds4/ds4_kernels.cu#L8163-L8177) accepts only gfx11/gfx12. Both `wo_b` paths require `slab_ar` (one via `xlayer_base`), which requires `nm > 2`. With native gfx906 identification and `nm = 1`, only [the grouped wo_a call](https://github.com/mw00/project-maya/blob/48e7fc22b7821641eaef1f323f15aa414a63a418/src/ds4/ds4_model.cu#L26494-L26530) remains. Its output stride is `OG * o_lora`, not necessarily the matrix height; input stride depends on packing. Confirm the deployed build, reported architecture and group size before treating this as a diagnosis. An earlier asynchronous error could also surface here.
+
+First A/B: replay **both** requests in order on fresh servers, changing only `DS4_ATTN_F16_OUT=0` in B. For cached `wo_a` this selects FP32 output followed by conversion to FP16 while retaining the reconstructed weights. Separately test `DS4_ATTN_W_CACHE=0` against A. Record output correctness, prefix reuse, prompt time, decode and memory; neither switch is a validated fix.
+
+Capture the projection, dimensions, strides, hipBLAS error name and available memory. In the same ROCm environment, reproduce the logged shape with [replay_tn](../rocm/replay_tn.cpp) (`M N K LDA LDB LDC` in that order). This tests dispatch and padding, not the original pointer offsets, stream, workspace or memory pressure.
 
 # Prompts
 
