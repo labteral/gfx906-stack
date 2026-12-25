@@ -1,0 +1,55 @@
+engine	round	prompt	tok_s
+0001-0066, both switches off	1	all	126.9
+0001-0066, both switches off	1	essay	104
+0001-0066, both switches off	1	code_lru	168
+0001-0066, both switches off	1	es_carta	98
+0001-0066, both switches off	1	explain	152
+0001-0066, both switches off	1	math	152
+0001-0066, both switches off	1	cpp_parser	150
+0001-0066, both switches off	1	story	104
+0001-0066, both switches off	1	compare	128
+0001-0066	1	all	144.5
+0001-0066	1	essay	119
+0001-0066	1	code_lru	192
+0001-0066	1	es_carta	107
+0001-0066	1	explain	177
+0001-0066	1	math	182
+0001-0066	1	cpp_parser	170
+0001-0066	1	story	117
+0001-0066	1	compare	140
+0001-0066, both switches off	2	all	127.1
+0001-0066, both switches off	2	essay	104
+0001-0066, both switches off	2	code_lru	168
+0001-0066, both switches off	2	es_carta	98
+0001-0066, both switches off	2	explain	152
+0001-0066, both switches off	2	math	153
+0001-0066, both switches off	2	cpp_parser	150
+0001-0066, both switches off	2	story	104
+0001-0066, both switches off	2	compare	128
+0001-0066	2	all	145.4
+0001-0066	2	essay	120
+0001-0066	2	code_lru	192
+0001-0066	2	es_carta	108
+0001-0066	2	explain	177
+0001-0066	2	math	183
+0001-0066	2	cpp_parser	171
+0001-0066	2	story	118
+0001-0066	2	compare	141
+0001-0066, both switches off	3	all	127.6
+0001-0066, both switches off	3	essay	104
+0001-0066, both switches off	3	code_lru	169
+0001-0066, both switches off	3	es_carta	98
+0001-0066, both switches off	3	explain	153
+0001-0066, both switches off	3	math	154
+0001-0066, both switches off	3	cpp_parser	151
+0001-0066, both switches off	3	story	105
+0001-0066, both switches off	3	compare	128
+0001-0066	3	all	145.3
+0001-0066	3	essay	120
+0001-0066	3	code_lru	192
+0001-0066	3	es_carta	108
+0001-0066	3	explain	177
+0001-0066	3	math	182
+0001-0066	3	cpp_parser	170
+0001-0066	3	story	118
+0001-0066	3	compare	140

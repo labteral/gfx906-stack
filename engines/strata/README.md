@@ -65,6 +65,11 @@ Base: the commit in `UPSTREAM` (Niko1221/Strata v0.2.31, engine 0.1.80). Apply w
 | 0061 | A 96-slot staging ring for Qwen4 when most experts are in VRAM | +0.3 to +2.5 % | yes | `STRATA_PREFILL_RING=384` |
 | 0062 | Batch slots: one launch per stage for all conversations | with 0063: 16 users 194 -> 322 tok/s in total | yes (deterministic texts) | `STRATA_GFX906_BATCH_ROWS=0` |
 | 0063 | Batch slots: faster admissions, copies on the card, parallel branches | see 0062 | yes (deterministic texts) | see the patch |
+| 0064 | Short prompts (256-1023 tokens) on the int8 kernels, off by default | first token of 572 tokens 775 -> 482 ms | no | `STRATA_GFX906_SHORT_INT8=1` turns it on |
+| 0065 | Hyper-connection read of 1-4 rows laid out for bytes in flight | IQ2_S forced text 146.5 -> 157.2 tok/s | no | `STRATA_GFX906_NARROW_HC=0` |
+| 0066 | Dense products and output head of 1-4 rows | forced text 157.2 -> 164.3; with 0065, new text on the server 127 -> 145 | no | `STRATA_GFX906_NARROW_DENSE=0` |
+
+Patches 0064-0066 are described in `docs/report-phase13-gfx906.md`.
 
 Patches 0062-0063 are described in `docs/report-phase12-gfx906.md`.
 

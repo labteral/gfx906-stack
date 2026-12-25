@@ -1,0 +1,466 @@
+From bedae4959cc0a3857ee823e8b21a4c167cca394b Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 25 Dec 2026 06:44:29 +0000
+Subject: [PATCH 65/66] gfx906 narrow windows: hyper-connection read of 1..4
+ rows laid out for bytes in flight (not bitwise; STRATA_GFX906_NARROW_HC=0)
+
+The read of a 4-row window took 52 us for 8 MiB of weights: the down projection read them once per token pair and re-staged the
+normalized residual in each of its 66 blocks.  Now a down block reads one stream's 2048 inputs only, a lane keeps its 8 inputs of
+every window row in registers and requests 8 weight rows ahead, the norm is one factor on the finished sums, and the up blocks
+request their weights before they wait for the down projection.  One launch, 128 blocks.
+
+Radeon VII, Qwen4-35B-A3B GSQ-RCO IQ2_S, every expert in VRAM.  The read alone, cold weights, 4 rows: 30 us.
+Forced text, 4-row windows, 3 interleaved rounds: 146.5 -> 157.2 tok/s, round 19.9 -> 18.3 ms.
+
+The products are the old ones (fp32 x bf16), the order of the sums is not.  Teacher-forced on an essay, KL mean / top-1 of 479:
+3.5e-2 / 445; controls: another summation order of the old GEMV kernels 3.8e-2 / 449, Q4_0 instead of INT8 KV 5.5e-2 / 434.
+Windows of 5 rows and more keep their kernels.  With the switch off: the window hashes of the previous engine.
+---
+ engine/cmake/strata_gpu_engine.cmake          |   1 +
+ .../include/strata/kernels/gfx906_narrow.hpp  |  13 +
+ engine/src/core/verify.cpp                    |   2 +
+ engine/src/kernels/cuda/fused_gr.cu           |   7 +
+ engine/src/kernels/cuda/gfx906_narrow.cu      |  82 ++++++
+ engine/src/kernels/cuda/gfx906_narrow_hc.cuh  | 264 ++++++++++++++++++
+ 6 files changed, 369 insertions(+)
+ create mode 100644 engine/include/strata/kernels/gfx906_narrow.hpp
+ create mode 100644 engine/src/kernels/cuda/gfx906_narrow.cu
+ create mode 100644 engine/src/kernels/cuda/gfx906_narrow_hc.cuh
+
+diff --git a/engine/cmake/strata_gpu_engine.cmake b/engine/cmake/strata_gpu_engine.cmake
+index 9b3f9ba35..f76ecd919 100644
+--- a/engine/cmake/strata_gpu_engine.cmake
++++ b/engine/cmake/strata_gpu_engine.cmake
+@@ -70,6 +70,7 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
+                           src/kernels/cuda/bf16_gemv.cu
+                           src/kernels/cuda/native_mmvq.cu
+                           src/kernels/cuda/gfx906_wide.cu
++                          src/kernels/cuda/gfx906_narrow.cu
+                           src/kernels/cuda/native_bf16.cu
+                           src/kernels/cuda/native_gr_norm.cu
+                           src/kernels/cuda/native_moe.cu
+diff --git a/engine/include/strata/kernels/gfx906_narrow.hpp b/engine/include/strata/kernels/gfx906_narrow.hpp
+new file mode 100644
+index 000000000..a6a98528f
+--- /dev/null
++++ b/engine/include/strata/kernels/gfx906_narrow.hpp
+@@ -0,0 +1,13 @@
++// include/strata/kernels/gfx906_narrow.hpp - gfx906 kernels of a verify window of 1..4 rows (gfx906_narrow.cu).
++#pragma once
++
++#include <cstdint>
++
++namespace strata::kernels {
++struct FusedGrArgs;
++/// Once per process, before the first window (Verifier::init): the partial sums and counters of the hyper-connection read (80 KiB).
++void gfx906_narrow_init();
++/// fused_gr_read_multi for 1..4 rows of one conversation (bf16 weights, q4_lite's shapes) in one launch.  false: not taken, nothing launched.
++/// *q8_done: the rows' q8_1 images (q8_mixed) were written too.
++bool gfx906_narrow_hc_read(const FusedGrArgs* a, int n_tok, void* stream, bool* q8_done);
++}  // namespace strata::kernels
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+index 21ec6e18c..1c2b33aa2 100644
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -77,6 +77,7 @@ bool nv8211_batch_wide() {
+ #include "strata/kernels/cpu/expert.hpp"
+ #include "strata/kernels/elementwise.hpp"
+ #include "strata/kernels/qsa_prompt_attn.hpp"
++#include "strata/kernels/gfx906_narrow.hpp"
+ #include "strata/kernels/gfx906_wide.hpp"
+ #include "strata/kernels/fused_gr.hpp"
+ #include "strata/kernels/route_prior.hpp"
+@@ -1151,6 +1152,7 @@ bool Verifier::init(const WeightTable& wt, const ModelGeometry& g, SessionState&
+     release_gpu_within_fn().store(&release_live_verifiers_within);
+     cudaGetDevice(&device_);   // a layer split's stage on another GPU: its streams, graphs and buffers live there
+     rr_stats_ = route_resident_cfg().stats_on(device_);   // STRATA_ROUTE_RESIDENT: this GPU's counters, outside graph capture
++    strata::kernels::gfx906_narrow_init();
+     strata::kernels::gfx906_wide_init();   // before any window graph is captured
+     strata::kernels::fused_gr_check();   // once per card: which bitwise-equal hyper-connection read runs there
+     strata::kernels::fused_gr_persist_init();   // opt-in STRATA_HC_PERSIST=1 (HIP)
+diff --git a/engine/src/kernels/cuda/fused_gr.cu b/engine/src/kernels/cuda/fused_gr.cu
+index 1ac2d1dff..fa72f82a2 100644
+--- a/engine/src/kernels/cuda/fused_gr.cu
++++ b/engine/src/kernels/cuda/fused_gr.cu
+@@ -10,6 +10,7 @@
+ #include "strata/kernels/q8_1_finite.hpp"   // #606: q8_1_ds
+ #include "strata/core/geometry.hpp"
+ #include "strata/core/bw_dense_defaults.hpp"
++#include "strata/kernels/gfx906_narrow.hpp"
+ #include "strata/kernels/gfx906_wide.hpp"
+ #include "strata/kernels/fused_gr.hpp"
+ #include <stdexcept>
+@@ -6954,6 +6955,12 @@ static bool fused_gr_q8_wide(const FusedGrArgs* a, int n_tok, float* xn_scratch,
+ 
+ bool fused_gr_read_multi(const FusedGrArgs* a, int n_tok, float* xn_scratch, void* stream, unsigned long long* stamp_buf,
+                          int stamp_i0) {
++#if defined(STRATA_HIP_GFX906)
++    if (bool nq8 = false; N == 2048 && HC == 4 && LR == 256 && a != nullptr && gfx906_narrow_hc_read(a, n_tok, stream, &nq8)) {
++        if (stamp_buf) { gpu_stamp(stamp_buf, stamp_i0, stream); gpu_stamp(stamp_buf, stamp_i0 + 1, stream); }
++        return nq8;
++    }
++#endif
+     if (n_tok <= kFusedGrMaxT) return fused_gr_read_multi_slice(a, n_tok, xn_scratch, stream, stamp_buf, stamp_i0);
+     if (n_tok > kFusedGrWideT || a == nullptr || xn_scratch == nullptr) {
+         std::fprintf(stderr, "fused_gr_read_multi: invalid arguments (%d tokens)\n", n_tok);
+diff --git a/engine/src/kernels/cuda/gfx906_narrow.cu b/engine/src/kernels/cuda/gfx906_narrow.cu
+new file mode 100644
+index 000000000..d7a08c0e0
+--- /dev/null
++++ b/engine/src/kernels/cuda/gfx906_narrow.cu
+@@ -0,0 +1,82 @@
++// gfx906_narrow.cu - AMD gfx906 (wave64, no matrix cores): the hyper-connection read of a NARROW verify window (1..4
++// rows), laid out for bytes in flight.  Every lane owns fixed input positions and keeps the window's activations for them in
++// registers, so the loops load weights only, and the lane sums of several weight rows fold together.
++// Same products and scales as the kernels they replace, another order of the float sums: not bitwise.
++// STRATA_GFX906_NARROW_HC=0 keeps the earlier kernels.
++#include "strata/kernels/gfx906_narrow.hpp"
++
++#if defined(STRATA_HIP_GFX906)
++#include "strata/kernels/fused_gr.hpp"
++
++#include <cuda_fp16.h>
++#include <cuda_runtime.h>
++
++#include <cstdio>
++#include <cstdlib>
++
++#include "gfx906_narrow_hc.cuh"
++
++namespace strata::kernels {
++namespace {
++bool on(const char* e) { const char* v = std::getenv(e); return v == nullptr || v[0] != '0'; }
++void check_launch(const char* what) {
++    const cudaError_t e = cudaGetLastError();
++    if (e != cudaSuccess) { std::fprintf(stderr, "gfx906 narrow window, %s: %s\n", what, cudaGetErrorString(e)); std::exit(1); }
++}
++// one set of partial sums and counters a stream (the verifier's, the drafter's); allocated at start, never inside a graph capture
++constexpr int kSets = 4;
++constexpr size_t kPart = 64 * 80 * sizeof(float), kSet = kPart + 32 * sizeof(unsigned);
++char* g_sets = nullptr;
++void* g_stream[kSets] = {};
++char* set_of(void* stream) {
++    if (g_sets == nullptr) return nullptr;
++    for (int i = 0; i < kSets; ++i) {
++        if (g_stream[i] == nullptr) g_stream[i] = stream;
++        if (g_stream[i] == stream) return g_sets + (size_t) i * kSet;
++    }
++    return nullptr;
++}
++}  // namespace
++
++void gfx906_narrow_init() {
++    if (g_sets != nullptr || !on("STRATA_GFX906_NARROW_HC")) return;
++    if (cudaMalloc((void**) &g_sets, kSets * kSet) != cudaSuccess || cudaMemset(g_sets, 0, kSets * kSet) != cudaSuccess) {
++        (void) cudaGetLastError();
++        g_sets = nullptr;
++    }
++}
++
++bool gfx906_narrow_hc_read(const FusedGrArgs* a, int T, void* stream, bool* q8_done) {
++    static const bool use = on("STRATA_GFX906_NARROW_HC");
++    if (!use || T < 1 || T > 4 || a[0].w_down == nullptr || a[0].w_up == nullptr || a[0].q8_down != nullptr || a[0].s_down != nullptr || a[0].s_up != nullptr) return false;
++    const FusedGrArgs& z = a[0];
++    const ptrdiff_t rst = T > 1 ? a[1].R - z.R : (ptrdiff_t) nhc::D;
++    for (int t = 0; t < T; ++t) {   // one conversation's window: every per-row buffer is one array
++        const FusedGrArgs& b = a[t];
++        if (b.R != z.R + t * rst || b.R_out != z.R_out + t * rst || b.apply != z.apply || b.w_norm != z.w_norm || b.w_down != z.w_down || b.w_up != z.w_up ||
++            b.w_inject != z.w_inject || b.lo != z.lo + t * nhc::LR || b.rs != z.rs + t * nhc::HC || b.mixed != z.mixed + (ptrdiff_t) t * nhc::N ||
++            (z.w_inject != nullptr && b.inject_out != z.inject_out + t * nhc::HC) ||
++            (z.apply && (b.bo_prev != z.bo_prev + (ptrdiff_t) t * nhc::N || b.inj_prev != z.inj_prev + t * nhc::HC)) ||
++            (z.q8_mixed != nullptr && b.q8_mixed != z.q8_mixed + (ptrdiff_t) t * (nhc::N / 32) * 36)) return false;
++    }
++    char* const s = set_of(stream);
++    if (s == nullptr) return false;
++    nhc::Args m{};
++    m.R = z.R; m.R_out = z.R_out; m.bo = z.bo_prev; m.inj = z.inj_prev; m.wn = z.w_norm; m.wd = z.w_down; m.wu = z.w_up; m.wi = z.w_inject;
++    m.eps = z.eps; m.apply = z.apply; m.lo = z.lo; m.rs = z.rs; m.inj_out = z.inject_out; m.mixed = z.mixed; m.q8 = z.q8_mixed; m.r_stride = rst;
++    m.part = (float*) s; m.cnt = (unsigned*) (s + kPart);
++    const auto st = static_cast<cudaStream_t>(stream);
++    if (T == 1) nhc::read_kernel<1><<<nhc::DOWN + nhc::UP, 256, 0, st>>>(m, T);
++    else if (T == 2) nhc::read_kernel<2><<<nhc::DOWN + nhc::UP, 256, 0, st>>>(m, T);
++    else nhc::read_kernel<4><<<nhc::DOWN + nhc::UP, 256, 0, st>>>(m, T);
++    check_launch("hyper-connection read");
++    *q8_done = z.q8_mixed != nullptr;
++    return true;
++}
++}  // namespace strata::kernels
++#else
++namespace strata::kernels {
++void gfx906_narrow_init() {}
++bool gfx906_narrow_hc_read(const FusedGrArgs*, int, void*, bool*) { return false; }
++}  // namespace strata::kernels
++#endif
+diff --git a/engine/src/kernels/cuda/gfx906_narrow_hc.cuh b/engine/src/kernels/cuda/gfx906_narrow_hc.cuh
+new file mode 100644
+index 000000000..997af577c
+--- /dev/null
++++ b/engine/src/kernels/cuda/gfx906_narrow_hc.cuh
+@@ -0,0 +1,264 @@
++// gfx906_narrow_hc.cuh - the hyper-connection read of a verify window of 1..4 rows in ONE launch, laid out for bytes in flight.
++//
++//   down blocks (stream c, 16 of the 256 low-rank rows; 64 blocks): a block reads only ITS stream's 2048 inputs, so every weight is
++//       read once and every activation 16 times (the staged read: weights once per token pair, activations 33 times).  A lane owns 8
++//       consecutive inputs of the row in registers, a wavefront 512; the weights of 8 rows are requested before the first is used.
++//       The norm needs no pass of its own: rs is one factor per (row of the window, stream), so it multiplies the finished sums.
++//       The last of a row group's four stream blocks adds the partial sums in stream order (deterministic) and writes lo.
++//   up blocks (32 output columns x 4 streams; 64 blocks): the weights are requested before the wait for lo; a lane owns 8 of the 256
++//       ranks.  The block holds whole q8_1 blocks of `mixed`, so it quantizes them itself.
++//
++// Same products as gr_read_one_kernel (fp32 x bf16), another summation order: not bitwise.
++#pragma once
++namespace nhc {
++constexpr int N = 2048, HC = 4, D = N * HC, LR = 256;
++constexpr int DOWN = 64, UP = 64;
++
++struct Args {
++    const float* R; float* R_out; const float* bo; const float* inj; const float* wn;     // per window row: strides D (r_stride), N, HC
++    const uint16_t* wd; const uint16_t* wu; const uint16_t* wi; float eps; bool apply;
++    float* lo; float* rs; float* inj_out; float* mixed; uint8_t* q8;                       // q8: N / 32 * 36 bytes a row, or null
++    long long r_stride; float* part; unsigned* cnt;                                         // part: 16 x 4 x 4 x 17 floats; cnt: 18 zeroed counters, left zero
++};
++
++__device__ __forceinline__ float sigm(float v) { return 1.0f / (1.0f + __expf(-v)); }
++template <int BIT> __device__ __forceinline__ float xperm(float v) {   // the value of lane l ^ BIT
++    const int i = __float_as_int(v);
++    if constexpr (BIT == 32) return __int_as_float(__builtin_amdgcn_ds_bpermute(((int) __lane_id() ^ 32) << 2, i));
++    else return __int_as_float(__builtin_amdgcn_ds_swizzle(i, (BIT << 10) | 0x1f));
++}
++template <int M, int BIT> __device__ __forceinline__ void fold(float* v) {   // 2M values a lane -> M: lanes with BIT set keep the upper half
++    const bool up = (__lane_id() & BIT) != 0;
++#pragma unroll
++    for (int i = 0; i < M; ++i) {
++        const float keep = up ? v[M + i] : v[i], send = up ? v[i] : v[M + i];
++        v[i] = keep + xperm<BIT>(send);
++    }
++}
++__device__ __forceinline__ float dot8(const uint4& w, const float (&a)[8]) {
++    float s = __uint_as_float(w.x << 16) * a[0];
++    s = fmaf(__uint_as_float(w.x & 0xffff0000u), a[1], s); s = fmaf(__uint_as_float(w.y << 16), a[2], s);
++    s = fmaf(__uint_as_float(w.y & 0xffff0000u), a[3], s); s = fmaf(__uint_as_float(w.z << 16), a[4], s);
++    s = fmaf(__uint_as_float(w.z & 0xffff0000u), a[5], s); s = fmaf(__uint_as_float(w.w << 16), a[6], s);
++    return fmaf(__uint_as_float(w.w & 0xffff0000u), a[7], s);
++}
++
++// TP: the window's rows rounded up to 1, 2 or 4 (a power of two folds evenly); rows past T repeat row T - 1 and are not written
++template <int TP>
++__device__ __forceinline__ void down_block(const Args& m, int T, int b, float* lds) {
++    const int tid = threadIdx.x, l = tid & 63, wv = tid >> 6, c = b & 3, rg = b >> 2, k = c * N + 512 * wv + 8 * l;
++    const uint4* w = reinterpret_cast<const uint4*>(m.wd + (size_t) (16 * rg) * D + k);
++    constexpr int WS = D / 8;   // uint4 a weight row
++    uint4 v[8];
++#pragma unroll
++    for (int r = 0; r < 8; ++r) v[r] = w[(size_t) r * WS];
++    float a[TP][8], ss[TP];
++    {
++        float4 r[TP][2], bo[TP][2], g[2];
++#pragma unroll
++        for (int t = 0; t < TP; ++t) {
++            const int tt = t < T ? t : T - 1;
++            const float4* R = reinterpret_cast<const float4*>(m.R + (size_t) tt * m.r_stride + k);
++            r[t][0] = R[0]; r[t][1] = R[1];
++            if (m.apply) { const float4* B = reinterpret_cast<const float4*>(m.bo + (size_t) tt * N + 512 * wv + 8 * l); bo[t][0] = B[0]; bo[t][1] = B[1]; }
++        }
++        g[0] = *reinterpret_cast<const float4*>(m.wn + k); g[1] = *reinterpret_cast<const float4*>(m.wn + k + 4);
++        const float gn[8] = {g[0].x, g[0].y, g[0].z, g[0].w, g[1].x, g[1].y, g[1].z, g[1].w};
++#pragma unroll
++        for (int t = 0; t < TP; ++t) {
++            const int tt = t < T ? t : T - 1;
++            float f[8] = {r[t][0].x, r[t][0].y, r[t][0].z, r[t][0].w, r[t][1].x, r[t][1].y, r[t][1].z, r[t][1].w};
++            if (m.apply) {
++                const float gw = 2.0f * sigm(m.inj[tt * HC + c] / (float) HC);
++                const float h[8] = {bo[t][0].x, bo[t][0].y, bo[t][0].z, bo[t][0].w, bo[t][1].x, bo[t][1].y, bo[t][1].z, bo[t][1].w};
++#pragma unroll
++                for (int i = 0; i < 8; ++i) f[i] = fmaf(h[i], gw, f[i]);
++            }
++            float s = 0.0f;
++#pragma unroll
++            for (int i = 0; i < 8; ++i) { s = fmaf(f[i], f[i], s); a[t][i] = f[i] * gn[i]; }
++            ss[t] = s;
++        }
++    }
++    // rs: the lanes' sums of squares, folded over the wavefront, then the four wavefronts through LDS
++#pragma unroll
++    for (int t = 0; t < TP; ++t) {
++        float s = ss[t]; s += xperm<1>(s); s += xperm<2>(s); s += xperm<4>(s); s += xperm<8>(s); s += xperm<16>(s); s += xperm<32>(s);
++        if (l == 0) lds[4 * t + wv] = s;
++    }
++    float* const p = lds + 32;   // [half][wave][row 8][TP] and the inject row
++    constexpr int V = 8 * TP;    // sums a lane holds a pass
++#pragma unroll 1
++    for (int half = 0; half < 2; ++half) {
++        float q[V];
++#pragma unroll
++        for (int r = 0; r < 8; ++r) {   // a row's registers take the next pass's row as soon as it is used
++#pragma unroll
++            for (int t = 0; t < TP; ++t) q[r * TP + t] = dot8(v[r], a[t]);
++            if (half == 0) v[r] = w[(size_t) (8 + r) * WS];
++        }
++        int idx = 0;   // which sum this lane ends with
++        fold<V / 2, 1>(q); idx += (l & 1) ? V / 2 : 0;
++        fold<V / 4, 2>(q); idx += (l & 2) ? V / 4 : 0;
++        fold<V / 8, 4>(q); idx += (l & 4) ? V / 8 : 0;
++        float s;
++        if constexpr (TP == 4) { fold<2, 8>(q); idx += (l & 8) ? 2 : 0; fold<1, 16>(q); idx += (l & 16) ? 1 : 0; s = q[0]; }
++        else if constexpr (TP == 2) { fold<1, 8>(q); idx += (l & 8) ? 1 : 0; s = q[0] + xperm<16>(q[0]); }
++        else { s = q[0]; s += xperm<8>(s); s += xperm<16>(s); }
++        s += xperm<32>(s);
++        if (l < V) p[(half * 4 + wv) * V + idx] = s;
++    }
++    const bool injr = rg < HC && m.wi != nullptr;
++    float* const pi = p + 8 * V;
++    if (injr) {
++        const uint4 e = *reinterpret_cast<const uint4*>(m.wi + (size_t) rg * D + k);
++#pragma unroll
++        for (int t = 0; t < TP; ++t) {
++            float s = dot8(e, a[t]); s += xperm<1>(s); s += xperm<2>(s); s += xperm<4>(s); s += xperm<8>(s); s += xperm<16>(s); s += xperm<32>(s);
++            if (l == 0) pi[4 * t + wv] = s;
++        }
++    }
++    __syncthreads();
++    // partial sums of this stream: 16 rows x TP, scaled by rs
++    float* const out = m.part + (size_t) (rg * 4 + c) * 80;
++    if (tid < 16 * TP) {
++        const int half = tid / V, i = tid % V, t = i % TP;
++        const float rs = rsqrtf(((lds[4 * t] + lds[4 * t + 1]) + (lds[4 * t + 2] + lds[4 * t + 3])) / (float) N + m.eps);
++        const float* z = p + half * 4 * V + i;
++        out[tid] = rs * ((z[0] + z[V]) + (z[2 * V] + z[3 * V]));
++        if (rg == 0 && tid < T) m.rs[tid * HC + c] = rs;
++        if (injr && tid < TP) out[64 + tid] = rs * ((pi[4 * tid] + pi[4 * tid + 1]) + (pi[4 * tid + 2] + pi[4 * tid + 3]));
++    }
++    __syncthreads();
++    int* const last = reinterpret_cast<int*>(lds);
++    if (tid == 0) last[0] = __hip_atomic_fetch_add(m.cnt + rg, 1u, __ATOMIC_ACQ_REL, __HIP_MEMORY_SCOPE_AGENT) == 3u;
++    __syncthreads();
++    if (last[0]) {
++        const float* q = m.part + (size_t) (rg * 4) * 80;
++        if (tid < 16 * TP) {
++            const int half = tid / V, i = tid % V, t = i % TP, row = 16 * rg + 8 * half + i / TP;
++            const float x = ((q[tid] + q[80 + tid]) + (q[160 + tid] + q[240 + tid])) / (float) HC;
++            if (t < T) m.lo[t * LR + row] = x / (1.0f + __expf(-x));
++            if (injr && tid < T) m.inj_out[tid * HC + rg] = (q[64 + tid] + q[144 + tid]) + (q[224 + tid] + q[304 + tid]);
++        }
++        __syncthreads();
++        if (tid == 0) { __hip_atomic_store(m.cnt + rg, 0u, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT); __hip_atomic_fetch_add(m.cnt + 16, 1u, __ATOMIC_RELEASE, __HIP_MEMORY_SCOPE_AGENT); }
++    }
++}
++
++template <int TP>
++__device__ __forceinline__ void up_block(const Args& m, int T, int b, float* lds) {
++    // 32 columns x 4 streams = 128 weight rows of 256; wavefront wv: stream wv; a load instruction covers 2 rows (lane bit 32: the second)
++    const int tid = threadIdx.x, l = tid & 63, wv = tid >> 6, d0 = 32 * b, k = 8 * (l & 31), hi = l >> 5;
++    const uint4* w = reinterpret_cast<const uint4*>(m.wu + (size_t) (wv * N + d0 + hi) * LR + k);
++    constexpr int WS = 2 * LR / 8;
++    uint4 v[8];
++#pragma unroll
++    for (int r = 0; r < 8; ++r) v[r] = w[r * WS];
++    // the block's share of R', xn: columns d0 .. d0 + 31 of stream wv, 4 a lane for lanes < 8
++    float4 x[TP];
++    const float4 g = *reinterpret_cast<const float4*>(m.wn + wv * N + d0 + 4 * (l & 7));
++#pragma unroll
++    for (int t = 0; t < TP; ++t) {
++        const int tt = t < T ? t : T - 1;
++        x[t] = *reinterpret_cast<const float4*>(m.R + (size_t) tt * m.r_stride + wv * N + d0 + 4 * (l & 7));
++        if (m.apply) {
++            const float4 h = *reinterpret_cast<const float4*>(m.bo + (size_t) tt * N + d0 + 4 * (l & 7));
++            const float gw = 2.0f * sigm(m.inj[tt * HC + wv] / (float) HC);
++            x[t].x = fmaf(h.x, gw, x[t].x); x[t].y = fmaf(h.y, gw, x[t].y); x[t].z = fmaf(h.z, gw, x[t].z); x[t].w = fmaf(h.w, gw, x[t].w);
++        }
++    }
++    float* const xs = lds + 4 * TP * 32;   // xn without rs: [stream][t][32]
++    if (l < 8) {
++#pragma unroll
++        for (int t = 0; t < TP; ++t) {
++            *reinterpret_cast<float4*>(xs + (wv * TP + t) * 32 + 4 * l) = make_float4(x[t].x * g.x, x[t].y * g.y, x[t].z * g.z, x[t].w * g.w);
++        }
++    }
++    if (tid == 0) while (__hip_atomic_load(m.cnt + 16, __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT) < 16u) __builtin_amdgcn_s_sleep(1);
++    __syncthreads();
++    __atomic_thread_fence(__ATOMIC_ACQUIRE);
++    if (m.apply && l < 8) {   // every down block has read R by now: R' goes back in place
++#pragma unroll
++        for (int t = 0; t < TP; ++t)
++            if (t < T) *reinterpret_cast<float4*>(m.R_out + (size_t) t * m.r_stride + wv * N + d0 + 4 * l) = x[t];
++    }
++    float a[TP][8];
++#pragma unroll
++    for (int t = 0; t < TP; ++t) {
++        const float4* L = reinterpret_cast<const float4*>(m.lo + (t < T ? t : T - 1) * LR + k);
++        const float4 p = L[0], q = L[1];
++        a[t][0] = p.x; a[t][1] = p.y; a[t][2] = p.z; a[t][3] = p.w; a[t][4] = q.x; a[t][5] = q.y; a[t][6] = q.z; a[t][7] = q.w;
++    }
++    float* const gate = lds;   // [stream][t][32]
++    constexpr int V = 8 * TP;
++#pragma unroll 1
++    for (int half = 0; half < 2; ++half) {
++        float q[V];
++#pragma unroll
++        for (int r = 0; r < 8; ++r) {
++#pragma unroll
++            for (int t = 0; t < TP; ++t) q[r * TP + t] = dot8(v[r], a[t]);
++            if (half == 0) v[r] = w[(8 + r) * WS];
++        }
++        int idx = 0;
++        fold<V / 2, 1>(q); idx += (l & 1) ? V / 2 : 0;
++        fold<V / 4, 2>(q); idx += (l & 2) ? V / 4 : 0;
++        fold<V / 8, 4>(q); idx += (l & 4) ? V / 8 : 0;
++        float s;
++        bool mine = true;
++        if constexpr (TP == 4) { fold<2, 8>(q); idx += (l & 8) ? 2 : 0; fold<1, 16>(q); idx += (l & 16) ? 1 : 0; s = q[0]; }
++        else if constexpr (TP == 2) { fold<1, 8>(q); idx += (l & 8) ? 1 : 0; s = q[0] + xperm<16>(q[0]); mine = (l & 16) == 0; }
++        else { s = q[0]; s += xperm<8>(s); s += xperm<16>(s); mine = (l & 24) == 0; }
++        const int row = 2 * (8 * half + idx / TP) + hi, t = idx % TP;
++        if (mine) gate[(wv * TP + t) * 32 + row] = sigm(s);
++    }
++    __syncthreads();
++    if (tid < 32 * TP) {   // column i of window row t; a wavefront holds two window rows
++        const int i = tid & 31, t = tid >> 5, tt = t < T ? t : T - 1;
++        float s = 0.0f;
++#pragma unroll
++        for (int c = 0; c < 4; ++c) s += xs[(c * TP + t) * 32 + i] * m.rs[tt * HC + c] * gate[(c * TP + t) * 32 + i];
++        const float y = s / (float) HC;
++        if (t < T) m.mixed[t * N + d0 + i] = y;
++        if (m.q8 != nullptr) {   // native_quantize_q8_1: d = amax / 127, q = roundf(x / d)
++            float mx = fabsf(y);
++            mx = fmaxf(mx, xperm<1>(mx)); mx = fmaxf(mx, xperm<2>(mx)); mx = fmaxf(mx, xperm<4>(mx)); mx = fmaxf(mx, xperm<8>(mx)); mx = fmaxf(mx, xperm<16>(mx));
++            const float dd = mx / 127.0f, id = dd != 0.0f ? 1.0f / dd : 0.0f;
++            const int qv = (int) roundf(y * id);
++            lds[8 * TP * 32 + tid] = __int_as_float(qv);
++            if (i == 0) lds[9 * TP * 32 + t] = dd;
++        }
++    }
++    __syncthreads();
++    if (m.q8 != nullptr && tid < 8 * TP) {
++        const int t = tid >> 3, j = tid & 7;
++        const int* q = reinterpret_cast<const int*>(lds + 8 * TP * 32 + t * 32);
++        uint8_t* o = m.q8 + (size_t) t * (N / 32) * 36 + b * 36;
++        if (t < T) {
++            reinterpret_cast<uint32_t*>(o + 4)[j] = (q[4 * j] & 0xff) | ((q[4 * j + 1] & 0xff) << 8) | ((q[4 * j + 2] & 0xff) << 16) | ((uint32_t) q[4 * j + 3] << 24);
++            if (j == 0) {
++                int sum = 0;
++#pragma unroll
++                for (int i = 0; i < 32; ++i) sum += q[i];
++                const float dd = lds[9 * TP * 32 + t];
++                *reinterpret_cast<uint32_t*>(o) = (uint32_t) __half_as_ushort(__float2half(dd)) | ((uint32_t) __half_as_ushort(__float2half(dd * (float) sum)) << 16);
++            }
++        }
++    }
++    __syncthreads();
++    if (tid == 0 && __hip_atomic_fetch_add(m.cnt + 17, 1u, __ATOMIC_ACQ_REL, __HIP_MEMORY_SCOPE_AGENT) == (unsigned) UP - 1u) {
++        __hip_atomic_store(m.cnt + 16, 0u, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
++        __hip_atomic_store(m.cnt + 17, 0u, __ATOMIC_RELEASE, __HIP_MEMORY_SCOPE_AGENT);
++    }
++}
++
++template <int TP>
++__launch_bounds__(256, 2)
++__global__ void read_kernel(Args m, int T) {
++    __shared__ __align__(16) float lds[10 * TP * 32 + 16];
++    const int b = blockIdx.x;
++    if (b < DOWN) down_block<TP>(m, T, b, lds);
++    else up_block<TP>(m, T, b - DOWN, lds);
++}
++}  // namespace nhc
+-- 
+2.53.0
+

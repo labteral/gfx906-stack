@@ -1,0 +1,276 @@
+From fb81f349450d7085f156caf9dea82a28a994be48 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 25 Dec 2026 06:44:30 +0000
+Subject: [PATCH 66/66] gfx906 narrow windows: dense products and the output
+ head of 1..4 rows with registers for the activations (not bitwise;
+ STRATA_GFX906_NARROW_DENSE=0)
+
+IQ4_XS, Q4_K, Q5_K and Q8_0 weights with 2048 or 4096 inputs.  A lane owns one 32-weight position of the row and keeps it for every
+window row, so the loop loads weights only; the lane sums of 4 or 8 weight rows fold together and the next rows are requested while
+the current ones are multiplied.  The integer dots and the scales are the old kernels', the order of the float sum is not.
+
+Radeon VII, 4 rows, cold weights: Q4_K 2048 -> 8192 20 us, Q5_K 34 us, IQ4_XS 22 us.
+Qwen4-35B-A3B GSQ-RCO IQ2_S, forced text, 4-row windows, 3 interleaved rounds, on top of the hyper-connection read:
+157.2 -> 164.3 tok/s, round 18.3 -> 17.5 ms.
+Server, 8 new texts of 512 tokens, --spec-min-p 0.5, 3 interleaved rounds, both patches together: 128.1 -> 145.5 tok/s (+13.6 %),
+9 to 19 % a prompt; rounds of 4 rows 19.7 -> 17.3 ms, of 1 row 13.9 -> 12.4 ms.
+
+Both patches, teacher-forced, KL mean / top-1 of 479: essay 2.9e-2 / 458, new code 1.4e-3 / 476.  Control (another summation order
+of the old GEMV kernels): essay 3.8e-2 / 449, new code 9.4e-4 / 475.  Measured on patches 0001-0061.
+STRATA_GFX906_NARROW_TYPES=12,13 limits the formats (ggml type numbers), for measurements.
+---
+ .../include/strata/kernels/gfx906_narrow.hpp  |   2 +
+ engine/src/kernels/cuda/gfx906_narrow.cu      |  33 ++++-
+ .../src/kernels/cuda/gfx906_narrow_dense.cuh  | 136 ++++++++++++++++++
+ engine/src/kernels/cuda/native_mmvq.cu        |   6 +
+ 4 files changed, 174 insertions(+), 3 deletions(-)
+ create mode 100644 engine/src/kernels/cuda/gfx906_narrow_dense.cuh
+
+diff --git a/engine/include/strata/kernels/gfx906_narrow.hpp b/engine/include/strata/kernels/gfx906_narrow.hpp
+index a6a98528f..9e3f9f661 100644
+--- a/engine/include/strata/kernels/gfx906_narrow.hpp
++++ b/engine/include/strata/kernels/gfx906_narrow.hpp
+@@ -10,4 +10,6 @@ void gfx906_narrow_init();
+ /// fused_gr_read_multi for 1..4 rows of one conversation (bf16 weights, q4_lite's shapes) in one launch.  false: not taken, nothing launched.
+ /// *q8_done: the rows' q8_1 images (q8_mixed) were written too.
+ bool gfx906_narrow_hc_read(const FusedGrArgs* a, int n_tok, void* stream, bool* q8_done);
++/// native_mmvq for 1..4 q8_1 columns (Q8_0, Q4_K, Q5_K, IQ4_XS; n_in 2048 or 4096).  false: not taken, nothing launched.
++bool gfx906_narrow_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float* y, int n_in, int n_out, int ncols, void* stream);
+ }  // namespace strata::kernels
+diff --git a/engine/src/kernels/cuda/gfx906_narrow.cu b/engine/src/kernels/cuda/gfx906_narrow.cu
+index d7a08c0e0..cf18c2996 100644
+--- a/engine/src/kernels/cuda/gfx906_narrow.cu
++++ b/engine/src/kernels/cuda/gfx906_narrow.cu
+@@ -1,8 +1,8 @@
+-// gfx906_narrow.cu - AMD gfx906 (wave64, no matrix cores): the hyper-connection read of a NARROW verify window (1..4
+-// rows), laid out for bytes in flight.  Every lane owns fixed input positions and keeps the window's activations for them in
++// gfx906_narrow.cu - AMD gfx906 (wave64, no matrix cores): the hyper-connection read and the quantized dense products of a NARROW verify
++// window (1..4 rows), laid out for bytes in flight.  Every lane owns fixed input positions and keeps the window's activations for them in
+ // registers, so the loops load weights only, and the lane sums of several weight rows fold together.
+ // Same products and scales as the kernels they replace, another order of the float sums: not bitwise.
+-// STRATA_GFX906_NARROW_HC=0 keeps the earlier kernels.
++// STRATA_GFX906_NARROW_HC=0, STRATA_GFX906_NARROW_DENSE=0 keep the earlier kernels.
+ #include "strata/kernels/gfx906_narrow.hpp"
+ 
+ #if defined(STRATA_HIP_GFX906)
+@@ -15,6 +15,7 @@
+ #include <cstdlib>
+ 
+ #include "gfx906_narrow_hc.cuh"
++#include "gfx906_narrow_dense.cuh"
+ 
+ namespace strata::kernels {
+ namespace {
+@@ -36,6 +37,11 @@ char* set_of(void* stream) {
+     }
+     return nullptr;
+ }
++template <class D, int TP, int PR, int DP, int LB>
++void dense(const uint8_t* w, const nd::Q81* x, float* y, int n_in, int n_out, int T, int blocks, cudaStream_t st) {
++    if (n_in == 4096) nd::kernel<D, TP, 2, PR, DP, LB><<<blocks, 256, 0, st>>>(w, x, y, n_in, n_out, T);
++    else nd::kernel<D, TP, 1, PR, DP, LB><<<blocks, 256, 0, st>>>(w, x, y, n_in, n_out, T);
++}
+ }  // namespace
+ 
+ void gfx906_narrow_init() {
+@@ -73,10 +79,31 @@ bool gfx906_narrow_hc_read(const FusedGrArgs* a, int T, void* stream, bool* q8_d
+     *q8_done = z.q8_mixed != nullptr;
+     return true;
+ }
++
++bool gfx906_narrow_mmvq(int type, const void* w, const void* x, float* y, int n_in, int n_out, int T, void* stream) {
++    static const bool use = on("STRATA_GFX906_NARROW_DENSE");
++    // STRATA_GFX906_NARROW_TYPES: a list of ggml types (measurements); default all four
++    static const char* only = std::getenv("STRATA_GFX906_NARROW_TYPES");
++    if (!use || T < 1 || T > 4 || (n_in != 2048 && n_in != 4096) || n_out < 1024 || n_out % 8 != 0) return false;
++    if (only != nullptr) { bool hit = false; for (const char* p = only; *p != 0;) { if (std::atoi(p) == type) hit = true; while (*p != 0 && *p != ',') ++p; if (*p == ',') ++p; } if (!hit) return false; }
++    const auto* W = static_cast<const uint8_t*>(w); const auto* X = static_cast<const nd::Q81*>(x); const auto st = static_cast<cudaStream_t>(stream);
++#define GO(D, PR, DP, LB, B) (T == 1 ? dense<D, 1, PR, DP, LB>(W, X, y, n_in, n_out, T, B, st) : T == 2 ? dense<D, 2, PR, DP, LB>(W, X, y, n_in, n_out, T, B, st) : dense<D, 4, PR, DP, LB>(W, X, y, n_in, n_out, T, B, st))
++    switch (type) {   // the best of the measured layouts at 4 rows (Radeon VII)
++        case 8: GO(nd::Q80, 4, 2, 2, 120); break;
++        case 12: GO(nd::Kq<false>, 4, 4, 2, 120); break;
++        case 13: if (T == 1) GO(nd::Kq<true>, 4, 4, 2, 120); else GO(nd::Kq<true>, 8, 4, 1, 60); break;
++        case 23: GO(nd::Iq4xs, 4, 2, 2, 120); break;
++        default: return false;
++    }
++#undef GO
++    check_launch("dense product");
++    return true;
++}
+ }  // namespace strata::kernels
+ #else
+ namespace strata::kernels {
+ void gfx906_narrow_init() {}
+ bool gfx906_narrow_hc_read(const FusedGrArgs*, int, void*, bool*) { return false; }
++bool gfx906_narrow_mmvq(int, const void*, const void*, float*, int, int, int, void*) { return false; }
+ }  // namespace strata::kernels
+ #endif
+diff --git a/engine/src/kernels/cuda/gfx906_narrow_dense.cuh b/engine/src/kernels/cuda/gfx906_narrow_dense.cuh
+new file mode 100644
+index 000000000..3be2f00e2
+--- /dev/null
++++ b/engine/src/kernels/cuda/gfx906_narrow_dense.cuh
+@@ -0,0 +1,136 @@
++// gfx906_narrow_dense.cuh - multi-column GEMV (1..4 window rows) of the quantized dense weights, laid out for bytes in flight.
++// A lane owns ONE 32-weight unit position of the row (a wavefront: 2048 inputs) and keeps that unit of every column's q8_1 in registers, so
++// the inner loop loads weights only.  A pass is 8 weight rows; a row's registers are refilled with the next pass's row as soon as it is used,
++// so 8 rows a wavefront are always in flight.  The 8 x TP lane sums are folded together (transposed butterfly).
++// The integer dots and scales are the GEMV kernels' own; the order of the float sum is not (not bitwise).
++#pragma once
++#include <type_traits>
++#include "gfx906_narrow_hc.cuh"
++namespace nd {
++using nhc::fold; using nhc::xperm;
++
++__device__ __forceinline__ uint32_t perm(uint32_t hi, uint32_t lo, uint32_t sel) { return __builtin_amdgcn_perm(hi, lo, sel); }
++__device__ __forceinline__ float h2f(uint32_t u) { return __half2float(__ushort_as_half((unsigned short) (u & 0xffffu))); }
++// every format: load(row pointer, unit) and decode to 8 dwords in activation order, scale s, minimum m
++struct Iq4xs {
++    static constexpr int ID = 23, SB = 136, NS = 1; static constexpr bool KM = false;
++    struct Raw { uint4 a; uint2 h; };
++    __device__ __forceinline__ static void load(const uint8_t* p, int u, Raw& r) { const uint8_t* b = p + (u >> 3) * SB; r.a = *(const uint4*) (b + 8 + 16 * (u & 7)); r.h = *(const uint2*) b; }
++    __device__ __forceinline__ static void dec(const Raw& r, int u, uint32_t (&w)[8], float (&s)[1], float (&)[1]) {
++        // codebook -127 -104 -83 -65 -49 -35 -22 -10 | 1 13 25 38 53 69 89 113
++        constexpr uint32_t T0 = 0xbfad9881u, T1 = 0xf6eaddcfu, T2 = 0x26190d01u, T3 = 0x71594535u;
++        const uint32_t v[4] = {r.a.x, r.a.y, r.a.z, r.a.w};
++#pragma unroll
++        for (int i = 0; i < 4; ++i)
++#pragma unroll
++            for (int o = 0; o < 2; ++o) {
++                const uint32_t q = o ? v[i] >> 4 : v[i], ix = q & 0x07070707u, hi = q & 0x08080808u;
++                const uint32_t l = perm(T1, T0, ix), g = perm(T3, T2, ix), mk = (hi >> 3) * 255u;
++                w[i + 4 * o] = (g & mk) | (l & ~mk);
++            }
++        const int k = u & 7, ls = (int) ((r.h.y >> (4 * k)) & 15u) | (int) (((r.h.x >> (16 + 2 * k)) & 3u) << 4);
++        s[0] = h2f(r.h.x) * (float) (ls - 32);
++    }
++};
++// Q4_K / Q5_K keep units 2p and 2p + 1 in the low and high nibbles of the same 32 bytes: a lane owns 16 of those bytes, that is half of each unit
++template <bool Q5> struct Kq {
++    static constexpr int ID = Q5 ? 13 : 12, SB = Q5 ? 176 : 144, NS = 2; static constexpr bool KM = true;
++    struct R4 { uint4 a, h; }; struct R5 { uint4 a, h, b; }; using Raw = std::conditional_t<Q5, R5, R4>;
++    __device__ __forceinline__ static void load(const uint8_t* p, int u, Raw& r) {
++        const uint8_t* b = p + (u >> 3) * SB; r.h = *(const uint4*) b; r.a = *(const uint4*) (b + (Q5 ? 48 : 16) + 16 * (u & 7));
++        if constexpr (Q5) r.b = *(const uint4*) (b + 16 + 16 * (u & 1));
++    }
++    __device__ __forceinline__ static void dec(const Raw& r, int u, uint32_t (&w)[8], float (&s)[2], float (&m)[2]) {
++        const int pr = (u >> 1) & 3; const uint32_t v[4] = {r.a.x, r.a.y, r.a.z, r.a.w};
++#pragma unroll
++        for (int i = 0; i < 4; ++i) { w[i] = v[i] & 0x0f0f0f0fu; w[4 + i] = (v[i] >> 4) & 0x0f0f0f0fu; }
++        if constexpr (Q5) {
++            const uint32_t h[4] = {r.b.x, r.b.y, r.b.z, r.b.w};
++#pragma unroll
++            for (int i = 0; i < 4; ++i) { const uint32_t t = h[i] >> (2 * pr); w[i] |= (t & 0x01010101u) << 4; w[4 + i] |= ((t >> 1) & 0x01010101u) << 4; }
++        }
++        const int sh = 16 * (pr & 1); const uint32_t A = (r.h.y >> sh) & 0xffffu, B = (r.h.z >> sh) & 0xffffu, C = (r.h.w >> sh) & 0xffffu;   // units 2p, 2p + 1
++        const uint32_t ls = pr < 2 ? (A & 0x3f3fu) : ((C & 0x0f0fu) | ((A & 0xc0c0u) >> 2)), lm = pr < 2 ? (B & 0x3f3fu) : (((C >> 4) & 0x0f0fu) | ((B & 0xc0c0u) >> 2));
++        const float dx = h2f(r.h.x), dy = -h2f(r.h.x >> 16);
++        s[0] = dx * (float) (ls & 0xffu); s[1] = dx * (float) (ls >> 8); m[0] = dy * (float) (lm & 0xffu); m[1] = dy * (float) (lm >> 8);
++    }
++};
++struct Q80 {
++    static constexpr int ID = 8, SB = 272, NS = 1; static constexpr bool KM = false;
++    struct Raw { uint4 a, b; uint32_t h; };
++    __device__ __forceinline__ static void load(const uint8_t* p, int u, Raw& r) { const uint8_t* b = p + u * 34; r.h = *(const unsigned short*) b; r.a = *(const uint4*) (b + 2); r.b = *(const uint4*) (b + 18); }
++    __device__ __forceinline__ static void dec(const Raw& r, int, uint32_t (&w)[8], float (&s)[1], float (&)[1]) { w[0] = r.a.x; w[1] = r.a.y; w[2] = r.a.z; w[3] = r.a.w; w[4] = r.b.x; w[5] = r.b.y; w[6] = r.b.z; w[7] = r.b.w; s[0] = h2f(r.h); }
++};
++struct Q81 { uint32_t ds; uint32_t q[8]; };
++__device__ __forceinline__ int dot4(uint32_t a, uint32_t b, int c) { return __builtin_amdgcn_sdot4((int) a, (int) b, c, false); }
++
++// WK: wavefronts a weight row (1: n_in 2048, 2: 4096).  Rows are dealt to wavefronts in passes of 8.
++// the V sums of every lane added up over the wavefront; lane l < V ends with sum `idx`
++template <int V, int BIT> __device__ __forceinline__ float reduce(float* q, int& idx) {
++    if constexpr (BIT == 64) return q[0];
++    else if constexpr (V > 1) { fold<V / 2, BIT>(q); idx += (__lane_id() & BIT) ? V / 2 : 0; return reduce<V / 2, BIT * 2>(q, idx); }
++    else { q[0] += xperm<BIT>(q[0]); return reduce<1, BIT * 2>(q, idx); }
++}
++// PR: weight rows a pass; DP: rows in flight a wavefront; LB: blocks a CU the registers must allow (2: 128 registers, 1: 256)
++template <class D, int TP, int WK, int PR, int DP, int LB>
++__launch_bounds__(256, LB)
++__global__ void kernel(const uint8_t* __restrict__ w, const Q81* __restrict__ x, float* __restrict__ y, int n_in, int n_out, int T) {
++    __shared__ float part[2][32 * 2];
++    const int tid = threadIdx.x, l = tid & 63, wv = tid >> 6, kw = wv % WK, u = 64 * kw + l, xb = n_in / 32;
++    const size_t rb = (size_t) (n_in / 256) * D::SB;
++    const int team = blockIdx.x * (4 / WK) + wv / WK, teams = gridDim.x * (4 / WK);
++    constexpr int NS = D::NS, SD = 8 / NS;
++    uint32_t a[TP][8]; float d[TP][NS], bx[TP][D::KM ? NS : 1];
++#pragma unroll
++    for (int t = 0; t < TP; ++t) {
++        const Q81* q = x + (size_t) (t < T ? t : T - 1) * xb;
++        uint4 p0, p1;
++        if constexpr (NS == 2) { const Q81* q0 = q + (u & ~1); p0 = *(const uint4*) (q0->q + 4 * (u & 1)); p1 = *(const uint4*) (q0[1].q + 4 * (u & 1)); d[t][0] = h2f(q0->ds); d[t][1] = h2f(q0[1].ds); }
++        else { p0 = *(const uint4*) q[u].q; p1 = *(const uint4*) (q[u].q + 4); d[t][0] = h2f(q[u].ds); }
++        a[t][0] = p0.x; a[t][1] = p0.y; a[t][2] = p0.z; a[t][3] = p0.w; a[t][4] = p1.x; a[t][5] = p1.y; a[t][6] = p1.z; a[t][7] = p1.w;
++        if constexpr (D::KM)
++#pragma unroll
++            for (int g = 0; g < NS; ++g) { int b = 0;
++#pragma unroll
++                for (int j = 0; j < SD; ++j) b = dot4(0x01010101u, a[t][SD * g + j], b);
++                bx[t][g] = d[t][g] * (float) b; }
++    }
++      // rows in flight (a ring; 8 is a multiple of it)
++    typename D::Raw r[DP];
++    auto fetch = [&](int i, int row) { D::load(w + (size_t) row * rb, u, r[i]); };
++    const int passes = n_out / PR; int ps = team;
++    if (ps < passes) {
++#pragma unroll
++        for (int i = 0; i < DP; ++i) fetch(i, PR * ps + i);
++    }
++    constexpr int V = PR * TP;
++#pragma unroll 1
++    for (; ps < passes; ps += teams) {
++        float q[V]; const int nx = ps + teams;
++#pragma unroll
++        for (int i = 0; i < PR; ++i) {
++            uint32_t c[8]; float s[NS], m[NS]; D::dec(r[i % DP], u, c, s, m);
++#pragma unroll
++            for (int t = 0; t < TP; ++t) {
++                float v = 0.0f;
++#pragma unroll
++                for (int g = 0; g < NS; ++g) { int e = 0;
++#pragma unroll
++                    for (int j = 0; j < SD; ++j) e = dot4(c[SD * g + j], a[t][SD * g + j], e);
++                    v = fmaf((float) e * d[t][g], s[g], v); if constexpr (D::KM) v = fmaf(m[g], bx[t][g], v); }
++                q[i * TP + t] = v;
++            }
++            if (i + DP < PR) fetch(i % DP, PR * ps + i + DP); else if (nx < passes) fetch(i % DP, PR * nx + i + DP - PR);
++        }
++        int idx = 0;
++        const float s = reduce<V, 1>(q, idx);
++        const int row = PR * ps + idx / TP, t = idx % TP;
++        if constexpr (WK == 2) {   // the row's two halves meet in LDS; both wavefronts of the team wait there
++            if (l < V) part[wv >> 1][kw * 32 + idx] = s;
++            __syncthreads();
++            if (kw == 0 && l < V && t < T) y[(size_t) t * n_out + row] = part[wv >> 1][idx] + part[wv >> 1][32 + idx];
++            __syncthreads();
++        } else if (l < V && t < T) y[(size_t) t * n_out + row] = s;
++    }
++}
++}  // namespace nd
+diff --git a/engine/src/kernels/cuda/native_mmvq.cu b/engine/src/kernels/cuda/native_mmvq.cu
+index dccb95f06..213cc578d 100644
+--- a/engine/src/kernels/cuda/native_mmvq.cu
++++ b/engine/src/kernels/cuda/native_mmvq.cu
+@@ -25,6 +25,7 @@
+ 
+ #include "strata/kernels/native_mmvq.hpp"
+ #include "strata/kernels/dense_i8_tc.hpp"
++#include "strata/kernels/gfx906_narrow.hpp"
+ #include "strata/kernels/gfx906_wide.hpp"
+ #include "strata/kernels/dp4a.hpp"
+ #include "strata/kernels/q8_1_finite.hpp"
+@@ -4320,6 +4321,11 @@ void native_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float*
+         }
+     }
+ #if defined(STRATA_HIP_GFX906)
++    if (gfx906_narrow_mmvq(ggml_type, weights, x_q8_1, y, n_in, n_out, ncols, stream)) {
++        launch_check();
++        strata::dispatch::kernel(strata::dispatch::kDense, 32, ggml_type, n_in, n_out, ncols);
++        return;
++    }
+     if (gfx906_wide_mmvq(ggml_type, weights, x_q8_1, y, n_in, n_out, ncols, stream)) {
+         launch_check();
+         strata::dispatch::kernel(strata::dispatch::kDense, 31, ggml_type, n_in, n_out, ncols);
+-- 
+2.53.0
+

@@ -45,6 +45,7 @@ Each chart keeps the card, model, quantization and protocol fixed, so every step
 | 2026-12-24 | Better choice of window size (0051) | Short edits on Qwen4 UD-IQ4_XS +8 to +30 %, same text |
 | 2026-12-25 | Prompt kernels (0052-0061) | Qwen4 IQ2_S prompts 1710 -> 2576 tok/s at 4K, 1848 -> 2604 at 16K; UD-IQ4_XS 1681 -> 2365 and 1719 -> 2522 |
 | 2026-12-25 | One launch per stage for all conversations (0062-0063) | 16 users on Qwen4 IQ2_S 194 -> 322 tok/s in total, worst first token 6.8 -> 3.9 s |
+| 2026-12-25 | Kernels for narrow windows (0065-0066) | New text in one conversation on Qwen4 IQ2_S 127 -> 145 tok/s |
 | 2026-12-24 | Expert cache no longer pinned by a prompt (dsv41-0009) | DeepSeek questions after a 2K prompt 13.2 -> 15.6 tok/s |
 | 2026-12-24 | GPU queue evictions stopped (dsv41-0008) | DeepSeek decode a steady 17.2 tok/s (17.1-17.4); slowest token 2.7 s -> 0.1 s |
 
@@ -74,6 +75,22 @@ UD-IQ4_XS after a 4K prompt is bimodal with the series (63.5 or 84 tok/s; the ta
 ### Editing and quoting: 64-token verify windows (patches 0046-0050)
 
 When an answer copies text from the prompt, the engine now checks up to 64 tokens in one pass with kernels written for gfx906. On Qwen4 IQ2_S, 20 whole-file edits run at **440 tok/s instead of 222** and 19 of the 20 files are identical (the other differs in one place and neither engine made that edit exactly). Python, C++ and JSON edits and quotations gain 2.2-2.3x with identical text; new text keeps its output and speed. On UD-IQ4_XS, with part of the experts on the CPU, the same 20 files go from 200 to **367 tok/s** (16 to 18 of 20 identical to three runs of the previous engine, which matches itself in 15 to 17). Patch 0051 then makes short edits on UD-IQ4_XS 8-30 % faster (JSON 245 -> 319, C++ 288 -> 348 tok/s) with identical text. Details: `docs/report-phase10-gfx906.md`.
+
+### New text in one conversation (patches 0065-0066)
+
+| New text | Before | Now | |
+|---|---:|---:|---:|
+| Python code | 168 | 192 | +14 % |
+| Mathematics | 153 | 182 | +19 % |
+| Technical explanation | 152 | 177 | +16 % |
+| C++ code | 150 | 170 | +13 % |
+| Comparison | 128 | 140 | +9 % |
+| Essay | 104 | 120 | +15 % |
+| Story | 104 | 118 | +13 % |
+| Letter in Spanish | 98 | 108 | +10 % |
+| **All eight** | 127.1 | **145.3** | **+14 %** |
+
+Qwen4 IQ2_S on the Radeon VII, tokens per second, medians of three rounds. Method and output checks: `docs/report-phase13-gfx906.md`.
 
 ### Several conversations at once (patches 0062-0063)
 
@@ -319,7 +336,7 @@ Then ask, for example: "I have a Radeon VII; set up Qwen4-35B-A3B and make it as
 
 | Directory | Contents |
 |---|---|
-| `engines/strata/` | 63 patches on the pinned Strata commit, one change each, with its measurement and parity status (`engines/strata/README.md`) |
+| `engines/strata/` | 66 patches on the pinned Strata commit, one change each, with its measurement and parity status (`engines/strata/README.md`) |
 | `engines/llama.cpp/` | Rows-per-wavefront MMVQ for MoE experts on GCN, test cases, a Vulkan fix, PR and issue drafts |
 | `engines/strata-dsv41/` | The DeepSeek V4.1 engine built for gfx906, int8 prompt kernels and faster AVX2 CPU experts |
 | `docker/` | Reproducible Strata image: pinned upstream + patch series + strata-dsv41 |

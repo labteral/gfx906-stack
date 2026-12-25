@@ -1,0 +1,112 @@
+From 0cd8b4ebd83dc0f9ae38e93380f557cc320564d2 Mon Sep 17 00:00:00 2001
+From: brunneis <dev@brunneis.com>
+Date: Fri, 25 Dec 2026 06:29:06 +0000
+Subject: [PATCH] gfx906 prefill: STRATA_GFX906_SHORT_INT8=1 runs Qwen4 prompts
+ of 256 to 1023 tokens on the int8 kernels (off by default)
+
+The int8 prompt kernels (dense, BF16 and expert products) start at 1024 rows on Qwen4. A shorter prompt, and the few hundred
+new tokens of an agent turn, goes to rocBLAS FP16 products and prepares every weight again: 572 tokens take longer than
+1514. With the switch the three limits are 256 rows, as on Flash-Next; without it nothing changes. The variables
+STRATA_GFX906_GEMM_MIN_T, STRATA_GFX906_BF16_VIA_F16_MIN_T and STRATA_GFX906_EXPERT_W8_MIN_T still win.
+
+Radeon VII, Qwen4-35B-A3B IQ2_S, new prompts, time to first token, medians of 5, limits set by the three variables:
+   185 tokens   490 ->  490 ms      1033 tokens   642 ->  640 ms
+   320 tokens   605 ->  382 ms      1514 tokens   755 ->  753 ms
+   572 tokens   775 ->  482 ms      3024 tokens  1332 -> 1225 ms (its last chunk is a short one)
+
+Why it is off: teacher-forced KL against rocBLAS, int8 / the prompt cut in 256-token chunks / another decode kernel:
+  essay, 400-token prompt   4.5e-2 / 2.7e-2 / 1.3e-2, top-1 142 / 148 / 147 of 149
+  code, 397-token prompt    1.5e-3 / 3.0e-4 / 1.1e-4, top-1 147 / 148 / 148 of 148
+  C++ edit in 512-token chunks  3.1e-4 / 1.5e-4 (1024-token chunks), every top-1 equal
+Lookups in tables of 445 tokens: 40 of 40 right with both.
+---
+ engine/src/kernels/cuda/gfx906_expert_w8.cuh |  8 +++++++-
+ engine/src/prefill/gemm.cu                   | 21 +++++++++++---------
+ 2 files changed, 19 insertions(+), 10 deletions(-)
+
+diff --git a/engine/src/kernels/cuda/gfx906_expert_w8.cuh b/engine/src/kernels/cuda/gfx906_expert_w8.cuh
+index 5cb52ee8b..03eb49c0a 100644
+--- a/engine/src/kernels/cuda/gfx906_expert_w8.cuh
++++ b/engine/src/kernels/cuda/gfx906_expert_w8.cuh
+@@ -278,7 +278,13 @@ int64_t w8_min_t() {   // 0: off
+         const char* e = std::getenv("STRATA_GFX906_EXPERT_W8");
+         if (e != nullptr && std::atoi(e) == 0) return (int64_t) 0;
+         const char* m = std::getenv("STRATA_GFX906_EXPERT_W8_MIN_T");
+-        return m ? std::max<int64_t>(1, std::atoll(m)) : (int64_t) 1024;
++        if (m) return std::max<int64_t>(1, std::atoll(m));
++#if defined(STRATA_Q4_OPT)   // Qwen4 q4_lite: with the dense products (gemm.cu gfx906_prompt_min_t)
++        const char* sh = std::getenv("STRATA_GFX906_SHORT_INT8");
++        return sh != nullptr && sh[0] == '1' ? (int64_t) 256 : (int64_t) 1024;
++#else
++        return (int64_t) 1024;
++#endif
+     }();
+     return v;
+ }
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index 0bf4bb4a2..7325f69b8 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -85,12 +85,15 @@
+ #if defined(STRATA_HIP_GFX906)
+ // gfx906: the smallest prompt chunk (rows of X) the own GEMM kernels and the BF16-through-FP16 route take.  Flash-Next builds
+ // (no STRATA_Q4_OPT): 256, so a 512-token prompt runs on them too (single-RTX-3060 protocol, 512 tokens: 215 -> 286 tok/s;
+-// long-document QA at 600 / 900 tokens 20/20, first-token KL 0.0011 against 0.0008 run to run).  Qwen4 q4_lite builds keep
+-// 1024 (IQ2_S: 19/20, KL 0.40 against 0.18 run to run: not separable from the noise, not shown harmless either).
++// long-document QA at 600 / 900 tokens 20/20, first-token KL 0.0011 against 0.0008 run to run).  Qwen4 q4_lite builds: 1024;
++// STRATA_GFX906_SHORT_INT8=1 gives them 256 too (IQ2_S, 572 tokens: first token 775 -> 482 ms, at a larger loss than another cut of the prompt).
+ #if defined(STRATA_Q4_OPT)
+-constexpr long long kGfx906PromptMinT = 1024;
++static long long gfx906_prompt_min_t() {
++    static const long long v = [] { const char* e = std::getenv("STRATA_GFX906_SHORT_INT8"); return e != nullptr && e[0] == '1' ? 256ll : 1024ll; }();
++    return v;
++}
+ #else
+-constexpr long long kGfx906PromptMinT = 256;
++constexpr long long gfx906_prompt_min_t() { return 256; }
+ #endif
+ #endif
+ namespace strata::prefill {
+@@ -1215,10 +1218,10 @@ void Gemm::bf16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64
+     // and X are converted to FP16 (exact for every BF16 inside FP16's normal range, finite values beyond it clamped
+     // to +-65504, as bf16_to_f16_rows does for the FP16 prompt path) and the product is the FP16 GEMM with FP32 sums.
+     // Not bitwise the BF16 GEMM (another kernel, another summation order). STRATA_GFX906_BF16_VIA_F16=0 turns it off.
+-    // Only for products of 1024+ rows of X (a long prompt's chunks, where the BF16 GEMM's time is): a short prompt
++    // Only for products of gfx906_prompt_min_t()+ rows of X (a prompt's chunks, where the BF16 GEMM's time is): a shorter prompt
+     // keeps the BF16 GEMM, so its results (and the replies to short prompts) stay those of the released engine.
+     static const bool via_f16 = [] { const char* v = std::getenv("STRATA_GFX906_BF16_VIA_F16"); return v == nullptr || std::atoi(v) != 0; }();
+-    static const int64_t via_min_t = [] { const char* v = std::getenv("STRATA_GFX906_BF16_VIA_F16_MIN_T"); return v ? std::atoll(v) : kGfx906PromptMinT; }();
++    static const int64_t via_min_t = [] { const char* v = std::getenv("STRATA_GFX906_BF16_VIA_F16_MIN_T"); return v ? std::atoll(v) : gfx906_prompt_min_t(); }();
+     // one output column (the shared expert's gate): rocBLAS runs it as a GEMM at 0.6 ms per 4095 x 2048 product, 3 % of the
+     // FP32 rate; bf16_dot1 instead (not bitwise: another summation order; STRATA_GFX906_GATE_DOT=0 for rocBLAS)
+     static const bool gate_dot = [] { const char* v = std::getenv("STRATA_GFX906_GATE_DOT"); return v == nullptr || std::atoi(v) != 0; }();
+@@ -1371,7 +1374,7 @@ void Gemm::bf16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64
+ //     Default since the long-document QA (longqa.py, 8K and 16K, 20 questions; REPORT.md): 20/20 on Flash-Next Q2_0 and
+ //     Qwen4 IQ2_S, first-answer-token KL against rocBLAS of the order of rocBLAS against itself.
+ //   STRATA_GFX906_GEMM=0: rocBLAS as before.
+-// Products of fewer than STRATA_GFX906_GEMM_MIN_T = 1024 rows (decode, short prompts, the per-expert products) keep rocBLAS.
++// Products of fewer than STRATA_GFX906_GEMM_MIN_T rows (gfx906_prompt_min_t: decode, the shortest prompts, the per-expert products) keep rocBLAS.
+ #include "gfx906_gemm.hip.h"
+ namespace {
+ int gfx906_gemm_mode() {
+@@ -1381,7 +1384,7 @@ int gfx906_gemm_mode() {
+ bool gfx906_gemm_f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T, int64_t N, int64_t K, int64_t ldy,
+                      float beta, void* stream, void*& buf, size_t& buf_bytes) {
+     const int mode = gfx906_gemm_mode();
+-    static const int64_t min_t = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_T"); return v ? std::atoll(v) : kGfx906PromptMinT; }();
++    static const int64_t min_t = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_T"); return v ? std::atoll(v) : gfx906_prompt_min_t(); }();
+     static const int64_t min_n = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_N"); return v ? std::atoll(v) : 512ll; }();
+     if (mode <= 0 || T < min_t || K < 32 || (K & 31) != 0 || (N & 3) != 0 || (ldy & 3) != 0 ||
+         (beta != 0.0f && beta != 1.0f) || T > INT_MAX || N > INT_MAX || K > INT_MAX || ldy > INT_MAX)
+@@ -1458,7 +1461,7 @@ bool gfx906_gemm_f16(const uint16_t* X, const uint16_t* W, float* Y, int64_t T,
+ bool Gemm::gfx906_prep(const uint16_t* X, bool x_bf16, int type, const void* W, float* Y, int64_t T, int64_t N, int64_t K,
+                        int64_t ldy) {
+     static const bool on = [] { const char* v = std::getenv("STRATA_GFX906_PREP"); return v == nullptr || std::atoi(v) != 0; }();
+-    static const int64_t min_t = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_T"); return v ? std::atoll(v) : kGfx906PromptMinT; }();
++    static const int64_t min_t = [] { const char* v = std::getenv("STRATA_GFX906_GEMM_MIN_T"); return v ? std::atoll(v) : gfx906_prompt_min_t(); }();
+     static const int64_t reserve = [] { const char* v = std::getenv("STRATA_GFX906_W8_RESERVE_MIB"); 
+         // unset: 900 MiB beyond what the copy of the borrowed expert slots may take (ExpertCache::shadow_capture), which saves about
+         // four times as much per MiB as a kept weight does
+-- 
+2.53.0
+
