@@ -144,6 +144,33 @@ The change is in the prompt flow pump, not the decode fetch kernel. With `DS4_FL
 
 Summed TTFT fell **2.20%** against the faster control (controls differed by 1.19%). All six follow-ups beat both controls, saving **11.28%** in aggregate. Only three of six fresh requests did. The two fresh 2K requests saved 3.55 s together against the faster 2K control, but the four fresh 8K/12K requests took 1.22 s longer than their faster control. Fresh median TTFT rose from 49.718 to 49.843 s. **Keep the default unchanged.** These short retrieval answers do not test sustained generation or live agent quality.
 
+## Decode: reading mapped expert weights on the Radeon VII
+
+**Promising on short generations, not a live-task pass.** In a control / mapped / control test, enabling `MAYA_DS4_PIN_BY_NEED=1` raised aggregate streaming throughput by **8.8%** over the faster control. It beat both controls on 11 of 12 inputs and used less time per verified row on all 12. None of the three runs produced the same response hash on any input, even comparing the two controls. The amount of output was fixed, not the tokens or the expert assignments.
+
+[36 requests with hashes and counters](data/maya-decode-mapping.csv). Each server ran one excluded warmup, then six Python implementation requests and six tool-planning requests in alternating pair order. No tool ran. Every request had zero prefix hits and ended at the **192-token limit** (temperature 0, seed 1214, medium reasoning). The response hash covers reasoning and content together. Decode is `sum(output − 1) / sum(last_s − first_s)` between nonempty SSE deltas. TTFT and elapsed are sums over requests, excluding startup and gaps.
+
+| Requests | Control | Mapped | Control | Control drift | At least 20 tok/s, in run order |
+|---|---:|---:|---:|---:|---:|
+| Python, tok/s | 19.27 | 21.23 | 19.39 | 0.66% | 1 / 5 / 2 of 6 |
+| Planning, tok/s | 19.65 | 22.02 | 20.35 | **3.61%** | 3 / 6 / 4 of 6 |
+| Combined, tok/s | 19.45 | 21.61 | 19.86 | 2.10% | 4 / 11 / 6 of 12 |
+| Combined median, tok/s | 19.42 | 21.50 | 19.80 | | |
+| TTFT, s | 29.57 | 26.48 | 29.12 | | |
+| Elapsed, s | 147.40 | 132.54 | 144.53 | | |
+| Drafts kept | 78.41% | 79.64% | 78.48% | | |
+| Verified rows | 2,648 | 2,618 | 2,651 | | |
+| Decode ms / verified row | 44.49 | 40.51 | 43.53 | | |
+| CPU assignments / row | 103.75 | 79.81 | 101.69 | | |
+| Stream selections / row | 13.59 | 28.74 | 13.81 | | |
+| CPU lane ms / row | 30.38 | 24.98 | 29.77 | | |
+
+All three used the same experimental XS binary (`344ce1c17a58`, experimental window override off), 15 CPU threads, 900 experts in VRAM and 14,844 in RAM. `DS4_DRAFT_VRAM=32`, `DS4_STREAM_ZC=1`, `DS4_STREAM_WIN=1`, `DS4_LAND=1`, `DS4_IQ1S_ROWS=1`, `DS4_FAST_GB=0`, `DS4_LANE_CAL=none`, `DS4_LANE_CHECK=1`. Prompt DMA override, adaptive tail restoration and draft cost override were off. Only the pin-by-need switch changed (0/1/0). All three timed 40 layers from scratch. All pinned the prompt weights; only the middle run confirmed **106.8 GB registered for in-place decode reads**, not 106.8 GB transferred per request.
+
+The fitted fixed cost per expert-stream request for the all-IQ1_S class fell from 0.764 / 0.839 ms to 0.019 ms. The per-expert term barely changed (0.633 / 0.608 vs 0.610 ms). The engine continued adapting: both controls stopped streaming the mixed IQ2_XXS class in the measured single-token split after it lost to CPU alone. With mapping, that split beat CPU alone by about 18% for both classes. This is a local timing, not whole-model speedup. Stream selections can serve multiple rows, so do not add them to CPU assignments to infer total picks.
+
+The two startup CPU-vs-stream checks each compared 20,480 values. Maximum absolute differences were 1.43e−6 and 1.91e−6, not bit parity. Planning drift exceeds the 3% gate, one mapped Python response ran at 19.75 tok/s, and correctness was not tested. **Do not promote this setting on these measurements.**
+
 # Live coding: one successful retry, below 20 tok/s
 
 On 2026-12-25 the second XS attempt completed the first coding session (B1, workload `6ed05523cf8a0199`). This was live tool use, not replay. The bug fix and exact rename passed, 15 tests passed, and the harness recorded no invalid tool calls. One response reached its 4096-token limit. The earlier failed attempt below still counts against reliability. Both runs logged missing gfx906 rocBLASLt files, so those warnings alone do not distinguish failure from success.
