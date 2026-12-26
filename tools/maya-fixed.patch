@@ -1,0 +1,89 @@
+--- a/src/ds4/ds4_main.cpp
++++ b/src/ds4/ds4_main.cpp
+@@ -4564,8 +4564,86 @@
+     }
+     if (multi_check) return check_multi(m, parse_ids(ids_s), std::max(2, n));
+     if (parts_check) return check_parts(m, parse_ids(ids_s), std::max(2, n));
+     if (marks_check) return check_marks(m, parse_ids(ids_s), std::max(2, n));
++    // Test only: fixed teacher-forced windows, not generation. No speculative verification or rollback.
++    if (!ppl.empty() && std::getenv("DS4_TEST_FIXED79") != nullptr) {
++        std::ifstream in(ppl);
++        const int V = m.vocab(), N = 96;
++        if (!ppl_step_mode || std::strcmp(std::getenv("DS4_TEST_FIXED79"), "1") != 0 || !in || V < 2 || V > 262144 || m.max_context() < N)
++            return 2;
++        std::vector<std::vector<int>> sequences;
++        std::string line;
++        while (std::getline(in, line)) {
++            if (line.size() > 1024 || sequences.size() >= 78) return 2;
++            int digits = 0;
++            for (char c : line) {
++                if (c == ',' && digits > 0) digits = 0;
++                else if (c < '0' || c > '9' || ++digits > 6) return 2;
++            }
++            if (!digits) return 2;
++            const auto v = parse_ids(line);
++            if (v.size() != N + 2 || v[1] != 0) return 2;
++            if (v[0] != 1 && v[0] != 2 && v[0] != 3 && v[0] != 4 && v[0] != 6 && v[0] != 16) return 2;
++            std::string canonical = std::to_string(v[0]);
++            for (size_t j = 1; j < v.size(); ++j) {
++                if ((j > 1 && v[j] <= 2) || v[j] >= V) return 2;
++                canonical += "," + std::to_string(v[j]);
++            }
++            if (canonical != line) return 2;
++            sequences.push_back(v);
++        }
++        if (in.bad() || !in.eof() || sequences.size() != 78) return 2;
++        std::vector<float> logits((size_t) N * V), row;
++        row.reserve((size_t) 16 * V);
++        int seq = 0;
++        for (const auto& v : sequences) {
++            m.reset();
++            const int T = v[0];
++            const int* ids = v.data() + 1;
++            const auto before = m.stats();
++            if (m.pos() != 0) return 1;
++            double feed_ms = 0.0, read_ms = 0.0;
++            const double start = now_ms();
++            for (int i = 0; i < N; i += T) {
++                const double t = now_ms();
++                if (!m.feed(ids + i, T, T, err) || m.pos() != i + T) {
++                    std::fprintf(stderr, "fixed79: feed %d:%d: %s\n", seq, i, err.c_str());
++                    return 1;
++                }
++                const double mid = now_ms();
++                if (!m.logits(row) || row.size() != (size_t) T * V) return 1;
++                std::copy(row.begin(), row.end(), logits.begin() + (size_t) i * V);
++                read_ms += now_ms() - mid;
++                feed_ms += mid - t;
++            }
++            const double elapsed = now_ms() - start;
++            const auto after = m.stats();
++            if (after.tokens - before.tokens != N || after.swaps != before.swaps) return 1;
++            std::printf("fixed79 %d %d %d %.6f %.6f %.6f %lld %lld %.6f %.6f %.6f %.6f\n", seq, T, V, elapsed, feed_ms, read_ms,
++                        (long long)(after.cpu_experts - before.cpu_experts), (long long)(after.stream_experts - before.stream_experts),
++                        after.cpu_ms - before.cpu_ms, after.layer_ms - before.layer_ms, after.head_ms - before.head_ms,
++                        after.engram_ms - before.engram_ms);
++            for (int i = 0; i < N; ++i) {
++                const float* r = logits.data() + (size_t) i * V;
++                const int top = (int)(std::max_element(r, r + V) - r);
++                const double mx = r[top];
++                double z = 0.0, second = -HUGE_VAL;
++                for (int j = 0; j < V; ++j) {
++                    if (!std::isfinite(r[j])) return 1;
++                    if (j != top) second = std::max(second, (double)r[j]);
++                    z += std::exp((double)r[j] - mx);
++                }
++                const double loss = mx - (double)r[ids[i + 1]] + std::log(z);
++                if (!std::isfinite(loss)) return 1;
++                std::printf("score79 %d %d %d %d %.10g %.10g\n", seq, i, ids[i + 1], top, mx - second, loss);
++            }
++            if (std::fflush(stdout) != 0) return 1;
++            ++seq;
++        }
++        std::printf("done79 %d %d\n", seq, seq * N);
++        return std::fflush(stdout) == 0 ? 0 : 1;
++    }
+     if (!ppl.empty()) {   // --ppl FILE: a line a sequence of ids (BOS + text), each in one forward, tokens 2.. scored
+         // DS4_PPL_STEP=1 (MAYA_DS4_PPL_STEP; tests): each sequence through the decode path instead - a token a step
+         // (Model::step, a one-token forward, as a decoded token's), so a change to decode alone is scored too (decode's
+         // expert placement, DS4_RECENT_FIT); slow (a decoded token's time a token)

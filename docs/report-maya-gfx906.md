@@ -193,6 +193,45 @@ Group by `task,run`. For `output >= 32`, compute `sum(output) / sum(output / dec
 
 The engine spent **43.80 / 41.11 / 44.59 ms per verified row** in coding and **49.06 / 43.04 / 45.37** in the agent (`sum(decode_ms) / sum(verified)` over all requests). This is consistent with the direction of the short test. But the agent controls differed by **4.72%** in decode rate, above the 3% limit (coding: 2.73%). Even the coding controls kept 4,143 vs 935 lookup drafts. Neither the rate differences nor the errors can be attributed solely to mapping. A shorter failed session is not a faster solution.
 
+## Fixed inputs: faster rows, different predictions
+
+Does the time saving survive when the text cannot change? **Yes, for short, fixed feeds.** The mapped process beat both controls in all 72 matched comparisons. It processed **9.41% more rows/s** than the faster control (9.09% on code, 9.74% on plans). These are not generated tokens/s or successful tasks. There were 12 distinct measured texts, not 72 independent prompts or 6,912 independent samples.
+
+| Rows per call | Left ms/row | Mapped | Right | Row rate gain vs faster control | Top-1 changes: left/right | Left/mapped | Right/mapped |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 84.36 | 76.93 | 84.84 | 9.66% | 0 | 41 | 41 |
+| 2 | 60.81 | 54.72 | 61.07 | 11.13% | 38 | 41 | 44 |
+| 3 | 51.31 | 46.68 | 51.74 | 9.93% | 31 | 46 | 40 |
+| 4 | 47.03 | 42.93 | 47.45 | 9.55% | 39 | 39 | 40 |
+| 6 | 40.41 | 37.51 | 41.37 | 7.71% | 40 | 39 | 38 |
+| 16 | 29.90 | 28.06 | 30.41 | 6.57% | 39 | 46 | 41 |
+| Equal rows per width | **52.30** | **47.81** | **52.81** | **9.41%** | **187** | **252** | **244** |
+
+Each width has 1,152 positions. The table uses elapsed time divided by rows, not an average of rates. Median sequence times per row were 48.91 / 44.55 / 49.10 ms across widths. Control drift was 0.97% overall and at most 2.38% by width. The order was fixed: one process per arm, not a randomized series of restarts.
+
+**Not lossless.** At width one, both controls agreed on every recorded top-1 ID, margin and target loss at printed precision. Mapping changed 41 top IDs across 11 of 12 texts. CPU assignments fell from 183.12 to 153.70 per row while streamed experts rose from 35.82 to 65.33. The pin switch also changes the measured cost and hence which device computes each expert. This does not isolate a copy error. At larger widths even the controls disagreed; across all widths there were 150 positions where the controls agreed on top-1 and mapping differed. Mean target NLL in nats was 1.77092 / 1.77040 / 1.77299. Small differences in means hide mean **absolute** differences of 0.04409 between controls and 0.05476 / 0.05631 against mapping. This small corpus cannot establish task quality or explain the January errors above.
+
+### Reproducing the fixed-feed diagnostic
+
+* [Exact input IDs](data/maya-fixed-ids.csv): headerless `width,BOS,96 targets`. One warm-up text at six widths, then six code snippets and six English/Spanish plans, each repeated at all widths in interleaved order. Each sequence resets model position, not lane calibration. The timer includes `feed` and copying full logits to host, excludes reset and CPU scoring. No sampling, speculative verification, rollback, tool use or long-context prefill. Expert swaps were deliberately frozen and checked. Routing decisions were **not** frozen.
+* [Paired results](data/maya-fixed-mapping.csv): one row per measured text and width, in run order. Times and counters are totals for 96 positions; counters overlap. `cpu` counts assignments, `stream` counts streamed experts grouped within a window. `nll` and pairwise `mae` are means; `max_gap` is the larger top-two logit margin on either side of any top-1 disagreement (zero if none). Run `python3 tools/maya_fixed.py` to recompute the table. [Parser](../tools/maya_fixed.py) requires Python 3.10+.
+* The measured HIP build (`42c1a94563c9`) used a local experimental branch (`d7609d7`, fast copies disabled) based on [Maya 51748ca](https://github.com/mw00/project-maya/commit/51748ca0ee993e970e7dd15f06bbac624531e102). The [test-only CLI patch](../tools/maya-fixed.patch) targets the public base, omitting only the assertion on a fast-copy counter absent there. Apply with `git apply` and rebuild `maya-ds4` without fast math. The public variant passed patch application and a CPU stub test, **not** a separate HIP run. It reproduces the protocol, not the experimental binary.
+
+Use the same XS pack, read-only profile and hardware placement as above. Run three fresh processes on an idle, dedicated device, `pin=0`, `1`, `0` in that order. Set `pack`, `ids` and distinct `run` names. Verify 40 timed layers, both lane checks, 900 resident experts and 14,844 copies in RAM, with in-place decode registration only in the middle process. Reject incomplete runs.
+
+```sh
+HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0 DS4_SERVE_STATS=1 MAYA_REUSE_CHECK=1 \
+DS4_STREAM_WIN=1 DS4_LAND=1 DS4_STREAM_ZC=1 DS4_IQ1S_ROWS=1 MAYA_DS4_EXPERT_MMQ=1 \
+DS4_DRAFT_VRAM=32 MAYA_DS4_RESTORE_TAIL_AUTO=0 MAYA_DS4_FLOW_COPY_DMA=0 DS4_FLOW_COPY_DMA=0 \
+MAYA_DS4_PIN_BY_NEED="$pin" DS4_LANE_CHECK=1 DS4_FAST_GB=0 DS4_LANE_CAL=none \
+MAYA_DS4_DRAFT_COST=0 DS4_DRAFT_COST=0 DS4_CACHE_MARGIN=1e9 DS4_CACHE_BONUS=1e9 \
+DS4_CHUNK_MIN=512 DS4_PPL_STEP=1 DS4_TEST_FIXED79=1 \
+maya-ds4 --pack "$pack" --max-context 131072 --tp 1 --threads on --profile-readonly \
+  --dspark on --ppl "$ids" > "$run.log" 2> "$run.stderr"
+# After all three runs, from this repository:
+python3 tools/maya_fixed.py left.log mapped.log right.log > paired.csv
+```
+
 # Live coding: one successful retry, below 20 tok/s
 
 On 2026-12-25 the second XS attempt completed the first coding session (B1, workload `6ed05523cf8a0199`). This was live tool use, not replay. The bug fix and exact rename passed, 15 tests passed, and the harness recorded no invalid tool calls. One response reached its 4096-token limit. The earlier failed attempt below still counts against reliability. Both runs logged missing gfx906 rocBLASLt files, so those warnings alone do not distinguish failure from success.
