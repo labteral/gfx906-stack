@@ -171,6 +171,28 @@ The fitted fixed cost per expert-stream request for the all-IQ1_S class fell fro
 
 The two startup CPU-vs-stream checks each compared 20,480 values. Maximum absolute differences were 1.43e−6 and 1.91e−6, not bit parity. Planning drift exceeds the 3% gate, one mapped Python response ran at 19.75 tok/s, and correctness was not tested. **Do not promote this setting on these measurements.**
 
+## Mapped reads with live tools: neither workload passes
+
+**Coding reached 20.54 tok/s but did not produce the requested program. The agent reached 19.68 tok/s and backdated four deadlines.** Neither result qualifies. Only one of the six sessions completed all requested work, the first agent control. Keep the setting experimental.
+
+[111 requests and engine counters](data/maya-live-mapping.csv), 2026-12-26. Same XS binary, settings and 0/1/0 switch as the short test above, with a fresh server and excluded warmup per session. All six timed 40 layers. Each workload used the same first input, user turns and seed-1 fixture across runs; later prompts depended on live model choices and isolated tool results. The agent uses a synthetic workspace, not real user data. These are **one session per cell**, not independent repetitions per request.
+
+| Workload / run | Decode tok/s | Median | ≥20 / eligible | Output | Tools | TTFT median / sum, s | Wall, s | Result |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Coding B1 / left | 19.35 | 18.40 | 5/16 | 15,479 | 18 | 3.22 / 217.52 | 1,020.05 | No exporter or summary |
+| Coding B1 / mapped | 20.54 | 20.23 | 13/19 | 12,215 | 21 | 2.13 / 271.36 | 873.52 | No exporter; acknowledged |
+| Coding B1 / right | 18.83 | 19.12 | 7/16 | 9,897 | 19 | 2.22 / 243.11 | 778.85 | No exporter; claimed success |
+| Agent A1 / left | 17.79 | 18.70 | 6/17 | 6,332 | 16 | 10.74 / 219.35 | 576.73 | All four tasks passed |
+| Agent A1 / mapped | 19.68 | 20.41 | 14/21 | 9,639 | 19 | 4.39 / 239.00 | 731.50 | Wrong year in actions and report |
+| Agent A1 / right | 18.63 | 19.46 | 9/19 | 11,401 | 18 | 6.21 / 236.24 | 850.05 | Missing explanation |
+
+Group by `task,run`. For `output >= 32`, compute `sum(output) / sum(output / decode_tps)` and the median of request rates. This uses the live harness rate `(output − 1) × 1000 / decode_ms`, **not** short-test SSE timing. Only the opening 30-token response of each coding session drops out. All other totals include every request, including reasoning, tool calls and failed turns. Wall includes tools and harness gaps, not startup. The mapped runs delivered 13.98 and 13.18 output tokens/s end to end respectively. No malformed tool calls were recorded; that does not establish success.
+
+* **Coding:** The six existing Python files matched the expected minimal repair and rename in every run. The ten original tests passed. Each exporter turn then spent 4,096 tokens without emitting text or a tool call. Neither the CLI nor its test file existed in any final snapshot. The first control also hit the limit on the summary. The second control claimed it had added five passing tests. The mapped run accurately reported the omission.
+* **Agent:** All three runs changed the configuration correctly, warned about the invalid order and matched all 20 region-month amounts in both command output and reply against an independent decimal calculation. All reported 158,351.85 in Spanish. But the mapped run put all four January deadlines in **2026**, before the December 2026 meeting, instead of 2027. It repeated the error in the saved status. A check for complete replies and valid configuration alone missed it. The last control wrote and reread the configuration but ended its six-step turn on a memory tool call, without the requested explanation.
+
+The engine spent **43.80 / 41.11 / 44.59 ms per verified row** in coding and **49.06 / 43.04 / 45.37** in the agent (`sum(decode_ms) / sum(verified)` over all requests). This is consistent with the direction of the short test. But the agent controls differed by **4.72%** in decode rate, above the 3% limit (coding: 2.73%). Even the coding controls kept 4,143 vs 935 lookup drafts. Neither the rate differences nor the errors can be attributed solely to mapping. A shorter failed session is not a faster solution.
+
 # Live coding: one successful retry, below 20 tok/s
 
 On 2026-12-25 the second XS attempt completed the first coding session (B1, workload `6ed05523cf8a0199`). This was live tool use, not replay. The bug fix and exact rename passed, 15 tests passed, and the harness recorded no invalid tool calls. One response reached its 4096-token limit. The earlier failed attempt below still counts against reliability. Both runs logged missing gfx906 rocBLASLt files, so those warnings alone do not distinguish failure from success.
