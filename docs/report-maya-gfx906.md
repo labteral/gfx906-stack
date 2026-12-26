@@ -29,7 +29,7 @@ What separates 20 from 32 tok/s: the accepted drafts are the same, so it is time
 DS4_STREAM_WIN=1 DS4_LAND=1 DS4_STREAM_ZC=1 DS4_IQ1S_ROWS=1
 ```
 
-The first three stream experts from RAM over PCIe during draft windows and keep them in VRAM; the fourth turns on Maya's own AVX2 rows for 1-bit experts, which the same default switches off on AMD. Maya's changelog says the path was measured on one NVIDIA card only; no fault on discrete AMD cards is described there. Answers were read and are coherent.
+The first three are the requested PCIe settings, not proof that the full NVIDIA path ran. The fourth explicitly enables Maya's own IQ1_S rows. On this Radeon the server warns against forcing window streaming and landings, and the engine reports the automatic one-GPU path **off**. In [v1.2.35 source](https://github.com/mw00/project-maya/blob/48e7fc22b7821641eaef1f323f15aa414a63a418/src/ds4/ds4_model.cu#L13111-L13150), HIP excludes automatic selection, but explicit `DS4_STREAM_WIN` and `DS4_LAND` still set separate flags. Window streaming also depends on the layer's PCIe class; landing requires an eligible cache slot. The repeated live agent control reported 28 layers eligible for single-token streaming. Its nonzero streamed counts alone do not establish how many transfers came from multi-token windows or stayed in VRAM. Treat the rows below as measurements of configurations, not attribution to a specific transfer mechanism.
 
 Effect of each switch: Maya-XS, Maya's benchmark session, three starts of three 256-token answers each, medians of the nine answers, host quiet:
 
@@ -84,6 +84,35 @@ The run produced 4,469 tokens instead of 11,349, with zero reported reasoning ch
 The subsequent `medium` control also failed a quality gate, but a different one. It wrote and re-read the correct configuration, and the saved Spanish summary had the correct total and all four changed limits. However, the third task used its entire six-request allowance on tool calls (the last was a memory operation). It never returned the requested explanation on that turn. All six responses contained zero visible answer text. The driver proceeded to task four. No response hit its token limit. This distinction matters: a complete session file and a correct workspace do not imply a complete user interaction.
 
 That control took 736.87 s for 9,045 output tokens in 22 requests with 23 tool calls. Weighted decode was 18.37 tok/s (median 19.27; 8/22 at least 20); median TTFT was 4.86 s, with 235.29 s of summed waits. The original and repeated `medium` runs differed by just 0.21 s in summed waits but by 132 s in wall time. Neither that difference nor the shorter `none` run measures an engine change.
+
+# Fixed A1 input replay: useful for profiling, not an engine comparison
+
+Replaying all 18 recorded prompts with greedy sampling and `DS4_DRAFT_COST=0` preserved every prompt length but changed prefix reuse on 15 requests. The driver fed back the original history, not the new replies. The token cap was the recorded output plus 64, bounded to 32–4096. Requests 1, 12, 13 and 16 hit it; calls differed on 11 requests. No tools were executed. Stop the proposed cost-policy comparison here: the control already fails the no-extra-truncation gate.
+
+The replay generated 9,818 tokens in 870.29 s. Weighted decode was 18.76 tok/s (median 19.86; 7/18 at least 20). It processed 35,848 new prompt tokens vs 26,024 live. Median TTFT was 13.83 s and summed waits 340.74 s, about 105 s more than live. A fixed sequence of prompts does not fix prefill work when generation diverges.
+
+`DS4_ROUTE_TRACE` recorded 145,200 trunk layer-windows, 40 layers and 807 initial slots. Count one group per distinct expert in a layer-window, **before** the PCIe lane takes any work. The trace mixes prefill and decode. Of 3,575,280 assignments there were 2,398,631 distinct groups, 1,589,917 not resident. Of those, 1,265,566 (79.6%) served one row. Charging each nonresident group of size n `ceil(n/4)` passes as in the AVX2 IQ1_S loop gives 1,611,627 passes; even eight rows per pass would only reduce this by 1.2%. This is a work proxy, not measured CPU calls, memory traffic or time.
+
+Keeping the initial placement would have missed 2,121,116 groups. Per-layer cumulative frequency, counting each group once, retaining incumbents on ties and replacing after every 32 or 256 windows, missed 1,627,452 (+2.36%) or 1,690,158 (+6.30%) respectively, even ignoring transfer cost. Even a retrospective fixed placement by frequency per layer missed 1,606,388. Reject both periodic replacements. This does not rule out more adaptive caching.
+
+## CPU and PCIe probes, 2026-12-26
+
+Three AVX2 variants compressed the IQ1_S lookup table from 16 to 8 KiB and reconstructed signs in registers. All 24,576 row comparisons matched bit for bit. None of the variants beat both adjacent controls in any of 54 trials. On a single Broadwell logical CPU with a warm working set, 1,024 rows of 20 blocks took **579, 537 and 506 µs** (medians of nine, gather, reordered gather and scalar loads). The corresponding faster control medians were **441, 434 and 428 µs**. Reject all three. Control drift was 1.6–2.9% there and 4–6% for nine blocks; don't quantify a speedup from the shorter case.
+
+On the repeated live `medium` run, excluding warmup, the engine counted 10,550 decode rows, **117.3 CPU expert assignments and 13.9 streamed experts per row**, averaging 46.58 ms per row including 31.96 ms of CPU lane time. These counters overlap; do not sum them. At PCIe 3.0 ×16 the encoding ceiling is 15.75 GB/s per direction, at least 439 µs to move a 6,912,000-byte expert even before packet overhead. Sending 117 different full experts per row instead of computing them on the CPU would alone cost at least 51 ms. Reuse across rows matters.
+
+[HIP probe](../rocm/expert_pull.cpp) · [all timings](data/rocm-expert-pull.csv). The Radeon VII reported `gfx906:sramecc+:xnack-` and 60 CUs. Compare a mapped-memory copy kernel (one 256-thread block per CU, 16-byte reads), a four-load variant, three `hipMemcpyAsync` submissions and one contiguous submission. Median host µs per expert, including dispatch and synchronization, not pure device time. Each cell shows **default / `HSA_ENABLE_SDMA=0` / default**, separate processes. Within each, rotate the three alternatives for 12 rounds after three warmups, sandwiching each between mapped reads. The mapped column uses the first control next to `async1` in each round.
+
+| Mode | Bytes | Mapped | Four loads | Three copies | One copy |
+|---|---:|---:|---:|---:|---:|
+| Sync | 6,912,000 | 630 / 630 / 633 | 625 / 634 / 636 | 1354 / 695 / 1370 | 569 / 738 / 568 |
+| Sync | 7,649,280 | 692 / 689 / 689 | 697 / 695 / 694 | 1347 / 766 / 1356 | 633 / 823 / 625 |
+| Queue | 6,912,000 | 659 / 652 / 654 | 640 / 642 / 643 | 1048 / 722 / 1014 | 798 / 744 / 792 |
+| Queue | 7,649,280 | 720 / 709 / 716 | 718 / 715 / 720 | 1051 / 796 / 1057 | 840 / 833 / 842 |
+
+Run without arguments for `Sync` (HIP-allocated pinned RAM, eight transfers with a wait after each, verify the final destination and padding). Run with `--queue` for `Queue` (registered pages, eight distinct destinations, one wait, verify all eight plus padding). The modes differ in **both** allocation and scheduling. Do not isolate a queue-depth effect from their difference. No clock trace was recorded. The smaller queued three-copy case had 3.3% default-to-default drift, just outside the 3% gate.
+
+With defaults, one copy beat both surrounding mapped reads in **48/48 synchronous trials and 0/48 queued trials**. It beat three submissions in all 48 queued rounds, by 1.25–1.31× on median times. The faster mapped kernel competes with compute for CUs. The [prompt copy path](https://github.com/mw00/project-maya/blob/48e7fc22b7821641eaef1f323f15aa414a63a418/src/ds4/ds4_model.cu#L9569-L9577) can submit three copies per pinned expert on one NUMA partition. Test collapsing these **only** when all three matrices are contiguous at both ends. Decode uses a different handshake and fetch kernel, not three such submissions. No change to driver settings or engine defaults is justified by these isolated timings.
 
 # Live coding: one successful retry, below 20 tok/s
 
