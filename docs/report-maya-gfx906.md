@@ -99,7 +99,7 @@ Keeping the initial placement would have missed 2,121,116 groups. Per-layer cumu
 
 Three AVX2 variants compressed the IQ1_S lookup table from 16 to 8 KiB and reconstructed signs in registers. All 24,576 row comparisons matched bit for bit. None of the variants beat both adjacent controls in any of 54 trials. On a single Broadwell logical CPU with a warm working set, 1,024 rows of 20 blocks took **579, 537 and 506 µs** (medians of nine, gather, reordered gather and scalar loads). The corresponding faster control medians were **441, 434 and 428 µs**. Reject all three. Control drift was 1.6–2.9% there and 4–6% for nine blocks; don't quantify a speedup from the shorter case.
 
-On the repeated live `medium` run, excluding warmup, the engine counted 10,550 decode rows, **117.3 CPU expert assignments and 13.9 streamed experts per row**, averaging 46.58 ms per row including 31.96 ms of CPU lane time. These counters overlap; do not sum them. At PCIe 3.0 ×16 the encoding ceiling is 15.75 GB/s per direction, at least 439 µs to move a 6,912,000-byte expert even before packet overhead. Sending 117 different full experts per row instead of computing them on the CPU would alone cost at least 51 ms. Reuse across rows matters.
+On the repeated live `medium` run, excluding warmup, the engine counted 10,550 decode rows, **117.3 CPU expert assignments and 13.9 streaming selections per row**, averaging 46.58 ms per row including 31.96 ms of CPU lane time. A streaming selection can serve multiple rows in a window; it is not a measured physical transfer. The times overlap; do not sum them. At PCIe 3.0 ×16 the encoding ceiling is 15.75 GB/s per direction, at least 439 µs to move a 6,912,000-byte expert even before packet overhead. Sending 117 different full experts per row instead of computing them on the CPU would alone cost at least 51 ms. Reuse across rows matters.
 
 [HIP probe](../rocm/expert_pull.cpp) · [all timings](data/rocm-expert-pull.csv). The Radeon VII reported `gfx906:sramecc+:xnack-` and 60 CUs. Compare a mapped-memory copy kernel (one 256-thread block per CU, 16-byte reads), a four-load variant, three `hipMemcpyAsync` submissions and one contiguous submission. Median host µs per expert, including dispatch and synchronization, not pure device time. Each cell shows **default / `HSA_ENABLE_SDMA=0` / default**, separate processes. Within each, rotate the three alternatives for 12 rounds after three warmups, sandwiching each between mapped reads. The mapped column uses the first control next to `async1` in each round.
 
@@ -108,11 +108,29 @@ On the repeated live `medium` run, excluding warmup, the engine counted 10,550 d
 | Sync | 6,912,000 | 630 / 630 / 633 | 625 / 634 / 636 | 1354 / 695 / 1370 | 569 / 738 / 568 |
 | Sync | 7,649,280 | 692 / 689 / 689 | 697 / 695 / 694 | 1347 / 766 / 1356 | 633 / 823 / 625 |
 | Queue | 6,912,000 | 659 / 652 / 654 | 640 / 642 / 643 | 1048 / 722 / 1014 | 798 / 744 / 792 |
-| Queue | 7,649,280 | 720 / 709 / 716 | 718 / 715 / 720 | 1051 / 796 / 1057 | 840 / 833 / 842 |
+| Queue | 7,649,280 | 720 / 709 / 716 | 718 / 715 / 720 | 1051 / 797 / 1057 | 840 / 833 / 842 |
 
 Run without arguments for `Sync` (HIP-allocated pinned RAM, eight transfers with a wait after each, verify the final destination and padding). Run with `--queue` for `Queue` (registered pages, eight distinct destinations, one wait, verify all eight plus padding). The modes differ in **both** allocation and scheduling. Do not isolate a queue-depth effect from their difference. No clock trace was recorded. The smaller queued three-copy case had 3.3% default-to-default drift, just outside the 3% gate.
 
 With defaults, one copy beat both surrounding mapped reads in **48/48 synchronous trials and 0/48 queued trials**. It beat three submissions in all 48 queued rounds, by 1.25–1.31× on median times. The faster mapped kernel competes with compute for CUs. The [prompt copy path](https://github.com/mw00/project-maya/blob/48e7fc22b7821641eaef1f323f15aa414a63a418/src/ds4/ds4_model.cu#L9569-L9577) can submit three copies per pinned expert on one NUMA partition. Test collapsing these **only** when all three matrices are contiguous at both ends. Decode uses a different handshake and fetch kernel, not three such submissions. No change to driver settings or engine defaults is justified by these isolated timings.
+
+## Prompt streaming on the Radeon VII: one copy vs three
+
+**One contiguous submission reduced total time to first content by 3.36% against the faster of two direct-copy controls.** All 12 requests improved against both controls. This tests prompt processing, **not decode**, and the controls here already bypass the usual staging buffer for eligible experts.
+
+[Per-request data, including the confounded runs](data/maya-prompt-flow.csv). One experimental XS binary (`6c5a66b60623`), new server per run, 15 CPU threads, 14,844 experts copied into pinned RAM on one NUMA partition. After warmup, six synthetic color retrievals in 2/8/12/12/8/2 Ki-token order, each followed by a changed question on the same data. Seed 1214, temperature zero, reasoning off, output cap 12. All six runs had the same request hashes and exact correct responses (34 output tokens per run). TTFT runs from the client request to the first nonempty SSE content delta. Times below are sums in seconds, excluding startup and inter-request gaps.
+
+| Fixed restore point | Fresh TTFT (6) | Follow-up TTFT (6) | All TTFT | Engine prompt time | Full requests | Staged / eligible / merged |
+|---|---:|---:|---:|---:|---:|---:|
+| Direct, three copies | 272.534 | 37.220 | 309.754 | 309.250 | 312.622 | 672 / 87,110 / 0 |
+| Direct, one copy | 264.586 | 33.855 | 298.441 | 297.936 | 301.236 | 616 / 87,097 / 87,097 |
+| Direct, three copies | 271.644 | 37.166 | 308.810 | 308.309 | 311.579 | 627 / 87,209 / 0 |
+
+With `MAYA_DS4_RESTORE_TAIL_AUTO=0`, each fresh input split 512 tokens before its end. Each follow-up read 517 new tokens. All three runs read **48,300** and reused **42,126** tokens, with identical chunk boundaries. Control drift was 0.31% on summed TTFT. Relative to the faster control, fresh waits fell 2.60% and follow-up waits 8.91% (median 6.15 → 5.56 s). One bracketed run, not a deployment qualification.
+
+The change is in the prompt flow pump, not the decode fetch kernel. With `DS4_FLOW_COPY_DMA=1`, eligible entries point into pinned RAM. The experimental switch `DS4_TEST_MERGE_DMA=1` submits one asynchronous host-to-device copy on the same stream only for whole, single-part experts with contiguous source **and** destination matrices within the slot bounds. Other entries keep their original path. Merged counts are a subset of eligible counts. Expert selections varied slightly (624.5–625.4 GB of logical payload per run, **not** measured bus traffic). Do not attribute every millisecond to dispatch overhead.
+
+**Why the first comparison was misleading.** With automatic restore decisions, staging, direct and merged took 401.591, 406.389 and 299.891 s of TTFT. Only the merged run kept all six restore points; the others dropped the last three and read **21,063 extra tokens**. For the first six matched requests alone the sums were 153.927, 155.703 and 150.353 s. Bypassing staging alone showed no win there. Neither the full automatic comparison nor that unbracketed subset establishes a speedup over staging. The live coding and agent sessions below already retained all but at most one token of the preceding prompt plus output on 25/25 and 16/17 follow-ups respectively; the exception rebuilt the history. This synthetic cache effect does not explain their long waits.
 
 # Live coding: one successful retry, below 20 tok/s
 
