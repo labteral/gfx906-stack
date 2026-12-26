@@ -118,7 +118,7 @@ With defaults, one copy beat both surrounding mapped reads in **48/48 synchronou
 
 **One contiguous submission reduced total time to first content by 3.36% against the faster of two direct-copy controls.** All 12 requests improved against both controls. This tests prompt processing, **not decode**, and the controls here already bypass the usual staging buffer for eligible experts.
 
-[Per-request data, including the confounded runs](data/maya-prompt-flow.csv). One experimental XS binary (`6c5a66b60623`), new server per run, 15 CPU threads, 14,844 experts copied into pinned RAM on one NUMA partition. After warmup, six synthetic color retrievals in 2/8/12/12/8/2 Ki-token order, each followed by a changed question on the same data. Seed 1214, temperature zero, reasoning off, output cap 12. All six runs had the same request hashes and exact correct responses (34 output tokens per run). TTFT runs from the client request to the first nonempty SSE content delta. Times below are sums in seconds, excluding startup and inter-request gaps.
+[Per-request data, including the confounded runs](data/maya-prompt-flow.csv). One experimental XS binary (`6c5a66b60623`), new server per run, 15 CPU threads, 14,844 experts copied into pinned RAM on one NUMA partition. After warmup, six synthetic color retrievals in 2/8/12/12/8/2 Ki-token order, each followed by a changed question on the same data. Seed 1214, temperature zero, reasoning off, output cap 12. All nine runs had the same request hashes and exact correct responses (34 output tokens per run). TTFT runs from the client request to the first nonempty SSE content delta. Times below are sums in seconds, excluding startup and inter-request gaps.
 
 | Fixed restore point | Fresh TTFT (6) | Follow-up TTFT (6) | All TTFT | Engine prompt time | Full requests | Staged / eligible / merged |
 |---|---:|---:|---:|---:|---:|---:|
@@ -131,6 +131,18 @@ With `MAYA_DS4_RESTORE_TAIL_AUTO=0`, each fresh input split 512 tokens before it
 The change is in the prompt flow pump, not the decode fetch kernel. With `DS4_FLOW_COPY_DMA=1`, eligible entries point into pinned RAM. The experimental switch `DS4_TEST_MERGE_DMA=1` submits one asynchronous host-to-device copy on the same stream only for whole, single-part experts with contiguous source **and** destination matrices within the slot bounds. Other entries keep their original path. Merged counts are a subset of eligible counts. Expert selections varied slightly (624.5–625.4 GB of logical payload per run, **not** measured bus traffic). Do not attribute every millisecond to dispatch overhead.
 
 **Why the first comparison was misleading.** With automatic restore decisions, staging, direct and merged took 401.591, 406.389 and 299.891 s of TTFT. Only the merged run kept all six restore points; the others dropped the last three and read **21,063 extra tokens**. For the first six matched requests alone the sums were 153.927, 155.703 and 150.353 s. Bypassing staging alone showed no win there. Neither the full automatic comparison nor that unbracketed subset establishes a speedup over staging. The live coding and agent sessions below already retained all but at most one token of the preceding prompt plus output on 25/25 and 16/17 follow-ups respectively; the exception rebuilt the history. This synthetic cache effect does not explain their long waits.
+
+### Does this beat the original staging buffer?
+
+**Consistently on the six follow-ups, not on fresh inputs.** A separate bracket (`stage-left`, `stage-merged`, `stage-right` in the CSV) kept the same fixed restore points, chunk boundaries and token counts. The controls used `DS4_FLOW_COPY_DMA=0`. The middle run bypassed staging **and** merged eligible copies, so this measures their combined effect, not the cost of the buffer alone.
+
+| Fixed restore point | Fresh TTFT (6) | Follow-up TTFT (6) | All TTFT | Engine prompt time | Full requests | Staged / eligible / merged |
+|---|---:|---:|---:|---:|---:|---:|
+| Original staging | 266.213 | 38.350 | 304.563 | 303.992 | 307.320 | 87,918 / 0 / 0 |
+| Direct, one copy | 263.844 | 34.023 | 297.867 | 297.367 | 300.686 | 654 / 87,234 / 87,234 |
+| Original staging | 269.786 | 38.386 | 308.172 | 307.655 | 311.051 | 87,889 / 0 / 0 |
+
+Summed TTFT fell **2.20%** against the faster control (controls differed by 1.19%). All six follow-ups beat both controls, saving **11.28%** in aggregate. Only three of six fresh requests did. The two fresh 2K requests saved 3.55 s together against the faster 2K control, but the four fresh 8K/12K requests took 1.22 s longer than their faster control. Fresh median TTFT rose from 49.718 to 49.843 s. **Keep the default unchanged.** These short retrieval answers do not test sustained generation or live agent quality.
 
 # Live coding: one successful retry, below 20 tok/s
 
