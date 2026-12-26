@@ -1,0 +1,209 @@
+--- a/src/ds4/ds4_main.cpp
++++ b/src/ds4/ds4_main.cpp
+@@ -4557,35 +4557,35 @@
+     if (multi_check) return check_multi(m, parse_ids(ids_s), std::max(2, n));
+     if (parts_check) return check_parts(m, parse_ids(ids_s), std::max(2, n));
+     if (marks_check) return check_marks(m, parse_ids(ids_s), std::max(2, n));
+     // Test only: fixed teacher-forced windows, not generation. No speculative verification or rollback.
+-    if (!ppl.empty() && std::getenv("DS4_TEST_FIXED80") != nullptr) {
++    if (!ppl.empty() && std::getenv("DS4_TEST_FIXED81") != nullptr) {
+         std::ifstream in(ppl);
+         const int V = m.vocab(), N = 96;
+-        if (!ppl_step_mode || std::strcmp(std::getenv("DS4_TEST_FIXED80"), "1") != 0 || !in || V < 2 || V > 262144 || m.max_context() < N)
++        if (!ppl_step_mode || std::strcmp(std::getenv("DS4_TEST_FIXED81"), "1") != 0 || !in || V < 2 || V > 262144 || m.max_context() < N)
+             return 2;
+         std::vector<std::vector<int>> sequences;
+         std::string line;
+         while (std::getline(in, line)) {
+-            if (line.size() > 1024 || sequences.size() >= 13) return 2;
++            if (line.size() > 1024 || sequences.size() >= 78) return 2;
+             int digits = 0;
+             for (char c : line) {
+                 if (c == ',' && digits > 0) digits = 0;
+                 else if (c < '0' || c > '9' || ++digits > 6) return 2;
+             }
+             if (!digits) return 2;
+             const auto v = parse_ids(line);
+             if (v.size() != N + 2 || v[1] != 0) return 2;
+-            if (v[0] != 1) return 2;
++            if (v[0] != 1 && v[0] != 2 && v[0] != 3 && v[0] != 4 && v[0] != 6 && v[0] != 16) return 2;
+             std::string canonical = std::to_string(v[0]);
+             for (size_t j = 1; j < v.size(); ++j) {
+                 if ((j > 1 && v[j] <= 2) || v[j] >= V) return 2;
+                 canonical += "," + std::to_string(v[j]);
+             }
+             if (canonical != line) return 2;
+             sequences.push_back(v);
+         }
+-        if (in.bad() || !in.eof() || sequences.size() != 13) return 2;
++        if (in.bad() || !in.eof() || sequences.size() != 78) return 2;
+         std::vector<float> logits((size_t) N * V), row;
+         row.reserve((size_t) 16 * V);
+         int seq = 0;
+         for (const auto& v : sequences) {
+@@ -4598,9 +4598,9 @@
+             const double start = now_ms();
+             for (int i = 0; i < N; i += T) {
+                 const double t = now_ms();
+                 if (!m.feed(ids + i, T, T, err) || m.pos() != i + T) {
+-                    std::fprintf(stderr, "fixed80: feed %d:%d: %s\n", seq, i, err.c_str());
++                    std::fprintf(stderr, "fixed81: feed %d:%d: %s\n", seq, i, err.c_str());
+                     return 1;
+                 }
+                 const double mid = now_ms();
+                 if (!m.logits(row) || row.size() != (size_t) T * V) return 1;
+@@ -4610,9 +4610,9 @@
+             }
+             const double elapsed = now_ms() - start;
+             const auto after = m.stats();
+             if (after.tokens - before.tokens != N || after.swaps != before.swaps) return 1;
+-            std::printf("fixed80 %d %d %d %.6f %.6f %.6f %lld %lld %.6f %.6f %.6f %.6f\n", seq, T, V, elapsed, feed_ms, read_ms,
++            std::printf("fixed81 %d %d %d %.6f %.6f %.6f %lld %lld %.6f %.6f %.6f %.6f\n", seq, T, V, elapsed, feed_ms, read_ms,
+                         (long long)(after.cpu_experts - before.cpu_experts), (long long)(after.stream_experts - before.stream_experts),
+                         after.cpu_ms - before.cpu_ms, after.layer_ms - before.layer_ms, after.head_ms - before.head_ms,
+                         after.engram_ms - before.engram_ms);
+             for (int i = 0; i < N; ++i) {
+@@ -4632,14 +4632,14 @@
+                 unsigned long long fingerprint = 14695981039346656037ull;
+                 const auto* bytes = reinterpret_cast<const unsigned char*>(r);
+                 for (size_t j = 0; j < (size_t) V * sizeof(float); ++j)
+                     fingerprint = (fingerprint ^ bytes[j]) * 1099511628211ull;
+-                std::printf("score80 %d %d %d %d %.10g %.10g %016llx\n", seq, i, ids[i + 1], top, mx - second, loss, fingerprint);
++                std::printf("score81 %d %d %d %d %.10g %.10g %016llx\n", seq, i, ids[i + 1], top, mx - second, loss, fingerprint);
+             }
+             if (std::fflush(stdout) != 0) return 1;
+             ++seq;
+         }
+-        std::printf("done80 %d %d\n", seq, seq * N);
++        std::printf("done81 %d %d\n", seq, seq * N);
+         return std::fflush(stdout) == 0 ? 0 : 1;
+     }
+     if (!ppl.empty()) {   // --ppl FILE: a line a sequence of ids (BOS + text), each in one forward, tokens 2.. scored
+         // DS4_PPL_STEP=1 (MAYA_DS4_PPL_STEP; tests): each sequence through the decode path instead - a token a step
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -22161,8 +22161,24 @@
+                 if (lc >= 0) {
+                     if (T == 1) lane_take(l, ln_cls[(size_t) lc], picks, lt, next, r.ids);
+                     else lane_take_win(l, ln_cls[(size_t) lc], picks, lt, next, r.ids, T);
+                 }
++                if (probe81 && rtrace != nullptr) {
++                    // Same thread as lane_publish. Never persist addresses or tensor contents.
++                    if (lc < 0 || !ln_pull || l.k_exp != 6 || (l.blob != 6912000 && l.blob != 7649280)) std::abort();
++                    const pcie::Pull& pub = ln_pull[next % kRing];
++                    unsigned mask = 0, direct = 0;
++                    for (int q = 0; q < pcie::kSlots; ++q) {
++                        if (pub.src[q]) mask |= 1u << q;
++                        if (pub.mat[q][0] && pub.mat[q][1] && pub.mat[q][2]) direct |= 1u << q;
++                        else if (pub.mat[q][0] || pub.mat[q][1] || pub.mat[q][2]) std::abort();
++                        if (pub.dst[q]) std::abort();
++                    }
++                    const unsigned hdr81[] = {next, pub.seq, (unsigned)l.blob, mask, direct, (unsigned)picks.size(), (unsigned)lt.n_s, (unsigned)ln_no_done.load()};
++                    if (std::fwrite(hdr81, sizeof(unsigned), 8, rtrace) != 8) std::abort();
++                    for (int t = 0; t < T; ++t)
++                        if (std::fwrite(pub.ent + t * kPicks, 1, 6, rtrace) != 6) std::abort();
++                }
+                 std::sort(picks.begin(), picks.end());
+                 for (size_t a = 0; a < picks.size();) {
+                     Ent en;
+                     en.e = picks[a].first;
+@@ -22338,8 +22354,9 @@
+     unsigned ln_cal_seq = 0;
+     std::unique_ptr<Pool> ln_pool;           // the reading threads (a streamed expert a job)
+     int ln_readers = 0;
+     std::string ln_file;                     // the times file ("": none)
++    bool probe81 = false;
+     std::string ln_force;                    // DS4_STREAM_FORCE
+     bool ln_zc_all = false;                  // DS4_STREAM_ZC_ALL requested
+     bool ln_zc_all_live = false;             // the baseline lane exists and a real pinned copy makes ZC-all usable
+     bool ln_zc_nowait = false;               // DS4_STREAM_ZC_NOWAIT: a fully covered layer has no CPU response to wait for
+@@ -22353,8 +22370,9 @@
+         int slot[pcie::kSlots] = {}, e[pcie::kSlots] = {};
+         int sto[pcie::kSlots];   // (DS4_STORE_PIN) store slot pinned for GPU zero-copy, indexed by pull slot
+         std::atomic<int> left{0};
+         std::atomic<unsigned> bad{0};
++        bool timed_out81 = false;
+         double t0 = 0, t_done = 0;   // its reads' start; the device's pull of the last one seen (0: not seen)
+         double t_dev = 0;            // (in place) the device's own time for the pull, ms (0: not seen)
+         LaneCls* cls = nullptr;      // (decode's: its class, its experts all in RAM - lane_note times the stream lane)
+         bool warm = false;
+@@ -22435,8 +22453,17 @@
+     bool lane_alloc(std::string& err) {
+         if (!pk.gguf || lane_env_off() || o.repeatable || !moe_token_path || sync_decode) return true;
+         ln_file = lane_file();
+         if (const char* v = std::getenv("DS4_STREAM_FORCE")) ln_force = v;
++        if (const char* flag81 = std::getenv("DS4_TEST_FIXED81")) {
++            if (std::string(flag81) != "1" || !ln_force.empty() || !ln_win || !ln_file.empty()) {
++                err = "fixed81 needs windows, no forced split and no calibration file";
++                return false;
++            }
++            probe81 = true;
++            ln_force = "0000011";   // token branch only; window branch below
++            std::fprintf(stderr, "fixed81: token=0000011 window=frozen-right79-us\n");
++        }
+         ln_zc_all = std::getenv("DS4_STREAM_ZC_ALL") != nullptr && std::atoi(std::getenv("DS4_STREAM_ZC_ALL")) != 0;
+         ln_zc_nowait = std::getenv("DS4_STREAM_ZC_NOWAIT") != nullptr && std::atoi(std::getenv("DS4_STREAM_ZC_NOWAIT")) != 0;
+         ln_dev.assign(devs.size(), LaneDev{});
+         for (size_t di = 0; di < devs.size(); ++di) {
+@@ -22524,8 +22551,13 @@
+         const double t = now_ms();
+         for (int it = 0; *(volatile unsigned*) &J.pull->done != J.seq; ++it) {
+             if (now_ms() - t > 200.0) {
+                 ln_no_done.store(true);
++                if (probe81) {
++                    J.timed_out81 = true;
++                    std::fprintf(stderr, "pull81: timeout seq=%u seen=%u layer=%d n=%d cal=%d wait_ms=%.3f\n",
++                        J.seq, *(volatile unsigned*) &J.pull->done, l.il, J.n, int(J.pull == ln_cal_pull), now_ms() - t);
++                }
+                 std::fprintf(stderr, "ds4: PCIe lane: the device's pull of streamed experts not seen by the host - "
+                                      "decode times the CPU lane alone\n");
+                 return;
+             }
+@@ -22576,8 +22608,13 @@
+         if (n > 0) ln_pool->start(n, ln_fn);
+     }
+     unsigned lane_wait() {
+         if (ln_job.n > 0) ln_pool->wait();
++        if (probe81 && ln_job.timed_out81) {
++            std::fprintf(stderr, "pull81: join seq=%u seen=%u elapsed_ms=%.3f\n", ln_job.seq,
++                         *(volatile unsigned*) &ln_job.pull->done, now_ms() - ln_job.t0);
++            ln_job.timed_out81 = false;
++        }
+         ln_job.n = 0;
+         if (store) {
+             for (int k = 0; k < pcie::kSlots; ++k) {
+                 if (ln_job.sto[k] >= 0) {
+@@ -22845,9 +22882,21 @@
+         const LaneAB& A = C.ab[0];
+         // (tok_ab_off is the whole-step check's turn of a token's step - set by step(), so a window would keep the
+         // last token's turn: only its verdict, unless the lane pulls in place, which is what that check guards against)
+         const bool off = !ln_zc && (tok_ab.verdict < 0 || A.verdict < 0);
+-        if (k.ok() && !off && ln_force.empty()) {
++        if (probe81) {
++            // Frozen control costs in microseconds, not fitted on the candidate.
++            const bool small = l.blob == 6912000;
++            const int c = small ? 288 : 314, oc = small ? 120 : 144;
++            const int p = small ? 806 : 871, op = small ? 699 : 811, g = small ? 19 : 18;
++            const int top = std::min({(int) ex.size(), D.slots, ln_win_max});
++            int best = 1000000000;
++            for (int s = 0; s <= top; ++s) {
++                const int nc = n_u - s;
++                const int time = std::max(nc ? oc + c * nc : 0, s ? op + p * s : 0) + g * s;
++                if (time < best) best = time, ns = s;
++            }
++        } else if (k.ok() && !off && ln_force.empty()) {
+             double bt = 1e30;
+             const int top = std::min({(int) ex.size(), D.slots, ln_win_max});
+             for (int s_ = 0; s_ <= top; ++s_) {
+                 const int nc = n_u - s_;
+@@ -22889,9 +22938,9 @@
+             if (all_zc && store && store->pinned()) {
+                 for (int q = 0; q < ns; ++q)
+                     if (!zc_ok(l, exq[q]) && ln_job.sto[slot[q]] < 0) { all_zc = false; break; }
+             }
+-            lane_go(l, C.dev, ns, slot, exq, P, seq, ln_zc ? &C : nullptr, all_zc);   // (in place: the device's time)
++            lane_go(l, C.dev, ns, slot, exq, P, seq, ln_zc && !probe81 ? &C : nullptr, all_zc);   // (in place: the device's time)
+             ln_job.ab = -1;
+             ln_job.t_start = lt.t0;
+             ln_job.t_cpu = 0;
+         }

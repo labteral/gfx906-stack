@@ -32,9 +32,11 @@ def schedule():
                 yield kind + str((i+2*b) % 6), WIDTHS[(i+b) % 6]
 
 
-def read_log(path, inputs, *, placement=False):
+def read_log(path, inputs, *, placement=False, windows=False):
+    require(not (placement and windows), 'conflicting protocols')
     order = [(name, w) for name, w in schedule() if not placement or w == 1]
-    version = '80' if placement else '79'
+    version = '81' if windows else '80' if placement else '79'
+    fingerprint = placement or windows
     lines = Path(path).read_text().splitlines()
     require(len(lines) == len(order) * (N+1) + 1 and
             lines[-1] == f'done{version} {len(order)} {len(order)*N}', 'incomplete run')
@@ -52,18 +54,18 @@ def read_log(path, inputs, *, placement=False):
         scores = []
         for i, target in enumerate(ids[2:]):
             p = next(it).split()
-            require(len(p) == 7 + int(placement) and
+            require(len(p) == 7 + int(fingerprint) and
                     p[:4] == ['score'+version, str(n), str(i), str(target)], f'target {n}:{i}')
             top, gap, loss = int(p[4]), float(p[5]), float(p[6])
             require(0 <= top < V and 0 <= gap < 1e6 and 0 <= loss < 1e6, f'score {n}:{i}')
             require(loss <= math.log(V)+1e-5 if top == target else
                     loss+1e-5 >= max(gap, math.log(2)), f'inconsistent score {n}:{i}')
-            if placement:
+            if fingerprint:
                 require(re.fullmatch('[0-9a-f]{16}', p[7]), f'fingerprint {n}:{i}')
                 scores.append((top, gap, loss, p[7]))
             else:
                 scores.append((top, gap, loss))
-        if placement or name != 'warm':
+        if fingerprint or name != 'warm':
             yield times, scores
 
 

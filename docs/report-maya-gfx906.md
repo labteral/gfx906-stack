@@ -255,6 +255,40 @@ Here A/B/C denote **test conditions**, not the live tasks. The digit at zero-bas
 2. Select only lines beginning `1,` from the exact input file above, preserving order. Use the same command with that file, **replace** `DS4_TEST_FIXED79=1` with `DS4_TEST_FIXED80=1` and `DS4_LAND=1` with `DS4_LAND=0`. Also set `DS4_RECENT=0`, `DS4_STREAM_FORCE` to the seven-character rule from the table and `DS4_ROUTE_TRACE` to a new writable path per run. Do not use this force switch to prescribe multi-row splits: it disables streaming for those windows. Run in table order with `pin=0,1,1,1,0` respectively. Check the same placement and lane diagnostics as above, including the force marker and full 106.8 GB registration for mapped runs. Save stdout as `scores` and the binary trace as `route.bin` in each run directory. Keep stderr separately.
 3. Run `python3 tools/maya_placement.py left mapped few repeat right` with the five directories to generate CSV, or omit arguments to summarize [the recorded results](data/maya-placement.csv). The [parser](../tools/maya_placement.py) checks fixed residency, reconstructs expected stream masks in pick order and checks both expert counts against engine totals per text. The trace precedes the split; masks are inferred, not a device log. Times and counters are totals per 96 positions. Differences are relative to the first mapped run. SHA-256 columns cover the initial header, raw per-text records, one mask byte per layer record and concatenated fingerprint bytes in printed order. `warm` is retained for checks only.
 
+## Fixed windows: matching placements, uneven speedups
+
+**Do not promote this split.** Reading directly from mapped memory improved aggregate fixed-row throughput, but the result depended on the text and window width. At widths 3 and 6, code lost 4.61% and 3.42%. Both comparisons also failed the 3% repeatability gate. These are teacher-forced rows, **not generated tokens**, and the plans do not invoke any tools.
+
+| Texts | Staged A1 | Mapped B1 | Mapped B2 | Staged A2 | Row rate | Both B beat both A |
+|---|---:|---:|---:|---:|---:|---:|
+| Code | 54.18 | 51.78 | 52.46 | 54.28 | +3.28% | 26/36 |
+| Plans | 53.38 | 48.49 | 49.24 | 53.72 | +8.40% | 33/36 |
+| Combined | 53.78 | 50.13 | 50.85 | 54.00 | +5.76% | 59/72 |
+
+Mean ms/row, in process order. Rate compares the slower B with the faster A by total time. The 12 texts repeat at six widths; these are not 72 independent tasks. Median sequence times in ms/row were 51.43 / 48.54 / 49.91 / 50.67 for code and 50.05 / 45.60 / 46.36 / 49.17 for plans. Each width below has six sequences per domain. Drift is the larger/smaller aggregate time minus one within each pair.
+
+| Width | Code rate | Code drift A / B | Plan rate | Plan drift A / B |
+|---:|---:|---:|---:|---:|
+| 1 | +1.27% | 2.37 / 4.71% | +11.78% | 1.73 / 1.98% |
+| 2 | +2.14% | 2.19 / 1.99% | +2.81% | 2.45 / 1.46% |
+| 3 | −4.61% | 2.33 / 6.26% | +1.88% | 2.49 / 2.13% |
+| 4 | +4.67% | 0.01 / 2.45% | +8.49% | 2.66 / 2.68% |
+| 6 | −3.42% | 7.54 / 2.50% | +4.47% | 4.36 / 3.04% |
+| 16 | +5.43% | 5.67 / 4.51% | +14.39% | 0.43 / 1.99% |
+
+**What stayed fixed.** All four runs matched on the pre-split routes, published slot assignments, top IDs, printed margins and losses, and all 7,488 full-vector fingerprints (6,912 measured and 576 warm-up). Mean measured NLL was 1.77299. Excluding warm-up, each run sent 984,865 picks to CPU and 528,640 picks shared 212,773 streamed expert slots. The host published direct matrix pointers for **zero** of those slots in A and **all** in B. That represents 1,518,880,020,480 logical bytes per run, not measured bus traffic. The trace observes the host plan, not GPU completion. Matching fingerprints on this sample do not guarantee deterministic FP16 expert GEMMs or equivalent live answers.
+
+At width one the routes and fingerprints matched the earlier `few` run, including warm-up. Across widths the final adaptive control above matched every **measured** printed triple and per-sequence expert count, but not two warm-up sequences (192 triples, five top IDs). The first adaptive control and the adaptive mapped run differed from this fixed split on 187 and 244 measured top IDs respectively. The adaptive runs had no vector fingerprints and used different instrumentation and settings. Do not subtract these experiments to estimate a causal effect.
+
+**Long waits remain in the totals.** Each run logged one 200 ms host polling timeout, at pull sequence 26286 / 27072 / 8856 / 26245. The observed completion number initially lagged by 64 (one ring length). It matched at worker join, 1342 / 1064 / 1656 / 1665 ms after job start. Those elapsed times include other work; they are neither GPU copy times nor additional waits to add to the table. The engine then stopped polling this completion flag. The first disabled sample was the next record in all four cases, during warm-up in B2. Other slow sequences occurred after polling stopped. Neither PCIe nor trace I/O is established as the cause.
+
+### Reproducing the window diagnostic
+
+1. Apply [the windows patch](../tools/maya-windows.patch) **after** both single-row prerequisites above, then rebuild. As before, the measured HIP executable (`3fe8394f672b`) used the experimental branch. On the public base we tested patch application and the CLI with a CPU stub, not a second HIP build. Use only in an isolated test process: the environment flag also changes the engine's placement policy.
+2. Use the full [input schedule](data/maya-fixed-ids.csv) and fixed-feed command above. Replace `DS4_TEST_FIXED79=1` with `DS4_TEST_FIXED81=1`, set `DS4_LAND=0 DS4_RECENT=0 DS4_ROUTE_TRACE="$run/route.bin"`, leave `DS4_STREAM_FORCE` unset, and run fresh processes with pin **0, 1, 1, 0**. Use separate directories; save stdout as `scores` and stderr as `engine.log` in each. Check the same residency, lane checks and pinning as before, the `fixed81: token=0000011 window=frozen-right79-us` marker and 40 forced layers. Inspect `pull81:` timeout and join lines separately.
+3. Width one streams the first miss only for five or six misses. Larger windows group misses by expert, preferring higher frequency then lower ID. The patch freezes rounded costs from the last adaptive control, not the candidate. It minimizes the slower of CPU and pull time plus GPU time over 0–16 eligible slots, taking the first minimum. Forcing the token table alone would suppress multi-row streaming.
+4. Run `python3 tools/maya_windows.py left mapped repeat right` with the four directories to generate CSV. The [parser](../tools/maya_windows.py) reconstructs the plan and checks 115,440 layer records per run against slot masks, pick destinations, source type and engine totals. Without arguments it summarizes [the recorded data](data/maya-windows.csv). Times and counts are totals per 96 positions. `assigned` counts streamed picks, `logical` counts expert bytes once per streamed slot, `first_off` is the first global disabled sequence number or zero if no transition in this text. `fingerprints`, `triples` and `flips` count differences from A1. SHA-256 covers the initial header, raw pre-split records, plans (little-endian 32-bit blob length and mask, then signed slot bytes), and concatenated fingerprint bytes separately. Keep `warm` for validation only.
+
 # Live coding: one successful retry, below 20 tok/s
 
 On 2026-12-25 the second XS attempt completed the first coding session (B1, workload `6ed05523cf8a0199`). This was live tool use, not replay. The bug fix and exact rename passed, 15 tests passed, and the harness recorded no invalid tool calls. One response reached its 4096-token limit. The earlier failed attempt below still counts against reliability. Both runs logged missing gfx906 rocBLASLt files, so those warnings alone do not distinguish failure from success.
