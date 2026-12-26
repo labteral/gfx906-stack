@@ -232,6 +232,29 @@ maya-ds4 --pack "$pack" --max-context 131072 --tp 1 --threads on --profile-reado
 python3 tools/maya_fixed.py left.log mapped.log right.log > paired.csv
 ```
 
+## Single rows: separate the transfer from the choice of device
+
+**Changing the transfer preserved every measured output fingerprint at fixed placement. Changing placement alone did not.** With the same aggressive split forced in four fresh processes, even the slower mapped run processed **35.39% more rows/s** than the faster staged run. Both mapped runs beat both staged controls on all 12 texts. This measures the cost of staging a deliberately large number of experts, **not** a 35% improvement over the adaptive engine. The adaptive single-row comparison above was only +9.66% and did not preserve the predictions.
+
+| In run order, ms/row | Code (6) | Plans (6) | All (12) | Median | CPU / streamed per row | Top-1 changes vs B1 |
+|---|---:|---:|---:|---:|---:|---:|
+| A1 staged, `0001112` | 107.08 | 100.59 | 103.84 | 103.84 | 155.09 / 63.93 | 0 |
+| B1 mapped, `0001112` | 77.69 | 74.11 | 75.90 | 75.98 | 155.09 / 63.93 | reference |
+| C mapped, `0000011` | 79.08 | 76.39 | 77.74 | 77.75 | 183.12 / 35.82 | 46 |
+| B2 mapped, `0001112` | 78.19 | 75.20 | 76.69 | 76.88 | 155.09 / 63.93 | 0 |
+| A2 staged, `0001112` | 107.70 | 101.26 | 104.48 | 104.93 | 155.09 / 63.93 | 0 |
+
+Here A/B/C denote **test conditions**, not the live tasks. The digit at zero-based index *n* sends that many of the first *n* nonresident picks to the GPU. Each layer has six picks; resident experts stay on the GPU. We fixed the rule, not the router's output. Drift (larger mean / smaller mean − 1) was 0.62% for A and 1.05% for B. Comparing the slower B to the faster A separately gives +36.96% rows/s on code and +33.76% on plans. The host missed a device pull completion signal in A1 and B1; the engine then timed only the CPU lane for that counter. We retained both runs and used elapsed time through logits readback, not lane time. A2 and B2 had no such warning.
+
+* **A vs B:** All four traces were byte-identical, including 807 initial trunk slots and 49,920 ordered layer records (40 layers × 13 texts × 96 positions). All 1,248 full-vector fingerprints agreed, as did top IDs, margins and target losses. The timing table excludes the first 96 warm-up positions. A fingerprint is a check, not a proof of bit equality.
+* **B vs C:** Even at BOS, all 40 layers chose the same ordered experts but the split sent 70 vs 40 to the GPU from RAM. Top ID 5 remained first, yet its margin changed from 0.599202 to 0.599485. On the first measured text the first route difference came **later**, at position 1, layer 10 (zero-based). Across 1,152 measured positions, every fingerprint changed. Of 46,080 layer records, 23,061 changed order or membership, including 11,295 different sets. Top IDs changed at **7/576 code** and **39/576 plan** positions. Mean NLL moved from 1.77101 to 1.77415, mean absolute change 0.05629, maximum 0.91542. C matched both earlier adaptive staged controls on all 1,152 printed triples, not necessarily every logit. C ran only once. This shows that the split alone can change predictions; it does not identify a faulty kernel or establish which answers are better.
+
+### Reproducing the placement test
+
+1. Apply [the incremental patch](../tools/maya-placement.patch) **after** the fixed-feed patch above and rebuild. Same source caveat as above: the tested HIP binary was `a51fdf18d68b` on the experimental branch. The public CLI variant was checked for application and exercised with a CPU stub, not benchmarked on HIP. It fingerprints all 129,280 FP32 logits per row (FNV-1a 64 over native little-endian bytes, outside timing).
+2. Select only lines beginning `1,` from the exact input file above, preserving order. Use the same command with that file, **replace** `DS4_TEST_FIXED79=1` with `DS4_TEST_FIXED80=1` and `DS4_LAND=1` with `DS4_LAND=0`. Also set `DS4_RECENT=0`, `DS4_STREAM_FORCE` to the seven-character rule from the table and `DS4_ROUTE_TRACE` to a new writable path per run. Do not use this force switch to prescribe multi-row splits: it disables streaming for those windows. Run in table order with `pin=0,1,1,1,0` respectively. Check the same placement and lane diagnostics as above, including the force marker and full 106.8 GB registration for mapped runs. Save stdout as `scores` and the binary trace as `route.bin` in each run directory. Keep stderr separately.
+3. Run `python3 tools/maya_placement.py left mapped few repeat right` with the five directories to generate CSV, or omit arguments to summarize [the recorded results](data/maya-placement.csv). The [parser](../tools/maya_placement.py) checks fixed residency, reconstructs expected stream masks in pick order and checks both expert counts against engine totals per text. The trace precedes the split; masks are inferred, not a device log. Times and counters are totals per 96 positions. Differences are relative to the first mapped run. SHA-256 columns cover the initial header, raw per-text records, one mask byte per layer record and concatenated fingerprint bytes in printed order. `warm` is retained for checks only.
+
 # Live coding: one successful retry, below 20 tok/s
 
 On 2026-12-25 the second XS attempt completed the first coding session (B1, workload `6ed05523cf8a0199`). This was live tool use, not replay. The bug fix and exact rename passed, 15 tests passed, and the harness recorded no invalid tool calls. One response reached its 4096-token limit. The earlier failed attempt below still counts against reliability. Both runs logged missing gfx906 rocBLASLt files, so those warnings alone do not distinguish failure from success.

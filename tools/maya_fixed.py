@@ -4,6 +4,7 @@
 import csv
 import hashlib
 import math
+import re
 import sys
 from pathlib import Path
 from statistics import mean
@@ -31,13 +32,16 @@ def schedule():
                 yield kind + str((i+2*b) % 6), WIDTHS[(i+b) % 6]
 
 
-def read_log(path, inputs):
+def read_log(path, inputs, *, placement=False):
+    order = [(name, w) for name, w in schedule() if not placement or w == 1]
+    version = '80' if placement else '79'
     lines = Path(path).read_text().splitlines()
-    require(len(lines) == 78 * (N+1) + 1 and lines[-1] == 'done79 78 7488', 'incomplete run')
+    require(len(lines) == len(order) * (N+1) + 1 and
+            lines[-1] == f'done{version} {len(order)} {len(order)*N}', 'incomplete run')
     it = iter(lines)
-    for n, ((name, w), ids) in enumerate(zip(schedule(), inputs, strict=True)):
+    for n, ((name, w), ids) in enumerate(zip(order, inputs, strict=True)):
         p = next(it).split()
-        require(len(p) == 13 and p[:4] == ['fixed79', str(n), str(w), str(V)], f'header {n}')
+        require(len(p) == 13 and p[:4] == ['fixed'+version, str(n), str(w), str(V)], f'header {n}')
         times = dict(zip(FIELDS, map(float, p[4:]), strict=True))
         ms, feed, read, cpu, stream, *other = times.values()
         require(0 < ms < 600000 and feed > 0 and read >= 0 and
@@ -48,13 +52,18 @@ def read_log(path, inputs):
         scores = []
         for i, target in enumerate(ids[2:]):
             p = next(it).split()
-            require(len(p) == 7 and p[:4] == ['score79', str(n), str(i), str(target)], f'target {n}:{i}')
+            require(len(p) == 7 + int(placement) and
+                    p[:4] == ['score'+version, str(n), str(i), str(target)], f'target {n}:{i}')
             top, gap, loss = int(p[4]), float(p[5]), float(p[6])
             require(0 <= top < V and 0 <= gap < 1e6 and 0 <= loss < 1e6, f'score {n}:{i}')
             require(loss <= math.log(V)+1e-5 if top == target else
                     loss+1e-5 >= max(gap, math.log(2)), f'inconsistent score {n}:{i}')
-            scores.append((top, gap, loss))
-        if name != 'warm':
+            if placement:
+                require(re.fullmatch('[0-9a-f]{16}', p[7]), f'fingerprint {n}:{i}')
+                scores.append((top, gap, loss, p[7]))
+            else:
+                scores.append((top, gap, loss))
+        if placement or name != 'warm':
             yield times, scores
 
 
