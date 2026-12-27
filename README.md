@@ -404,6 +404,7 @@ Then ask, for example: "I have a Radeon VII; set up Qwen4-35B-A3B and make it as
 | `ci/` | Nightly tests on the real card: HIP and Vulkan correctness, Strata output parity, GPU health, performance |
 | `skills/gfx906/` | The agent skill |
 | `docs/` | Reports (`docs/README.md` is the index) |
+| [`tools/package-maya.sh`](engines/maya/README.md) | Builds a standalone Maya DS4 HIP candidate from pinned sources and checks the archive |
 | `tools/package-engines.sh` | Packs the engines of a built image for a release |
 | `tools/charts.py` | Draws the README charts from `docs/data/` |
 | `tools/check.sh` | Checks that need no GPU: script syntax, patch files, privacy patterns, and that every series applies on its pinned upstream commit (run by GitHub Actions) |
