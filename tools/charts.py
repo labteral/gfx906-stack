@@ -140,7 +140,24 @@ def maya_grid():
                 "Speed change vs 60 groups · 666 paired feeds per row · The full feed includes stalls and logits readback", out)
 
 
+def maya_row_budget():
+    from maya_row_budget import budgets
+    data = sorted(budgets(), key=lambda r: r["name"].split()[1])
+    out = legend([("Effective ms", BLUE), ("25 tok/s", ORANGE), ("30 tok/s", GREEN)], 20, 78)
+    for i, row in enumerate(data):
+        y = 104 + 24*i
+        out += [text(20, y+4, row["name"], 13),
+                f'<rect x="145" y="{y-6}" width="{13*row["actual"]:.2f}" height="12" fill="{BLUE}"/>',
+                text(154 + 13*row["actual"], y+4, f'{row["actual"]:.2f}', 12)]
+        for field, color in (("target25", ORANGE), ("target30", GREEN)):
+            x = 145 + 13*row[field]
+            out.append(f'<path d="M{x:.2f},{y-9}v18" stroke="{color}" stroke-width="4"/>')
+    return page(860, y+25, "Radeon VII · Decode time per verified row",
+                "Lower is faster · Markers assume unchanged rows per generated token · Includes failed sessions", out)
+
+
 def charts():
+    yield "maya-budget.svg", maya_row_budget()
     yield "maya-grid.svg", maya_grid()
     yield "maya-live.svg", maya_live()
     med = lambda d, *k: statistics.median(d[k])

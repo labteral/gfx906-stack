@@ -391,6 +391,30 @@ The [request counters](data/maya-resume.csv) cover 258 requests in 13 sessions. 
 
 For each request sum generated tokens, excluding inserted close tokens. Subtract one first token per span for its rate numerator, and charge both decode times and any additional prefill to resume. Aggregate requests of at least 32 generated tokens as `sum(tokens) / sum(tokens / rate)`. The first prefill is measured separately. The wall column in the CSV is recorded once per session on its first row. The original failure of 94 remains flagged even though the numerical recount succeeded.
 
+## Time per verified row
+
+![Effective milliseconds per verified row and target budgets](img/maya-budget.svg)
+
+The passing A1 control in 98 needed 10,462 verified rows for 8,911 generated tokens. At that ratio, 25 tok/s requires a 20% reduction in effective time per row and 30 requires 33%. In B1 run 95 the corresponding reductions are 14% and 28%. Changes in draft acceptance can also change the number of rows needed.
+
+Run `python3 tools/maya_row_budget.py` to join the [engine counters](data/maya-decode.csv) with the request table. The same 32-token cutoff applies to complete requests. Rows/token divides verified rows by generated tokens. Kept divides accepted drafts by offered drafts. CPU lane and head wait are engine averages weighted by verified rows. They overlap and cannot be added. Effective ms divides the session's decode time under the above convention by verified rows, including the first-token adjustment and continuation cost. The final two columns give required milliseconds per row at unchanged rows/token, calculated as 1,000 divided by target tok/s and by rows/token. They are projections. The table includes quality failures.
+
+| Run | Rows | Rows/token | Kept | CPU ms | Wait ms | Effective ms | At 25 | At 30 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 90 B1 solo | 20075 | 1.190 | 78.2% | 24.24 | 36.24 | 40.16 | 33.62 | 28.01 |
+| 90 A1 solo | 9217 | 1.145 | 82.4% | 25.40 | 38.18 | 42.50 | 34.93 | 29.11 |
+| 90 A1 repeat | 11953 | 1.182 | 78.0% | 24.84 | 38.00 | 42.54 | 33.85 | 28.21 |
+| 92 B1 solo | 14748 | 1.172 | 79.3% | 25.62 | 37.52 | 41.86 | 34.14 | 28.45 |
+| 93 A1 solo | 7971 | 1.192 | 78.2% | 24.83 | 38.89 | 43.13 | 33.56 | 27.97 |
+| 93 A1 repeat | 9868 | 1.206 | 76.7% | 25.06 | 37.14 | 41.25 | 33.17 | 27.64 |
+| 94 B1 solo | 16702 | 1.154 | 82.1% | 24.06 | 35.04 | 38.74 | 34.65 | 28.88 |
+| 95 B1 repeat | 15638 | 1.147 | 83.0% | 23.87 | 36.74 | 40.34 | 34.86 | 29.05 |
+| 95 A1 solo | 11256 | 1.163 | 80.1% | 26.15 | 37.51 | 41.92 | 34.39 | 28.66 |
+| 95 A1 repeat | 8998 | 1.167 | 80.0% | 26.10 | 37.38 | 41.78 | 34.28 | 28.57 |
+| 97 A1 solo | 12255 | 1.212 | 76.0% | 24.74 | 36.76 | 40.85 | 33.00 | 27.50 |
+| 97 A1 repeat | 6042 | 1.189 | 78.4% | 26.08 | 37.14 | 41.26 | 33.65 | 28.04 |
+| 98 A1 base | 10462 | 1.174 | 79.2% | 24.96 | 38.27 | 42.56 | 34.07 | 28.39 |
+
 # Live coding: one successful retry, below 20 tok/s
 
 On 2026-12-25 the second XS attempt completed the first coding session (B1, workload `6ed05523cf8a0199`). This was live tool use, not replay. The bug fix and exact rename passed, 15 tests passed, and the harness recorded no invalid tool calls. One response reached its 4096-token limit. The earlier failed attempt below still counts against reliability. Both runs logged missing gfx906 rocBLASLt files, so those warnings alone do not distinguish failure from success.
