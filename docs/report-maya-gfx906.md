@@ -518,6 +518,10 @@ Read the Radeon VII PPT sensor (`hwmon/power1_input`, microwatts) about five tim
 
 [Sensor samples](data/maya-power-105-a1-repeat.csv) · [Request windows](data/maya-power-105-a1-repeat-requests.csv). Times are seconds relative to task start. Run `python3 tools/maya_power.py docs/data/maya-power-105-a1-repeat.csv`. The efficiency numerator subtracts one first token per request. This is a client-time energy metric, distinct from engine decode timing.
 
+![GPU joules per token, mean power and request energy by complete turn](img/maya-energy.svg)
+
+The chart omits A1 repeat turn 1 because coverage is incomplete. For turns 2, 3 and 4 the GPU used 6.683, 7.517 and 6.394 J per token after the first token of each request. Turn 3 is both the slowest and the most energy intensive per token in that session.
+
 ### Session log
 
 The [request counters](data/maya-resume.csv) cover 398 requests in 20 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.

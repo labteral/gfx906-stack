@@ -21,7 +21,7 @@ def integrate(samples, start, end):
     return joules
 
 
-def report(path):
+def intervals(path):
     with path.open() as f:
         samples = [(float(r["time_s"]), float(r["watts"])) for r in csv.DictReader(f)]
     if (len(samples) < 2 or any(not math.isfinite(t) or not 0 <= w <= 500 for t,w in samples)
@@ -42,6 +42,29 @@ def report(path):
         output.append((i, b-a, c-b, integrate(samples,a,b), integrate(samples,b,c), n-1))
     if not output:
         raise ValueError("no complete requests")
+    return samples, requests, output
+
+
+def turns(path):
+    """Only compare complete turns, grouped using the published session ledger."""
+    _, _, run, task, arm = path.stem.split("-")
+    with path.with_name("maya-resume.csv").open() as f:
+        rows = [r for r in csv.DictReader(f)
+                if (r["run"], r["task"], r["arm"]) == (run, task.upper(), arm)]
+    _, requests, output = intervals(path)
+    if [r["request"] for r in rows] != [r["request"] for r in requests]:
+        raise ValueError("unmatched power and session data")
+    by_id = {r[0]: r for r in output}
+    for turn in dict.fromkeys(r["turn"] for r in rows):
+        ids = [int(r["request"]) for r in rows if r["turn"] == turn]
+        if all(i in by_id for i in ids):
+            _, _, durations, before, after, tokens = zip(*(by_id[i] for i in ids))
+            yield turn, sum(tokens), sum(after)/sum(durations), sum(after)/sum(tokens), (sum(before)+sum(after))/3600
+
+
+def report(path):
+    samples, requests, output = intervals(path)
+    prev = float(requests[-1]["end_s"])
     ids, waits, durations, before, after, tokens = zip(*output)
     print(f"{path.stem}: requests {ids[0]}–{ids[-1]} of {len(requests)}")
     print(f"To first token: {sum(before):.1f} J, {sum(before)/sum(waits):.1f} W")

@@ -299,6 +299,32 @@ def maya_turn_rates():
                 "Maya-XS on Radeon VII · All sessions passing live checks · Colors indicate speed only", out)
 
 
+def maya_energy():
+    from pathlib import Path
+    from maya_power import turns
+
+    data = []
+    for windows in sorted(Path(DATA).glob("maya-power-*-requests.csv")):
+        path = windows.with_name(windows.name.replace("-requests.csv", ".csv"))
+        _, _, run, task, arm = path.stem.split("-")
+        for turn, tokens, watts, cost, wh in turns(path):
+            label = f"{task.upper()} {run} {arm}  ·  Turn {turn}"
+            data.append((label, tokens, watts, cost, wh, BLUE if task == "a1" else GREEN))
+    body = [text(x, 81, s, 12, weight="600") for x, s in
+            [(20, "Complete turns"), (222, "J/token after first token"), (534, "Tokens"),
+             (630, "Mean W"), (730, "Request Wh")]]
+    scale = 225 / max(d[3] for d in data)
+    for i, (label, tokens, watts, cost, wh, color) in enumerate(data):
+        y = 110 + i * 28
+        body.extend([text(20, y, label, 13),
+                     f'<rect x="222" y="{y-11}" width="{cost*scale:.1f}" height="12" rx="2" fill="{color}"/>',
+                     text(460, y, f"{cost:.3f}", 13, weight="600"),
+                     text(534, y, f"{tokens:,}", 13), text(630, y, f"{watts:.1f}", 13),
+                     text(730, y, f"{wh:.3f}", 13)])
+    return page(860, 110 + len(data)*28, "Radeon VII GPU energy by turn · DeepSeek V4.1 Flash 1214",
+                "Tokens and mean power exclude the first token of each request. Wh includes the wait for it. Tool gaps excluded.", body)
+
+
 def maya_dates():
     from maya_dates import read
     data = read()
@@ -322,6 +348,7 @@ def maya_dates():
 def charts():
     yield "maya-date-replay.svg", maya_dates()
     yield "maya-turn-rates.svg", maya_turn_rates()
+    yield "maya-energy.svg", maya_energy()
     yield "maya-jobs.svg", maya_jobs()
     yield "maya-turns.svg", maya_turns()
     yield "maya-direct.svg", maya_direct()
