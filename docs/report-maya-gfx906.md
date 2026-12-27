@@ -420,6 +420,12 @@ The second control (98 again) used the right dates and produced the table throug
 
 For each request sum generated tokens, excluding inserted close tokens. Subtract one first token per span for its rate numerator, and charge both decode times and any additional prefill to resume. Aggregate requests of at least 32 generated tokens as `sum(tokens) / sum(tokens / rate)`. The first prefill is measured separately. The wall column in the CSV is recorded once per session on its first row. The original failure of 94 remains flagged even though the numerical recount succeeded.
 
+## Turn completion
+
+![Requests per turn by final stop reason](img/maya-turns.svg)
+
+The frozen harness allows six model requests per A1 turn and ten per B1 turn. A request can contain several tool calls. When the last permitted request calls a tool, the loop ends before the model can summarize its result. This explains both unanswered turns in 98 again and the missing reply in 100 solo. The **Limit hits** column above counts only the 4,096-token cap per request. The [turn counters](data/maya-turns.csv) track the separate step limit and the final stop reason. A normal stop still requires checking the content.
+
 ## Time per verified row
 
 ![Effective milliseconds per verified row and target budgets](img/maya-budget.svg)

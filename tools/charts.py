@@ -182,7 +182,46 @@ def maya_direct():
                 "Right is faster · Separate scales · Full feed uses totals, other columns use paired medians", out)
 
 
+def maya_turns():
+    import csv
+    from maya_resume import summaries
+    turns = {}
+    counts = collections.Counter()
+    with open(os.path.join(DATA, "maya-resume.csv")) as f:
+        for q in csv.DictReader(f):
+            counts[q["run"], q["task"], q["arm"], int(q["turn"])] += 1
+    with open(os.path.join(DATA, "maya-turns.csv")) as f:
+        for q in csv.DictReader(f):
+            key = q["run"], q["task"], q["arm"], int(q["turn"])
+            steps = int(q["steps"])
+            cap = 6 if q["task"] == "A1" else 10
+            if (key in turns or not 1 <= steps <= cap or counts.pop(key) != steps
+                    or (q["finish"] == "tool_calls" and steps != cap)):
+                raise ValueError(f"invalid turn {key}")
+            turns[key] = steps, q["finish"]
+    if counts:
+        raise ValueError("unaccounted requests")
+    out = legend([("Final response", BLUE), ("Tool call at step limit", RED), ("Token limit", ORANGE)], 20, 78)
+    data = sorted(summaries(), key=lambda r: (r["task"], int(r["run"])))
+    for j in range(5):
+        out.append(text(222+132*j, 105, f"Turn {j+1}", 13, INK, "middle"))
+    for i, r in enumerate(data):
+        y = 124 + i*24
+        out.append(text(20, y+5, "{task}   {run} / {arm}".format(**r), 13))
+        for j in range(4 if r["task"] == "A1" else 5):
+            n, finish = turns.pop((r["run"], r["task"], r["arm"], j+1))
+            color = dict(stop=BLUE, tool_calls=RED, length=ORANGE)[finish]
+            x = 170 + 132*j
+            out += [f'<rect x="{x}" y="{y-7}" width="{8*n}" height="14" fill="{color}"/>',
+                    text(x+8*n+6, y+5, str(n), 13)]
+    if turns:
+        raise ValueError("extra turns")
+    return page(860, y+25, "Live tools · Requests per turn and how the turn ended",
+                "A1 allows six requests per turn and B1 ten · A final response can still contain errors", out)
+
+
 def charts():
+    yield "maya-turns.svg", maya_turns()
     yield "maya-direct.svg", maya_direct()
     yield "maya-budget.svg", maya_row_budget()
     yield "maya-grid.svg", maya_grid()
