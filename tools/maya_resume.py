@@ -59,9 +59,9 @@ def summaries(path=DATA / "maya-resume.csv"):
                    limits=sum(r["limit"] for r in rows))
 
 
-def sessions():
+def sessions(directory=DATA):
     """Join task checks to the exact session that produced the counters."""
-    with (DATA / "maya-outcomes.tsv").open() as f:
+    with (directory / "maya-outcomes.tsv").open() as f:
         checks = {}
         for run, task, arm, status, desc in csv.reader(f, delimiter="\t"):
             if run.startswith("#"):
@@ -70,7 +70,7 @@ def sessions():
             if key in checks or status not in {"pass", "fail", "recount"}:
                 raise ValueError(f"duplicate or invalid outcome for {key}")
             checks[key] = status, desc
-    for r in summaries():
+    for r in summaries(directory / "maya-resume.csv"):
         key = r["run"], r["task"], r["arm"]
         status, desc = checks.pop(key)
         yield dict(r, status=status, desc=desc)

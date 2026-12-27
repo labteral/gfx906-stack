@@ -654,6 +654,18 @@ On a single HIP GPU, prime the scratch buffers for each trunk layer at widths 2�
 
 **118 A1 result · rejected.** Both format markers and the 100-launch marker appeared. Decode reached 21.226 tok/s across 4,938 tokens. All four turn rates exceeded 20 tok/s, but the year was wrong and the second turn ended on a tool call. The tool produced a correct table without a final answer to the user. Median TTFT was 5.41 s and task time 451.0 s. The shorter output prevents a like-for-like comparison and this run does not establish that graph replay caused the failures.
 
+### Portable Maya 1.2.35 build 1
+
+Built from [public sources](../engines/maya/README.md) with the 105 patch only. Archive SHA-256 `9ea85636260bb5d303a110d5dc49092a2eabddf8356b8b31653a6518cf745c6b`, executable `fce4497590f995205c528b9dcab2d28077f4ef6f29d05ac84b553f31750fbfbd`. The extracted binary started in ROCm 10.1 and passed both expert lane checks. This is a separate build from the experimental series above. Its results are excluded from those session counts.
+
+**121 · live tools.** Use the 105 settings plus `DS4_LT=0`. The first smoke test stopped after warmup because the public source lacks the lab build's extra decode counters. The corrected harness checks each standard engine prompt and generation record against the client including continuations. No per-layer times are inferred. Run `python3 tools/maya_public.py` on [the numeric records](data/maya-public/). Session decode uses requests of at least 32 generated tokens. Turn rates include all requests. TTFT is the median, time excludes startup and GPU energy covers first request to last response including gaps.
+
+| Task | Checks | tok/s | Turn tok/s | TTFT s | Task s | Tools | GPU Wh |
+|---|---|---:|---|---:|---:|---:|---:|
+| A1 solo | Wrong year, no turn 2 answer | 20.489 | 21.02, 19.85, 19.33, 21.45 | 4.69 | 604.5 | 22 | 24.49 |
+
+The A1 script produced the correct table and warned about the invalid row. Turn 2 ended on a tool call. The action list also used the wrong year. This build has not met the quality target.
+
 ### PCIe and VRAM checks
 
 Run `python3 host/gfx906-aperture.py` from the repository root on the host and again in the guest. The [read-only probe](../host/gfx906-aperture.py) decodes the [Linux PCI resource size mask](https://docs.kernel.org/admin-guide/abi-testing.html) in MiB. On this Radeon VII during A1 trial 115 both links reported 8 GT/s ×16, their advertised maximum.

@@ -58,6 +58,8 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 **Two consecutive A1 passes at 20.118 and 20.169 tok/s.** With fixed CPU/GPU planning costs the agent returned identical visible responses, called the same tools with the same arguments and saved four identical files. Both sessions used the same fixture. Turn 3 was below 19 tok/s both times. [Repetition and GPU energy](docs/report-maya-gfx906.md#fixed-planner-test).
 
+**[Portable Maya package](docs/report-maya-gfx906.md#portable-maya-1235-build-1)** ran on the card. The first A1 trial failed the date and final-answer checks. The measured laboratory builds below are separate.
+
 **[Pinned HIP fetch](docs/report-maya-gfx906.md#expert-scheduling-and-hip-fetch-trials)** passed A1 once at 20.51 tok/s. The first 11 matching requests reached 20.45 against 20.13–20.19 tok/s. The full task took 636 s with longer output. Turn 3 remained below 20.
 
 **[HIP timing by stage](docs/report-maya-gfx906.md#sampled-hip-stage-timing)** places 55.5% of sampled A1 decode time and 55.0% of B1 in expert transfer and host handoff. CPU work overlaps this interval. The final CPU wait accounted for 2.8% in A1 and 2.6% in B1.
