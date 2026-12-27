@@ -58,7 +58,9 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 **Two consecutive A1 passes at 20.118 and 20.169 tok/s.** With fixed CPU/GPU planning costs the agent returned identical visible responses, called the same tools with the same arguments and saved four identical files. Both sessions used the same fixture. Turn 3 was below 19 tok/s both times. [Repetition and GPU energy](docs/report-maya-gfx906.md#fixed-planner-test).
 
-In this series, 4 of 15 timed general agent sessions and 1 of 5 timed coding sessions passed all checks at that speed with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry has no session rate.
+**B1 coding with fixed planning costs** passed all five turns and 15 tests at 21.471 tok/s. The task took 680.0 s excluding startup. The [GPU sensor](docs/report-maya-gfx906.md#gpu-energy) recorded 27.00 Wh over the task.
+
+In this series, 4 of 15 timed general agent sessions and 2 of 6 timed coding sessions passed all checks at ≥20 tok/s with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry has no session rate.
 
 The general agent reads meeting notes, fixes a revenue script, updates client settings and writes a Spanish report. The coding agent edits a Python project and runs tests. Both use synthetic workspaces and real tools. The fastest verified general agent run generated 21.12 tok/s and delivered 14.93 measured tokens per second including input processing and tools. **25–30 tok/s remains a target.**
 
