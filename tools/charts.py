@@ -4,10 +4,11 @@
     tools/charts.py           write the charts
     tools/charts.py --check   fail if a chart on disk does not match the data (run by tools/check.sh)
 
-To record a new milestone, add a line to docs/data/milestones.tsv and run this script. All points of one chart
+To record a new milestone, add a line to docs/data/milestones.tsv and run this script. All points of one series
 must share the card, the model, the quantization and the benchmark protocol.
 """
 import collections
+import csv
 import os
 import statistics
 import sys
@@ -329,10 +330,56 @@ def charts():
         "Milestones: decode on Qwen4-35B-A3B UD-IQ4_XS",
         "Radeon Pro VII, bench mode with MTP, tokens per second; output identical at every step; the axis starts at 70",
         list(ms["qwen4-decode"]), [("decode", RED, series("qwen4-decode", "decode"))], ymin=70)
-    yield "milestones-deepseek-decode.svg", steps(
-        "Milestones: decode on DeepSeek-V4.1-Flash-1214 (Mix-128G)",
-        "Radeon VII + Xeon E5-2697 v4, tokens per second; the last step is the reliable figure (6 runs), the two before could stall",
-        list(ms["deepseek-decode"]), [("decode", GREEN, series("deepseek-decode", "decode"))])
+    yield "milestones-deepseek-decode.svg", deepseek_progress(
+        list(ms["deepseek-decode"]), series("deepseek-decode", "decode"))
+
+
+def deepseek_progress(labels, rates):
+    from maya_resume import sessions
+    out = [text(22, 87, "Strata  /  Mix-128G", 15, GREEN, weight="600"),
+           text(210, 87, "Fixed text · Median decode by batch · 22–24 Dec", 13, MUTED)]
+    for tick in (10, 15, 20):
+        y = 225 - (tick - 10) * 11
+        out += [text(38, y + 4, str(tick), 11, MUTED, "end"),
+                f'<path d="M48 {y}H854" stroke="{GRID}"/>']
+    points = [(101 + i * 690 / (len(rates) - 1), 225 - (v - 10) * 11)
+              for i, v in enumerate(rates)]
+    path = " ".join(f"{x},{y}" for x, y in points[:4])
+    out.append(f'<polyline points="{path}" stroke="{GREEN}" stroke-width="2" fill="none"/>')
+    for (x, y), (label, date), rate in zip(points, labels, rates):
+        out += [f'<circle cx="{x}" cy="{y}" r="5" fill="{GREEN}"/>',
+                text(x, y - 13, f"{rate:.2f}", 14, GREEN, "middle", "600"),
+                text(x, 247, label, 12, INK, "middle"),
+                text(x, 265, date[-2:] + " Dec", 11, MUTED, "middle")]
+    out += [text(22, 293, "The 22 Dec builds could stall. Zero queue evictions with ROCm flags (6 runs) and patch 0008 (3 separate runs).", 13),
+            f'<path d="M22 315H858" stroke="{GRID}"/>',
+            text(22, 346, "Maya  /  Maya-XS + DSpark", 15, BLUE, weight="600"),
+            text(280, 346, "Live tools · Best session passing live checks · 27 Dec", 13, MUTED),
+            text(712, 382, "Passes ≥20 / timed", 13, weight="600")]
+    data = list(sessions())
+    x = lambda rate: 146 + rate * 18
+    out.append(f'<rect x="{x(25)}" y="397" width="90" height="112" fill="#eaf3ff"/>')
+    for tick in (0, 5, 10, 15, 20, 25, 30):
+        out += [text(x(tick), 382, str(tick), 12, MUTED, "middle"),
+                f'<path d="M{x(tick)} 397V509" stroke="{BLUE if tick == 20 else GRID}" stroke-dasharray="4 3"/>']
+    for task, name, y in [("A1", "Agent", 425), ("B1", "Coding", 481)]:
+        group = [r for r in data if r["task"] == task]
+        good = [r["rate"] for r in group if r["status"] == "pass"]
+        best = max(good)
+        with open(os.path.join(DATA, f"maya-{task.lower()}.csv")) as f:
+            spans = [(int(r["output"]), float(r["decode_tps"])) for r in csv.DictReader(f)
+                     if int(r["output"]) >= 32]
+        initial = sum(n for n, v in spans) / sum(n / v for n, v in spans)
+        out += [text(22, y + 5, f"{task}  {name}", 14, weight="600"),
+                f'<rect x="146" y="{y - 7}" width="{best * 18}" height="14" rx="3" fill="{BLUE}"/>',
+                text(x(best) + 10, y + 5, f"{best:.2f}", 14, BLUE, weight="600"),
+                text(775, y + 5, f"{sum(v >= 20 for v in good)} / {len(group)}", 15, INK, "middle", "600"),
+                text(146, y + 23, f"25 Dec reference  {initial:.2f} tok/s", 12, MUTED)]
+    out += [text(641, 451, "Target", 12, BLUE, "middle"), text(641, 469, "25–30", 13, BLUE, "middle", "600"),
+            text(22, 538, "The 25 Dec references use client timing. Tool paths and settings vary. Offline reviews are excluded from passes.", 13),
+            text(22, 561, "Neither task has sustained 20 tok/s with consistent quality across repeats.", 13, weight="600")]
+    return page(880, 582, "DeepSeek V4.1 Flash 1214  ·  Decode on Radeon VII + Xeon E5-2697 v4",
+                "Tokens per second · Two different quantizations and workloads · Compare within each panel only", out)
 
 
 def main():

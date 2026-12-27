@@ -4,6 +4,8 @@ date: "2026-12-22"
 lang: en
 ---
 
+> [DeepSeek progress through 27 Dec](img/milestones-deepseek-decode.svg) · [Strata stability tests](report-dsv41-cpu-lane.md) · [Maya agent and coding results](report-maya-gfx906.md#live-tools-and-resumed-generation). The Mix-128G measurements here use a different protocol from Maya-XS with live tools.
+
 # Decode before and after, one session
 
 One Radeon VII (gfx906, 16 GB HBM2) in a Proxmox VM, Xeon E5-2697 v4 (15 cores for the VM), PCIe 3.0. All runs on 2026-12-22 in one session, three interleaved repetitions per arm (A B C, A B C, A B C); cells are the median with the range in parentheses, in tokens per second.
@@ -88,3 +90,15 @@ Radeon VII, 2026-12-22, `--experts 6 --dspark none --cpu-threads 15`, interleave
 | Prompt, 30K tokens | 2 | 178.3 (172.7-183.9) | 256.7 (251.3-262.1) | 245.9 (240.9-251.0) |
 
 The prompt runs generate only 16 tokens, so their decode figures (in the raw data) are not a decode measurement. Generated text differs between runs of the same binary. Raw data: `docs/data/dsv41-1214-table-2026-12-22.tsv`.
+
+## Later DeepSeek measurements
+
+| Date | Experiment | Result in tok/s | Evidence |
+|---|---|---|---|
+| 22 Dec | Strata, same 256 forced tokens | 12.34 engine port → 15.66 AVX2 → 17.56 adaptive copies, stalls observed later | [CPU rows](data/dsv41-1214-cpu-lane-2026-12-22.tsv) |
+| 24 Dec | Strata, fixed text with eviction fix | 17.2 with process flags (6 runs), 17.46 built in (3 runs) | [Separate batches](data/dsv41-1214-evictions-2026-12-24.tsv) |
+| 24 Dec | Strata, questions after 2K prompt | 13.2 → 15.6 after capping prompt influence | [Cache tests](data/dsv41-1214-sessions-2026-12-24.tsv) |
+| 25 Dec | Maya-XS + DSpark, first completed sessions | A1 18.13, B1 19.88 | [A1](data/maya-a1.csv) · [B1](data/maya-b1.csv) |
+| 27 Dec | Maya-XS + DSpark, best sessions passing live checks | A1 21.12, B1 21.60 | [Timing](data/maya-resume.csv) · [Checks](data/maya-outcomes.tsv) |
+
+The 25 Dec client timings and 27 Dec engine timings cover different tool paths. In the later series only 2 of 13 A1 and 1 of 5 B1 sessions passed live checks at ≥20 tok/s. The 25–30 tok/s target remains open.

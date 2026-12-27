@@ -4,6 +4,8 @@ date: "2026-12-22"
 lang: en
 ---
 
+> [DeepSeek progress through 27 Dec](img/milestones-deepseek-decode.svg) · [Maya agent and coding results](report-maya-gfx906.md#live-tools-and-resumed-generation). The Mix-128G measurements here use a different protocol from Maya-XS with live tools.
+
 > In this repository `patches/0001` to `0005` are `engines/strata-dsv41/dsv41-efa9d6dbe-0003` to `-0007`. The run tables are in `docs/data/dsv41-1214-cpu-lane-2026-12-22.tsv`; other paths are local to the run.
 
 > **Update (2026-12-24).** The speeds below are right when the engine does not stall; the next night it did. Cause: the kernel compacts memory and moves host pages mapped by the GPU, and the amdgpu driver evicts and restores the GPU queues. The driver counts it in `/sys/class/kfd/kfd/proc/<pid>/stats_*/evicted_ms`. `HSA_USERPTR_FOR_PAGED_MEM=0` removes most of it and `HSA_USE_SVM=0` the rest. The engine without the copies is evicted too, but rarely during decode.

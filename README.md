@@ -20,7 +20,7 @@ One card, one user unless stated. "Image" is the community Strata image (engine 
 
 ### Milestones
 
-Each chart keeps the card, model, quantization and protocol fixed, so every step is the effect of the patches named under it.
+Compare runs with the same model, quantization and workload. The DeepSeek chart separates fixed-text Strata batches from Maya sessions with live tools. Only controlled pairs isolate a change.
 
 ![Prompt speed milestones on Qwen3.8-Flash-Next Q2_0](docs/img/milestones-flash-prompt.svg)
 
@@ -43,14 +43,16 @@ Each chart keeps the card, model, quantization and protocol fixed, so every step
 | 2026-12-22 | Faster CPU experts (dsv41-0003 to -0007) | DeepSeek decode 12.3 -> 17.6 tok/s at best, identical output, with occasional stalls |
 | 2026-12-23 | 64-token verify windows (0046-0050) | 20 file edits on Qwen4 IQ2_S 222 -> 440 tok/s, 19 of 20 identical; new text unchanged |
 | 2026-12-24 | Better choice of window size (0051) | Short edits on Qwen4 UD-IQ4_XS +8 to +30 %, same text |
+| 2026-12-24 | Strata, GPU queue evictions (dsv41-0008) | Zero evictions with ROCm flags (6 runs, 17.2 tok/s) and with the flags built in (3 runs, 17.46 tok/s) |
+| 2026-12-24 | Expert cache no longer pinned by a prompt (dsv41-0009) | DeepSeek questions after a 2K prompt 13.2 -> 15.6 tok/s |
 | 2026-12-25 | Prompt kernels (0052-0061) | Qwen4 IQ2_S prompts 1710 -> 2576 tok/s at 4K, 1848 -> 2604 at 16K; UD-IQ4_XS 1681 -> 2365 and 1719 -> 2522 |
 | 2026-12-25 | One launch per stage for all conversations (0062-0063) | 16 users on Qwen4 IQ2_S 194 -> 322 tok/s in total, worst first token 6.8 -> 3.9 s |
 | 2026-12-25 | Kernels for narrow windows (0065-0066) | New text in one conversation on Qwen4 IQ2_S 127 -> 145 tok/s |
 | 2026-12-25 | Prompts of several agents read together (0067, option) | 16 agents on Qwen4 IQ2_S 156 -> 254 tok/s in total, worst wait 16.4 -> 6.1 s |
-| 2026-12-24 | Expert cache no longer pinned by a prompt (dsv41-0009) | DeepSeek questions after a 2K prompt 13.2 -> 15.6 tok/s |
-| 2026-12-24 | GPU queue evictions stopped (dsv41-0008) | DeepSeek decode a steady 17.2 tok/s (17.1-17.4); slowest token 2.7 s -> 0.1 s |
+| 2026-12-25 | Maya-XS + DSpark, first completed tool sessions | A1 agent 18.13 tok/s, B1 coding 19.88 tok/s (client timing) |
+| 2026-12-27 | Maya-XS + DSpark, best sessions passing live checks | A1 21.12 tok/s, B1 21.60 tok/s (engine timing). Repeatability remains open. |
 
-The charts are drawn by `tools/charts.py` from `docs/data/`; a new milestone is a new line in `docs/data/milestones.tsv`, and the CI fails if a chart does not match its data. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
+`tools/charts.py` reads [milestones](docs/data/milestones.tsv), [client timings](docs/data/maya-a1.csv), [coding timings](docs/data/maya-b1.csv), [engine counters](docs/data/maya-resume.csv) and [task outcomes](docs/data/maya-outcomes.tsv). CI checks the generated images. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
 
 ### DeepSeek V4.1 Flash 1214 with live tools · 2026-12-27
 
@@ -61,6 +63,13 @@ The general agent reads meeting notes, fixes a revenue script, updates client se
 ![How often the agent and coding tasks passed, with speeds for verified sessions](docs/img/maya-live.svg)
 
 [Results by configuration and all failed attempts](docs/report-maya-gfx906.md#live-tools-and-resumed-generation) · [Request counters](docs/data/maya-resume.csv)
+
+| Best live pass | Decode tok/s | Requests ≥20 | Median TTFT | Task time | Measured tokens / wall second |
+|---|---:|---:|---:|---:|---:|
+| A1 agent · 100 base | 21.12 | 13/17 | 4.34 s | 774.6 s | 14.93 |
+| B1 coding · 95 repeat | 21.60 | 14/23 | 3.10 s | 928.8 s | 14.67 |
+
+Decode counts requests with at least 32 generated tokens. Task time includes prefill and tools, excluding startup. Different tool paths and the change from client to engine timing prevent a direct percentage comparison with 25 Dec.
 
 ### Decode with and without this work (Radeon VII, one session)
 
@@ -280,7 +289,7 @@ The newest DeepSeek V4.1 Flash checkpoint (December 14), in a mixed 1- to 2-bit 
 | Prompt, 30K tokens | 2 | 178.3 (172.7-183.9) | 256.7 (251.3-262.1) | 245.9 (240.9-251.0) |
 
 - llama.cpp HIP on the same model and card with `--cpu-moe` (its own server harness, an earlier session): 6.4 tok/s decode, 146 tok/s for a 4K prompt.
-- Decode is limited by the CPU (about 52 ms per token there against 6 ms on the GPU), so neither the GPU patch nor the overdrive point changes it: the three arms differ by less than their spread.
+- In the initial Strata experiment, decode was limited by the CPU (about 52 ms per token there against 6 ms on the GPU), so neither the GPU patch nor the overdrive point changes it: the three arms differ by less than their spread.
 
 **Faster CPU experts (patches dsv41-0003 to -0007).** New AVX2 kernels and a lossless recoding of the hottest experts in spare RAM. Same 256 forced tokens in every run, stock clocks, medians of three; the last column is free greedy decode of three prompts outside the routing profile, two runs each:
 
@@ -303,14 +312,16 @@ HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0
 | + `HSA_USERPTR_FOR_PAGED_MEM=0` | 16.8 (16.4-17.2) | 80-181 ms | 1.9-9.6 s |
 | + `HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0` | **17.2 (17.1-17.4)** | 75-98 ms | 0.0-0.0 s |
 
-**17.2 tok/s** is the stable figure for this one benchmark text in a fresh process. Ordinary questions give 15.0-15.8. After a long prompt they fell to 13.0-13.3, because the VRAM expert cache stayed fitted to that prompt; patch 0009 brings them back to 15.2-16.1 (an answer about a 4K document itself loses about 4 %). Project Maya is still slightly faster on the same file: 16.5 tok/s. Patch 0008 sets both variables inside the engine; the engine built with it gave 17.5 tok/s in three of three runs (12.3, 12.4 and 10.8 without patches 0003-0008 in the same batch) and no eviction. After a 30K-token prompt decode is 13.8 tok/s instead of 9.3 (three pairs), and the prompt runs at the same speed (235 tok/s). Runs on a quiet host, stock clocks; data: `docs/data/dsv41-1214-evictions-2026-12-24.tsv`.
+Patch 0008 applies both flags before ROCm starts. A [separate batch](docs/data/dsv41-1214-evictions-2026-12-24.tsv) gave **17.46 tok/s** (17.45–17.52, three runs, zero evictions). The two batches test the same fix. After a 30K prompt, three pairs gave 9.3 tok/s without patches 0003–0008 and 13.8 with them.
 
-The generated tokens are identical and perplexity is unchanged. The copies use the spare RAM (about 44 GB here) and give it back when a prompt needs it. These speeds were measured before the final fix to that memory handling, which was then tested for memory and quality, not for decode speed. After a 30K prompt, decode went from 8.4 to 13.5 tok/s in a single pair of runs. Details: `docs/report-dsv41-cpu-lane.md`.
+Patch 0009 limits how long the prompt dominates the GPU expert cache. [Questions after 2K tokens](docs/data/dsv41-1214-sessions-2026-12-24.tsv) improved from 13.2 to 15.6 tok/s. Answers about a 4K document lost about 4%. Fresh questions measured 15.0–15.8.
+
+The [CPU experiments](docs/report-dsv41-cpu-lane.md) found identical tokens and unchanged perplexity for the tested AVX2 and recoding changes. The copies used about 44 GB of spare RAM here. The quality checks apply to these Strata experiments only.
 
 - The int8 prompt sets add 35 % at 4K and 44 % at 30K. Overdrive shows no gain at 30K, and the 4K runs are too scattered to quote one.
 - Quality of the int8 path: perplexity 9.75 against 9.81, top-1 agreement inside the FP32 path's own run-to-run noise.
 
-Another engine, Project Maya, runs this checkpoint on gfx906 without patches. With its Maya-XS quantization and the DSpark drafter it decodes at 13.3 tok/s as shipped and 19.8-20.9 with switches it leaves off on AMD, 62-65 % of the published run of the same benchmark on an RTX 5070 (32.0; our runs use another file's Engram tables). Switches and details: `docs/report-maya-gfx906.md`.
+Another engine, Project Maya, runs this checkpoint on gfx906 without patches. With its Maya-XS quantization and the DSpark drafter its short benchmark decodes at 13.3 tok/s as shipped and 19.8-20.9 with switches it leaves off on AMD, 62-65 % of the published run of the same benchmark on an RTX 5070 (32.0; our runs use another file's Engram tables). See [benchmark settings](docs/report-maya-gfx906.md) and [live agent checks](docs/report-maya-gfx906.md#live-tools-and-resumed-generation).
 
 Raw data: `docs/data/dsv41-1214-table-2026-12-22.tsv`; analysis: `docs/report-dsv41-gfx906.md`.
 

@@ -6,6 +6,14 @@ lang: en
 
 # Summary
 
+**27 Dec · One user with live tools.** Best verified decode was **21.12 tok/s for A1** and **21.60 for B1**. Only 2 of 13 A1 and 1 of 5 B1 sessions passed live checks at ≥20 tok/s in the later series. Two more B1 results needed offline review. Sustained 25–30 tok/s remains open.
+
+[Progress chart](img/milestones-deepseek-decode.svg) · [Settings and outcomes](#which-configurations-passed) · [Date errors](#why-did-the-year-change) · [TTFT and task time](#session-log) · [Time per verified row](#time-per-verified-row)
+
+The [fixed-input experiment](#fixed-inputs-faster-rows-different-predictions) measured 9.41% higher row throughput with mapped reads and changed expert placement. Predictions also changed. This does not establish a speedup at equal agent quality.
+
+## Short benchmark · 25 Dec
+
 [Project Maya](https://github.com/mw00/project-maya) v1.2.35 builds for gfx906 without a patch, and its DeepSeek engine passes the parity tests that run on AMD (one is skipped there). With the Maya-XS model and its DSpark drafter it decodes at 13 tok/s as shipped and about 20 tok/s with five switches that are off by default on AMD.
 
 Radeon VII, stock clocks, Xeon E5-2697 v4 (15 cores, AVX2), 157 GB DDR4-2400 in 4 channels, PCIe 3.0. `maya.sh --bench` with `--max-context 131072 --tp 1 --threads on --dspark on`, the settings of the published RTX 5070 run ([pull request 1812](https://github.com/mw00/project-maya/pull/1812)):
@@ -61,7 +69,7 @@ Giving the drafter less VRAM leaves room for more experts of the main model and 
 
 # Live general agent: first XS baseline, below 20 tok/s
 
-On 2026-12-25 XS completed A1, a synthetic four-turn agent workload with real sandbox tools, a fixture for the documentation page, medium reasoning and a simulated history rebuild on turn 4. No private conversations were used. This is a separate workload from B1, not a production app measurement. [Requests](data/maya-a1.csv) and [verification counters](data/maya-a1-counters.csv) cover one seed only.
+On 2026-12-25 XS completed A1, a synthetic four-turn agent workload with real sandbox tools, a fixture for the documentation page, medium reasoning and a simulated history rebuild on turn 4. No private conversations were used. This is a separate workload from B1, not a production app measurement. [Requests](data/maya-a1.csv) and [verification counters](data/maya-a1-counters.csv) cover one fixture seed only.
 
 | User turn | Output | Decode tok/s | First-token waits (s) | Request time (s) |
 |---|---:|---:|---:|---:|
@@ -560,7 +568,7 @@ Run `python3 tools/maya_budget.py docs/data/maya-b1.csv docs/data/maya-b1-counte
 
 The fast second turn masks three slower turns. Request 8 generated 2609 tokens with 2776 verified rows at 36.32 ms/row. Request 16 needed 5026 rows for 4096 tokens at 46.19 ms/row. It rejected 779 DSpark drafts and 152 lookup drafts. Even eliminating the extra rows at fixed average cost would give only about 21.65 tok/s on that request. This is a hypothetical limit at fixed cost, not a projected speedup: shorter windows can raise cost per row.
 
-Next isolated test: compare `DS4_DRAFT_COST=1` with the existing mixed CPU/GPU default on identical recorded requests, with a control on each side. Check verified rows **and** row cost, then repeat live with tests. Do not trade away the lookup gains on request 8 (1397/1483 accepted) or count a replay as live quality evidence.
+Proposed B1 follow-up: compare `DS4_DRAFT_COST=1` with the existing mixed CPU/GPU default on identical recorded requests, with a control on each side. Check verified rows **and** row cost, then repeat live with tests. Do not trade away the lookup gains on request 8 (1397/1483 accepted) or count a replay as live quality evidence.
 
 ## First attempt: unresolved failure
 

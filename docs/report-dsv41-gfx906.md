@@ -4,6 +4,8 @@ date: "2026-12-21"
 lang: en
 ---
 
+> [DeepSeek progress through 27 Dec](img/milestones-deepseek-decode.svg) · [Strata stability tests](report-dsv41-cpu-lane.md) · [Maya agent and coding results](report-maya-gfx906.md#live-tools-and-resumed-generation). The Mix-128G measurements here use a different protocol from Maya-XS with live tools.
+
 # Setup
 
 - Radeon VII (gfx906, 16 GB HBM2, PCIe 3.0 x16), the test VM: 15 Broadwell cores / 30 threads (AVX2), 157 GiB RAM.
