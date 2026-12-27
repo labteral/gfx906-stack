@@ -656,7 +656,7 @@ On a single HIP GPU, prime the scratch buffers for each trunk layer at widths 2â
 
 ### Portable Maya 1.2.35 build 1
 
-Built from [public sources](../engines/maya/README.md) with the 105 patch only. Archive SHA-256 `9ea85636260bb5d303a110d5dc49092a2eabddf8356b8b31653a6518cf745c6b`, executable `fce4497590f995205c528b9dcab2d28077f4ef6f29d05ac84b553f31750fbfbd`. The extracted binary started in ROCm 10.1 and passed both expert lane checks. This is a separate build from the experimental series above. Its results are excluded from those session counts.
+[Experimental download and checksums](https://github.com/labteral/gfx906-stack/releases/tag/maya-v1.2.35-gfx906.1). Built from [public sources](../engines/maya/README.md) with the 105 patch only. Archive SHA-256 `9ea85636260bb5d303a110d5dc49092a2eabddf8356b8b31653a6518cf745c6b`, executable `fce4497590f995205c528b9dcab2d28077f4ef6f29d05ac84b553f31750fbfbd`. The extracted binary started in ROCm 10.1 and passed both expert lane checks. This is a separate build from the experimental series above. Its results are excluded from those session counts.
 
 **121 Â· live tools.** Use the 105 settings plus `DS4_LT=0`. The first smoke test stopped after warmup because the public source lacks the lab build's extra decode counters. The corrected harness checks each standard engine prompt and generation record against the client including continuations. No per-layer times are inferred. Run `python3 tools/maya_public.py` on [the numeric records](data/maya-public/). Session decode uses requests of at least 32 generated tokens. Turn rates include all requests. TTFT is the median, time excludes startup and GPU energy covers first request to last response including gaps.
 

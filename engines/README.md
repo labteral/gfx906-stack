@@ -6,7 +6,7 @@ Inference engines tuned for the gfx906 family (Radeon VII, Radeon Pro VII, Insti
 |---|---|---|---|
 | `strata/` | Qwen4-35B-A3B (`q4_lite` build) and Qwen3.8-Flash-Next (default build) | Strata v0.2.31 + 67 patches | 0001-0045 |
 | `strata-dsv41/` | DeepSeek-V4.1-Flash | the engine Strata removed + 9 patches | 0001-0007 |
-| [`maya/`](maya/README.md) | DeepSeek V4.1 Flash 1214, Maya-XS | Maya 1.2.35 at 51748ca + fixed planner 105 | candidate build recipe |
+| [`maya/`](maya/README.md) | DeepSeek V4.1 Flash 1214, Maya-XS | Maya 1.2.35 at 51748ca + fixed planner 105 | [Experimental 1.2.35 gfx906.1](https://github.com/labteral/gfx906-stack/releases/tag/maya-v1.2.35-gfx906.1), A1 failed |
 | `llama.cpp/` | any GGUF | llama.cpp + 4 patches | no, build it with `llama.cpp/README.md` |
 
 ## Prebuilt engines
