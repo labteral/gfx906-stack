@@ -620,6 +620,17 @@ Apply [105](../tools/maya-plan105.patch) to Maya 51748ca and then **one** of the
 
 For each trial verify both format markers in the engine log, tool calls and artifacts, then compare generation, time to first token, elapsed task time and GPU energy. A passing build alone supplies no performance evidence.
 
+### PCIe and VRAM checks
+
+Run `python3 host/gfx906-aperture.py` from the repository root on the host and again in the guest. The [read-only probe](../host/gfx906-aperture.py) decodes the [Linux PCI resource size mask](https://docs.kernel.org/admin-guide/abi-testing.html) in MiB. On this Radeon VII during A1 trial 115 both links reported 8 GT/s ×16, their advertised maximum.
+
+| View | Driver | BAR0 | Advertised BAR0 sizes in MiB |
+|---|---|---:|---|
+| Physical host | vfio-pci | 256 MiB | 256, 512, 1024, 2048, 4096, 8192, 16384 |
+| Guest | amdgpu | 256 MiB | 256 |
+
+The guest reported 16,368 MiB of VRAM, 16,309.9 MiB in use and a 256 MiB CPU-visible window. Graphics RAS reported zero corrected and zero uncorrected errors at that instant. Increasing the aperture could change CPU access to VRAM. It does not add GPU memory or widen the link. The sampled fetch kernel reads pinned host RAM in the opposite direction. No resize was attempted. A larger aperture requires separate host resource and guest compatibility checks with the device offline.
+
 ### GPU energy
 
 Read the Radeon VII PPT sensor (`hwmon/power1_input`, microwatts) about five times per second. Match timestamps to client request start, first streamed token and response end. Integrate with trapezoids and linear interpolation at boundaries. Discard incomplete requests. Reject sampling gaps longer than 0.5 s. These GPU estimates exclude host CPU and RAM, power supply losses and other server components. The 250 W board rating is not a measured average.
