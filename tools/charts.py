@@ -220,7 +220,33 @@ def maya_turns():
                 "A1 allows six requests per turn and B1 ten · A final response can still contain errors", out)
 
 
+def maya_jobs():
+    import csv
+    with open(os.path.join(DATA, "maya-jobs.csv"), newline="") as src:
+        data = [r for r in csv.DictReader(src) if r["width"] == "0"]
+    metrics = [("aggregate_pct", "Full feed", BLUE), ("cpu_median_pct", "CPU", GREEN),
+               ("control_first_pct", "Control first", ORANGE), ("control_last_pct", "Control last", RED)]
+    out = []
+    peak = max(abs(float(r[k])) for r in data for k, _, _ in metrics)
+    for j, (field, label, color) in enumerate(metrics):
+        x = 186 + j*188
+        out += [text(x, 82, label, 13, color, "middle", "600"),
+                f'<path d="M{x},94v131" stroke="{GRID}"/>']
+        for i, row in enumerate(data):
+            y = 110 + 32*i
+            if j == 0:
+                out.append(text(20, y+4, row["job_rows"] + " rows", 13))
+            value = float(row[field])
+            span = 72*value/peak
+            out += [f'<rect x="{x + min(0, span):.2f}" y="{y-7}" width="{abs(span):.2f}" height="14" fill="{color}"/>',
+                    text(x + (-5 if span >= 0 else 5), y+4, f"{value:+.3f}%", 12,
+                         INK, "end" if span >= 0 else "start")]
+    return page(860, 240, "CPU scheduling · Speed change against 64 rows per job",
+                "Right is faster · 666 paired feeds per row · Full feed uses totals, other columns use paired medians", out)
+
+
 def charts():
+    yield "maya-jobs.svg", maya_jobs()
     yield "maya-turns.svg", maya_turns()
     yield "maya-direct.svg", maya_direct()
     yield "maya-budget.svg", maya_row_budget()

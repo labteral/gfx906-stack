@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 240" width="860" height="240" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>CPU scheduling · Speed change against 64 rows per job</title>
+<rect x="0.5" y="0.5" width="859" height="239" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">CPU scheduling · Speed change against 64 rows per job</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Right is faster · 666 paired feeds per row · Full feed uses totals, other columns use paired medians</text>
+<text x="186.0" y="82.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">Full feed</text>
+<path d="M186,94v131" stroke="#d8dee4"/>
+<text x="20.0" y="114.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">16 rows</text>
+<rect x="135.68" y="103" width="50.32" height="14" fill="#0969da"/>
+<text x="191.0" y="114.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-1.759%</text>
+<text x="20.0" y="146.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">24 rows</text>
+<rect x="170.44" y="135" width="15.56" height="14" fill="#0969da"/>
+<text x="191.0" y="146.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-0.544%</text>
+<text x="20.0" y="178.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">32 rows</text>
+<rect x="186.00" y="167" width="4.26" height="14" fill="#0969da"/>
+<text x="181.0" y="178.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.149%</text>
+<text x="20.0" y="210.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">48 rows</text>
+<rect x="186.00" y="199" width="3.86" height="14" fill="#0969da"/>
+<text x="181.0" y="210.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.135%</text>
+<text x="374.0" y="82.0" font-size="13" fill="#1a7f37" text-anchor="middle" font-weight="600">CPU</text>
+<path d="M374,94v131" stroke="#d8dee4"/>
+<rect x="318.51" y="103" width="55.49" height="14" fill="#1a7f37"/>
+<text x="379.0" y="114.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-1.940%</text>
+<rect x="357.90" y="135" width="16.10" height="14" fill="#1a7f37"/>
+<text x="379.0" y="146.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-0.563%</text>
+<rect x="374.00" y="167" width="2.89" height="14" fill="#1a7f37"/>
+<text x="369.0" y="178.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.101%</text>
+<rect x="374.00" y="199" width="10.61" height="14" fill="#1a7f37"/>
+<text x="369.0" y="210.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.371%</text>
+<text x="562.0" y="82.0" font-size="13" fill="#f0883e" text-anchor="middle" font-weight="600">Control first</text>
+<path d="M562,94v131" stroke="#d8dee4"/>
+<rect x="490.00" y="103" width="72.00" height="14" fill="#f0883e"/>
+<text x="567.0" y="114.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-2.517%</text>
+<rect x="524.38" y="135" width="37.62" height="14" fill="#f0883e"/>
+<text x="567.0" y="146.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-1.315%</text>
+<rect x="540.37" y="167" width="21.63" height="14" fill="#f0883e"/>
+<text x="567.0" y="178.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-0.756%</text>
+<rect x="545.90" y="199" width="16.10" height="14" fill="#f0883e"/>
+<text x="567.0" y="210.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-0.563%</text>
+<text x="750.0" y="82.0" font-size="13" fill="#cf222e" text-anchor="middle" font-weight="600">Control last</text>
+<path d="M750,94v131" stroke="#d8dee4"/>
+<rect x="728.17" y="103" width="21.83" height="14" fill="#cf222e"/>
+<text x="755.0" y="114.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-0.763%</text>
+<rect x="750.00" y="135" width="13.70" height="14" fill="#cf222e"/>
+<text x="745.0" y="146.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.479%</text>
+<rect x="750.00" y="167" width="27.69" height="14" fill="#cf222e"/>
+<text x="745.0" y="178.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.968%</text>
+<rect x="750.00" y="199" width="32.10" height="14" fill="#cf222e"/>
+<text x="745.0" y="210.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+1.122%</text>
+</svg>

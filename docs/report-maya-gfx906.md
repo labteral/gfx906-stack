@@ -350,7 +350,18 @@ Experiment 101 changes the number of matrix rows assigned to each CPU worker job
 
 For an isolated diagnostic build apply [the job patch](../tools/maya-jobs.patch) immediately after the grid probe on a fresh checkout. Omit the direct-read patch. Follow the grid probe schedule and shifts with 15 CPU workers. Each feed uses one size across its 40 layers. The cycle is 64, 16, 64, 24, 64, 32, 64, 48 rows. The second pass advances by one entry. The GPU stays at 60 groups. The high byte records the size consumed by the IQ dispatcher or zero for an idle CPU lane. The test stops if the dispatcher is bypassed on an active layer.
 
-Run `python3 tools/maya_jobs.py left_dir right_dir` for the CSV. The [reader](../tools/maya_jobs.py) requires matching placements and reference output hashes. CPU medians use the sum of active layer compute intervals per feed. Full times include waiting and logits readback. The public patch applies and reverses on the pinned base. Hardware measurements are pending.
+Run `python3 tools/maya_jobs.py left_dir right_dir` for the CSV. The [reader](../tools/maya_jobs.py) requires matching placements and reference output hashes. CPU medians use the sum of active layer compute intervals per feed. Full times include waiting and logits readback. The public patch applies and reverses on the pinned base. The measured HIP build (`05fc02531281`) used the mounted trace path. Both schedules completed 115,440 layer records and matched every reference placement, top ID and all 7,488 fingerprints. Each size has 666 matched feeds after warmup.
+
+![CPU work size and order effects](img/maya-jobs.svg)
+
+| Rows per job | Full aggregate | CPU median | Control first | Control last |
+|---|---:|---:|---:|---:|
+| 16 | -1.759% | -1.940% | -2.517% | -0.763% |
+| 24 | -0.544% | -0.563% | -1.315% | +0.479% |
+| 32 | +0.149% | +0.101% | -0.756% | +0.968% |
+| 48 | +0.135% | +0.371% | -0.563% | +1.122% |
+
+Keep 64 rows. Both 32 and 48 show small aggregate gains but lose when the control runs first. The [breakdown by verification width](data/maya-jobs.csv) shows that the 48-row order effect persists across all six widths. No live throughput improvement is established.
 
 ## CPU kernels, cache reuse and draft confidence
 
