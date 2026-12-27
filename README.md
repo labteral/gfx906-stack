@@ -54,7 +54,7 @@ The charts are drawn by `tools/charts.py` from `docs/data/`; a new milestone is 
 
 ### DeepSeek V4.1 Flash 1214 with live tools · 2026-12-27
 
-On Radeon VII, Maya-XS completed the coding session at **21.60 tok/s** with 15 passing tests. One request reached its token limit and the agent recovered. The same setup decoded at **20.51 tok/s** in two general agent sessions. One used the wrong year and the other omitted a requested table. The fully correct agent session with a different setup reached **19.45 tok/s**. The next target is 25–30 tok/s while passing both tasks.
+On Radeon VII, Maya-XS completed the coding session at **21.60 tok/s** with 15 passing tests. One request reached its token limit and the agent recovered. A four-turn agent session passed at **20.015 tok/s** after accounting for resumed generation (19.959 by the original client estimate). Two faster sessions at 20.51 failed on dates or a missing table. Repeatability remains open. The next target is 25–30 tok/s while passing both tasks.
 
 ![Decode rate and task checks for individual coding and general agent sessions](docs/img/maya-live.svg)
 

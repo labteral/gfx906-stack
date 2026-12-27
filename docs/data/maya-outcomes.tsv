@@ -11,3 +11,4 @@
 95	A1	repeat	fail	Missing table
 97	A1	solo	fail	Wrong year
 97	A1	repeat	fail	Wrong year
+98	A1	base	pass	All four turns correct
