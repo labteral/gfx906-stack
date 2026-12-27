@@ -416,27 +416,28 @@ The higher cut kept more drafts but slowed generation. The 0.40 cut improved pla
 
 # Live tools and resumed generation
 
-**2026-12-27.** Only **2 of 13** timed general agent sessions and **1 of 4** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The 25–30 tok/s target remains open.
+**2026-12-27.** Only **2 of 13** timed general agent sessions and **1 of 5** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The 25–30 tok/s target remains open.
 
 ![Task completion and verified session speeds](img/maya-live.svg)
 
 ### Which configurations passed?
 
-The table groups equivalent settings. The counts cover timed sessions in this series. The interrupted retry in run 90 is listed separately below. A pass at 20 requires both a correct task and a session decode rate of at least 20 tok/s. An offline recount is reported separately. These small samples on one fixture do not establish that a setting caused an error or preserved baseline quality.
+All configurations use one reader. The table groups equivalent settings. The counts cover timed sessions in this series. The interrupted retry in run 90 is listed separately below. A pass at 20 requires both a correct task and a session decode rate of at least 20 tok/s. Sessions requiring offline review are reported separately. These small samples on one fixture do not establish that a setting caused an error or preserved baseline quality.
 
 | Task | Settings | Timed | Verified passes | Passes at ≥20 | Run IDs |
 |---|---|---:|---:|---:|---|
 | General agent | One reader | 2 | 0 | 0 | 90 |
 | General agent | One reader, draft threshold 0.4 | 2 | 1 | 0 | 93 |
-| General agent | One reader, FP32 attention output, answer reserve | 5 | 2 | 2 | 95, 98 base and again, 100 base |
+| General agent | FP32 attention output, answer reserve | 5 | 2 | 2 | 95, 98 base, 98 again, 100 base |
 | General agent | FP32 output and answer reserve, draft threshold 0.4 | 2 | 0 | 0 | 97 |
 | General agent | FP32 output and answer reserve, queued quantization | 1 | 0 | 0 | 98 solo |
 | General agent | FP32 output and answer reserve, huge pages | 1 | 0 | 0 | 100 solo |
 | Coding | One reader | 1 | 0 | 0 | 90 |
 | Coding | One reader, FP32 attention output | 1 | 0 | 0 | 92 |
-| Coding | One reader, FP32 attention output, answer reserve | 2 | 1 | 1 | 94 (offline recount), 95 |
+| Coding | FP32 attention output, answer reserve | 2 | 1 | 1 | 94 (offline review), 95 |
+| Coding | FP32 output and answer reserve, suffix extension | 1 | 0 | 0 | 103 solo (offline review) |
 
-**Reading the failures.** Seven agent runs dated the tasks January 2026 despite a December 2026 meeting. Five ran out of steps before returning at least one answer. Two had both problems. The labels “solo”, “repeat”, “base” and “again” identify attempts within an experiment. They do not refer to user concurrency. All runs used one user.
+**Reading the failures.** In 7 agent sessions the deadlines were in January 2026 despite a December 2026 meeting. In 5 sessions at least one turn exhausted its step allowance. Both happened in 2 sessions. The labels “solo”, “repeat”, “base” and “again” identify attempts within an experiment. They do not refer to user concurrency. All runs used one user.
 
 ### Why did the year change?
 
@@ -448,7 +449,7 @@ This rules out an early reasoning cutoff as the direct cause in those attempts. 
 
 ### Session log
 
-The [request counters](data/maya-resume.csv) cover 336 requests in 17 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
+The [request counters](data/maya-resume.csv) cover 362 requests in 18 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
 
 | Run / task / attempt | Task checks | Measured tokens | Decode tok/s | Median | ≥20 | TTFT median s | Wall s | Calls | Limit hits |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -469,6 +470,7 @@ The [request counters](data/maya-resume.csv) cover 336 requests in 17 sessions. 
 | 98 A1 again | No final answers on turns 2, 3 | 11867 | 20.669 | 21.03 | 14/19 | 5.20 | 835.9 | 21 | 0 |
 | 100 A1 solo | No final answer on turn 3 | 9434 | 20.695 | 20.97 | 17/20 | 5.18 | 685.7 | 19 | 0 |
 | 100 A1 base | All four turns correct | 11563 | 21.120 | 21.93 | 13/17 | 4.34 | 774.6 | 19 | 0 |
+| 103 B1 solo | 16 tests, offline review | 13715 | 21.119 | 20.87 | 16/25 | 2.72 | 978.9 | 27 | 0 |
 
 **Workloads.** The four-turn A1 agent uses synthetic notes, order data, an API documentation fixture and a history rebuild. B1 has five coding turns including a bug fix, a rename, a CSV exporter and tests. Both use sandbox tools, medium reasoning, one user, a fresh process, an excluded warmup and up to 4,096 tokens per request. Wall time includes input processing, tools and harness overhead. Cold starts of about 138 s are separate. TTFT and tool counts include short requests too. The two 95 agent sessions delivered 13.17 output tokens per wall second combined. Coding runs 94 and 95 delivered 14.55 combined. Later inputs depend on tool choices, so session differences alone cannot establish a kernel speedup.
 
@@ -487,6 +489,10 @@ The second control (98 again) used the right dates and produced the table throug
 **Experiment 100.** Starting from the 98 control, set `MAYA_DS4_ARENA_THP=1` for the process only. The guest used `madvise` for transparent huge pages. At readiness, the server cgroup reported 105,396,568,064 bytes of `anon_thp` out of 108,399,755,264 bytes of `anon` (97.2%). Startup took 138 s. The session reached 20.70 tok/s with the correct January 2027 deadlines and revenue table. The third turn changed the configuration but ended without a final answer. This fails the quality requirement.
 
 Control 100 base explicitly set `MAYA_DS4_ARENA_THP=0`. The cgroup reported zero huge-page bytes out of 108,399,833,088 anonymous bytes. Startup again took 138 s. All four replies passed, including the two most urgent actions, the 20 revenue amounts and the Spanish report. The execution warning on stderr identified order 10999 by ID, without the CSV line number. The client estimated 20.988 tok/s. The engine recount of 19 spans across 17 requests gives **21.120 tok/s** with 30.67 seconds to spare over 20. The rebuilt request initially reused 10,873 tokens, versus 21,432 reported by the client. Including tools and prefill, the session delivered 14.93 measured tokens per second. Keep huge pages off for now. A single pair with different outputs does not establish a performance effect.
+
+**Experiment 103, coding.** Run 95 settings with `MAYA_DS4_SFX_EXT=1` and `DS4_ROUND_LOG` enabled. When a draft repeats earlier text, the engine can extend it by up to four tokens before verification. In the [round counts](data/maya-suffix.csv), 440 DSpark rounds verified more tokens than the original proposal contained. Among these, 769 of 1,519 positions beyond the original length were accepted. This counts only positions past the recorded draft length. Shorter extensions can also replace rejected draft tails. Counters exclude warmup and include short requests.
+
+B1 completed all five turns, including a 117-word summary. The six pre-existing files matched run 95 byte for byte and all 16 tests passed. The evaluator originally required exactly 15 tests, but the task asks for at least four new tests on top of ten. The exporter added six. We corrected the local count check to accept 14 or more and checked the exporter and test definitions separately. Keep this result in the offline review category. Only eight host-load samples were available and coverage stopped about ten minutes before the end. Median TTFT was 2.72 s, task time 978.9 s and startup 138 s. Compared with run 95 the engine spent less time per verified row but used more rows per generated token. No speedup is established.
 
 **Accounting.** A soft close at a sentence boundary can split a request into two engine generations. The original validator rejected 94 because it expected one generation per request. An offline recount matched 29 spans to 27 requests. Run 95 checked this during execution and matched 26 to 24 for B1. The original client extrapolated the first span at 21.87 and 21.02 tok/s respectively. Engine logs also showed that one resumed request per B1 session overstated initial prefix reuse by 62 and 63 tokens on the client. The CSV records each engine span independently.
 
@@ -525,6 +531,7 @@ Run `python3 tools/maya_row_budget.py` to join the [engine counters](data/maya-d
 | 98 A1 again | 14084 | 1.187 | 77.6% | 24.02 | 36.42 | 40.76 | 33.70 | 28.09 |
 | 100 A1 solo | 10938 | 1.159 | 80.8% | 24.99 | 37.22 | 41.68 | 34.50 | 28.75 |
 | 100 A1 base | 13328 | 1.153 | 81.5% | 24.69 | 36.81 | 41.08 | 34.70 | 28.92 |
+| 103 B1 solo | 16994 | 1.239 | 74.7% | 23.13 | 34.62 | 38.21 | 32.28 | 26.90 |
 
 # Live coding: one successful retry, below 20 tok/s
 

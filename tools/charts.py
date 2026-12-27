@@ -100,7 +100,7 @@ def maya_live():
     from maya_resume import sessions
     data = list(sessions())
     out = legend([("Passed at ≥20 tok/s", GREEN), ("Passed below 20", BLUE),
-                  ("Task failed", "#b45339"), ("Offline recount", GREY)], 22, 86)
+                  ("Task failed", "#b45339"), ("Offline review", GREY)], 22, 86)
     y = 116
     for task, title, detail in [
         ("A1", "General agent", "Meeting deadlines, revenue table, client settings and a Spanish report"),

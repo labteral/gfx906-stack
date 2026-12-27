@@ -10,7 +10,7 @@
 <rect x="317.8" y="76" width="12" height="12" rx="2" fill="#b45339"/>
 <text x="334.8" y="86.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Task failed</text>
 <rect x="425.5" y="76" width="12" height="12" rx="2" fill="#9aa4af"/>
-<text x="442.5" y="86.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Offline recount</text>
+<text x="442.5" y="86.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Offline review</text>
 <text x="22.0" y="121.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">General agent</text>
 <text x="838.0" y="121.0" font-size="16" fill="#1f2328" text-anchor="end" font-weight="600">2 of 13 passed at ≥20 tok/s</text>
 <text x="22.0" y="143.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Meeting deadlines, revenue table, client settings and a Spanish report</text>
@@ -41,14 +41,14 @@
 <text x="664.0" y="283.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">17</text>
 <text x="836.0" y="283.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">9m 28s</text>
 <text x="22.0" y="330.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Coding</text>
-<text x="838.0" y="330.0" font-size="16" fill="#1f2328" text-anchor="end" font-weight="600">1 of 4 passed at ≥20 tok/s</text>
+<text x="838.0" y="330.0" font-size="16" fill="#1f2328" text-anchor="end" font-weight="600">1 of 5 passed at ≥20 tok/s</text>
 <text x="22.0" y="352.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Bug fix, rename, CSV export, tests and a summary</text>
-<rect x="22.00" y="365" width="202.00" height="26" fill="#1a7f37"/>
-<text x="123.0" y="383.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">1</text>
-<rect x="226.00" y="365" width="406.00" height="26" fill="#b45339"/>
-<text x="429.0" y="383.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">2</text>
-<rect x="634.00" y="365" width="202.00" height="26" fill="#9aa4af"/>
-<text x="735.0" y="383.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">1</text>
+<rect x="22.00" y="365" width="161.20" height="26" fill="#1a7f37"/>
+<text x="102.6" y="383.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">1</text>
+<rect x="185.20" y="365" width="324.40" height="26" fill="#b45339"/>
+<text x="347.4" y="383.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">2</text>
+<rect x="511.60" y="365" width="324.40" height="26" fill="#9aa4af"/>
+<text x="673.8" y="383.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
 <text x="22.0" y="417.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">Verified passes</text>
 <text x="320.0" y="417.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Decode tok/s</text>
 <text x="492.0" y="417.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Requests ≥20</text>
