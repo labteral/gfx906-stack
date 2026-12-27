@@ -517,6 +517,12 @@ For this coding run, `DS4_COPY_DIRECT=1` read 106.482 GB of expert weights direc
 
 **105 repeat · B1 excluded for host contention.** The server was ready in 293 s. The driver logged five final answers, an exact rename, the bug fix and 15 passing tests. The host check returned VOID with 16 samples, a mean of 1.4 cores and a maximum of 3.5 above the 3.0 limit. The wrapper exited with code 76 before final validation. The 863.1 s task and 35.26 Wh GPU reading are diagnostic only. This attempt contributes no session rate, pass, energy comparison or change to the timed denominator. A clean repeat is still needed.
 
+### AVX2 expert copies
+
+**106 · A1 excluded for host contention.** Starting from 105 A1, set `DS4_FAST_GB=12` to prepare 1,453 IQ1_S experts in 2.6 s. The AVX2 representation shares the original weights' quantization. It occupies extra host RAM. Adaptive replacement was on by default. The [16 decode records](data/maya-copies-106-excluded.csv), excluding warm-up, show **22,329 additional copies**. About 21.5% of CPU expert selections used this format, weighting the rounded shares by verified rows times CPU experts per row.
+
+The host check returned VOID (10 samples, peak 3.8 cores above 3.0). The run is excluded from all timed comparisons. All four turns stopped normally and the saved action list and client configuration matched 105 repeat byte for byte. The script and report differed. Independent checks found the expected dates, revenue table, line warning and total. To isolate replacement work, keep the same allocation and set `DS4_FAST_ADAPT=0`. To revert to 105, set `DS4_FAST_GB=0` and unset `DS4_FAST_ADAPT`.
+
 ### GPU energy
 
 Read the Radeon VII PPT sensor (`hwmon/power1_input`, microwatts) about five times per second. Match timestamps to client request start, first streamed token and response end. Integrate with trapezoids and linear interpolation at boundaries. Discard incomplete requests. Reject sampling gaps longer than 0.5 s. These GPU estimates exclude host CPU and RAM, power supply losses and other server components. The 250 W board rating is not a measured average.
