@@ -438,6 +438,14 @@ The table groups equivalent settings. The counts cover timed sessions in this se
 
 **Reading the failures.** Seven agent runs dated the tasks January 2026 despite a December 2026 meeting. Five ran out of steps before returning at least one answer. Two had both problems. The labels “solo”, “repeat”, “base” and “again” identify attempts within an experiment. They do not refer to user concurrency. All runs used one user.
 
+### Why did the year change?
+
+The live client sets the fixture seed to 1. This chooses the files and tasks. It sends neither a generation seed nor a temperature. Its source comment assumes greedy decoding, but the server logged model defaults of temperature 0.6, top-p 0.95 and top-k 20. The server merges request parameters over its defaults. The separate greedy replay above explicitly sends temperature zero.
+
+In the [five matched-settings sessions](data/maya-date-choice.csv), the opening messages were identical. Three reached the second request with the same message history after ignoring tool-call IDs. All three read the same December notes. The second request had 11,694 input tokens and reused 11,087. The two run 95 attempts wrote **different years** for all four January deadlines. The first wrote 2026 after 420 generated tokens, the second 2027 after 971. Run 98 base wrote 2027 after 564. No request on that turn reached the reasoning cutoff or needed a continuation. The wrong year was already in the file write.
+
+This rules out an early reasoning cutoff as the direct cause in those attempts. It does not isolate sampling from numerical changes. With fixed inputs, changing expert placement can change predictions, while the paired transfer and CPU scheduling probes at fixed placement preserved the measured fingerprints. A missing final answer after six requests is a separate failure of the agent to finish within the step allowance.
+
 ### Session log
 
 The [request counters](data/maya-resume.csv) cover 336 requests in 17 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
