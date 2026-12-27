@@ -594,6 +594,18 @@ Select one trunk layer every third decode window, rotating through the layers. R
 
 The event records can affect scheduling, especially for short stages. Treat the results as diagnostic samples. Exclude these runs from uninstrumented session records and success counts. Only numeric stage durations and counters are required for reproduction.
 
+**A1.** All four turns passed. The 18 requests matched the 105 repeat in lengths, visible responses, tool calls and arguments. All four saved files matched byte for byte. Of 906 samples, 54 covered prefill and are excluded. The transfer interval dominates across verification widths. Removing it would expose some of the CPU work now hidden by it.
+
+![Sampled HIP decode intervals](img/maya-stages.svg)
+
+Run `python3 tools/maya_stages.py` on the [numeric samples](data/maya-stages-114-a1-solo.csv). Percentages divide summed stage durations by summed layer time within each group. Width counts rows evaluated together. Each session covers all 40 layers. The final column is the median exposed CPU wait in microseconds.
+
+| Session | Width | Samples | Entry + attention | Router + shared | Transfer | GPU experts | CPU wait | Finish | Wait µs |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| A1 solo | All | 852 | 25.1% | 6.1% | 55.5% | 9.7% | 2.8% | 0.8% | 8.6 |
+| A1 solo | 1 | 49 | 33.6% | 9.5% | 42.3% | 5.4% | 5.2% | 4.0% | 8.3 |
+| A1 solo | 2+ | 803 | 24.9% | 6.1% | 55.8% | 9.8% | 2.7% | 0.7% | 8.6 |
+
 ### GPU energy
 
 Read the Radeon VII PPT sensor (`hwmon/power1_input`, microwatts) about five times per second. Match timestamps to client request start, first streamed token and response end. Integrate with trapezoids and linear interpolation at boundaries. Discard incomplete requests. Reject sampling gaps longer than 0.5 s. These GPU estimates exclude host CPU and RAM, power supply losses and other server components. The 250 W board rating is not a measured average.

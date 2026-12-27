@@ -352,7 +352,31 @@ def maya_dates():
                 "The meeting was in December 2026. Each cell shows the year proposed for the four deadlines.", out)
 
 
+def maya_stages():
+    from maya_stages import DATA as directory, metrics, samples
+    files = sorted(directory.glob("maya-stages-114-*.csv"))
+    colors = [BLUE, "#7948aa", "#b45112", GREEN, "#667180", "#a9b5c3"]
+    labels = ["Attention + entry", "Router + shared", "Transfer", "GPU experts", "CPU wait", "Finish"]
+    out = legend(zip(labels, colors), 20, 84)
+    for i, path in enumerate(files):
+        task, arm = path.stem.split("-")[-2:]
+        rows = list(samples(path))
+        shares, _ = metrics(rows)
+        x, y = 130, 102 + 58 * i
+        out += [text(20, y + 15, f"{task.upper()} {arm}", 14, weight="600"),
+                text(20, y + 33, f"{len(rows)} samples", 12, MUTED)]
+        for share, color in zip(shares, colors):
+            w = share * 7.2
+            out.append(f'<rect x="{x}" y="{y}" width="{w}" height="38" fill="{color}"/>')
+            if w > 55:
+                out.append(text(x + w / 2, y + 24, f"{share:.1f}%", 13, "#fff", "middle", "600"))
+            x += w
+    return page(880, 105 + 58 * len(files), "DeepSeek V4.1 Flash 1214 · Sampled decode time on Radeon VII",
+                "Share of summed layer intervals · Transfer includes host handoff · CPU work overlaps GPU execution", out)
+
+
 def charts():
+    yield "maya-stages.svg", maya_stages()
     yield "maya-date-replay.svg", maya_dates()
     yield "maya-turn-rates.svg", maya_turn_rates()
     yield "maya-energy.svg", maya_energy()
