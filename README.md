@@ -70,7 +70,7 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 **B1 coding with fixed planning costs** passed all five turns and 15 tests at 21.471 tok/s. The task took 680.0 s excluding startup. The [GPU sensor](docs/report-maya-gfx906.md#gpu-energy) recorded 27.00 Wh over the task.
 
-In this series, 6 of 20 timed general agent sessions and 2 of 6 timed coding sessions passed all checks at ≥20 tok/s with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry and one repeat excluded for host contention have no validated session rate.
+In this series, 6 of 21 timed general agent sessions and 2 of 6 timed coding sessions passed all checks at ≥20 tok/s with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry and one repeat excluded for host contention have no validated session rate.
 
 The general agent reads meeting notes, fixes a revenue script, updates client settings and writes a Spanish report. The coding agent edits a Python project and runs tests. Both use synthetic workspaces and real tools. The fastest verified general agent run generated 21.12 tok/s and delivered 14.93 measured tokens per second including input processing and tools. **25–30 tok/s remains a target.**
 

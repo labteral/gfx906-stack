@@ -109,3 +109,7 @@ run,task,arm,turn,steps,finish
 113,A1,solo,2,5,stop
 113,A1,solo,3,6,stop
 113,A1,solo,4,4,stop
+115,A1,solo,1,4,stop
+115,A1,solo,2,5,stop
+115,A1,solo,3,4,stop
+115,A1,solo,4,3,stop
