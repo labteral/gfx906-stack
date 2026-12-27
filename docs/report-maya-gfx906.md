@@ -324,6 +324,35 @@ The order effect dwarfs the change in total time. Keep 60 groups. The [per-width
 
 For an isolated **HIP gfx906 test build only**, apply [the grid probe](../tools/maya-grid.patch) after the three window diagnostic patches above. Run the same full schedule twice with pin 1, `DS4_TIME82=1`, first `DS4_GRID85=0` then `DS4_GRID85=1`. Leave `DS4_BLOCKS82` unset. Start each in a separate empty writable directory with absolute paths for the model and inputs. Save scores, engine.log and route.bin as above. The probe creates stamps.bin there and refuses to overwrite it. Run `python3 tools/maya_grid.py left_dir right_dir` for the CSV. The [reader](../tools/maya_grid.py) checks timing, actual device grids and the archived route, placement and logits hashes. The measured HIP build (`4ca6c5f8ecb7`) wrote the binary trace at a mounted path. The public port changes the output location and was checked for patch application and reversal only. We ran the reader on the original recordings.
 
+## CPU kernels, cache reuse and draft confidence
+
+**AVX2, experiment 86.** Six IQ1_S variants agreed bit for bit in 344,064 comparisons on synthetic inputs, over four accumulation settings. The single-thread test uses 1,024 rows, 9 or 20 blocks and 1, 2 or 4 activations. Each of nine rounds brackets each candidate with the original kernel and compares against the faster control. No single-activation variant consistently improved both lengths. Specializing the block count won 9/9 with four activations and 20 blocks (+3.5% median), but only 6/9 with nine blocks (+0.6%). This does not justify a general replacement.
+
+Generate the [microbenchmark](../tools/maya_iq1.py) from a local checkout of Maya 48e7fc22b7821641eaef1f323f15aa414a63a418. The generator verifies the complete source hash before printing it. We compiled with GCC, pinned the benchmark to one Broadwell logical CPU and used the same compiler flags for every variant. The [paired timings](data/maya-iq1.csv) are microseconds per call, eight calls per timing. Variants 1–6 specialize the block count, then respectively try that specialization alone, AVX2 gather, prefetch, five-block segments, two-way unrolling and a tree reduction.
+
+```sh
+python3 tools/maya_iq1.py "$MAYA_SOURCE" > iq1-bench.cpp
+g++ -std=c++20 -O3 -march=broadwell -fno-fast-math iq1-bench.cpp -o iq1-bench
+taskset -c "$CPU" ./iq1-bench
+python3 tools/maya_sweeps.py
+```
+
+**Cache simulation, experiment 87.** The archived agent trace contained 1,589,917 distinct nonresident groups counted per layer and window. With one, two, four or eight *additional* slots per layer the LRU simulation reused 3.74%, 6.72%, 11.30% or 18.03% of these groups. It treated about 29% of candidates as streamed, preferring higher frequency then lower expert ID, and protected the current window. These estimates omit the cost of displacing static slots, copy traffic and competition for memory. No throughput gain is claimed.
+
+**Short generations, experiments 88, 91 and 96.** Six programming and six planning prompts, 192 generated tokens each, no tools. The first two runs used six passes, rotating three cumulative confidence thresholds per prompt and reversing the sequence in the second half. Each threshold has 24 requests per run. Run 96 used one pass with two hardware threads per core where available, reserving two logical CPUs. Its 28-thread pool was slower. These aggregate rates use total generated tokens divided by engine generation time including the first token. The live harness below uses a different estimator. The [raw counters](data/maya-draft.csv) reproduce with [maya_sweeps.py](../tools/maya_sweeps.py).
+
+| Run | Readers | CPU threads | DSpark cut | Code tok/s | Plans tok/s | Combined tok/s | Drafts kept |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 88 | 2 | 15 | 0.50 | 22.786 | 23.036 | 22.910 | 79.4% |
+| 88 | 2 | 15 | 0.65 | 22.341 | 22.717 | 22.527 | 86.1% |
+| 88 | 2 | 15 | 0.80 | 21.589 | 21.454 | 21.521 | 94.4% |
+| 91 | 1 | 15 | 0.50 | 23.233 | 22.814 | 23.022 | 78.7% |
+| 91 | 1 | 15 | 0.40 | 23.198 | 23.495 | 23.345 | 77.3% |
+| 91 | 1 | 15 | 0.30 | 22.976 | 22.857 | 22.916 | 73.2% |
+| 96 | 1 | 28 | 0.50 | 21.246 | 21.872 | 21.554 | 80.2% |
+
+The higher cut kept more drafts but slowed generation. The 0.40 cut improved planning in both halves of 91 and did not improve coding. Changing the cut changed outputs, so the live tests below check the actual artifacts.
+
 # Live tools and resumed generation
 
 **2026-12-27.** The same settings reached the decode target on both workloads. Only coding cleared the task checks at that speed. In 95 B1, 14 of 23 eligible responses reached 20 tok/s. The aggregate includes the slower responses. Across the two A1 sessions in 95, 32 of 38 reached 20. The next target is 25–30 tok/s with correct results on both workloads.
