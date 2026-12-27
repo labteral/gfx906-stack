@@ -40,7 +40,7 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 | 2026-12-22 | From-scratch builds fixed (0034), W8A8 at two waves per SIMD (0035) | Flash-Next 4K prompt 832 tok/s |
 | 2026-12-22 | Prompt scheduling and copies (0038-0045) | Flash-Next 4K prompt 1002 tok/s, past the published RTX 3060 run |
 | 2026-12-22 | DeepSeek int8 prompt sets (dsv41-0002) | 4K prompt 96 -> 130 tok/s |
-| 2026-12-22 | Faster CPU experts (dsv41-0003 to -0007) | DeepSeek decode 12.3 -> 17.6 tok/s at best, identical output, with occasional stalls |
+| 2026-12-22 | Faster CPU experts (dsv41-0003 to -0007) | DeepSeek fixed-text decode 12.3 -> 17.6 tok/s, with occasional stalls. Three separate greedy prompts matched |
 | 2026-12-23 | 64-token verify windows (0046-0050) | 20 file edits on Qwen4 IQ2_S 222 -> 440 tok/s, 19 of 20 identical; new text unchanged |
 | 2026-12-24 | Better choice of window size (0051) | Short edits on Qwen4 UD-IQ4_XS +8 to +30 %, same text |
 | 2026-12-24 | Strata, GPU queue evictions (dsv41-0008) | Zero evictions with ROCm flags (6 runs, 17.2 tok/s) and with the flags built in (3 runs, 17.46 tok/s) |
@@ -316,7 +316,7 @@ Patch 0008 applies both flags before ROCm starts. A [separate batch](docs/data/d
 
 Patch 0009 limits how long the prompt dominates the GPU expert cache. [Questions after 2K tokens](docs/data/dsv41-1214-sessions-2026-12-24.tsv) improved from 13.2 to 15.6 tok/s. Answers about a 4K document lost about 4%. Fresh questions measured 15.0–15.8.
 
-The [CPU experiments](docs/report-dsv41-cpu-lane.md) found identical tokens and unchanged perplexity for the tested AVX2 and recoding changes. The copies used about 44 GB of spare RAM here. The quality checks apply to these Strata experiments only.
+The [CPU quality checks](docs/report-dsv41-cpu-lane.md#quality) matched 256 greedy tokens on each of three prompts. Decode perplexity was 14.9447 before and after. Some forced timing runs had different output hashes. The copies used about 44 GB of spare RAM here. The quality checks apply to these Strata experiments only.
 
 - The int8 prompt sets add 35 % at 4K and 44 % at 30K. Overdrive shows no gain at 30K, and the 4K runs are too scattered to quote one.
 - Quality of the int8 path: perplexity 9.75 against 9.81, top-1 agreement inside the FP32 path's own run-to-run noise.

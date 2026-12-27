@@ -87,6 +87,8 @@ The benchmark prompt itself has 53 % at load and 73 % following. The estimate fr
 
 # Quality
 
+The [timing log](data/dsv41-1214-cpu-lane-2026-12-22.tsv) contains two hashes for the forced workload. Batch b2 fast repetition 3 and the first adapt+smt24 repetition in b3 and b5 recorded `ef1d5cb5` instead of `2076ac4f`. The table alone cannot explain this difference. The token comparison below uses separate free generations.
+
 - The new rows and the copies give ggml's bits: checked on random rows, on 120 IQ1_S and 12 IQ1_M experts of this model, and by the engine itself at every start.
 - Free greedy decode of the three prompts above: the same 256 tokens before and after, in every run compared.
 - Two answers were read (Spanish essay, maths problem): coherent and correct as far as 256 tokens go.

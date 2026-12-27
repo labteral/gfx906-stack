@@ -4,6 +4,7 @@ import csv
 import subprocess
 import sys
 from pathlib import Path
+from statistics import median
 
 from maya_resume import DATA, sessions
 
@@ -39,3 +40,22 @@ for task, name in (("A1", "agent"), ("B1", "coding")):
     require(row.format(**best, wall_rate=best["tokens"] / best["wall"]), {"README": front})
     require(f"{task} {best['rate']:.2f}", {"history": history, "README": front})
 print(f"DeepSeek tables checked against {count} requests and {len(runs)} sessions")
+
+# Each historical point comes from a distinct arm, sometimes in another batch.
+arms = [
+    ("b2", "base", 3), ("b2", "rows", 3), ("b2", "fast", 3), ("b5", "adapt", 3),
+    (None, "0003-0007 + HSA_USERPTR_FOR_PAGED_MEM=0 HSA_USE_SVM=0", 6),
+    (None, "0003-0008 as built (second batch)", 3),
+]
+with (DATA / "milestones.tsv").open() as f:
+    points = [row for row in csv.reader(f, delimiter="\t") if row and row[0] == "deepseek-decode"]
+if len(points) < len(arms):
+    raise SystemExit("missing historical Strata batches")
+for point, (batch, arm, size) in zip(points, arms):
+    with (ROOT / point[5]).open() as f:
+        samples = [r for r in csv.DictReader(f, delimiter="\t")
+                   if r.get("batch") == batch and r["arm"] == arm]
+    if len(samples) != size or abs(median(float(r["tok_s"]) for r in samples) - float(point[4])) > 0.005001:
+        raise SystemExit(f"check Strata median for {point[2]}")
+    if batch is None and any(int(r["evicted_ms_run"]) for r in samples):
+        raise SystemExit(f"unexpected queue eviction for {arm}")
