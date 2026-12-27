@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 344" width="860" height="344" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Mapped reads on Radeon VII · Change in speed by verification width</title>
+<rect x="0.5" y="0.5" width="859" height="343" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Mapped reads on Radeon VII · Change in speed by verification width</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Right is faster · Separate scales · Full feed uses totals, other columns use paired medians</text>
+<text x="186.0" y="82.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">Full feed</text>
+<text x="186.0" y="100.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">±0.21%</text>
+<path d="M186,111v220" stroke="#d8dee4"/>
+<text x="20.0" y="128.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">All</text>
+<rect x="186.00" y="117" width="15.78" height="14" fill="#0969da"/>
+<text x="181.0" y="128.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.053%</text>
+<text x="20.0" y="160.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 1</text>
+<rect x="186.00" y="149" width="0.00" height="14" fill="#0969da"/>
+<text x="181.0" y="160.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-0.000%</text>
+<text x="20.0" y="192.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 2</text>
+<rect x="186.00" y="181" width="28.28" height="14" fill="#0969da"/>
+<text x="181.0" y="192.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.095%</text>
+<text x="20.0" y="224.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 3</text>
+<rect x="186.00" y="213" width="14.88" height="14" fill="#0969da"/>
+<text x="181.0" y="224.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.050%</text>
+<text x="20.0" y="256.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 4</text>
+<rect x="173.80" y="245" width="12.20" height="14" fill="#0969da"/>
+<text x="191.0" y="256.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-0.041%</text>
+<text x="20.0" y="288.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 6</text>
+<rect x="186.00" y="277" width="64.00" height="14" fill="#0969da"/>
+<text x="181.0" y="288.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.215%</text>
+<text x="20.0" y="320.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 16</text>
+<rect x="186.00" y="309" width="14.59" height="14" fill="#0969da"/>
+<text x="181.0" y="320.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.049%</text>
+<text x="374.0" y="82.0" font-size="13" fill="#1a7f37" text-anchor="middle" font-weight="600">Device</text>
+<text x="374.0" y="100.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">±2.71%</text>
+<path d="M374,111v220" stroke="#d8dee4"/>
+<rect x="374.00" y="117" width="43.68" height="14" fill="#1a7f37"/>
+<text x="369.0" y="128.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+1.846%</text>
+<rect x="374.00" y="149" width="64.00" height="14" fill="#1a7f37"/>
+<text x="369.0" y="160.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+2.705%</text>
+<rect x="374.00" y="181" width="36.81" height="14" fill="#1a7f37"/>
+<text x="369.0" y="192.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+1.556%</text>
+<rect x="374.00" y="213" width="35.84" height="14" fill="#1a7f37"/>
+<text x="369.0" y="224.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+1.515%</text>
+<rect x="374.00" y="245" width="34.43" height="14" fill="#1a7f37"/>
+<text x="369.0" y="256.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+1.455%</text>
+<rect x="374.00" y="277" width="34.64" height="14" fill="#1a7f37"/>
+<text x="369.0" y="288.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+1.464%</text>
+<rect x="374.00" y="309" width="35.77" height="14" fill="#1a7f37"/>
+<text x="369.0" y="320.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+1.512%</text>
+<text x="562.0" y="82.0" font-size="13" fill="#f0883e" text-anchor="middle" font-weight="600">Control first</text>
+<text x="562.0" y="100.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">±0.34%</text>
+<path d="M562,111v220" stroke="#d8dee4"/>
+<rect x="562.00" y="117" width="28.66" height="14" fill="#f0883e"/>
+<text x="557.0" y="128.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.150%</text>
+<rect x="562.00" y="149" width="15.67" height="14" fill="#f0883e"/>
+<text x="557.0" y="160.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.082%</text>
+<rect x="562.00" y="181" width="64.00" height="14" fill="#f0883e"/>
+<text x="557.0" y="192.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.335%</text>
+<rect x="562.00" y="213" width="47.57" height="14" fill="#f0883e"/>
+<text x="557.0" y="224.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.249%</text>
+<rect x="562.00" y="245" width="21.78" height="14" fill="#f0883e"/>
+<text x="557.0" y="256.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.114%</text>
+<rect x="562.00" y="277" width="0.96" height="14" fill="#f0883e"/>
+<text x="557.0" y="288.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.005%</text>
+<rect x="531.62" y="309" width="30.38" height="14" fill="#f0883e"/>
+<text x="567.0" y="320.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-0.159%</text>
+<text x="750.0" y="82.0" font-size="13" fill="#cf222e" text-anchor="middle" font-weight="600">Control last</text>
+<text x="750.0" y="100.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">±0.37%</text>
+<path d="M750,111v220" stroke="#d8dee4"/>
+<rect x="725.89" y="117" width="24.11" height="14" fill="#cf222e"/>
+<text x="755.0" y="128.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-0.139%</text>
+<rect x="734.74" y="149" width="15.26" height="14" fill="#cf222e"/>
+<text x="755.0" y="160.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-0.088%</text>
+<rect x="686.00" y="181" width="64.00" height="14" fill="#cf222e"/>
+<text x="755.0" y="192.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-0.369%</text>
+<rect x="718.95" y="213" width="31.05" height="14" fill="#cf222e"/>
+<text x="755.0" y="224.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-0.179%</text>
+<rect x="716.70" y="245" width="33.30" height="14" fill="#cf222e"/>
+<text x="755.0" y="256.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">-0.192%</text>
+<rect x="750.00" y="277" width="3.47" height="14" fill="#cf222e"/>
+<text x="745.0" y="288.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.020%</text>
+<rect x="750.00" y="309" width="49.95" height="14" fill="#cf222e"/>
+<text x="745.0" y="320.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+0.288%</text>
+</svg>

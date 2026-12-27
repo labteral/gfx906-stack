@@ -156,7 +156,34 @@ def maya_row_budget():
                 "Lower is faster · Markers assume unchanged rows per generated token · Includes failed sessions", out)
 
 
+def maya_direct():
+    import csv
+    with open(os.path.join(DATA, "maya-direct.csv"), newline="") as src:
+        data = list(csv.DictReader(src))
+    metrics = [("aggregate_pct", "Full feed", BLUE), ("device_median_pct", "Device", GREEN),
+               ("control_first_pct", "Control first", ORANGE), ("control_last_pct", "Control last", RED)]
+    out = []
+    for j, (field, label, color) in enumerate(metrics):
+        x = 186 + j*188
+        extent = max(0.1, max(abs(float(r[field])) for r in data))
+        out += [text(x, 82, label, 13, color, "middle", "600"),
+                text(x, 100, f"±{extent:.2f}%", 11, MUTED, "middle"),
+                f'<path d="M{x},111v220" stroke="{GRID}"/>']
+        for i, row in enumerate(data):
+            y = 124 + 32*i
+            if j == 0:
+                out.append(text(20, y+4, "All" if row["width"] == "0" else "Width " + row["width"], 13))
+            value = float(row[field])
+            span = 64*value/extent
+            out += [f'<rect x="{x + min(0, span):.2f}" y="{y-7}" width="{abs(span):.2f}" height="14" fill="{color}"/>',
+                    text(x + (-5 if span >= 0 else 5), y+4, f"{value:+.3f}%", 12,
+                         INK, "end" if span >= 0 else "start")]
+    return page(860, 344, "Mapped reads on Radeon VII · Change in speed by verification width",
+                "Right is faster · Separate scales · Full feed uses totals, other columns use paired medians", out)
+
+
 def charts():
+    yield "maya-direct.svg", maya_direct()
     yield "maya-budget.svg", maya_row_budget()
     yield "maya-grid.svg", maya_grid()
     yield "maya-live.svg", maya_live()

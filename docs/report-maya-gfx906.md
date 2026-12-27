@@ -328,7 +328,21 @@ For an isolated **HIP gfx906 test build only**, apply [the grid probe](../tools/
 
 Experiment 99 tests whether the GPU can skip per-matrix readiness checks when all three matrices already have direct mapped addresses. The CPU publishes a slot mask with the addresses before releasing the sequence number. The GPU still waits for the sequence. Storage reads, calibration and incomplete mappings retain the per-matrix checks. The CPU reader still performs its usual work.
 
-Apply [the experimental direct-read patch](../tools/maya-direct.patch) after the grid probe in an isolated HIP test build. Repeat the two schedules above with the same shifts. Both use 60 workgroups. The candidate runs on alternate feeds and the shifts swap their order. The high byte records 61 when the device uses the mask and 60 otherwise. Use `python3 tools/maya_grid.py --direct left_dir right_dir` for fully mapped runs. The reader expects the candidate marker on every streamed candidate layer and rejects ordinary grid traces. The public patch series applies and reverses cleanly. Hardware validation is pending.
+Apply [the experimental direct-read patch](../tools/maya-direct.patch) after the grid probe in an isolated HIP test build. Repeat the two schedules above with the same shifts. Both use 60 workgroups. The candidate runs on alternate feeds and the shifts swap their order. The high byte records 61 when the device uses the mask and 60 otherwise. Use `python3 tools/maya_grid.py --direct left_dir right_dir` for fully mapped runs. The reader expects the candidate marker on every streamed candidate layer and rejects ordinary grid traces. The public patch series applies and reverses cleanly. The isolated HIP build (`0bc88e1e2c6d`) completed both passes. As in 85, only the output path was adapted for the public trace writer. Both passes matched all 7,488 reference fingerprints, top IDs and placements, with 115,440 completed layer records per pass.
+
+![Timing of direct reads at six widths](img/maya-direct.svg)
+
+| Width | Paired feeds | Full aggregate | Device median | Control first | Control last |
+|---|---:|---:|---:|---:|---:|
+| All | 2664 | +0.053% | +1.846% | +0.150% | -0.139% |
+| 1 | 1152 | 0.000% | +2.705% | +0.082% | -0.088% |
+| 2 | 576 | +0.095% | +1.556% | +0.335% | -0.369% |
+| 3 | 384 | +0.050% | +1.515% | +0.249% | -0.179% |
+| 4 | 288 | -0.041% | +1.455% | +0.114% | -0.192% |
+| 6 | 192 | +0.215% | +1.464% | +0.005% | +0.020% |
+| 16 | 72 | +0.049% | +1.512% | -0.159% | +0.288% |
+
+The [paired measurements](data/maya-direct.csv) total 346.193 seconds in the control and 346.008 seconds with the mask. The device operation improved consistently, but the median full-feed change switched sign with process order. Width four regressed slightly. Keep the original synchronization. These fixed feeds measure verification time and do not establish an agent throughput gain.
 
 ## CPU kernels, cache reuse and draft confidence
 
