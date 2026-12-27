@@ -1,6 +1,6 @@
 ---
 title: "Project Maya on a Radeon VII: DeepSeek-V4.1-Flash-1214 with the DSpark drafter"
-date: "2026-12-24"
+date: "2026-12-27"
 lang: en
 ---
 
@@ -288,6 +288,41 @@ At width one the routes and fingerprints matched the earlier `few` run, includin
 2. Use the full [input schedule](data/maya-fixed-ids.csv) and fixed-feed command above. Replace `DS4_TEST_FIXED79=1` with `DS4_TEST_FIXED81=1`, set `DS4_LAND=0 DS4_RECENT=0 DS4_ROUTE_TRACE="$run/route.bin"`, leave `DS4_STREAM_FORCE` unset, and run fresh processes with pin **0, 1, 1, 0**. Use separate directories; save stdout as `scores` and stderr as `engine.log` in each. Check the same residency, lane checks and pinning as before, the `fixed81: token=0000011 window=frozen-right79-us` marker and 40 forced layers. Inspect `pull81:` timeout and join lines separately.
 3. Width one streams the first miss only for five or six misses. Larger windows group misses by expert, preferring higher frequency then lower ID. The patch freezes rounded costs from the last adaptive control, not the candidate. It minimizes the slower of CPU and pull time plus GPU time over 0–16 eligible slots, taking the first minimum. Forcing the token table alone would suppress multi-row streaming.
 4. Run `python3 tools/maya_windows.py left mapped repeat right` with the four directories to generate CSV. The [parser](../tools/maya_windows.py) reconstructs the plan and checks 115,440 layer records per run against slot masks, pick destinations, source type and engine totals. Without arguments it summarizes [the recorded data](data/maya-windows.csv). Times and counts are totals per 96 positions. `assigned` counts streamed picks, `logical` counts expert bytes once per streamed slot, `first_off` is the first global disabled sequence number or zero if no transition in this text. `fingerprints`, `triples` and `flips` count differences from A1. SHA-256 covers the initial header, raw pre-split records, plans (little-endian 32-bit blob length and mask, then signed slot bytes), and concatenated fingerprint bytes separately. Keep `warm` for validation only.
+
+# Live tools and resumed generation
+
+**2026-12-27.** The same settings reached the decode target on both workloads. Only coding cleared the task checks at that speed. In 95 B1, 14 of 23 eligible responses reached 20 tok/s. The aggregate includes the slower responses. Across the two A1 sessions in 95, 32 of 38 reached 20. The next target is 25–30 tok/s with correct results on both workloads.
+
+![Individual sessions and outcomes](img/maya-live.svg)
+
+The [request counters](data/maya-resume.csv) cover 240 requests in 12 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
+
+| Run / task / attempt | Measured tokens | Decode tok/s | Median | ≥20 | TTFT median s | Wall s | Calls | Limit hits |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 90 B1 solo | 16872 | 20.93 | 20.25 | 11/22 | 3.02 | 1112.3 | 25 | 2 |
+| 90 A1 solo | 8048 | 20.55 | 21.87 | 16/19 | 5.93 | 608.7 | 19 | 0 |
+| 90 A1 repeat | 10115 | 19.89 | 20.73 | 12/20 | 4.83 | 749.7 | 18 | 0 |
+| 92 B1 solo | 12587 | 20.39 | 20.49 | 11/20 | 5.21 | 921.1 | 23 | 1 |
+| 93 A1 solo | 6688 | 19.45 | 20.09 | 10/19 | 5.10 | 567.8 | 17 | 0 |
+| 93 A1 repeat | 8184 | 20.10 | 21.28 | 14/18 | 6.51 | 635.7 | 17 | 0 |
+| 94 B1 solo | 14470 | 22.36 | 21.27 | 20/26 | 6.13 | 1006.3 | 29 | 1 |
+| 95 B1 repeat | 13629 | 21.60 | 20.98 | 14/23 | 3.10 | 928.8 | 27 | 1 |
+| 95 A1 solo | 9678 | 20.51 | 21.38 | 16/17 | 4.90 | 709.7 | 15 | 0 |
+| 95 A1 repeat | 7711 | 20.51 | 20.80 | 16/21 | 5.51 | 611.0 | 20 | 0 |
+| 97 A1 solo | 10110 | 20.19 | 20.48 | 12/17 | 4.30 | 746.6 | 18 | 0 |
+| 97 A1 repeat | 5083 | 20.39 | 21.20 | 11/14 | 8.27 | 445.2 | 13 | 0 |
+
+**Workloads.** The four-turn A1 agent uses synthetic notes, order data, an API documentation fixture and a history rebuild. B1 has five coding turns including a bug fix, a rename, a CSV exporter and tests. Both use sandbox tools, medium reasoning, one user, a fresh process, an excluded warmup and up to 4,096 tokens per request. Wall time includes input processing, tools and harness overhead. Cold starts of about 138 s are separate. TTFT and tool counts include short requests too. The two 95 agent sessions delivered 13.17 output tokens per wall second combined. Coding runs 94 and 95 delivered 14.55 combined. Later inputs depend on tool choices, so session differences alone cannot establish a kernel speedup.
+
+**Settings.** Start from the mapped XS session above (HIP executable SHA-256 prefix `344ce1c17a58`, 15 CPU threads, 32 draft slots per block, register copied experts by need, no fast copies or learned draft cost). Run 90 sets `DS4_STREAM_THREADS=1` instead of two. Run 92 adds `DS4_ATTN_F16_OUT=0` for FP32 output before the FP16 conversion in the cached attention projection. Run 93 uses 90 plus `MAYA_DS4_DSPARK_CUM=0.4`. Runs 94 and 95 use 92 plus `MAYA_GLM_ANSWER_RESERVE=1`. This server option changes reasoning behavior by reserving room for an answer or tools within the same cap. Run 97 adds the 0.4 confidence cut to 95.
+
+**Coding.** In 90 all 15 tests passed but turn four lacked a final answer. A separate retry failed during cached FP16 attention with status 6 after two completed requests. It has no valid session rate. Run 92 avoided that failure but produced only ten passing tests and no exporter. In 94 and 95 the agent fixed the bug, preserved the exact rename, created the exporter and five additional tests, passed all 15 tests and wrote summaries of 133 and 115 words. Both reached the cap on request 18 with two valid writes and subsequently finished the task. This is limited evidence for reliability. There was also a gap in host telemetry in 94, with 19 quiet samples recorded.
+
+**Agent.** Both 90 sessions used January 2026 instead of January 2027 and left the second turn unanswered. The first 93 session had the correct dates, priorities, all 20 revenue amounts, a warning on stderr for line 200, correct client settings and a Spanish report with the right total. The warning identified the line without the optional order ID. The second 93 session used the wrong year. In 95 one session failed on dates and the other finished the second turn with a tool call without returning the table. Both 97 sessions returned the table and changed the configuration correctly but used the wrong year.
+
+**Accounting.** A soft close at a sentence boundary can split a request into two engine generations. The original validator rejected 94 because it expected one generation per request. An offline recount matched 29 spans to 27 requests. Run 95 checked this during execution and matched 26 to 24 for B1. The original client extrapolated the first span at 21.87 and 21.02 tok/s respectively. Engine logs also showed that one resumed request per B1 session overstated initial prefix reuse by 62 and 63 tokens on the client. The CSV records each engine span independently.
+
+For each request sum generated tokens, excluding inserted close tokens. Subtract one first token per span for its rate numerator, and charge both decode times and any additional prefill to resume. Aggregate requests of at least 32 generated tokens as `sum(tokens) / sum(tokens / rate)`. The first prefill is measured separately. The wall column in the CSV is recorded once per session on its first row. The original failure of 94 remains flagged even though the numerical recount succeeded.
 
 # Live coding: one successful retry, below 20 tok/s
 

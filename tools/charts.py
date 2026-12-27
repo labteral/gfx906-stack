@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the README charts (docs/img/*.svg) from docs/data/*.tsv. Standard library only.
+"""Draw the README charts (docs/img/*.svg) from docs/data/. Standard library only.
 
     tools/charts.py           write the charts
     tools/charts.py --check   fail if a chart on disk does not match the data (run by tools/check.sh)
@@ -96,7 +96,35 @@ def steps(title, subtitle, labels, lines, refs=(), ymin=0.0):
     return page(w, h, title, subtitle, out)
 
 
+def maya_live():
+    from maya_resume import summaries
+    outcomes = {(r, t, a): (status, desc) for r, t, a, status, desc in rows("maya-outcomes.tsv")}
+    data = sorted(summaries(), key=lambda r: (r["task"], int(r["run"])))
+    if len(outcomes) != len(data):
+        raise ValueError("one outcome required per live session")
+    lo = min(18, int(min(r["rate"] for r in data)))
+    hi = max(23, int(max(r["rate"] for r in data)) + 1)
+    x = lambda v: 160 + 312 * (v - lo) / (hi - lo)
+    end = 102 + len(data)*26
+    out = [text(20, 81, "Session", weight="600"), text(497, 81, "tok/s", weight="600"),
+           text(570, 81, "Task checks", weight="600")]
+    for v in range(lo, hi + 1):
+        col = BLUE if v == 20 else GRID
+        out += [text(x(v), 81, str(v), 12, INK, "middle"),
+                f'<path d="M{x(v):.1f} 90 V{end}" stroke="{col}" stroke-dasharray="4 3"/>']
+    for i, r in enumerate(data):
+        y = 106 + i*26
+        status, desc = outcomes[r["run"], r["task"], r["arm"]]
+        color = {"pass": GREEN, "fail": RED, "recount": MUTED}[status]
+        out += [text(20, y, "{task}   {run} / {arm}".format(**r), 13),
+                f'<circle cx="{x(r["rate"]):.1f}" cy="{y-4}" r="5" fill="{color}"/>',
+                text(530, y, f'{r["rate"]:.2f}', 13, INK, "end", "600"), text(570, y, desc, 13, color)]
+    return page(860, end + 16, "DeepSeek V4.1 Flash 1214 · Maya-XS with live tools on Radeon VII",
+                "A1 agent and B1 coding · Single session decode · Blue line at 20 tok/s · Each dot represents one session", out)
+
+
 def charts():
+    yield "maya-live.svg", maya_live()
     med = lambda d, *k: statistics.median(d[k])
     arms = ("Community image", "Patch series", "Patch series + overdrive")
     colors = (GREY, RED, ORANGE)

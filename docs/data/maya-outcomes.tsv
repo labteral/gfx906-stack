@@ -1,0 +1,13 @@
+# run	task	arm	outcome	label
+90	B1	solo	fail	15 tests, missing turn 4 answer
+90	A1	solo	fail	Wrong year, missing table
+90	A1	repeat	fail	Wrong year, missing table
+92	B1	solo	fail	10 tests, no exporter
+93	A1	solo	pass	All four turns correct
+93	A1	repeat	fail	Wrong year
+94	B1	solo	recount	15 tests, offline recount
+95	B1	repeat	pass	15 tests, all five turns
+95	A1	solo	fail	Wrong year
+95	A1	repeat	fail	Missing table
+97	A1	solo	fail	Wrong year
+97	A1	repeat	fail	Wrong year

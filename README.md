@@ -52,6 +52,14 @@ Each chart keeps the card, model, quantization and protocol fixed, so every step
 
 The charts are drawn by `tools/charts.py` from `docs/data/`; a new milestone is a new line in `docs/data/milestones.tsv`, and the CI fails if a chart does not match its data. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
 
+### DeepSeek V4.1 Flash 1214 with live tools · 2026-12-27
+
+On Radeon VII, Maya-XS completed the coding session at **21.60 tok/s** with 15 passing tests. One request reached its token limit and the agent recovered. The same setup decoded at **20.51 tok/s** in two general agent sessions. One used the wrong year and the other omitted a requested table. The fully correct agent session with a different setup reached **19.45 tok/s**. The next target is 25–30 tok/s while passing both tasks.
+
+![Decode rate and task checks for individual coding and general agent sessions](docs/img/maya-live.svg)
+
+[Settings, wall times, failures and measurement method](docs/report-maya-gfx906.md#live-tools-and-resumed-generation) · [Request counters](docs/data/maya-resume.csv)
+
 ### Decode with and without this work (Radeon VII, one session)
 
 Tokens per second, median of three interleaved runs per arm. "Image" is the community Strata image as shipped, "series" the same commit with patches 0001-0037 at stock clocks, "+ overdrive" the same binary at the validated overdrive point. Ranges, harness details and raw data: `docs/decode-table.md`.
