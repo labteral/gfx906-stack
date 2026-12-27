@@ -123,7 +123,25 @@ def maya_live():
                 "A1 agent and B1 coding · Single session decode · Blue line at 20 tok/s · Each dot represents one session", out)
 
 
+def maya_grid():
+    import csv
+    with open(os.path.join(DATA, "maya-grid.csv"), newline="") as src:
+        data = [r for r in csv.DictReader(src) if r["width"] == "0"]
+    out = legend([("GPU operation, median", BLUE), ("Full feed, aggregate", ORANGE)], 20, 80)
+    for i, row in enumerate(data):
+        y = 110 + 49*i
+        out.append(text(20, y+10, row["blocks"]+" groups", 13))
+        for j, (metric, color) in enumerate([("device_median_pct", BLUE), ("aggregate_pct", ORANGE)]):
+            value = float(row[metric])
+            extent = value*49
+            out += [f'<rect x="{130 + min(0, extent):.2f}" y="{y-11+18*j}" width="{abs(extent):.2f}" height="13" fill="{color}"/>',
+                    text(141+max(extent, 0), y+18*j, f"{value:+.3f}%", 12, INK)]
+    return page(860, 308, "Radeon VII · Fewer HIP workgroups accelerate only part of each feed",
+                "Speed change vs 60 groups · 666 paired feeds per row · The full feed includes stalls and logits readback", out)
+
+
 def charts():
+    yield "maya-grid.svg", maya_grid()
     yield "maya-live.svg", maya_live()
     med = lambda d, *k: statistics.median(d[k])
     arms = ("Community image", "Patch series", "Patch series + overdrive")

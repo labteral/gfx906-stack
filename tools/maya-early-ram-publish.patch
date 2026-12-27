@@ -1,0 +1,33 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -22490,8 +22490,9 @@
+         cudaFree(D.vram);
+         D.vram = nullptr;
+     }
+
++    const bool early_ram_publish = env_f("MAYA_DS4_EARLY_RAM_PUBLISH", 0.0f) != 0.0f;
+     // a streamed expert's read (ln_pool's job j of ln_job): its file region (or its RAM-tier copy) read into its pinned
+     // slot a matrix at a time, each matrix's ready flag set as it lands - the device pulls the gate while the up and
+     // the down are read (bad: a read failed - the device leaves the pick out; every flag is set either way).  No GPU call
+     void lane_copy(int j) {
+@@ -22502,11 +22503,18 @@
+         const bool zc = zc_ok(l, e) || J.sto[i] >= 0;   // (in place: the device pulls it from where it lies, nothing to read)
+         const bool held = zc || (!l.ram.empty() && l.ram[(size_t) e] >= 0);
+         // (the RAM store's copy when it holds one: pinned while it is copied, nothing read from the files)
+         const int ss = !held && store_reads(l, e) ? store->acquire(l.il, e) : -1;
+-        bool ok = !held || zc || read_mx(l, e, stg);
++        // In the single-part RAM path, publish gate before copying up and down.
++        // Leave direct GPU reads, disk and multi-part layouts alone.
++        const bool publish_early = early_ram_publish && held && !zc && copy_mode && NH == 1 && !l.mtp_mxfp4_buf;
++        bool ok = !held || zc || publish_early || read_mx(l, e, stg);
+         for (int r = 0; r < 3; ++r) {
+-            if (ok && !held && ss >= 0)
++            if (publish_early) {
++                const size_t bytes = (size_t) mx_n(r) * mx_row_b(l, r);
++                std::memcpy(stg + l.lay.trellis[r],
++                            ram_part[(size_t) l.ram[(size_t) e]][0] + cp_lay[(size_t) l.il][(size_t) r], bytes);
++            } else if (ok && !held && ss >= 0)
+                 std::memcpy(stg + l.lay.trellis[r], store->mat_of(ss, r), mx_part_bytes(l, r));
+             else if (ok && !held)
+                 ok = pk.read_at(l.mx_file[r], l.mx_off[r] + (uint64_t) e * l.mx_stride[r], mx_part_bytes(l, r),
+                                 stg + l.lay.trellis[r]);

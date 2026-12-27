@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 308" width="860" height="308" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Radeon VII · Fewer HIP workgroups accelerate only part of each feed</title>
+<rect x="0.5" y="0.5" width="859" height="307" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Radeon VII · Fewer HIP workgroups accelerate only part of each feed</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Speed change vs 60 groups · 666 paired feeds per row · The full feed includes stalls and logits readback</text>
+<rect x="20" y="70" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="37.0" y="80.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">GPU operation, median</text>
+<rect x="194.70000000000002" y="70" width="12" height="12" rx="2" fill="#f0883e"/>
+<text x="211.7" y="80.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Full feed, aggregate</text>
+<text x="20.0" y="120.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">32 groups</text>
+<rect x="130.00" y="99" width="234.12" height="13" fill="#0969da"/>
+<text x="375.1" y="110.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+4.778%</text>
+<rect x="130.00" y="117" width="1.62" height="13" fill="#f0883e"/>
+<text x="142.6" y="128.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+0.033%</text>
+<text x="20.0" y="169.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">16 groups</text>
+<rect x="130.00" y="148" width="508.67" height="13" fill="#0969da"/>
+<text x="649.7" y="159.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+10.381%</text>
+<rect x="130.00" y="166" width="5.34" height="13" fill="#f0883e"/>
+<text x="146.3" y="177.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+0.109%</text>
+<text x="20.0" y="218.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">8 groups</text>
+<rect x="130.00" y="197" width="563.99" height="13" fill="#0969da"/>
+<text x="705.0" y="208.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+11.510%</text>
+<rect x="130.00" y="215" width="9.46" height="13" fill="#f0883e"/>
+<text x="150.5" y="226.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+0.193%</text>
+<text x="20.0" y="267.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">4 groups</text>
+<rect x="130.00" y="246" width="140.09" height="13" fill="#0969da"/>
+<text x="281.1" y="257.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+2.859%</text>
+<rect x="130.00" y="264" width="6.66" height="13" fill="#f0883e"/>
+<text x="147.7" y="275.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+0.136%</text>
+</svg>

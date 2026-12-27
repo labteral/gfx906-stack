@@ -1,0 +1,224 @@
+--- a/src/ds4/ds4_main.cpp
++++ b/src/ds4/ds4_main.cpp
+@@ -4595,6 +4595,7 @@
+             const auto before = m.stats();
+             if (m.pos() != 0) return 1;
+             double feed_ms = 0.0, read_ms = 0.0;
++            double bounds82[96][3];
+             const double start = now_ms();
+             for (int i = 0; i < N; i += T) {
+                 const double t = now_ms();
+@@ -4605,10 +4606,14 @@
+                 const double mid = now_ms();
+                 if (!m.logits(row) || row.size() != (size_t) T * V) return 1;
+                 std::copy(row.begin(), row.end(), logits.begin() + (size_t) i * V);
+-                read_ms += now_ms() - mid;
++                const double read82 = now_ms();
++                bounds82[i][0] = t; bounds82[i][1] = mid; bounds82[i][2] = read82;
++                read_ms += read82 - mid;
+                 feed_ms += mid - t;
+             }
+             const double elapsed = now_ms() - start;
++            for (int j = 0; j < N; j += T)
++                std::fprintf(stderr, "feed82 %d %d %.6f %.6f %.6f\n", seq, j, bounds82[j][0], bounds82[j][1], bounds82[j][2]);
+             const auto after = m.stats();
+             if (after.tokens - before.tokens != N || after.swaps != before.swaps) return 1;
+             std::printf("fixed81 %d %d %d %.6f %.6f %.6f %lld %lld %.6f %.6f %.6f %.6f\n", seq, T, V, elapsed, feed_ms, read_ms,
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -1,3 +1,4 @@
++#include <time.h>
+ // src/ds4/ds4_model.cu - DeepSeek-V4.1-Flash on Maya (see ds4_model.hpp).
+ //
+ // The layer, for one token at position p (DeepSeek's inference/model.py, Block.forward with the lagged pre-mix):
+@@ -21960,6 +21961,30 @@
+     void serve_lane() {
+         unsigned next = 1;
+         rtrace_open();
++        struct Stamp82 {
++            unsigned seq, layer, width, groups, streamed, done;
++            unsigned long long beg, end;
++            double arrival, thread_in, prewrite, written, take, taken, compute, computed, answer, thread_out, posted;
++        };
++        static_assert(sizeof(Stamp82) == 128);
++        const bool time82 = std::getenv("DS4_TIME82") != nullptr;
++        std::vector<Stamp82> stamps82(time82 ? 115440 : 0);
++        auto cpu82 = []() {
++            struct timespec ts;
++            if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) != 0) std::_Exit(82);
++            return ts.tv_sec * 1000.0 + ts.tv_nsec * 1e-6;
++        };
++        // Sample the previous pull at the next arrival, without any extra wait.
++        auto collect82 = [&](unsigned q) {
++            Stamp82& a = stamps82[q - 1];
++            const volatile pcie::Pull* v = ln_pull + q % kRing;
++            a.done = v->done;
++            if (a.done != q) return;
++            std::atomic_thread_fence(std::memory_order_acquire);
++            a.beg = v->t_beg;
++            a.end = v->t_end;
++            a.groups |= v->pad[0] << 24;
++        };
+         auto last = std::chrono::steady_clock::now();
+         // Idle (through a prompt, between requests) the thread backs off in stages instead of waking every 20 us for
+         // good - a core of a server busy enough to show in `top` while nothing ran (issue #685).  A decode's routes
+@@ -22029,6 +22054,15 @@
+             const int li = layer_of[next % kRing].load(std::memory_order_acquire);
+             Resp& rp = resps[next % kRing];
+             const int T = std::max(1, std::min(kWin, r.T));
++            Stamp82* z82 = nullptr;
++            if (time82) {
++                if (!probe81 || !rtrace || !ln_pull || next < 1 || next > stamps82.size()) std::_Exit(82);
++                z82 = &stamps82[next - 1];
++                z82->arrival = now_ms();
++                z82->thread_in = cpu82();
++                z82->seq = next; z82->layer = li; z82->width = T;
++                if (next > 1) collect82(next - 1);
++            }
+             for (int t = 0; t < T; ++t) rp.cpu[t] = 0, rp.pmask[t] = 0;
+             if (li >= 0 && li < (int) L.size()) {
+                 Layer& l = L[(size_t) li];
+@@ -22120,6 +22154,7 @@
+                             l.rc_stamp[(size_t) (l.slot[(size_t) e] - l.rc_base)] = rc_clock.load(std::memory_order_relaxed);
+                     }
+                 }
++                if (z82) z82->prewrite = now_ms();
+                 if (rtrace != nullptr) {
+                     const int32_t hdr[4] = {'R', li, T, l.k_exp};
+                     std::fwrite(hdr, 4, 4, rtrace);
+@@ -22134,6 +22169,7 @@
+                     std::fwrite(ids.data(), 4, ids.size(), rtrace);
+                     std::fwrite(in.data(), 1, in.size(), rtrace);
+                 }
++                if (z82) z82->written = now_ms();
+                 if (aon) skip_auto_tick(li, T, heavy, cold, heavy_cpu);
+                 if (disk_skip_auto && dsk_rule && !picks.empty()) {   // (the experts this answer leaves in RAM)
+                     std::lock_guard<std::mutex> lk(sk_auto.mu);
+@@ -22159,8 +22195,10 @@
+                 const int lc = T == 1 ? lane_class(li) : (ln_win && T <= kWin) ? lane_win_class(li) : -1;
+                 LaneTake lt;
+                 if (lc >= 0) {
++                    if (z82) z82->take = now_ms();
+                     if (T == 1) lane_take(l, ln_cls[(size_t) lc], picks, lt, next, r.ids);
+                     else lane_take_win(l, ln_cls[(size_t) lc], picks, lt, next, r.ids, T);
++                    if (z82) { z82->taken = now_ms(); z82->streamed = lt.n_s; }
+                 }
+                 if (probe81 && rtrace != nullptr) {
+                     // Same thread as lane_publish. Never persist addresses or tensor contents.
+@@ -22223,6 +22261,7 @@
+                     if (store && store->covers(l.il)) cpu_experts_store(l, &r.x[0][0], ents, (size_t) kMaxDim, po);
+                     else cpu_experts(l, &r.x[0][0], ents, (size_t) kMaxDim, po);
+                     lt.c_ms = now_ms() - tc;
++                    if (z82) { z82->compute = tc; z82->computed = tc + lt.c_ms; z82->groups = (unsigned) ents.size(); }
+                     lt.n_cpu = (int) ents.size();
+                     if (store && store->counts().misses.load(std::memory_order_relaxed) != misses0) lt.warm = false;
+                     if (T > 1 && nslots != (int) ents.size()) lt.warm = false;   // (multi-token reuse: not a 1-tok/expert CPU sample)
+@@ -22268,11 +22307,19 @@
+                     helper_answer(l, r, rp, next, T, hpicks, hents);
+                 }
+             }
++            if (z82) { z82->answer = now_ms(); z82->thread_out = cpu82(); }
+             std::atomic_thread_fence(std::memory_order_release);
+             *(volatile unsigned*) &rp.seq = next;
+             *(volatile unsigned*) lane_done = next;
++            if (z82) z82->posted = now_ms();
+             ++next;
+             last = std::chrono::steady_clock::now();
++        }
++        if (time82 && next > 1) {
++            collect82(next - 1);
++            auto fp = std::fopen("stamps.bin", "wbx");
++            if (!fp || std::fwrite(stamps82.data(), sizeof(Stamp82), next-1, fp) != next-1 || std::fclose(fp)) std::_Exit(82);
++            std::fprintf(stderr, "stamp82: wrote %u records\n", next-1);
+         }
+     }
+
+@@ -22356,6 +22403,13 @@
+     int ln_readers = 0;
+     std::string ln_file;                     // the times file ("": none)
+     bool probe81 = false;
++    int shift85 = -1;
++    int grid85(unsigned seq, int blocks) const {
++        if (shift85 < 0) return blocks;
++        if (!seq || blocks != 60) std::_Exit(85);
++        static constexpr int grid[8] = {60,32,60,16,60,8,60,4};
++        return grid[(((seq-1)/40)+shift85)%8];
++    }
+     std::string ln_force;                    // DS4_STREAM_FORCE
+     bool ln_zc_all = false;                  // DS4_STREAM_ZC_ALL requested
+     bool ln_zc_all_live = false;             // the baseline lane exists and a real pinned copy makes ZC-all usable
+@@ -22460,6 +22514,12 @@
+                 return false;
+             }
+             probe81 = true;
++            if (const char* flag85 = std::getenv("DS4_GRID85")) {
++                if ((std::string(flag85) != "0" && std::string(flag85) != "1") ||
++                    !std::getenv("DS4_TIME82") || std::getenv("DS4_BLOCKS82")) std::_Exit(85);
++                shift85 = flag85[0] - '0';
++                std::fprintf(stderr, "grid85: shift=%d\n", shift85);
++            }
+             ln_force = "0000011";   // token branch only; window branch below
+             std::fprintf(stderr, "fixed81: token=0000011 window=frozen-right79-us\n");
+         }
+@@ -22504,6 +22564,15 @@
+             if (cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, d.id) != cudaSuccess) cudaGetLastError();
+             D.integrated = integ != 0;
+             D.blocks = std::max(1, std::min(128, sms));
++            if (std::getenv("DS4_TIME82")) {
++                int rate = 0;
++                const int rc82 = (int) hipDeviceGetAttribute(&rate, hipDeviceAttributeWallClockRate, d.id);
++                if (const char* opt = std::getenv("DS4_BLOCKS82")) {
++                    if (std::string(opt) != "32" || D.blocks != 60) std::_Exit(82);
++                    D.blocks = 32;
++                }
++                std::fprintf(stderr, "stamp82: clock_rc=%d reported_khz=%d blocks=%d\n", rc82, rate, D.blocks);
++            }
+         }
+         return true;
+     }
+@@ -22569,7 +22638,7 @@
+         J.t_done = now_ms();
+         const volatile pcie::Pull* vp = J.pull;
+         const unsigned long long tb = vp->t_beg, te = vp->t_end;
+-        J.t_dev = te > tb ? (double) (te - tb) / 1e6 : 0.0;
++        J.t_dev = 0.0; // raw gfx906 ticks are not nanoseconds
+         if (store) {
+             for (int k = 0; k < pcie::kSlots; ++k) {
+                 if (J.sto[k] >= 0) {
+@@ -35244,7 +35313,7 @@
+                 if (lc >= 0) {
+                     const LaneDev& LD = ln_dev[(size_t) l.dev];
+                     pcie::stream_fetch(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,
+-                                       d.plan_ptr, LD.plan2, l.k_exp, LD.blocks, s);
++                                       d.plan_ptr, LD.plan2, l.k_exp, grid85(sq, LD.blocks), s);
+                     x3::MoeArgs m2 = ma;
+                     m2.plan_ptr = LD.plan2;
+                     gg::moe_gate_up(m2, d.x, d.xg, s);
+@@ -35293,7 +35362,7 @@
+                 if (lc >= 0) {
+                     const LaneDev& LD = ln_dev[(size_t) l.dev];
+                     pcie::stream_fetch_win(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,
+-                                           d.plan_ptr, T, LD.blocks, s);
++                                           d.plan_ptr, T, grid85(sq, LD.blocks), s);
+                 }
+                 gf::MoeWin mw;
+                 {
+--- a/src/ds4/ds4_pcie.cuh
++++ b/src/ds4/ds4_pcie.cuh
+@@ -47,6 +47,8 @@
+     unsigned long long t;
+     asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(t));
+     return t;
++#elif defined(__gfx906__)
++    return (unsigned long long) wall_clock64(); // raw ticks; validate offline
+ #elif defined(__GFX11__) || defined(__GFX12__)
+     return (unsigned long long) wall_clock64() * 10ull;
+ #else
+@@ -125,6 +127,7 @@
+         if (atomicAdd(&dflag[kPullCnt], 1u) == gridDim.x - 1) {
+             dflag[kPullCnt] = 0u;
+             ((volatile Pull*) p)->t_end = pull_clock();
++            ((volatile Pull*) p)->pad[0] = gridDim.x;
+             __threadfence_system();
+             ((volatile Pull*) p)->done = seq;
+             __threadfence_system();

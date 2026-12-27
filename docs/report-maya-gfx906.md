@@ -289,6 +289,41 @@ At width one the routes and fingerprints matched the earlier `few` run, includin
 3. Width one streams the first miss only for five or six misses. Larger windows group misses by expert, preferring higher frequency then lower ID. The patch freezes rounded costs from the last adaptive control, not the candidate. It minimizes the slower of CPU and pull time plus GPU time over 0–16 eligible slots, taking the first minimum. Forcing the token table alone would suppress multi-row streaming.
 4. Run `python3 tools/maya_windows.py left mapped repeat right` with the four directories to generate CSV. The [parser](../tools/maya_windows.py) reconstructs the plan and checks 115,440 layer records per run against slot masks, pick destinations, source type and engine totals. Without arguments it summarizes [the recorded data](data/maya-windows.csv). Times and counts are totals per 96 positions. `assigned` counts streamed picks, `logical` counts expert bytes once per streamed slot, `first_off` is the first global disabled sequence number or zero if no transition in this text. `fingerprints`, `triples` and `flips` count differences from A1. SHA-256 covers the initial header, raw pre-split records, plans (little-endian 32-bit blob length and mask, then signed slot bytes), and concatenated fingerprint bytes separately. Keep `warm` for validation only.
 
+## Timing the CPU and GPU during expert transfers
+
+On 2026-12-27 the fixed-window timing probe (82) matched all 115,440 completion numbers. HIP reported a 25 MHz wall clock. Host brackets placed it between 24,999.65 and 25,000.18 kHz. At width one, median CPU expert compute took 1.480 ms and the GPU operation 1.398 ms per layer with a transfer. At width 16 the medians were 9.793 and 6.600 ms. The two lanes overlap. The device interval includes waiting for the host to publish data.
+
+Two long gaps included 1,489 and 1,225 ms inside that GPU operation. A third, 558 ms, occurred with no expert transferred. Page migration coincided with the three gaps. It occurred without comparable stalls as well. These observations cannot establish a driver fault. No kernel or driver settings were changed.
+
+### Publish the first matrix early
+
+In experiment 83 the CPU made each staged RAM matrix available as soon as it was copied. The [four processes](data/maya-early.csv) followed control, variant, control, variant. The faster control for each subset is the reference. All four agreed on routing, destinations and output fingerprints including warmup.
+
+| Fixed inputs | Control 1 s | Early 1 s | Control 2 s | Early 2 s | Gain 1 | Gain 2 |
+|---|---:|---:|---:|---:|---:|---:|
+| Code, one row | 49.399 | 46.167 | 48.858 | 46.903 | +5.83% | +4.17% |
+| Plans, one row | 48.288 | 44.330 | 47.836 | 45.089 | +7.91% | +6.09% |
+| All measured feeds | 368.008 | 349.712 | 357.312 | 357.477 | +2.17% | −0.05% |
+
+The repeat lost the overall gain. The [one-row variant](../tools/maya-one-row.patch) restricts the change to token requests. In live test 84, B1 decoded at 18.66 tok/s in 854.98 s and passed ten tests without the exporter. A1 decoded at 19.08 tok/s in 775.91 s with incorrect dates and unchanged configuration. Each hit the output limit once. Both are rejected. To reproduce the scheduling change, apply **either** the [general patch](../tools/maya-early-ram-publish.patch) **or** the one-row variant to Maya 48e7fc22b7821641eaef1f323f15aa414a63a418, rebuild, and set `MAYA_DS4_EARLY_RAM_PUBLISH=1` for the variant only. These standalone patches apply and reverse on that revision. Measurements used instrumented builds on the experimental branch with staged reads. Mapped reads bypass that copy.
+
+### HIP workgroup count
+
+![Transfer timing versus full feed timing](img/maya-grid.svg)
+
+In experiment 85 the grid changed every feed, alternating 60 groups with 32, 16, 8 and 4. A second process shifted the sequence by one feed. Both processes matched all 7,488 reference fingerprints, top IDs and placements, including the first six warmup sequences. Each grid has 666 matched measurements after warmup. All stalls remain in the totals.
+
+| Groups | GPU median gain | Full aggregate gain | Paired median, control first | Paired median, control last |
+|---:|---:|---:|---:|---:|
+| 32 | +4.778% | +0.033% | +1.961% | −1.799% |
+| 16 | +10.381% | +0.109% | +1.989% | −1.746% |
+| 8 | +11.510% | +0.193% | +2.075% | −1.712% |
+| 4 | +2.859% | +0.136% | +1.976% | −1.812% |
+
+The order effect dwarfs the change in total time. Keep 60 groups. The [per-width CSV](data/maya-grid.csv) uses width 0 for all widths. Gains are control time divided by candidate time minus one. The GPU calculation sums raw wall-clock ticks over 40 layers per feed.
+
+For an isolated **HIP gfx906 test build only**, apply [the grid probe](../tools/maya-grid.patch) after the three window diagnostic patches above. Run the same full schedule twice with pin 1, `DS4_TIME82=1`, first `DS4_GRID85=0` then `DS4_GRID85=1`. Leave `DS4_BLOCKS82` unset. Start each in a separate empty writable directory with absolute paths for the model and inputs. Save scores, engine.log and route.bin as above. The probe creates stamps.bin there and refuses to overwrite it. Run `python3 tools/maya_grid.py left_dir right_dir` for the CSV. The [reader](../tools/maya_grid.py) checks timing, actual device grids and the archived route, placement and logits hashes. The measured HIP build (`4ca6c5f8ecb7`) wrote the binary trace at a mounted path. The public port changes the output location and was checked for patch application and reversal only. We ran the reader on the original recordings.
+
 # Live tools and resumed generation
 
 **2026-12-27.** The same settings reached the decode target on both workloads. Only coding cleared the task checks at that speed. In 95 B1, 14 of 23 eligible responses reached 20 tok/s. The aggregate includes the slower responses. Across the two A1 sessions in 95, 32 of 38 reached 20. The next target is 25–30 tok/s with correct results on both workloads.
