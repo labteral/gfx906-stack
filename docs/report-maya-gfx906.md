@@ -365,6 +365,28 @@ Keep 64 rows. Both 32 and 48 show small aggregate gains but lose when the contro
 
 ## CPU kernels, cache reuse and draft confidence
 
+**Compiler comparison, experiment 102.** Keep the existing GCC build. The 15-worker IQ1_S benchmark found no consistent benefit from targeting Broadwell globally. AMD Clang lost over a third of throughput on the two- and four-activation inputs. This test covers a CPU kernel only.
+
+Each column denotes blocks per row × activations. Values are median speed changes over 12 comparisons against the faster of two adjacent generic GCC controls. Each trial processes 122,880 synthetic rows in jobs of 64. The four candidates matched the reference bit for bit over all six shapes and four accumulation settings before timing. Timings use accumulation mode 3.
+
+| Compiler flags | 9 × 1 | 9 × 2 | 9 × 4 | 20 × 1 | 20 × 2 | 20 × 4 |
+|---|---:|---:|---:|---:|---:|---:|
+| GCC tune | -1.64% | +1.28% | +0.14% | -1.10% | +1.10% | -4.57% |
+| GCC arch | -1.28% | +1.13% | +0.14% | -1.17% | +1.18% | -3.72% |
+| Clang | -3.03% | -38.08% | -36.66% | -3.58% | -39.45% | -36.43% |
+| Clang arch | -2.64% | -37.01% | -37.44% | -4.07% | -37.79% | -37.50% |
+
+The reference is GCC 13.3 with AVX2, FMA and F16C enabled on the kernel. Tune adds `-mtune=broadwell` and arch adds `-march=broadwell`. Clang is AMD Clang 24.0.0git (`d6f6cb691863`). The [288 comparisons](data/maya-compilers.csv) use compiler IDs 1–4 in table order. Regenerate the summary with `python3 tools/maya_compiler_results.py`.
+
+To rerun on equivalent hardware, use the same pinned upstream source as experiment 86. The [generator](../tools/maya_compilers.py) uses the existing checked kernel fixture. The [build script](../tools/maya_compilers.sh) expects an empty scratch directory, GCC and Clang with C++20, one worker per even logical CPU from 0 to 28 and a coordinator on CPU 1. Set `CLANGXX` to the AMD compiler path.
+
+```bash
+root=$PWD
+scratch=$(mktemp -d)
+python3 tools/maya_compilers.py "$MAYA_SOURCE" > "$scratch/source.cpp"
+(cd "$scratch" && bash "$root/tools/maya_compilers.sh" < source.cpp > results.csv)
+```
+
 **AVX2, experiment 86.** Six IQ1_S variants agreed bit for bit in 344,064 comparisons on synthetic inputs, over four accumulation settings. The single-thread test uses 1,024 rows, 9 or 20 blocks and 1, 2 or 4 activations. Each of nine rounds brackets each candidate with the original kernel and compares against the faster control. No single-activation variant consistently improved both lengths. Specializing the block count won 9/9 with four activations and 20 blocks (+3.5% median), but only 6/9 with nine blocks (+0.6%). This does not justify a general replacement.
 
 Generate the [microbenchmark](../tools/maya_iq1.py) from a local checkout of Maya 48e7fc22b7821641eaef1f323f15aa414a63a418. The generator verifies the complete source hash before printing it. We compiled with GCC, pinned the benchmark to one Broadwell logical CPU and used the same compiler flags for every variant. The [paired timings](data/maya-iq1.csv) are microseconds per call, eight calls per timing. Variants 1–6 specialize the block count, then respectively try that specialization alone, AVX2 gather, prefetch, five-block segments, two-way unrolling and a tree reduction.
