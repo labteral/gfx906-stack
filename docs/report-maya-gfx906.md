@@ -716,6 +716,17 @@ The repeat reached 22.330 tok/s. Median TTFT was 6.19 s and the task took 701.8 
 
 **123 B1 repeat · Startup timeout.** The server was still loading at 540 seconds. The readiness check exhausted its 110 attempts and exited with code 77 before the first task request. The VM reported nearly 98% full I/O pressure over a ten-second window during loading. This observation does not identify the cause. The host CPU telemetry had a 152-second gap during startup. No task rate, TTFT, energy or quality score enters the timed series. Trial 125 uses a new log directory with the same binary, flags and readiness limit.
 
+**B1 startup under I/O pressure.** The 125 retry also timed out before the first task request. The VM reported 97.8% full I/O pressure over 60 seconds during loading. Trial 126 set `MAYA_DS4_LOAD_THREADS=2 MAYA_DS4_LOAD_INTERLEAVE=0` for the process only. The server became ready in 410 seconds. Both settings were verified inside the container. Unset both to restore defaults. The single streaming reader used during decode is independent of the loader pool.
+
+| B1 attempt | Loader threads | Interleave files | Readiness |
+|---|---:|---|---|
+| 123 solo | 12 | Yes | 193 s |
+| 123 repeat | 12 | Yes | Still loading at 540 s, timed out |
+| 125 repeat | 12 | Yes | Still loading at 560 s, timed out |
+| 126 repeat | 2 | No | 410 s |
+
+The runs used the same binary and 110 readiness attempts. Storage load and page cache state were uncontrolled. The two settings changed together. These observations support testing file order under contention and do not establish a general startup speedup.
+
 ### PCIe and VRAM checks
 
 Run `python3 host/gfx906-aperture.py` from the repository root on the host and again in the guest. The [read-only probe](../host/gfx906-aperture.py) decodes the [Linux PCI resource size mask](https://docs.kernel.org/admin-guide/abi-testing.html) in MiB. On this Radeon VII during A1 trial 115 both links reported 8 GT/s ×16, their advertised maximum.
