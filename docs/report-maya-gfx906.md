@@ -672,6 +672,7 @@ On a single HIP GPU, prime the scratch buffers for each trunk layer at widths 2â
 | 121 B1 solo | 16 tests, five answers, one length limit | 1103 | 21.394 | 18.68, 25.88, 22.84, 20.68, 18.65 | 3.59 | 901.3 | 24 | 35.91 |
 | 121 A1 repeat | Wrong year, no turn 2 answer | 96 | 20.202 | 21.05, 19.98, 19.17, 20.76 | 4.90 | 567.7 | 20 | 23.41 |
 | 122 A1 solo | Wrong year | 96 | 20.533 | 20.98, 21.00, 19.18, 22.22 | 5.06 | 561.7 | 20 | 22.87 |
+| 122 B1 solo | 16 tests, five answers | 1101 | 21.128 | 19.67, 23.70, 22.35, 20.65, 19.03 | 4.38 | 840.4 | 24 | 33.18 |
 
 In both 121 A1 trials the script produced the correct table and warned about the invalid row. Turn 2 ended on a tool call both times. Both action lists used the wrong year. This build has not met the quality target.
 
@@ -680,6 +681,8 @@ In both 121 A1 trials the script produced the correct table and warned about the
 **122 Â· fused HC mix and split.** Use the same extracted package and 121 settings with `DS4_HC_MIX_SPLIT=1 DS4_HC_STREAM=0 DS4_HC_BATCH=1`. Verify the engine explicitly reports the fused operation on the layer stream. For supported widths this combines two launches and reuses weights across rows. The kernel uses 32-lane shuffles within wave64. Remove all three overrides to restore 121.
 
 A1 completed all four answers and produced the table with the correct total. It still placed the January deadlines in the previous year. The script warned about the invalid row and the saved configuration passed the independent value check. Output length changed. The shorter task time does not establish a speedup.
+
+122 B1 completed five answers with the exact rename, bug fix, exporter and 16 passing tests. The allocation errors persisted. Neither fused trial qualifies for performance validation.
 
 ### Recent expert frequency on the live engine
 
