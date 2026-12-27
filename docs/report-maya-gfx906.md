@@ -666,8 +666,9 @@ Built from [public sources](../engines/maya/README.md) with the 105 patch only. 
 |---|---|---:|---|---:|---:|---:|---:|
 | A1 solo | Wrong year, no turn 2 answer | 20.489 | 21.02, 19.85, 19.33, 21.45 | 4.69 | 604.5 | 22 | 24.49 |
 | B1 solo | 16 tests, five answers, one length limit | 21.394 | 18.68, 25.88, 22.84, 20.68, 18.65 | 3.59 | 901.3 | 24 | 35.91 |
+| A1 repeat | Wrong year, no turn 2 answer | 20.202 | 21.05, 19.98, 19.17, 20.76 | 4.90 | 567.7 | 20 | 23.41 |
 
-The A1 script produced the correct table and warned about the invalid row. Turn 2 ended on a tool call. The action list also used the wrong year. This build has not met the quality target.
+In both A1 trials the script produced the correct table and warned about the invalid row. Turn 2 ended on a tool call both times. Both action lists used the wrong year. This build has not met the quality target.
 
 B1 completed the exact rename, bug fix and exporter. All 16 tests passed and the agent answered all five turns. Request 17 reached 4,096 tokens in turn 4 and the agent continued. The client reported 20.941 tok/s. The table uses 21.394 tok/s from 13,723 generated tokens in 20 qualifying requests, accounting for both continued generations and excluding inserted tokens. The first request had only 30 tokens.
 
