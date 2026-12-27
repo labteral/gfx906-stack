@@ -7,7 +7,7 @@ from maya_resume import DATA, measure, requests
 
 
 def table(attention=False):
-    runs = (("105", "solo"), ("105", "repeat"), ("108", "solo"), ("109", "solo"))
+    runs = (("105", "solo"), ("105", "repeat"), ("108", "solo"), ("109", "solo"), ("116", "solo"))
     first, last = 3, 11
     if attention:
         runs = (("112", "solo"), ("113", "solo"))
