@@ -443,7 +443,7 @@ All configurations use one reader. The table groups equivalent settings. The cou
 | General agent | FP32 output and answer reserve, fixed planner | 2 | 2 | 2 | 105 solo, 105 repeat |
 | General agent | Fixed planner and 12 GB of static AVX2 copies | 1 | 1 | 1 | 108 solo |
 | General agent | Fixed planner and balanced CPU row blocks | 1 | 0 | 0 | 109 solo |
-| General agent | Fixed planner and overlapping attention streams | 1 | 1 | 1 | 110 solo |
+| General agent | Fixed planner, overlap requested but inactive | 1 | 1 | 1 | 110 solo |
 | Coding | One reader | 1 | 0 | 0 | 90 |
 | Coding | One reader, FP32 attention output | 1 | 0 | 0 | 92 |
 | Coding | FP32 attention output, answer reserve | 2 | 1 | 1 | 94 (offline review), 95 |
@@ -556,18 +556,18 @@ The balanced run falls between the two 105 controls in decode time. It shows no 
 
 ### Attention stream synchronization
 
-**110 · A1 passed.** Enable `MAYA_DS4_ATTN_OL=1` on 105 A1, leaving the other settings unchanged. The process used the requested flag. The second HIP stream handles KV and indexing work, then the main stream waits before sparse attention. With the default folded query rotation, the second stream first waits for the query projection. Merely enabling two streams does not imply concurrent execution of these kernels.
+**110 · A1 passed with overlap inactive.** The engine process received `MAYA_DS4_ATTN_OL=1`. The original config uses `--threads on`, which sets `wp.par` even with one GPU. Maya requires `!wp.par` for this path. This corrects the initial description of 110 as a two-stream test. The result is a further baseline run.
 
 All 18 requests matched 105 repeat in lengths, stop reasons, visible text and tool calls. The four saved files matched byte for byte, including all four configuration changes in the report. At 20.215 tok/s the difference from 105 repeat was smaller than the spread of the 105 controls. The reported head wait of 38.63 ms per verified row includes queued device work. It cannot be counted as idle time or added to CPU time. Unset the flag to restore 105.
 
 | A1 | Turn 1 | Turn 2 | Turn 3 | Turn 4 | Session tok/s | Median TTFT | Task | Startup |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 105 repeat | 21.12 | 20.71 | 18.90 | 21.60 | 20.169 | 7.01 s | 620.6 s | 462 s |
-| 110 two streams | 21.20 | 20.73 | 18.89 | 21.79 | 20.215 | 6.98 s | 620.1 s | 194 s |
+| 110 overlap inactive | 21.20 | 20.73 | 18.89 | 21.79 | 20.215 | 6.98 s | 620.1 s | 194 s |
 
-**111 · Experimental HIP patch.** Apply [fixed planning](../tools/maya-plan105.patch) and [KV scheduling](../tools/maya-kv111.patch) in that order. Both applied together to the source file from Maya 51748ca. The isolated test build uses the same experimental tree as 105 and has executable SHA-256 prefix `1069468dad5f`. Start from 110 and add `DS4_TEST_KV111=1`. Leave `DS4_KV_ONE=1` and `DS4_FIN_FOLD=1` at their HIP defaults.
+**111 · Experimental HIP patch.** Apply [fixed planning](../tools/maya-plan105.patch) and [KV scheduling](../tools/maya-kv111.patch) in that order. Both applied together to the source file from Maya 51748ca. The isolated test build uses the same experimental tree as 105 and has executable SHA-256 prefix `1069468dad5f`. The first launch inherited `--threads on` from 110. Its warm-up lacked the required kernel marker and the harness stopped before A1. No session rate was recorded. To use the patch with this configuration, set `--threads off` at `--tp 1` and enable both `MAYA_DS4_ATTN_OL=1` and `DS4_TEST_KV111=1`. Leave `DS4_KV_ONE=1` and `DS4_FIN_FOLD=1` at their HIP defaults.
 
-For an eligible single-conversation window, rotate the query on its producer stream. The second stream can now read the attention inputs without waiting for the query projection. It uses the existing fused KV kernel with the speculative backup buffer, falling back to separate launches for unsupported shapes. The indexer still waits for the normalized query input. Sparse attention still waits for the second stream. Check the log for `kv111: fused KV on second stream, q on first` to confirm that the fused path ran. The marker alone cannot establish concurrent kernel execution. Unset `DS4_TEST_KV111` to restore the prior path, or use the unchanged 105 binary. Unset `MAYA_DS4_ATTN_OL` as well to restore the one-stream baseline.
+For an eligible single-conversation window, rotate the query on its producer stream. The second stream can now read the attention inputs without waiting for the query projection. It uses the existing fused KV kernel with the speculative backup buffer, falling back to separate launches for unsupported shapes. The indexer still waits for the normalized query input. Sparse attention still waits for the second stream. Check the log for `kv111: fused KV on second stream, q on first` to confirm that the fused path ran. The marker alone cannot establish concurrent kernel execution. Unset `DS4_TEST_KV111` to restore the prior path, or use the unchanged 105 binary. To restore 105, also unset `MAYA_DS4_ATTN_OL` and return to `--threads on`.
 
 ### GPU energy
 

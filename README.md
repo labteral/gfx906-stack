@@ -62,7 +62,7 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 **[Balanced CPU blocks](docs/report-maya-gfx906.md#balanced-cpu-row-blocks)** gave 20.27 tok/s but A1 omitted the third answer. The first 11 matching requests ran within the control range.
 
-**[Two HIP streams](docs/report-maya-gfx906.md#attention-stream-synchronization)** passed A1 at 20.215 tok/s with the same four files. The change was within the observed control spread.
+**[Attention control 110](docs/report-maya-gfx906.md#attention-stream-synchronization)** passed A1 at 20.215 tok/s. Threaded decode disabled the requested overlap, so this is another baseline measurement.
 
 **B1 coding with fixed planning costs** passed all five turns and 15 tests at 21.471 tok/s. The task took 680.0 s excluding startup. The [GPU sensor](docs/report-maya-gfx906.md#gpu-energy) recorded 27.00 Wh over the task.
 
