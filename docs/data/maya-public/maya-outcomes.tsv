@@ -4,3 +4,4 @@
 121	A1	repeat	fail	Wrong year, no turn 2 answer
 122	A1	solo	fail	Wrong year
 122	B1	solo	pass	16 tests, five answers
+124	B1	solo	pass	15 tests, five answers
