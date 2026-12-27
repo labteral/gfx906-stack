@@ -714,6 +714,8 @@ Effective time per verified row fell from 40.35 ms (105 solo) to 37.79 ms. The r
 
 The repeat reached 22.330 tok/s. Median TTFT was 6.19 s and the task took 701.8 s after 205 s startup. GPU energy including gaps was 28.09 Wh, with 148.0 W after first tokens. [Samples](data/maya-power-123-a1-repeat.csv) · [Request windows](data/maya-power-123-a1-repeat-requests.csv)
 
+**123 B1 repeat · Startup timeout.** The server was still loading at 540 seconds. The readiness check exhausted its 110 attempts and exited with code 77 before the first task request. The VM reported nearly 98% full I/O pressure over a ten-second window during loading. This observation does not identify the cause. The host CPU telemetry had a 152-second gap during startup. No task rate, TTFT, energy or quality score enters the timed series. Trial 125 uses a new log directory with the same binary, flags and readiness limit.
+
 ### PCIe and VRAM checks
 
 Run `python3 host/gfx906-aperture.py` from the repository root on the host and again in the guest. The [read-only probe](../host/gfx906-aperture.py) decodes the [Linux PCI resource size mask](https://docs.kernel.org/admin-guide/abi-testing.html) in MiB. On this Radeon VII during A1 trial 115 both links reported 8 GT/s ×16, their advertised maximum.
