@@ -375,11 +375,11 @@ The higher cut kept more drafts but slowed generation. The 0.40 cut improved pla
 
 # Live tools and resumed generation
 
-**2026-12-27.** One A1 session cleared all checks at **20.015 tok/s** and B1 passed at **21.60 tok/s**. The A1 result barely crosses the threshold and needs replication. In 95 B1, 14 of 23 eligible responses reached 20 tok/s. The aggregate includes the slower responses. Across the two A1 sessions in 95, 32 of 38 reached 20. The next target is 25–30 tok/s with correct results on both workloads.
+**2026-12-27.** Two of five A1 sessions on the same effective settings passed all checks at **21.12 and 20.015 tok/s**. The five include both 95 runs, 98 base and again, and 100 base. All five exceeded 20 on aggregate. Three failed on dates or missing answers. B1 passed at **21.60 tok/s**. In 95 B1, 14 of 23 eligible responses reached 20 tok/s. The aggregate includes the slower responses. Across the two A1 sessions in 95, 32 of 38 reached 20. The next target is 25–30 tok/s with correct results on both workloads.
 
 ![Individual sessions and outcomes](img/maya-live.svg)
 
-The [request counters](data/maya-resume.csv) cover 319 requests in 16 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
+The [request counters](data/maya-resume.csv) cover 336 requests in 17 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
 
 | Run / task / attempt | Measured tokens | Decode tok/s | Median | ≥20 | TTFT median s | Wall s | Calls | Limit hits |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -399,6 +399,7 @@ The [request counters](data/maya-resume.csv) cover 319 requests in 16 sessions. 
 | 98 A1 solo | 7953 | 20.99 | 21.29 | 18/22 | 3.72 | 604.8 | 20 | 0 |
 | 98 A1 again | 11867 | 20.67 | 21.03 | 14/19 | 5.20 | 835.9 | 21 | 0 |
 | 100 A1 solo | 9434 | 20.70 | 20.97 | 17/20 | 5.18 | 685.7 | 19 | 0 |
+| 100 A1 base | 11563 | 21.12 | 21.93 | 13/17 | 4.34 | 774.6 | 19 | 0 |
 
 **Workloads.** The four-turn A1 agent uses synthetic notes, order data, an API documentation fixture and a history rebuild. B1 has five coding turns including a bug fix, a rename, a CSV exporter and tests. Both use sandbox tools, medium reasoning, one user, a fresh process, an excluded warmup and up to 4,096 tokens per request. Wall time includes input processing, tools and harness overhead. Cold starts of about 138 s are separate. TTFT and tool counts include short requests too. The two 95 agent sessions delivered 13.17 output tokens per wall second combined. Coding runs 94 and 95 delivered 14.55 combined. Later inputs depend on tool choices, so session differences alone cannot establish a kernel speedup.
 
@@ -415,6 +416,8 @@ The first queued run (98 solo) reached 20.99 tok/s. It assigned all four deadlin
 The second control (98 again) used the right dates and produced the table through a tool. Turns two and three ended with tool calls and no final answers. It therefore failed at 20.67 tok/s. Across the two controls, only one of two sessions met the combined speed and quality requirement.
 
 **Experiment 100.** Starting from the 98 control, set `MAYA_DS4_ARENA_THP=1` for the process only. The guest used `madvise` for transparent huge pages. At readiness, the server cgroup reported 105,396,568,064 bytes of `anon_thp` out of 108,399,755,264 bytes of `anon` (97.2%). Startup took 138 s. The session reached 20.70 tok/s with the correct January 2027 deadlines and revenue table. The third turn changed the configuration but ended without a final answer. This fails the quality requirement.
+
+Control 100 base explicitly set `MAYA_DS4_ARENA_THP=0`. The cgroup reported zero huge-page bytes out of 108,399,833,088 anonymous bytes. Startup again took 138 s. All four replies passed, including the two most urgent actions, the 20 revenue amounts and the Spanish report. The execution warning on stderr identified order 10999 by ID, without the CSV line number. The client estimated 20.988 tok/s. The engine recount of 19 spans across 17 requests gives **21.120 tok/s** with 30.67 seconds to spare over 20. The rebuilt request initially reused 10,873 tokens, versus 21,432 reported by the client. Including tools and prefill, the session delivered 14.93 measured tokens per second. Keep huge pages off for now. A single pair with different outputs does not establish a performance effect.
 
 **Accounting.** A soft close at a sentence boundary can split a request into two engine generations. The original validator rejected 94 because it expected one generation per request. An offline recount matched 29 spans to 27 requests. Run 95 checked this during execution and matched 26 to 24 for B1. The original client extrapolated the first span at 21.87 and 21.02 tok/s respectively. Engine logs also showed that one resumed request per B1 session overstated initial prefix reuse by 62 and 63 tokens on the client. The CSV records each engine span independently.
 
@@ -452,6 +455,7 @@ Run `python3 tools/maya_row_budget.py` to join the [engine counters](data/maya-d
 | 98 A1 solo | 9282 | 1.167 | 80.2% | 25.51 | 36.64 | 40.82 | 34.27 | 28.56 |
 | 98 A1 again | 14084 | 1.187 | 77.6% | 24.02 | 36.42 | 40.76 | 33.70 | 28.09 |
 | 100 A1 solo | 10938 | 1.159 | 80.8% | 24.99 | 37.22 | 41.68 | 34.50 | 28.75 |
+| 100 A1 base | 13328 | 1.153 | 81.5% | 24.69 | 36.81 | 41.08 | 34.70 | 28.92 |
 
 # Live coding: one successful retry, below 20 tok/s
 

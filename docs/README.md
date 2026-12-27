@@ -33,7 +33,7 @@ Read in this order for the full story; each report states its method, repetition
 - [Phase 11](report-phase11-gfx906.md): Qwen4 prompts at 16K 1848 -> 2604 tok/s on IQ2_S and 1719 -> 2522 on UD-IQ4_XS (patches 0052-0061).
 - [Phase 10](report-phase10-gfx906.md): 64-token verify windows; file edits on Qwen4 IQ2_S at twice the speed (patches 0046-0050).
 - [Phase 9](report-phase9-gfx906.md): prompt scheduling, copies and GDN (patches 0038-0045); Flash-Next prompts pass a single RTX 3060 at 4K and 32K.
-- [Project Maya on a Radeon VII](report-maya-gfx906.md) · DeepSeek V4.1 Flash 1214 with DSpark. [Live tools](report-maya-gfx906.md#live-tools-and-resumed-generation) reached 21.60 tok/s with 15 coding tests passing. One general agent session passed at 20.015 tok/s. Two at 20.51 failed.
+- [Project Maya on a Radeon VII](report-maya-gfx906.md) · DeepSeek V4.1 Flash 1214 with DSpark. [Live tools](report-maya-gfx906.md#live-tools-and-resumed-generation) reached 21.60 tok/s with 15 coding tests passing. Two of five comparable agent runs passed at 21.12 and 20.015 tok/s.
 - [DeepSeek decode on the CPU](report-dsv41-cpu-lane.md): AVX2 kernels for 1-bit experts and lossless recoded copies, 12.3 -> 17.2 tok/s, and the GPU queue evictions behind its stalls.
 - [Decode kernels](report-decode-kernels.md): multi-column IQ4_XS GEMV; nine grouped-expert kernel designs that did not win; memory-layout microbenchmark.
 
