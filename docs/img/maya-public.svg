@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 925 181" width="925" height="181" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Maya 1.2.35 gfx906.1 · DeepSeek V4.1 Flash 1214 on Radeon VII</title>
+<rect x="0.5" y="0.5" width="924" height="180" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Maya 1.2.35 gfx906.1 · DeepSeek V4.1 Flash 1214 on Radeon VII</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">One live session per row · Turn rates in tok/s · Marker at 20 · Session rate excludes requests below 32 tokens</text>
+<text x="20.0" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Session</text>
+<text x="145.0" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Task checks</text>
+<text x="270.0" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Turn 1</text>
+<text x="358.0" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Turn 2</text>
+<text x="446.0" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Turn 3</text>
+<text x="534.0" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Turn 4</text>
+<text x="622.0" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Turn 5</text>
+<text x="720.0" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Session tok/s</text>
+<text x="836.0" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">GPU Wh</text>
+<text x="20.0" y="114.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">A1 solo</text>
+<text x="145.0" y="114.0" font-size="14" fill="#cf222e" text-anchor="start" font-weight="600">Failed</text>
+<text x="720.0" y="114.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">20.49</text>
+<text x="836.0" y="114.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">24.49</text>
+<text x="270.0" y="114.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">21.02</text>
+<rect x="270" y="118" width="49.39" height="4" fill="#0969da"/>
+<path d="M317 115v10" stroke="#1f2328"/>
+<text x="358.0" y="114.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">19.85</text>
+<rect x="358" y="118" width="46.65" height="4" fill="#0969da"/>
+<path d="M405 115v10" stroke="#1f2328"/>
+<text x="446.0" y="114.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">19.33</text>
+<rect x="446" y="118" width="45.43" height="4" fill="#0969da"/>
+<path d="M493 115v10" stroke="#1f2328"/>
+<text x="534.0" y="114.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">21.45</text>
+<rect x="534" y="118" width="50.42" height="4" fill="#0969da"/>
+<path d="M581 115v10" stroke="#1f2328"/>
+<text x="20.0" y="152.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">B1 solo</text>
+<text x="145.0" y="152.0" font-size="14" fill="#1a7f37" text-anchor="start" font-weight="600">Passed</text>
+<text x="720.0" y="152.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">21.39</text>
+<text x="836.0" y="152.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">35.91</text>
+<text x="270.0" y="152.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">18.68</text>
+<rect x="270" y="156" width="43.90" height="4" fill="#0969da"/>
+<path d="M317 153v10" stroke="#1f2328"/>
+<text x="358.0" y="152.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">25.88</text>
+<rect x="358" y="156" width="60.81" height="4" fill="#0969da"/>
+<path d="M405 153v10" stroke="#1f2328"/>
+<text x="446.0" y="152.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">22.84</text>
+<rect x="446" y="156" width="53.68" height="4" fill="#0969da"/>
+<path d="M493 153v10" stroke="#1f2328"/>
+<text x="534.0" y="152.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">20.68</text>
+<rect x="534" y="156" width="48.60" height="4" fill="#0969da"/>
+<path d="M581 153v10" stroke="#1f2328"/>
+<text x="622.0" y="152.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">18.65</text>
+<rect x="622" y="156" width="43.83" height="4" fill="#0969da"/>
+<path d="M669 153v10" stroke="#1f2328"/>
+</svg>

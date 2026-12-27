@@ -375,7 +375,30 @@ def maya_stages():
                 "Share of summed layer intervals · Transfer includes host handoff · CPU work overlaps GPU execution", out)
 
 
+def maya_public():
+    from maya_public import results
+    rows = list(results())
+    out = [text(x, 82, label, 12, weight="600") for x, label in
+           [(20, "Session"), (145, "Task checks"), (270, "Turn 1"), (358, "Turn 2"), (446, "Turn 3"),
+            (534, "Turn 4"), (622, "Turn 5"), (720, "Session tok/s"), (836, "GPU Wh")]]
+    for i, row in enumerate(rows):
+        y = 114 + i * 38
+        valid = row["status"] == "pass"
+        out.extend([text(20, y, f"{row['task']} {row['arm']}", 14),
+                    text(145, y, "Passed" if valid else "Failed", 14, GREEN if valid else RED, weight="600"),
+                    text(720, y, f"{row['rate']:.2f}", 14, weight="600"),
+                    text(836, y, f"{row['wh']:.2f}", 14)])
+        for j, rate in enumerate(row["rates"]):
+            x = 270 + j * 88
+            out.extend([text(x, y, f"{rate:.2f}", 13),
+                        f'<rect x="{x}" y="{y+4}" width="{rate*2.35:.2f}" height="4" fill="{BLUE}"/>',
+                        f'<path d="M{x+47} {y+1}v10" stroke="{INK}"/>'])
+    return page(925, 105 + 38 * len(rows), "Maya 1.2.35 gfx906.1 · DeepSeek V4.1 Flash 1214 on Radeon VII",
+                "One live session per row · Turn rates in tok/s · Marker at 20 · Session rate excludes requests below 32 tokens", out)
+
+
 def charts():
+    yield "maya-public.svg", maya_public()
     yield "maya-stages.svg", maya_stages()
     yield "maya-date-replay.svg", maya_dates()
     yield "maya-turn-rates.svg", maya_turn_rates()
