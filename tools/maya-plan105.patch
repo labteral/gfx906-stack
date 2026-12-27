@@ -1,0 +1,26 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -23666,6 +23666,23 @@
+             }
+             if (C.cost.ok()) {
+                 if (cpu == nullptr) cpu_done.push_back({C.fmt, C.start});
++                // Experimental fixed planner for a fully resident XS model on one Radeon VII.
++                // Preserve both single-row and speculative-window paths and their normal slot caps.
++                const char* plan = std::getenv("DS4_TEST_PLAN105");
++                const bool iq2 = C.fmt == "IQ1_S/IQ1_S/IQ2_XXS 7649280 B";
++                if (plan && plan[0] == '1' && !plan[1] && !C.cold && ln_force.empty() &&
++                    ln_win && ln_zc && !ln_zc_all_live && copy_mode && NH == 1 && ln_dev.size() == 1 &&
++                    !D.direct && !D.integrated && (iq2 || C.fmt == "IQ1_S/IQ1_S/IQ1_S 6912000 B")) {
++                    C.cost.c = iq2 ? 0.305 : 0.265;
++                    C.cost.oc = iq2 ? 0.132 : 0.133;
++                    C.cost.p = iq2 ? 0.652 : 0.606;
++                    C.cost.op = iq2 ? 0.027 : 0.028;
++                    C.cost.g = iq2 ? 0.018 : 0.019;
++                    C.cost.disk = iq2 ? 3.82 : 3.46;
++                    C.rc.changes = C.rs.changes = 4;
++                    C.ab[0].verdict = 1;
++                    std::fprintf(stderr, "ds4: fixed planner 105: %s\n", C.fmt.c_str());
++                }
+                 const bool measured = pcie::streams_any(C.cost, D.slots, l.k_exp, C.cold) &&
+                                       pcie::verdicts_allow(C.ab[0].verdict, C.ab[1].verdict, C.cold);
+                 C.win = !ln_force.empty() || measured;   // the baseline's class decision, shared with verify windows

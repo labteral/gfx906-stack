@@ -485,6 +485,19 @@ The engine retimes its CPU lane during decoding. Changes in placement can affect
 
 Run `python3 tools/maya_dates.py` and add `--placement` for the second table. The [request data](data/maya-date-replay.csv) group identical tool functions and arguments by an anonymous ID. Decode follows the session convention below. Raw ms/row divides engine decode milliseconds by verified rows before the first-token adjustment. CPU and head wait overlap. Counter averages use verified rows as weights. Only the aggregate analysis is reproducible from this file. The original conversation and proposed file contents are excluded.
 
+### Fixed planner test
+
+**Experiment 105 · Protocol.** The two controls in the date replay streamed 21.33 and 8.33 experts per verified row. To remove startup timing and subsequent retiming from the cost estimates, the [experimental patch](../tools/maya-plan105.patch) supplies fixed costs for the two measured XS formats. It keeps expert selection by the model, normal slot limits and multi-row verification. `DS4_STREAM_FORCE` would disable streaming during those verification windows. The number of experts actually sent to the GPU can still change with the input.
+
+| Expert format (gate/up/down) | CPU per expert | CPU per call | Stream per expert | Stream per request | GPU per expert |
+|---|---:|---:|---:|---:|---:|
+| IQ1_S / IQ1_S / IQ1_S | 0.265 | 0.133 | 0.606 | 0.028 | 0.019 |
+| IQ1_S / IQ1_S / IQ2_XXS | 0.305 | 0.132 | 0.652 | 0.027 | 0.018 |
+
+Costs in milliseconds. CPU costs per expert come from the first in-decode updates in 100 base. The other costs come from its startup log. These are inputs to the scheduler, not new speed measurements.
+
+The patch applies independently to [Maya 51748ca](https://github.com/mw00/project-maya/commit/51748ca0ee993e970e7dd15f06bbac624531e102). Application checked on that revision. The isolated HIP build (`15df05082d19`) uses the experimental branch described above with the earlier window override disabled. Use 100 base settings, suffix extension off, round logging on and `DS4_LANE_CAL=none`. For the fixed arm set `DS4_TEST_PLAN105=1 DS4_STREAM_TOKEN_AB=0`. Require two `fixed planner 105` markers, 40 streaming layers, both lane checks and no in-decode retiming or lane trials. To restore adaptive scheduling unset both switches and restart. No changes to the service executable or driver are needed.
+
 ### Session log
 
 The [request counters](data/maya-resume.csv) cover 362 requests in 18 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
