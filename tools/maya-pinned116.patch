@@ -1,0 +1,39 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -2759,2 +2759,3 @@
+     bool ram_pinned = false;   // the slots are pinned memory (the prompt path DMAs them from where they lie)
++    bool pinned116 = false;
+     bool ln_zc = false;        // the stream lane pulls the CPU lane's copied experts in place (zc_pin)
+@@ -22814,2 +22815,3 @@
+         pcie::Mats m;
++        m.pinned116 = pinned116 && copy_mode && ln_zc && !store && NH == 1;
+         for (int r = 0; r < 3; ++r) {
+@@ -23675,2 +23677,5 @@
+                     !D.direct && !D.integrated && (iq2 || C.fmt == "IQ1_S/IQ1_S/IQ1_S 6912000 B")) {
++                    const char* fast = std::getenv("DS4_TEST_PINNED116");
++                    pinned116 = fast && fast[0] == '1' && !fast[1] && !store;
++                    if (pinned116) std::fprintf(stderr, "ds4: pinned116 enabled\n");
+                     C.cost.c = iq2 ? 0.305 : 0.265;
+--- a/src/ds4/ds4_pcie.cuh
++++ b/src/ds4/ds4_pcie.cuh
+@@ -40,2 +40,3 @@
+     size_t off[3], bytes[3];
++    bool pinned116 = false;
+ };
+@@ -98,2 +99,16 @@
+         if (s_src[i] == 0ull) continue;
++        // lane_publish releases seq after installing all three addresses.
++        // For pinned RAM copies the host worker only echoes ready flags.
++        // Keep the original handshake for staging, partial and direct reads.
++        if (m.pinned116 && copy && s_mat[i][0] && s_mat[i][1] && s_mat[i][2]) {
++            #pragma unroll
++            for (int r = 0; r < 3; ++r) {
++                const uint4* src = (const uint4*) s_mat[i][r];
++                uint4* dst = (uint4*) (s_dst[i] + m.off[r]);
++                const size_t n16 = (m.bytes[r] + 15) / 16;
++                for (size_t j = (size_t) blockIdx.x * blockDim.x + tid; j < n16; j += (size_t) gridDim.x * blockDim.x)
++                    dst[j] = src[j];
++            }
++            continue;
++        }
+         for (int r = 0; r < 3; ++r) {

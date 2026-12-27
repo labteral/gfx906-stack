@@ -1,0 +1,35 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -22579,6 +22579,7 @@
+         int verdict = 0;           // 1: it keeps streaming (not measured slower), -1: slower (this kind streams nothing), 0: measuring
+     };
+     struct LaneCls {               // a format class (its experts' types and blob size) on one GPU
++        bool tail115 = false;
+         std::string fmt;           // "IQ2_XXS/IQ2_XXS/IQ3_XXS 10633216 B"
+         int dev = 0, il = -1;      // its device; the layer of it with the most CPU-lane experts (the calibration's)
+         bool stream = false;       // its split streams for some request
+@@ -23115,7 +23116,13 @@
+             for (int s_ = 0; s_ <= top; ++s_) {
+                 const int nc = n_u - s_;
+                 const double tc = nc > 0 ? k.oc + k.c * nc + k.disk * n_cold : 0.0, tp = s_ > 0 ? k.op + k.p * s_ : 0.0;
+-                const double tm = std::fmax(tc, tp) + k.g * s_;
++                // In multi-row verification the CPU can still be working while
++                // the GPU processes experts after the transfer. Sample 114
++                // measured ~0.09 ms/row here for widths 2-6 on Radeon VII.
++                // Keep the marginal cost once, on the GPU path only.
++                const double tm = C.tail115 && T > 1
++                    ? std::fmax(tc, tp + 0.09 * T + k.g * s_)
++                    : std::fmax(tc, tp) + k.g * s_;
+                 if (tm < bt - 1e-9) bt = tm, ns = s_;
+             }
+         }
+@@ -23673,6 +23680,9 @@
+                 if (plan && plan[0] == '1' && !plan[1] && !C.cold && ln_force.empty() &&
+                     ln_win && ln_zc && !ln_zc_all_live && copy_mode && NH == 1 && ln_dev.size() == 1 &&
+                     !D.direct && !D.integrated && (iq2 || C.fmt == "IQ1_S/IQ1_S/IQ1_S 6912000 B")) {
++                    const char* tail = std::getenv("DS4_TEST_TAIL115");
++                    C.tail115 = tail && tail[0] == '1' && !tail[1];
++                    if (C.tail115) std::fprintf(stderr, "ds4: tail115 enabled\n");
+                     C.cost.c = iq2 ? 0.305 : 0.265;
+                     C.cost.oc = iq2 ? 0.132 : 0.133;
+                     C.cost.p = iq2 ? 0.652 : 0.606;

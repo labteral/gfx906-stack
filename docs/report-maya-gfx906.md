@@ -611,6 +611,15 @@ Run `python3 tools/maya_stages.py` on the [A1 samples](data/maya-stages-114-a1-s
 | B1 solo | 1 | 68 | 34.1% | 9.5% | 41.3% | 5.5% | 5.5% | 4.0% | 8.3 |
 | B1 solo | 2+ | 1300 | 25.1% | 6.1% | 55.3% | 10.2% | 2.5% | 0.7% | 8.5 |
 
+### Expert scheduling and HIP fetch trials
+
+Apply [105](../tools/maya-plan105.patch) to Maya 51748ca and then **one** of the patches below. Both passed application checks independently. Start with the same XS configuration as 105. Leave sampling disabled. Unset the trial variable to disable each change or use the 105 executable for the reference. These are experimental options. Neither changes the installed driver.
+
+* **[115](../tools/maya-tail115.patch)** with `DS4_TEST_TAIL115=1` estimates GPU completion after transfer. For windows wider than one row it adds 0.09 ms per row to the GPU side of the estimate and counts the marginal GPU cost there once. CPU computation can overlap this work. The coefficient comes from sampled A1 GPU expert intervals at widths 2–6. Routing a different subset of experts to the CPU can change rounding and generated text.
+* **[116](../tools/maya-pinned116.patch)** with `DS4_TEST_PINNED116=1` tests the HIP fetch kernel with the original 105 routing. For an in-place pull from pinned RAM the host publishes all three matrix pointers before releasing the sequence number. The GPU can copy the matrices without polling for three additional ready flags. Staged reads retain their checks. The initial sequence handshake, completion fence, final counter and host worker lifetime are unchanged. Require all three pointers, one memory partition, no expert store and a copy into VRAM.
+
+For each trial verify both format markers in the engine log, tool calls and artifacts, then compare generation, time to first token, elapsed task time and GPU energy. A passing build alone supplies no performance evidence.
+
 ### GPU energy
 
 Read the Radeon VII PPT sensor (`hwmon/power1_input`, microwatts) about five times per second. Match timestamps to client request start, first streamed token and response end. Integrate with trapezoids and linear interpolation at boundaries. Discard incomplete requests. Reject sampling gaps longer than 0.5 s. These GPU estimates exclude host CPU and RAM, power supply losses and other server components. The 250 W board rating is not a measured average.
