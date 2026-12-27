@@ -1,0 +1,102 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -1310,4 +1310,10 @@
+     std::deque<int> rc_hist_t;                  // token count of each tick in rc_hist
+     int rc_hist_toks = 0;                       // total tokens currently spanned by rc_hist
++    // One bit per window in which the expert was selected, last 32 only.
++    std::vector<uint32_t> seen123;
++    bool checked123 = false;
++    int hits123(int e) const {
++        return e >= 0 && (size_t) e < seen123.size() ? __builtin_popcount(seen123[(size_t) e]) : 0;
++    }
+     std::vector<unsigned> rc_stamp;             // the tick that last used it
+     std::vector<cudaEvent_t> rc_ev;             // [slot][member]: the fill's copies done
+@@ -3028,4 +3034,5 @@
+     // protocol at 3.5 bits, 8 / 16 / 24 / 32 of them: 59.0 / 61.5 / 62.2 / 62.9 tok/s, a routing trace's VRAM-neutral
+     // optimum ~32), at most DS4_RECENT_FILLS (2) new ones a layer a tick
++    bool cache123 = false;
+     int recent_n = 0;
+     // DS4_RECENT_FIT (MAYA_DS4_RECENT_FIT, ds4_place.hpp; unset or 0: off, the split below as before): 1 - a layer whose
+@@ -18076,9 +18083,11 @@
+                 set_tab(e, i);
+                 ++rc_lands;
+-                if (check_swaps) {   // DS4_CHECK_SWAPS: the landed slot against the model file, byte for byte
++                // Check one landing per layer even outside a full swap audit.
++                if (check_swaps || (cache123 && !l.checked123)) {
++                    l.checked123 = true;
+                     std::vector<uint8_t> want(l.blob), dev(l.blob);
+                     bool ok = read_mx_file(l, e, want.data());
+                     cudaSetDevice(devs[(size_t) l.dev].id);
+-                    cudaMemcpy(dev.data(), (const void*) l.rc_pin[(size_t) i], l.blob, cudaMemcpyDeviceToHost);
++                    ok = cudaMemcpy(dev.data(), (const void*) l.rc_pin[(size_t) i], l.blob, cudaMemcpyDeviceToHost) == cudaSuccess && ok;
+                     for (int r = 0; r < 3; ++r)
+                         ok = ok && std::memcmp(dev.data() + l.lay.trellis[r], want.data() + l.lay.trellis[r],
+@@ -18150,5 +18159,6 @@
+             }
+             // (none while a prompt's room is kept between its parts - recent slots may lie under it)
+-            const bool fills = start_fills && !lend_held.load(std::memory_order_relaxed);
++            // Only admit copies already paid for by a streamed expert.
++            const bool fills = !cache123 && start_fills && !lend_held.load(std::memory_order_relaxed);
+             if (fills && !l.cpu_hits.empty()) {
+                 std::vector<int> uniq(l.cpu_hits.begin(), l.cpu_hits.end());
+@@ -22420,6 +22430,19 @@
+                 LaneTake lt;
+                 if (lc >= 0) {
++                    if (cache123 && l.rc_n && T == 1)
++                        std::stable_sort(picks.begin(), picks.end(), [&](const auto& a, const auto& b) {
++                            return l.hits123(a.first) > l.hits123(b.first);
++                        });
+                     if (T == 1) lane_take(l, ln_cls[(size_t) lc], picks, lt, next, r.ids);
+                     else lane_take_win(l, ln_cls[(size_t) lc], picks, lt, next, r.ids, T);
++                    if (cache123 && l.rc_n) {
++                        if (l.seen123.empty()) l.seen123.resize((size_t) l.n_exp);
++                        for (auto& mask : l.seen123) mask <<= 1;
++                        for (int t = 0; t < T; ++t)
++                            for (int i = 0; i < l.k_exp; ++i) {
++                                const int e = r.ids[t][i];
++                                if (e >= 0 && e < l.n_exp) l.seen123[(size_t) e] |= 1u;
++                            }
++                    }
+                 }
+                 std::sort(picks.begin(), picks.end());
+@@ -23051,4 +23074,17 @@
+                 break;
+             }
++            // Existing checks protect in-flight slots and current picks.
++            if (cache123 && v >= 0) {
++                const int prev = l.rc_exp[(size_t) v];
++                const int x = l.hits123(old), y = l.hits123(prev);
++                if (x != y) {
++                    if (x < y) v = i;
++                    continue;
++                }
++                if (l.rc_stamp[(size_t) i] == l.rc_stamp[(size_t) v]) {
++                    if (old < prev) v = i;
++                    continue;
++                }
++            }
+             if (v < 0 || l.rc_stamp[(size_t) i] < l.rc_stamp[(size_t) v]) v = i;
+         }
+@@ -23103,5 +23139,12 @@
+         // same concurrent memory load as C.cost.p instead of racing loaded PCIe time against unloaded startup CPU time.
+         lt.warm = (n_cold == 0);
+-        std::sort(ex.begin(), ex.end());
++        if (cache123 && l.rc_n) {
++            // Multiplicity first. Use history only to break ties.
++            std::sort(ex.begin(), ex.end(), [&](const auto& a, const auto& b) {
++                if (a.first != b.first) return a.first < b.first;
++                const int x = l.hits123(a.second), y = l.hits123(b.second);
++                return x != y ? x > y : a.second < b.second;
++            });
++        } else std::sort(ex.begin(), ex.end());
+         const pcie::Costs& k = C.cost;
+         int ns = 0;
+@@ -23674,4 +23717,8 @@
+                     ln_win && ln_zc && !ln_zc_all_live && copy_mode && NH == 1 && ln_dev.size() == 1 &&
+                     !D.direct && !D.integrated && (iq2 || C.fmt == "IQ1_S/IQ1_S/IQ1_S 6912000 B")) {
++                    const char* freq = std::getenv("DS4_TEST_CACHE123");
++                    cache123 = freq && freq[0] == '1' && !freq[1] && recent_fit == 1 && recent_n == 384 &&
++                               !store && ln_land;
++                    if (cache123) std::fprintf(stderr, "ds4: cache123 enabled\n");
+                     C.cost.c = iq2 ? 0.305 : 0.265;
+                     C.cost.oc = iq2 ? 0.132 : 0.133;

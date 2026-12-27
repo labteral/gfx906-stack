@@ -672,6 +672,14 @@ In both A1 trials the script produced the correct table and warned about the inv
 
 B1 completed the exact rename, bug fix and exporter. All 16 tests passed and the agent answered all five turns. Request 17 reached 4,096 tokens in turn 4 and the agent continued. The client reported 20.941 tok/s. The table uses 21.394 tok/s from 13,723 generated tokens in 20 qualifying requests, accounting for both continued generations and excluding inserted tokens. The first request had only 30 tokens.
 
+### Recent expert frequency on the live engine
+
+**123 · trial protocol.** Apply [105](../tools/maya-plan105.patch) and [the frequency patch](../tools/maya-cache123.patch) in order on Maya 51748ca. Start from the 105 lab settings. Set `DS4_TEST_CACHE123=1 DS4_RECENT_FIT=1 DS4_RECENT=384 DS4_LAND=1 DS4_RECENT_PRESEED=0`. Remove these overrides together to restore the baseline layout.
+
+Each layer keeps a 32-bit history per expert. A set bit means the expert was selected at least once in that verification window. Frequency breaks ties between equally frequent picks in the current window. An incoming transfer can replace the least frequent eligible resident, with recency and expert index breaking ties. Current picks, pending copies and pending landings are protected. Background fills are disabled. The live engine retains its ordinary swap and prompt-borrowing behavior, which the trace simulation omits.
+
+The requested size is capped by the existing VRAM pool. Check the number of static slots, RAM copies and pinned bytes before comparing performance. On first admission per layer compare all three matrices against the model file. These checks are included in the running process and can add overhead. Do not accept a session with a mismatch or incomplete layer coverage.
+
 ### PCIe and VRAM checks
 
 Run `python3 host/gfx906-aperture.py` from the repository root on the host and again in the guest. The [read-only probe](../host/gfx906-aperture.py) decodes the [Linux PCI resource size mask](https://docs.kernel.org/admin-guide/abi-testing.html) in MiB. On this Radeon VII during A1 trial 115 both links reported 8 GT/s ×16, their advertised maximum.
