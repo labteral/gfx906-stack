@@ -1,23 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 482" width="860" height="482" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 508" width="860" height="508" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title>DeepSeek V4.1 Flash 1214 · Maya-XS with live tools on Radeon VII</title>
-<rect x="0.5" y="0.5" width="859" height="481" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<rect x="0.5" y="0.5" width="859" height="507" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Maya-XS with live tools on Radeon VII</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">A1 agent and B1 coding · Single session decode · Blue line at 20 tok/s · Each dot represents one session</text>
 <text x="20.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Session</text>
 <text x="497.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">tok/s</text>
 <text x="570.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Task checks</text>
 <text x="160.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="normal">18</text>
-<path d="M160.0 90 V466" stroke="#d8dee4" stroke-dasharray="4 3"/>
+<path d="M160.0 90 V492" stroke="#d8dee4" stroke-dasharray="4 3"/>
 <text x="222.4" y="81.0" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="normal">19</text>
-<path d="M222.4 90 V466" stroke="#d8dee4" stroke-dasharray="4 3"/>
+<path d="M222.4 90 V492" stroke="#d8dee4" stroke-dasharray="4 3"/>
 <text x="284.8" y="81.0" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="normal">20</text>
-<path d="M284.8 90 V466" stroke="#0969da" stroke-dasharray="4 3"/>
+<path d="M284.8 90 V492" stroke="#0969da" stroke-dasharray="4 3"/>
 <text x="347.2" y="81.0" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="normal">21</text>
-<path d="M347.2 90 V466" stroke="#d8dee4" stroke-dasharray="4 3"/>
+<path d="M347.2 90 V492" stroke="#d8dee4" stroke-dasharray="4 3"/>
 <text x="409.6" y="81.0" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="normal">22</text>
-<path d="M409.6 90 V466" stroke="#d8dee4" stroke-dasharray="4 3"/>
+<path d="M409.6 90 V492" stroke="#d8dee4" stroke-dasharray="4 3"/>
 <text x="472.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="normal">23</text>
-<path d="M472.0 90 V466" stroke="#d8dee4" stroke-dasharray="4 3"/>
+<path d="M472.0 90 V492" stroke="#d8dee4" stroke-dasharray="4 3"/>
 <text x="20.0" y="106.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">A1   90 / solo</text>
 <circle cx="318.9" cy="102" r="5" fill="#cf222e"/>
 <text x="530.0" y="106.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">20.55</text>
@@ -58,20 +58,24 @@
 <circle cx="346.4" cy="336" r="5" fill="#cf222e"/>
 <text x="530.0" y="340.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">20.99</text>
 <text x="570.0" y="340.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="normal">Wrong year</text>
-<text x="20.0" y="366.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1   90 / solo</text>
-<circle cx="342.8" cy="362" r="5" fill="#cf222e"/>
-<text x="530.0" y="366.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">20.93</text>
-<text x="570.0" y="366.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="normal">15 tests, missing turn 4 answer</text>
-<text x="20.0" y="392.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1   92 / solo</text>
-<circle cx="309.1" cy="388" r="5" fill="#cf222e"/>
-<text x="530.0" y="392.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">20.39</text>
-<text x="570.0" y="392.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="normal">10 tests, no exporter</text>
-<text x="20.0" y="418.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1   94 / solo</text>
-<circle cx="432.1" cy="414" r="5" fill="#59636e"/>
-<text x="530.0" y="418.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">22.36</text>
-<text x="570.0" y="418.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">15 tests, offline recount</text>
-<text x="20.0" y="444.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1   95 / repeat</text>
-<circle cx="384.9" cy="440" r="5" fill="#1a7f37"/>
-<text x="530.0" y="444.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">21.60</text>
-<text x="570.0" y="444.0" font-size="13" fill="#1a7f37" text-anchor="start" font-weight="normal">15 tests, all five turns</text>
+<text x="20.0" y="366.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">A1   98 / again</text>
+<circle cx="326.6" cy="362" r="5" fill="#cf222e"/>
+<text x="530.0" y="366.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">20.67</text>
+<text x="570.0" y="366.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="normal">No final answers on turns 2, 3</text>
+<text x="20.0" y="392.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1   90 / solo</text>
+<circle cx="342.8" cy="388" r="5" fill="#cf222e"/>
+<text x="530.0" y="392.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">20.93</text>
+<text x="570.0" y="392.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="normal">15 tests, missing turn 4 answer</text>
+<text x="20.0" y="418.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1   92 / solo</text>
+<circle cx="309.1" cy="414" r="5" fill="#cf222e"/>
+<text x="530.0" y="418.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">20.39</text>
+<text x="570.0" y="418.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="normal">10 tests, no exporter</text>
+<text x="20.0" y="444.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1   94 / solo</text>
+<circle cx="432.1" cy="440" r="5" fill="#59636e"/>
+<text x="530.0" y="444.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">22.36</text>
+<text x="570.0" y="444.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">15 tests, offline recount</text>
+<text x="20.0" y="470.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1   95 / repeat</text>
+<circle cx="384.9" cy="466" r="5" fill="#1a7f37"/>
+<text x="530.0" y="470.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">21.60</text>
+<text x="570.0" y="470.0" font-size="13" fill="#1a7f37" text-anchor="start" font-weight="normal">15 tests, all five turns</text>
 </svg>
