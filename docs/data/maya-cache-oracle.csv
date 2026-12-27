@@ -1,0 +1,4 @@
+model,dynamic_slots,rows,host_iq1,host_iq2,pulls_iq1,pulls_iq2,host_MB_per_row,planned_MB_per_row
+transfer,767,14897,786249,378087,231249,118357,558.95,168.07
+relaxed,767,14897,687655,335727,202137,105257,491.45,147.84
+relaxed,1534,14897,418233,220421,122180,69295,307.24,92.27

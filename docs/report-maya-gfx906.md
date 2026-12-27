@@ -426,6 +426,23 @@ Extending history from 32 to 64 windows cut modeled PCIe traffic by just 0.15%. 
 
 The 32-window policy reduces modeled PCIe traffic by 12.5%. It requires RAM copies for replaceable entries. The trace cannot measure synchronization, memory pressure, changes in generated text or elapsed time. Run `python3 tools/maya_cache_replay.py` to check the arithmetic from the published counts. Full replay requires the private routing trace.
 
+#### How much more reuse could fit?
+
+[Next-use simulation](../tools/maya_cache_oracle.py) on the same 14,897 rows · [Aggregate counts](data/maya-cache-oracle.csv). These are offline estimates. Future requests are unavailable during live inference.
+
+| Placement model | Dynamic slots | Logical host MB/row | Planner pulls MB/row |
+|---|---:|---:|---:|
+| 32-window frequency | 767 | 666.08 | 199.91 |
+| Next use, admit from planned transfers only | 767 | 558.95 | 168.07 |
+| Next use, free admission after use | 767 | 491.45 | 147.84 |
+| Free admission with twice the capacity, hypothetical | 1,534 | 307.24 | 92.27 |
+
+Each layer keeps its initial static expert. The transfer variant protects current hits, orders misses by next use and retains the earliest future uses among eligible entries. It saves 15.9% of modeled pull bytes relative to the 32-window policy. This is a heuristic with future information. The relaxed model can also keep CPU picks without paying to move them and can evict hits after use. It minimizes host misses under these assumptions. The planner column excludes those extra moves and gives no bound on actual PCIe time.
+
+Twice the dynamic capacity would need at least 5.30 GB of extra expert storage at the current formats. The A1 cache run reported 644 MiB free with a 600 MiB reserve. Keep the reserve and investigate overlapping transfers with computation at the current capacity. The 25.6% reduction in row time needed for 30 tok/s cannot be inferred from byte savings.
+
+Run `python3 tools/maya_cache_oracle.py` to check the published arithmetic and compare the relaxed algorithm with exhaustive placement over 2,592 small cases. Supplying the private trace as an argument recomputes the counts. The public aggregates alone cannot reproduce routing decisions.
+
 **Short generations, experiments 88, 91 and 96.** Six programming and six planning prompts, 192 generated tokens each, no tools. The first two runs used six passes, rotating three cumulative confidence thresholds per prompt and reversing the sequence in the second half. Each threshold has 24 requests per run. Run 96 used one pass with two hardware threads per core where available, reserving two logical CPUs. Its 28-thread pool was slower. These aggregate rates use total generated tokens divided by engine generation time including the first token. The live harness below uses a different estimator. The [raw counters](data/maya-draft.csv) reproduce with [maya_sweeps.py](../tools/maya_sweeps.py).
 
 | Run | Readers | CPU threads | DSpark cut | Code tok/s | Plans tok/s | Combined tok/s | Drafts kept |

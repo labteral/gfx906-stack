@@ -69,6 +69,7 @@ python3 tools/charts.py --check || fail=1
 note "charts: checked"
 python3 tools/check_deepseek.py || fail=1
 python3 tools/maya_cache_replay.py > /dev/null || fail=1
+python3 tools/maya_cache_oracle.py > /dev/null || fail=1
 
 # 4. patch series apply on their pinned upstream commits
 if [ "${1:-}" = "--patches" ]; then
