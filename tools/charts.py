@@ -497,6 +497,9 @@ def deepseek_progress(labels, rates):
             text(280, 346, "Live tools · Best session passing live checks · 27 Dec", 13, MUTED),
             text(712, 382, "Passes ≥20 / timed", 13, weight="600")]
     data = list(sessions())
+    winners = [max((r for r in data if r["task"] == task and r["status"] == "pass"),
+                   key=lambda r: r["rate"]) for task in ("A1", "B1")]
+    coverage = "   ·   ".join(f"{r['task']} {r['run']} {r['arm']}   {r['hits']}/{r['count']}" for r in winners)
     x = lambda rate: 146 + rate * 18
     out.append(f'<rect x="{x(25)}" y="397" width="90" height="112" fill="#eaf3ff"/>')
     for tick in (0, 5, 10, 15, 20, 25, 30):
@@ -517,7 +520,7 @@ def deepseek_progress(labels, rates):
                 text(146, y + 23, f"25 Dec reference  {initial:.2f} tok/s", 12, MUTED)]
     out += [text(641, 451, "Target", 12, BLUE, "middle"), text(641, 469, "25–30", 13, BLUE, "middle", "600"),
             text(22, 538, "The 25 Dec references use client timing. Tool paths and settings vary. Offline reviews are excluded from passes.", 13),
-            text(22, 561, "A1 passed twice at 20.12 and 20.17 tok/s on one fixture. Turn 3 remained below 19 in both.", 13, weight="600")]
+            text(22, 561, f"Requests ≥20 tok/s in each best session (≥32 tokens)    {coverage}", 13, weight="600")]
     return page(880, 582, "DeepSeek V4.1 Flash 1214  ·  Decode on Radeon VII + Xeon E5-2697 v4",
                 "Tokens per second · Two different quantizations and workloads · Compare within each panel only", out)
 

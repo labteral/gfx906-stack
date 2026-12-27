@@ -13,6 +13,7 @@ run,task,arm,lt_errors,module_errors,scratch_failures,gate_oom,down_oom,total_oo
 118,A1,solo,2,3,0,0,0,0
 123,A1,solo,2,3,0,0,0,0
 123,B1,solo,2,3,0,0,0,0
+123,A1,repeat,2,3,0,0,0,0
 121,A1,solo,0,0,96,63,33,96
 121,B1,solo,0,0,1103,639,464,1103
 121,A1,repeat,0,0,96,63,33,96

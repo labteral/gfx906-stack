@@ -50,13 +50,15 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 | 2026-12-25 | Kernels for narrow windows (0065-0066) | New text in one conversation on Qwen4 IQ2_S 127 -> 145 tok/s |
 | 2026-12-25 | Prompts of several agents read together (0067, option) | 16 agents on Qwen4 IQ2_S 156 -> 254 tok/s in total, worst wait 16.4 -> 6.1 s |
 | 2026-12-25 | Maya-XS + DSpark, first completed tool sessions | A1 agent 18.13 tok/s, B1 coding 19.88 tok/s (client timing) |
-| 2026-12-27 | Maya-XS + DSpark, best sessions passing live checks | A1 22.09 tok/s, B1 22.47 tok/s (engine timing). See the two matched A1 passes below. |
+| 2026-12-27 | Maya-XS + DSpark, best sessions passing live checks | A1 22.33 tok/s, B1 22.47 tok/s (engine timing). See the two matched A1 passes below. |
 
 `tools/charts.py` reads [milestones](docs/data/milestones.tsv), [client timings](docs/data/maya-a1.csv), [coding timings](docs/data/maya-b1.csv), [engine counters](docs/data/maya-resume.csv) and [task outcomes](docs/data/maya-outcomes.tsv). CI checks the generated images. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
 
 ### DeepSeek V4.1 Flash 1214 with live tools · 2026-12-27
 
-**Two consecutive A1 passes at 20.118 and 20.169 tok/s.** With fixed CPU/GPU planning costs the agent returned identical visible responses, called the same tools with the same arguments and saved four identical files. Both sessions used the same fixture. Turn 3 was below 19 tok/s both times. [Repetition and GPU energy](docs/report-maya-gfx906.md#fixed-planner-test).
+**[Recent expert cache](docs/report-maya-gfx906.md#recent-expert-frequency-on-the-live-engine)** passed A1 at 22.089 and 22.330 tok/s. All 36 requests cleared 20 tok/s on the same fixture. Both runs generated longer answers and took more time than the fixed planner controls. This lab patch requires 5.4 GB more pinned host RAM.
+
+**Fixed planner baseline · Two consecutive A1 passes at 20.118 and 20.169 tok/s.** With fixed CPU/GPU planning costs the agent returned identical visible responses, called the same tools with the same arguments and saved four identical files. Both sessions used the same fixture. Turn 3 was below 19 tok/s both times. [Repetition and GPU energy](docs/report-maya-gfx906.md#fixed-planner-test).
 
 **[Portable Maya package](docs/report-maya-gfx906.md#portable-maya-1235-build-1)** ran on the card. The 121 trials logged VRAM allocation failures in both workloads. A1 failed twice. B1 passed 16 tests but its timing is diagnostic only. With `DS4_LT=0 MAYA_DS4_NO_LIGHT=1`, trial 124 B1 completed five answers and 15 tests at 20.88 tok/s without those allocation failures. [Experimental download and checksums](https://github.com/labteral/gfx906-stack/releases/tag/maya-v1.2.35-gfx906.1). The measured laboratory builds below are separate.
 
@@ -74,9 +76,9 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 **B1 coding with fixed planning costs** passed all five turns and 15 tests at 21.471 tok/s. The task took 680.0 s excluding startup. The [GPU sensor](docs/report-maya-gfx906.md#gpu-energy) recorded 27.00 Wh over the task.
 
-In this series, 9 of 25 timed general agent sessions and 3 of 7 timed coding sessions passed all checks at ≥20 tok/s with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry and one repeat excluded for host contention have no validated session rate.
+In this series, 10 of 26 timed general agent sessions and 3 of 7 timed coding sessions passed all checks at ≥20 tok/s with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry and one repeat excluded for host contention have no validated session rate.
 
-The general agent reads meeting notes, fixes a revenue script, updates client settings and writes a Spanish report. The coding agent edits a Python project and runs tests. Both use synthetic workspaces and real tools. The fastest verified general agent run generated 22.09 tok/s and delivered 14.68 measured tokens per second including input processing and tools. **25–30 tok/s remains a target.**
+The general agent reads meeting notes, fixes a revenue script, updates client settings and writes a Spanish report. The coding agent edits a Python project and runs tests. Both use synthetic workspaces and real tools. The fastest verified general agent run generated 22.33 tok/s and delivered 14.03 measured tokens per second including input processing and tools. **25–30 tok/s remains a target.**
 
 ![How often the agent and coding tasks passed, with speeds for verified sessions](docs/img/maya-live.svg)
 
@@ -84,10 +86,10 @@ The general agent reads meeting notes, fixes a revenue script, updates client se
 
 | Best live pass | Decode tok/s | Requests ≥20 | Median TTFT | Task time | Measured tokens / wall second |
 |---|---:|---:|---:|---:|---:|
-| A1 agent · 123 solo | 22.09 | 19/19 | 5.48 s | 759.9 s | 14.68 |
+| A1 agent · 123 repeat | 22.33 | 17/17 | 6.19 s | 701.8 s | 14.03 |
 | B1 coding · 123 solo | 22.47 | 20/23 | 4.45 s | 953.8 s | 15.21 |
 
-**A1 and B1 each cleared 20 tok/s in every turn for the first time with the [experimental cache](docs/report-maya-gfx906.md#recent-expert-frequency-on-the-live-engine).** One cache pass per task so far. [Rates and first-token waits by turn](docs/report-maya-gfx906.md#decode-by-turn). Decode counts requests with at least 32 generated tokens. Task time includes prefill and tools, excluding startup. Different tool paths and the change from client to engine timing prevent a direct percentage comparison with 25 Dec.
+**A1 and B1 each cleared 20 tok/s in every turn for the first time with the [experimental cache](docs/report-maya-gfx906.md#recent-expert-frequency-on-the-live-engine).** Two A1 cache passes and one B1 cache pass so far. [Rates and first-token waits by turn](docs/report-maya-gfx906.md#decode-by-turn). Decode counts requests with at least 32 generated tokens. Task time includes prefill and tools, excluding startup. Different tool paths and the change from client to engine timing prevent a direct percentage comparison with 25 Dec.
 
 **January date errors.** In a [separate replay of the same meeting notes](docs/report-maya-gfx906.md#frozen-date-replay), both transfer paths sometimes produced the wrong year. Even the two controls disagreed on 3 of 8 year labels with matching seeds. The replay tested proposed writes only. It adds no live passes.
 
