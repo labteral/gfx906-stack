@@ -586,6 +586,14 @@ The saved action list assigned all four deadlines to January 2026. The Spanish r
 
 The patch took 0.15 s longer in this comparison. Both complete sessions averaged 41.93 ms per verified row, far above the roughly 34.2 ms required for 25 tok/s at their observed draft efficiency. One pair gives no evidence of a worthwhile speedup. Keep 105 as the baseline.
 
+### Sampled HIP stage timing
+
+**114 · Diagnostic protocol.** Apply [fixed planning](../tools/maya-plan105.patch) and the [sampling patch](../tools/maya-sample114.patch) in order on Maya 51748ca. Application checked on that revision. The isolated test build uses the experimental source from 105, with binary SHA-256 prefix `e23872062e5d`. Start from 105 with `DS4_TEST_SAMPLE114=1`, one GPU and the standard profiler and layout probe off. Unset the variable to disable sampling. The production binary is unchanged.
+
+Select one trunk layer every third decode window, rotating through the layers. Record HIP events in stream order and read them after the existing window synchronization. For multi-row GGUF verification, split the expert call before its final combine and time the existing single-block sequence wait separately. Both HIP waits use one polling thread and a system fence. The transfer interval includes waiting for the host to publish the transfer, and the final wait measures only the remaining delay once GPU expert work finishes. The host's CPU work overlaps both. The stream completion time reported elsewhere includes outstanding kernels.
+
+The event records can affect scheduling, especially for short stages. Treat the results as diagnostic samples. Exclude these runs from uninstrumented session records and success counts. Only numeric stage durations and counters are required for reproduction.
+
 ### GPU energy
 
 Read the Radeon VII PPT sensor (`hwmon/power1_input`, microwatts) about five times per second. Match timestamps to client request start, first streamed token and response end. Integrate with trapezoids and linear interpolation at boundaries. Discard incomplete requests. Reject sampling gaps longer than 0.5 s. These GPU estimates exclude host CPU and RAM, power supply losses and other server components. The 250 W board rating is not a measured average.

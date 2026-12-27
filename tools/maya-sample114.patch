@@ -1,0 +1,209 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -3282,6 +3282,12 @@
+     std::vector<std::vector<cudaEvent_t>> prof_pool;   // CUDA events belong to the device that created them
+     bool prof_failed = false;
+     bool prof_window = false;   // (this decode window is being profiled: every T while DS4_PROF is on)
++    // Sparse diagnostics for a single GPU. Sample one trunk layer every third
++    // window. Collect after the existing stream sync, never synchronize a stage.
++    bool sparse114 = false;
++    unsigned long long windows114 = 0;
++    int layer114 = -1;
++    int path114 = 0;
+     int prof_T = 1;             // (the profiled window's rows: Stats::prof_rows)
+     // ... and a run of chunks' (prof_chunk): a layer's start, after its attention, after the routing and the shared
+     // expert, after its experts (the streamed ones' waits for their reads in it); printed after the run
+@@ -3423,6 +3429,12 @@
+         }
+         if (sample_ok) {
+             if (any) {
++                if (sparse114 && !chunk_sample) {
++                    std::fprintf(stderr, "sample114 %llu %d %d %d %zu %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f\n",
++                                 windows114, layer114, prof_T, path114, done.size(),
++                                 sample_ms[8], sample_ms[9], sample_ms[10], sample_ms[1], sample_ms[2], sample_ms[3],
++                                 sample_ms[6], sample_ms[7], sample_ms[4], sample_ms[5]);
++                }
+                 double* total = chunk_sample ? cprof_ms : st.prof_ms;
+                 const int stages = chunk_sample ? 8 : 12;   // (12: 0-5 the six, 8-10 the attention's detail)
+                 for (int i = 0; i < stages; ++i) total[i] += sample_ms[i];
+@@ -5546,7 +5558,11 @@
+         if (const char* v = ds4_env("DS4_WARM_CAP_GB"))
+             if (helper_id < 0 || std::strcmp(v, "auto") != 0) warm_cap = std::max(0.0, std::atof(v)) * 1e9;
+         devs.resize(ids.size());
+-        if (prof_on || layout_probe) prof_pool.resize((size_t) ndev);
++        const char* diag114 = std::getenv("DS4_TEST_SAMPLE114");
++        sparse114 = diag114 && std::strcmp(diag114, "1") == 0 && ndev == 1 && !prof_on && !layout_probe;
++        if (sparse114)
++            std::fprintf(stderr, "ds4: sample114 enabled, layers=%d\n", int(g.nl));
++        if (prof_on || layout_probe || sparse114) prof_pool.resize((size_t) ndev);
+         if (prof_on) {
+             // the tax of a mark a stage a layer a window a GPU: the records are stream ops the launch queue carries
+             // beside the kernels, and a record a stage stops the queue folding - measured on a TP pair (v1.1.93,
+@@ -33003,6 +33019,12 @@
+         if (helper_n > 0 && wplan.async) helper_window(T, wplan);   // (DS4_HELPER: its share, in seq order)
+         prof_clear(false);   // (a window that failed midway leaves its marks: they would chain onto this one's)
+         prof_window = prof_on || (layout_probe && st.prof_rows < kWin);
++        if (sparse114) {
++            const auto idx = windows114++;
++            prof_window = idx % 3 == 0 && g.nl > 0;
++            layer114 = prof_window ? int((idx / 3) % g.nl) : -1;
++            path114 = 0;
++        }
+         prof_T = T;   // (DS4_PROF: the window's rows: Stats::prof_rows)
+         n_logits = std::min(logits_rows, T);
+         const double tl = now_ms();
+@@ -33204,7 +33226,7 @@
+             why = "the serial split's hand-offs (events this stack's driver will not let a capture wait)";
+         else if (helper_n > 0) why = "a helper engine";
+         else if (part_link()) why = "a pool link";
+-        else if (prof_on) why = "DS4_PROF";
++        else if (prof_on || sparse114) why = "DS4_PROF";
+         else if (dump_h != nullptr || dump_l != nullptr || acc_dump != nullptr) why = "a dump";
+ #if defined(MAYA_USE_HIP)
+         else if (!pk.gguf) why = "an EXL3 pack on HIP";
+@@ -35131,7 +35153,11 @@
+         const bool ol = attn_ol_on && !tspec.active && wp.nrow == 0 && !ma && !l.mtp && NHL > 0 && nm == 1 && !wp.par && !hs &&
+                         T <= kWin && d.st2 != nullptr;   // (DS4_HELPER's work is its own GPU's stream and host
+                                                           // queues, beside these streams: it may run beside this)
+-        prof_mark(d, 0);
++        const bool selected114 = sparse114 && prof_window && !l.mtp && l.il == layer114;
++        const auto mark114 = [&](int stage) {
++            if (!sparse114 || selected114) prof_mark(d, stage);
++        };
++        mark114(0);
+         // Engram
+         if (l.eg >= 0) {
+             const int cols = (pk.eg_ngram - 1) * pk.eg_heads, ehd = pk.eg_hd;
+@@ -35202,7 +35228,7 @@
+             if (hs) CK(cudaEventRecord(d.hc_done, d.st2));
+             hc_pre_norm(d.h, d.pre, l.attn_norm, D, H, T, g.eps, d.x, s);
+         }
+-        prof_mark(d, 8);   // (DS4_PROF: the hc entry / engram before the attention's inputs)
++        mark114(8);   // (DS4_PROF: the hc entry / engram before the attention's inputs)
+         {
+             x3::MvJob j[4];
+             const int nj = attn_in_jobs(l, d.x, d.qr, d.kvr, d.ckr, d.cgr, T, j);
+@@ -35264,7 +35290,7 @@
+                     finish(d.q + (size_t) t * HQ, NHL, HD, HD, fr, s);
+                 }
+         }
+-        prof_mark(d, 9);   // (DS4_PROF: the attention's input GEMVs, q's norm, wq_b and its rotation)
++        mark114(9);   // (DS4_PROF: the attention's input GEMVs, q's norm, wq_b and its rotation)
+         if (wp.nrow == 0) {
+             if (ol) {   // (MAYA_DS4_ATTN_OL: the KV / indexer chain on st2 beside the q side's GEMVs above)
+                 int nsel[kWin];
+@@ -35289,7 +35315,7 @@
+             }
+             if (!multi_put(l, mi, d, wp, err)) return false;
+         }
+-        prof_mark(d, 10);   // (DS4_PROF: the KV rows' finish, the compressor and indexer, the sparse attention)
++        mark114(10);   // (DS4_PROF: the KV rows' finish, the compressor and indexer, the sparse attention)
+         if (NHL > 0) {
+             x3::MvJob j[16];
+             const int per = HQ / OG;
+@@ -35318,7 +35344,7 @@
+         if (!ap) hc_post(d.ao, d.h, d.a_post, d.a_comb, D, H, T, d.h2, s);
+         std::swap(d.h, d.h2);
+         if (dump_l != nullptr && mi == 0) dump_layer(d, d.h, 1000 + l.il, p0, T);   // (DS4_DUMP_L: after the attention)
+-        prof_mark(d, 1);
++        mark114(1);
+         // the MoE
+         // (the same beside the MoE: f_post / f_comb / f_pre are read from its hc_post on)
+         if (hs) {
+@@ -35440,7 +35466,7 @@
+                 if (!mv_n(d, js, 2, err, ffn_q8)) return false;
+             }
+             if (!shared_down(d, l, T, FF, err)) return false;
+-            prof_mark(d, 2);
++            mark114(2);
+             const x3::ExpertLayout& lay = nm > 1 ? l.hlay : l.lay;
+             // (a tensor-parallel group: every member sums its own FF band, so every member adds its own part of the
+             //  lane's picks and every member waits for the answer - the lane writes a part a member)
+@@ -35493,7 +35519,7 @@
+                     graphs::Dyn dyn;   // (MAYA_DS4_GRAPHS: ma carries cpu_part/cpu_flag ring slot)
+                     x3::moe_gate_up(ma, d.x, d.xg, s);
+                 }
+-                prof_mark(d, 3);
++                mark114(3);
+                 // the PCIe lane (a layer that streams): the experts the host reads for it pulled into this GPU's slots as
+                 // they land, into the plan, their gate / up - all while the CPU lane computes - their down with the VRAM
+                 // ones' below
+@@ -35501,9 +35527,15 @@
+                     const LaneDev& LD = ln_dev[(size_t) l.dev];
+                     pcie::stream_fetch(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,
+                                        d.plan_ptr, LD.plan2, l.k_exp, LD.blocks, s);
++                    if (selected114) mark114(6);
+                     x3::MoeArgs m2 = ma;
+                     m2.plan_ptr = LD.plan2;
+                     gg::moe_gate_up(m2, d.x, d.xg, s);
++                }
++                if (selected114) {
++                    if (lc < 0) mark114(6);
++                    mark114(7);
++                    path114 = 1;
+                 }
+                 const bool rhd = rh_mir() && lead && rh_direct_on(l);
+                 static const bool t1_ol_on = [] {
+@@ -35521,7 +35553,7 @@
+                         graphs::Dyn dyn;
+                         x3::moe_down(md, d.xg, nullptr, d.moe_out, s);
+                     }
+-                    prof_mark(d, 4);
++                    mark114(4);
+                     wait_seq_add(&resps[slot].seq, sq, resps[slot].part[0], &resps[slot].cpu[0], d.sh_out, d.moe_out,
+                                  D, s);
+                 } else {
+@@ -35531,7 +35563,7 @@
+                         ma.cpu_part = rh_dresp->part[0];
+                         ma.cpu_flag = rhd ? rh_ones : &rh_dresp->cpu[0];
+                     }
+-                    prof_mark(d, 4);
++                    mark114(4);
+                     if (fq_m) {
+                         fma.cpu_part = ma.cpu_part;
+                         fma.cpu_flag = ma.cpu_flag;
+@@ -35545,12 +35577,14 @@
+             } else {   // each distinct expert read once for the window's tokens
+                 // the PCIe lane (a layer that streams, ln_win): the window's experts the host streams pulled into this
+                 // GPU's slots, their entries into the plan - the grouping below takes them as VRAM ones
++                if (selected114) mark114(3);
+                 const int lc = ln_win && T <= kWin && lead && nm == 1 && lay.fmt == gg::kFmtMXFP4 ? lane_win_class(l.il) : -1;
+                 if (lc >= 0) {
+                     const LaneDev& LD = ln_dev[(size_t) l.dev];
+                     pcie::stream_fetch_win(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,
+                                            d.plan_ptr, T, LD.blocks, s);
+                 }
++                if (selected114) mark114(6);
+                 gf::MoeWin mw;
+                 {
+                     graphs::Dyn dyn;   // (MAYA_DS4_GRAPHS: mw carries the answer's ring slot - glmf's hook journals)
+@@ -35665,7 +35699,19 @@
+                     }
+                 } else {
+                     bool ok_win = false;
+-                    if (lay.fmt == gg::kFmtMXFP4) ok_win = gg::win_experts(wa, s);
++                    if (selected114 && lay.fmt == gg::kFmtMXFP4 && wa.wait_ptr != nullptr) {
++                        // Same GGUF work and combine. Split out the one-block wait
++                        // using the sequence primitive from the single-token path.
++                        if (!gg::win_experts(wa, s, true)) {
++                            err = "sample114: win_experts failed";
++                            return false;
++                        }
++                        mark114(7);
++                        wait_seq(wa.wait_ptr, wa.wait_val, s);
++                        mark114(4);
++                        ok_win = gg::win_experts_combine(wa, s);
++                        path114 = 2;
++                    } else if (lay.fmt == gg::kFmtMXFP4) ok_win = gg::win_experts(wa, s);
+                     else {
+                         graphs::Dyn dyn;   // (MAYA_DS4_GRAPHS: wa carries wait_ptr/wait_val/cpu_part/cpu_flag ring slot)
+                         ok_win = x3::win_experts(wa, s);
+@@ -35730,7 +35776,7 @@
+                 std::fflush(acc_dump);
+             }
+             if (!fuse) CK(cudaMemcpyAsync(d.pre, d.f_pre, (size_t) T * 8 * 4, cudaMemcpyDeviceToDevice, s));
+-            prof_mark(d, 5);
++            mark114(5);
+             return true;
+         }
+         if (nm > 1) {
