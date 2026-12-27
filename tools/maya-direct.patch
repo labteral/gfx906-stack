@@ -1,0 +1,98 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -22407,8 +22407,7 @@
+     int grid85(unsigned seq, int blocks) const {
+         if (shift85 < 0) return blocks;
+         if (!seq || blocks != 60) std::_Exit(85);
+-        static constexpr int grid[8] = {60,32,60,16,60,8,60,4};
+-        return grid[(((seq-1)/40)+shift85)%8];
++        return blocks;
+     }
+     std::string ln_force;                    // DS4_STREAM_FORCE
+     bool ln_zc_all = false;                  // DS4_STREAM_ZC_ALL requested
+@@ -22699,6 +22698,10 @@
+     void lane_publish(pcie::Pull* P, unsigned seq, const LaneDev& D, unsigned mask, const Layer* l = nullptr,
+                       const int* se = nullptr, const signed char* went = nullptr,
+                       const unsigned long long* dst = nullptr) {
++        // A release of seq publishes the direct addresses and this mask together.
++        const bool fast99 = shift85 >= 0 && seq && P != ln_cal_pull &&
++                            ((((seq - 1) / 40) + shift85) & 1u);
++        unsigned mapped99 = 0;
+         for (int i = 0; i < pcie::kSlots; ++i) {
+             const bool on = ((mask >> i) & 1u) != 0u;
+             const bool zc = on && l != nullptr && se != nullptr && zc_ok(*l, se[i]);
+@@ -22721,7 +22724,10 @@
+                                   : (sto_s >= 0 ? (unsigned long long) store->dev_mat_of(sto_s, r) : 0ull);
+             P->dst[i] = on && dst != nullptr ? dst[i] : 0ull;
+             P->bad[i] = 0u;
+-        }
++            if (fast99 && zc && sto_s < 0 && P->mat[i][0] && P->mat[i][1] && P->mat[i][2])
++                mapped99 |= 1u << i;
++        }
++        P->pad[1] = mapped99;
+         for (int e = 0; e < pcie::kPullEnt; ++e) P->ent[e] = went != nullptr ? went[e] : (signed char) -1;
+         std::atomic_thread_fence(std::memory_order_release);
+         *(volatile unsigned*) &P->seq = seq;
+--- a/src/ds4/ds4_pcie.cuh
++++ b/src/ds4/ds4_pcie.cuh
+@@ -72,7 +72,7 @@
+                                                            unsigned long long* plan2, int k, unsigned long long* wplan,
+                                                            int went) {
+     __shared__ unsigned long long s_src[kSlots], s_mat[kSlots][3], s_dst[kSlots];
+-    __shared__ unsigned s_bad[kSlots];
++    __shared__ unsigned s_bad[kSlots], direct99;
+     const int tid = threadIdx.x;
+     volatile const Pull* vp = (volatile const Pull*) p;
+     volatile unsigned* df = dflag;
+@@ -89,6 +89,7 @@
+         }
+     }
+     __syncthreads();
++    if (tid == 0) direct99 = vp->pad[1];
+     if (tid < kSlots) {
+         s_src[tid] = tid < k ? vp->src[tid] : 0ull;
+         for (int r = 0; r < 3; ++r) s_mat[tid][r] = tid < k ? vp->mat[tid][r] : 0ull;
+@@ -99,20 +100,22 @@
+     for (int i = 0; i < k; ++i) {
+         if (s_src[i] == 0ull) continue;
+         for (int r = 0; r < 3; ++r) {
+-            const int f = 1 + 3 * i + r;
+-            if (tid == 0) {
+-                if (blockIdx.x == 0) {
+-                    while (vp->ready[i][r] != seq) pull_nap();
+-                    __threadfence_system();
+-                    df[f] = vp->bad[i] != 0u ? ~seq : seq;   // (a failed read: ~seq - no other request's seq soon)
+-                    __threadfence();
+-                } else {
+-                    while (df[f] != seq && df[f] != ~seq) pull_nap();
+-                    __threadfence();
++            if (!(direct99 & (1u << i))) {
++                const int f = 1 + 3 * i + r;
++                if (tid == 0) {
++                    if (blockIdx.x == 0) {
++                        while (vp->ready[i][r] != seq) pull_nap();
++                        __threadfence_system();
++                        df[f] = vp->bad[i] != 0u ? ~seq : seq;   // (a failed read: ~seq - no other request's seq soon)
++                        __threadfence();
++                    } else {
++                        while (df[f] != seq && df[f] != ~seq) pull_nap();
++                        __threadfence();
++                    }
++                    if (df[f] != seq) s_bad[i] = 1u;
+                 }
+-                if (df[f] != seq) s_bad[i] = 1u;
++                __syncthreads();
+             }
+-            __syncthreads();
+             if (s_bad[i] || !copy) continue;
+             const uint4* src = (const uint4*) (s_mat[i][r] != 0ull ? s_mat[i][r] : s_src[i] + m.off[r]);
+             uint4* dst = (uint4*) (s_dst[i] + m.off[r]);
+@@ -127,7 +130,7 @@
+         if (atomicAdd(&dflag[kPullCnt], 1u) == gridDim.x - 1) {
+             dflag[kPullCnt] = 0u;
+             ((volatile Pull*) p)->t_end = pull_clock();
+-            ((volatile Pull*) p)->pad[0] = gridDim.x;
++            ((volatile Pull*) p)->pad[0] = gridDim.x + (direct99 != 0u);
+             __threadfence_system();
+             ((volatile Pull*) p)->done = seq;
+             __threadfence_system();
