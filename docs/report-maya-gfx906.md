@@ -416,6 +416,13 @@ python3 tools/maya_sweeps.py
 | Least recently used | 707.73 | 212.29 |
 | Least frequent over 8 windows, break transfer ties by frequency | 680.95 | 204.25 |
 | Least frequent over 32 windows, break transfer ties by frequency | 666.08 | 199.91 |
+| Same policy, 64 windows | 665.24 | 199.62 |
+| Same policy, 128 windows | 666.64 | 200.01 |
+| Filter admissions, 8 windows | 697.56 | 209.19 |
+| Filter admissions, 32 windows | 704.54 | 211.41 |
+| Filter admissions, 64 windows | 713.89 | 214.26 |
+
+Extending history from 32 to 64 windows cut modeled PCIe traffic by just 0.15%. Refusing to evict a more frequent resident reduced admissions from 379,287 to 73,412 at 32 windows but increased PCIe traffic by 5.75%. Keep the live policy unchanged. For comparison, the A1 cache repeat would need a 25.6% reduction in effective time per verified row to reach 30 tok/s at unchanged rows per token. Traffic and time need separate measurements.
 
 The 32-window policy reduces modeled PCIe traffic by 12.5%. It requires RAM copies for replaceable entries. The trace cannot measure synchronization, memory pressure, changes in generated text or elapsed time. Run `python3 tools/maya_cache_replay.py` to check the arithmetic from the published counts. Full replay requires the private routing trace.
 

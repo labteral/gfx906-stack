@@ -54,7 +54,9 @@ IQ1, IQ2 = 6_912_000, 7_649_280
 # Integer microseconds from maya-plan105.patch: CPU, call, pull, request, GPU.
 COSTS = {IQ1: (265, 133, 606, 28, 19), IQ2: (305, 132, 652, 27, 18)}
 POLICIES = [('observed', 0, False), ('lru', 0, False), ('lru', 8, True),
-            ('lfu', 8, False), ('lfu', 8, True), ('lfu', 32, False), ('lfu', 32, True)]
+            ('lfu', 8, False), ('lfu', 8, True), ('lfu', 32, False), ('lfu', 32, True),
+            ('lfu', 64, True), ('lfu', 128, True),
+            ('filtered', 8, True), ('filtered', 32, True), ('filtered', 64, True)]
 
 
 def require(condition, message):
@@ -165,15 +167,25 @@ def replay_layer(initial, windows, blob, policy, history, tie):
 
         # Fix the victim list before admission. Hits and new landings are protected.
         victims = [e for e in cache if cache[e] < step]
-        if policy == 'lfu':
+        if policy in ('lfu', 'filtered'):
             victims.sort(key=lambda e: (past[e], cache[e], e))
         else:
             victims.sort(key=lambda e: (cache[e], e))
         free = capacity - len(cache)
         accepted = min(planned, free + len(victims))
+        selected = candidates[:accepted]
+        if policy == 'filtered':
+            # Only reorder the already planned transfers for admission.
+            # Keep incumbents with strictly higher historical frequency.
+            selected.sort(key=lambda e: -past[e])
+            for i in range(free, accepted):
+                if past[selected[i]] < past[victims[i - free]]:
+                    selected = selected[:i]
+                    accepted = i
+                    break
         for e in victims[:max(0, accepted - free)]:
             del cache[e]
-        for e in candidates[:accepted]:
+        for e in selected:
             cache[e] = step
         landed += accepted
         require(len(cache) <= capacity and static not in cache, 'cache budget exceeded')
