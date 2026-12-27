@@ -365,7 +365,7 @@ The higher cut kept more drafts but slowed generation. The 0.40 cut improved pla
 
 ![Individual sessions and outcomes](img/maya-live.svg)
 
-The [request counters](data/maya-resume.csv) cover 258 requests in 13 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
+The [request counters](data/maya-resume.csv) cover 280 requests in 14 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
 
 | Run / task / attempt | Measured tokens | Decode tok/s | Median | ≥20 | TTFT median s | Wall s | Calls | Limit hits |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -382,6 +382,7 @@ The [request counters](data/maya-resume.csv) cover 258 requests in 13 sessions. 
 | 97 A1 solo | 10110 | 20.19 | 20.48 | 12/17 | 4.30 | 746.6 | 18 | 0 |
 | 97 A1 repeat | 5083 | 20.39 | 21.20 | 11/14 | 8.27 | 445.2 | 13 | 0 |
 | 98 A1 base | 8911 | 20.01 | 20.84 | 13/18 | 4.80 | 657.2 | 19 | 0 |
+| 98 A1 solo | 7953 | 20.99 | 21.29 | 18/22 | 3.72 | 604.8 | 20 | 0 |
 
 **Workloads.** The four-turn A1 agent uses synthetic notes, order data, an API documentation fixture and a history rebuild. B1 has five coding turns including a bug fix, a rename, a CSV exporter and tests. Both use sandbox tools, medium reasoning, one user, a fresh process, an excluded warmup and up to 4,096 tokens per request. Wall time includes input processing, tools and harness overhead. Cold starts of about 138 s are separate. TTFT and tool counts include short requests too. The two 95 agent sessions delivered 13.17 output tokens per wall second combined. Coding runs 94 and 95 delivered 14.55 combined. Later inputs depend on tool choices, so session differences alone cannot establish a kernel speedup.
 
@@ -392,6 +393,8 @@ The [request counters](data/maya-resume.csv) cover 258 requests in 13 sessions. 
 **Agent.** Both 90 sessions used January 2026 instead of January 2027 and left the second turn unanswered. The first 93 session had the correct dates, priorities, all 20 revenue amounts, a warning on stderr for line 200, correct client settings and a Spanish report with the right total. The warning identified the line without the optional order ID. The second 93 session used the wrong year. In 95 one session failed on dates and the other finished the second turn with a tool call without returning the table. Both 97 sessions returned the table and changed the configuration correctly but used the wrong year.
 
 **Experiment 98.** The control repeats 95 with the default CPU quantization schedule explicitly selected (`MAYA_DS4_LANE_XQ=0`). The alternative (`=1`) puts quantization work on the worker queue. The base run used January 2027, assigned the right priorities, returned all 20 amounts, warned on stderr for row 200 and order 10999, updated the client configuration and reported the correct total in Spanish. All four turns finished without a limit hit. The margin over 20 was 0.33 seconds across 8,911 measured tokens. Five of 18 requests fell below 20. The original client extrapolated 19.959 tok/s from first spans. Accounting for the continuation gives 20.015, or 13.56 measured tokens per wall second including tools. The resumed request had 17,723 initially reused tokens versus 17,781 reported by the client.
+
+The first queued run (98 solo) reached 20.99 tok/s. It assigned all four deadlines to January 2026 in the report. The revenue table, warning and client settings passed. Its CPU lane took 25.51 ms per verified row versus 24.96 in the control. Different generated sequences and draft acceptance preclude attributing the session rate to the queue.
 
 **Accounting.** A soft close at a sentence boundary can split a request into two engine generations. The original validator rejected 94 because it expected one generation per request. An offline recount matched 29 spans to 27 requests. Run 95 checked this during execution and matched 26 to 24 for B1. The original client extrapolated the first span at 21.87 and 21.02 tok/s respectively. Engine logs also showed that one resumed request per B1 session overstated initial prefix reuse by 62 and 63 tokens on the client. The CSV records each engine span independently.
 
@@ -420,6 +423,7 @@ Run `python3 tools/maya_row_budget.py` to join the [engine counters](data/maya-d
 | 97 A1 solo | 12255 | 1.212 | 76.0% | 24.74 | 36.76 | 40.85 | 33.00 | 27.50 |
 | 97 A1 repeat | 6042 | 1.189 | 78.4% | 26.08 | 37.14 | 41.26 | 33.65 | 28.04 |
 | 98 A1 base | 10462 | 1.174 | 79.2% | 24.96 | 38.27 | 42.56 | 34.07 | 28.39 |
+| 98 A1 solo | 9282 | 1.167 | 80.2% | 25.51 | 36.64 | 40.82 | 34.27 | 28.56 |
 
 # Live coding: one successful retry, below 20 tok/s
 
