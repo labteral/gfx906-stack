@@ -408,6 +408,17 @@ python3 tools/maya_sweeps.py
 
 **Cache simulation, experiment 87.** The archived agent trace contained 1,589,917 distinct nonresident groups counted per layer and window. With one, two, four or eight *additional* slots per layer the LRU simulation reused 3.74%, 6.72%, 11.30% or 18.03% of these groups. It treated about 29% of candidates as streamed, preferring higher frequency then lower expert ID, and protected the current window. These estimates omit the cost of displacing static slots, copy traffic and competition for memory. No throughput gain is claimed.
 
+**Fixed-capacity cache replay.** The [simulator](../tools/maya_cache_replay.py) replays 14,897 rows from an older trace that mixes prompt and decode. The [aggregate table](data/maya-cache-replay.csv) reports decimal MB per evaluated row. PCIe traffic is a subset of host traffic. All policies use the 105 planner. The reference uses observed residency. Replacement policies reserve one static entry and one spare per layer, start 767 dynamic entries empty and keep only experts already selected for transfer. Initial rank is unknown, so the static entry uses the lowest initial expert index.
+
+| Simulated policy | Host MB/row | PCIe MB/row |
+|---|---:|---:|
+| Recorded residency | 762.59 | 228.55 |
+| Least recently used | 707.73 | 212.29 |
+| Least frequent over 8 windows, break transfer ties by frequency | 680.95 | 204.25 |
+| Least frequent over 32 windows, break transfer ties by frequency | 666.08 | 199.91 |
+
+The 32-window policy reduces modeled PCIe traffic by 12.5%. It requires RAM copies for replaceable entries. The trace cannot measure synchronization, memory pressure, changes in generated text or elapsed time. Run `python3 tools/maya_cache_replay.py` to check the arithmetic from the published counts. Full replay requires the private routing trace.
+
 **Short generations, experiments 88, 91 and 96.** Six programming and six planning prompts, 192 generated tokens each, no tools. The first two runs used six passes, rotating three cumulative confidence thresholds per prompt and reversing the sequence in the second half. Each threshold has 24 requests per run. Run 96 used one pass with two hardware threads per core where available, reserving two logical CPUs. Its 28-thread pool was slower. These aggregate rates use total generated tokens divided by engine generation time including the first token. The live harness below uses a different estimator. The [raw counters](data/maya-draft.csv) reproduce with [maya_sweeps.py](../tools/maya_sweeps.py).
 
 | Run | Readers | CPU threads | DSpark cut | Code tok/s | Plans tok/s | Combined tok/s | Drafts kept |
