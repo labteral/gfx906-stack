@@ -56,7 +56,7 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 ### DeepSeek V4.1 Flash 1214 with live tools · 2026-12-27
 
-**The agent does not reliably complete tasks at 20 tok/s.** In this series, 2 of 13 timed general agent sessions and 1 of 5 timed coding sessions passed all checks at that speed with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry has no session rate.
+**The agent does not reliably complete tasks at 20 tok/s.** In this series, 3 of 14 timed general agent sessions and 1 of 5 timed coding sessions passed all checks at that speed with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry has no session rate.
 
 The general agent reads meeting notes, fixes a revenue script, updates client settings and writes a Spanish report. The coding agent edits a Python project and runs tests. Both use synthetic workspaces and real tools. The fastest verified general agent run generated 21.12 tok/s and delivered 14.93 measured tokens per second including input processing and tools. **25–30 tok/s remains a target.**
 
