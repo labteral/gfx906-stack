@@ -674,6 +674,7 @@ On a single HIP GPU, prime the scratch buffers for each trunk layer at widths 2â
 | 122 A1 solo | Wrong year | 96 | 20.533 | 20.98, 21.00, 19.18, 22.22 | 5.06 | 561.7 | 20 | 22.87 |
 | 122 B1 solo | 16 tests, five answers | 1101 | 21.128 | 19.67, 23.70, 22.35, 20.65, 19.03 | 4.38 | 840.4 | 24 | 33.18 |
 | 124 B1 solo | 15 tests, five answers | 0 | 20.878 | 19.64, 23.60, 22.71, 20.33, 18.36 | 2.70 | 828.5 | 23 | 35.33 |
+| 124 A1 solo | Wrong year | 0 | 20.613 | 19.89, 20.78, 20.32, 21.31 | 3.49 | 782.5 | 20 | 33.36 |
 
 In both 121 A1 trials the script produced the correct table and warned about the invalid row. Turn 2 ended on a tool call both times. Both action lists used the wrong year. This build has not met the quality target.
 
@@ -686,6 +687,8 @@ A1 completed all four answers and produced the table with the correct total. It 
 122 B1 completed five answers with the exact rename, bug fix, exporter and 16 passing tests. The allocation errors persisted. Neither fused trial qualifies for performance validation.
 
 **124 Â· bypass the light-set allocation.** Use 121 with `MAYA_DS4_NO_LIGHT=1` and no HC overrides. Small expert groups go directly to tiled computation. Unset the variable to restore automatic selection. B1 completed the exact rename, bug fix, exporter, all five final answers and 15 passing tests. No scratch failures, out-of-memory reports or failed module loads appeared. Two continued requests had different client and engine reuse counts. Both spans were checked against the engine records. One clean run cannot establish a speedup.
+
+124 A1 completed all four answers with the expected table, warning, total and configuration. It still chose the wrong year. The full log had no light-set scratch failures, out-of-memory reports or failed module loads. This bypass addresses allocation failures on the tested system and does not resolve agent reliability.
 
 ### Recent expert frequency on the live engine
 
