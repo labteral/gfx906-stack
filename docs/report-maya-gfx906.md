@@ -642,7 +642,9 @@ For each trial verify both format markers in the engine log, tool calls and arti
 
 ### Avoiding unsupported hipBLASLt lookups
 
-**117 A1 · one pass.** Run the unchanged 105 executable with `DS4_LT=0`. The image lacks [hipBLASLt data for gfx906](report-stack.md). The default produced two library errors and three failed module loads on 115 and 116. This setting skips the direct hipBLASLt path in Maya and removed all five messages. The linked library is still required. Unset the variable to restore automatic selection.
+**Memory audit · correction.** [Log counts](data/maya-memory.csv) cover the timed sessions since 105. The 117 run passed its task but logged 96 failed 64 MiB scratch allocations, followed by 63 gate/up and 33 down out-of-memory reports. The same issue occurred on the portable package. The light-set routine returns false on allocation failure and the caller can continue through tiled computation. Repeated attempts can affect latency and rounding. Removing the missing-library messages did not produce an error-free configuration. Treat affected rates as diagnostics only.
+
+**117 A1 · task passed with allocation errors.** Run the unchanged 105 executable with `DS4_LT=0`. The image lacks [hipBLASLt data for gfx906](report-stack.md). The default produced two library errors and three failed module loads on 115 and 116. This setting skips the direct hipBLASLt path in Maya and removed all five messages. The linked library is still required. Unset the variable to restore automatic selection.
 
 The agent passed four turns at 20.748 tok/s with 21 tool calls. The script emitted the warning for line 200 and produced the correct table. Median TTFT was 5.09 s, turn 3 ran at 19.19 tok/s and the task took 628.0 s after startup. Two decode snapshots showed 16,326 MiB used. No memory savings were demonstrated. Output lengths changed, so the rate difference cannot be attributed to the setting.
 
@@ -660,14 +662,16 @@ On a single HIP GPU, prime the scratch buffers for each trunk layer at widths 2�
 
 **121 · live tools.** Use the 105 settings plus `DS4_LT=0`. The first smoke test stopped after warmup because the public source lacks the lab build's extra decode counters. The corrected harness checks each standard engine prompt and generation record against the client including continuations. No per-layer times are inferred. Run `python3 tools/maya_public.py` on [the numeric records](data/maya-public/). Session decode uses requests of at least 32 generated tokens. Turn rates include all requests. TTFT is the median, time excludes startup and GPU energy covers first request to last response including gaps.
 
+**OOM** counts out-of-memory reports. The corresponding light-set scratch failures are the same events and are counted once. Task checks assess artifacts and answers independently. Any nonzero OOM count disqualifies a run from performance validation.
+
 ![Portable package checks and generation by turn](img/maya-public.svg)
 
-| Task | Checks | tok/s | Turn tok/s | TTFT s | Task s | Tools | GPU Wh |
-|---|---|---:|---|---:|---:|---:|---:|
-| 121 A1 solo | Wrong year, no turn 2 answer | 20.489 | 21.02, 19.85, 19.33, 21.45 | 4.69 | 604.5 | 22 | 24.49 |
-| 121 B1 solo | 16 tests, five answers, one length limit | 21.394 | 18.68, 25.88, 22.84, 20.68, 18.65 | 3.59 | 901.3 | 24 | 35.91 |
-| 121 A1 repeat | Wrong year, no turn 2 answer | 20.202 | 21.05, 19.98, 19.17, 20.76 | 4.90 | 567.7 | 20 | 23.41 |
-| 122 A1 solo | Wrong year | 20.533 | 20.98, 21.00, 19.18, 22.22 | 5.06 | 561.7 | 20 | 22.87 |
+| Task | Checks | OOM | tok/s | Turn tok/s | TTFT s | Task s | Tools | GPU Wh |
+|---|---|---:|---:|---|---:|---:|---:|---:|
+| 121 A1 solo | Wrong year, no turn 2 answer | 96 | 20.489 | 21.02, 19.85, 19.33, 21.45 | 4.69 | 604.5 | 22 | 24.49 |
+| 121 B1 solo | 16 tests, five answers, one length limit | 1103 | 21.394 | 18.68, 25.88, 22.84, 20.68, 18.65 | 3.59 | 901.3 | 24 | 35.91 |
+| 121 A1 repeat | Wrong year, no turn 2 answer | 96 | 20.202 | 21.05, 19.98, 19.17, 20.76 | 4.90 | 567.7 | 20 | 23.41 |
+| 122 A1 solo | Wrong year | 96 | 20.533 | 20.98, 21.00, 19.18, 22.22 | 5.06 | 561.7 | 20 | 22.87 |
 
 In both 121 A1 trials the script produced the correct table and warned about the invalid row. Turn 2 ended on a tool call both times. Both action lists used the wrong year. This build has not met the quality target.
 
@@ -716,7 +720,7 @@ Read the Radeon VII PPT sensor (`hwmon/power1_input`, microwatts) about five tim
 
 **A1 118, failed task.** [Sensor samples](data/maya-power-118-a1-solo.csv) cover 18.24 Wh including tool gaps. The [21 requests](data/maya-power-118-a1-solo-requests.csv) used 18.16 Wh and averaged 141.4 W after first token.
 
-**A1 117, passed.** [Sensor samples](data/maya-power-117-a1-solo.csv) cover 25.48 Wh including tool gaps. The [19 requests](data/maya-power-117-a1-solo-requests.csv) used 25.41 Wh and averaged 141.5 W after first token.
+**A1 117, task passed with allocation errors.** [Sensor samples](data/maya-power-117-a1-solo.csv) cover 25.48 Wh including tool gaps. The [19 requests](data/maya-power-117-a1-solo-requests.csv) used 25.41 Wh and averaged 141.5 W after first token.
 
 **A1 116, passed.** [Sensor samples](data/maya-power-116-a1-solo.csv) cover 25.98 Wh including tool gaps. The [18 requests](data/maya-power-116-a1-solo-requests.csv) used 25.91 Wh and averaged 142.8 W after first token.
 

@@ -379,13 +379,14 @@ def maya_public():
     from maya_public import results
     rows = list(results())
     out = [text(x, 82, label, 12, weight="600") for x, label in
-           [(20, "Session"), (145, "Task checks"), (270, "Turn 1"), (358, "Turn 2"), (446, "Turn 3"),
+           [(20, "Session"), (145, "Task"), (208, "OOM"), (270, "Turn 1"), (358, "Turn 2"), (446, "Turn 3"),
             (534, "Turn 4"), (622, "Turn 5"), (720, "Session tok/s"), (836, "GPU Wh")]]
     for i, row in enumerate(rows):
         y = 114 + i * 38
         valid = row["status"] == "pass"
         out.extend([text(20, y, f"{row['run']} {row['task']} {row['arm']}", 13),
                     text(145, y, "Passed" if valid else "Failed", 14, GREEN if valid else RED, weight="600"),
+                    text(208, y, str(row["oom"]), 13, RED if row["oom"] else MUTED),
                     text(720, y, f"{row['rate']:.2f}", 14, weight="600"),
                     text(836, y, f"{row['wh']:.2f}", 14)])
         for j, rate in enumerate(row["rates"]):

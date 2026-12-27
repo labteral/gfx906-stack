@@ -1,12 +1,31 @@
 #!/usr/bin/env python3
 """Check the portable package independently of instrumented development builds."""
+import csv
 from maya_resume import DATA, sessions, measure, requests
 from maya_power import intervals, integrate
 
 ROOT = DATA / "maya-public"
 
 
+def memory():
+    counts = {}
+    with (DATA / "maya-memory.csv").open() as source:
+        for record in csv.DictReader(source):
+            key = tuple(record.pop(k) for k in ("run", "task", "arm"))
+            values = {k: int(v) for k, v in record.items()}
+            if (key in counts or min(values.values()) < 0 or
+                    values["gate_oom"] + values["down_oom"] > values["total_oom"]):
+                raise ValueError(f"invalid memory counts for {key}")
+            counts[key] = max(values["total_oom"], values["scratch_failures"])
+    expected = {(r["run"], r["task"], r["arm"]) for base in (DATA, ROOT)
+                for r in sessions(base) if int(r["run"]) >= 105}
+    if set(counts) != expected:
+        raise ValueError("unmatched memory audit")
+    return counts
+
+
 def results():
+    counts = memory()
     groups = requests(ROOT / "maya-resume.csv")
     for row in sessions(ROOT):
         run, task, arm = (row[k] for k in ("run", "task", "arm"))
@@ -23,13 +42,13 @@ def results():
         for turn in sorted({r["turn"] for r in rows}):
             pairs = [measure(r) for r in rows if r["turn"] == turn]
             rates.append(sum(n for n, _ in pairs) / sum(n / v for n, v in pairs))
-        yield dict(row, wh=wh, rates=rates)
+        yield dict(row, wh=wh, rates=rates, oom=counts[run, task, arm])
 
 
 def table():
     for r in results():
         values = ", ".join(f"{v:.2f}" for v in r["rates"])
-        yield (f"| {r['run']} {r['task']} {r['arm']} | {r['desc']} | {r['rate']:.3f} | {values} | "
+        yield (f"| {r['run']} {r['task']} {r['arm']} | {r['desc']} | {r['oom']} | {r['rate']:.3f} | {values} | "
                f"{r['ttft']:.2f} | {r['wall']:.1f} | {r['tools']} | {r['wh']:.2f} |")
 
 
