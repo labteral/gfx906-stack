@@ -634,6 +634,12 @@ For each trial verify both format markers in the engine log, tool calls and arti
 
 The agent passed four turns at 20.748 tok/s with 21 tool calls. The script emitted the warning for line 200 and produced the correct table. Median TTFT was 5.09 s, turn 3 ran at 19.19 tok/s and the task took 628.0 s after startup. Two decode snapshots showed 16,326 MiB used. No memory savings were demonstrated. Output lengths changed, so the rate difference cannot be attributed to the setting.
 
+### HIP graphs for GPU expert computation
+
+**118 · protocol.** Apply [105](../tools/maya-plan105.patch) then [118](../tools/maya-graph118.patch) to Maya 51748ca. Use the 105 configuration with `DS4_TEST_GRAPH118=1`. The test binary built from the experimental tree has SHA-256 prefix `4c068081483c`. Unset the variable to disable capture.
+
+On a single HIP GPU, prime the scratch buffers for each trunk layer at widths 2–6. Capture only the four GGUF compute kernels in speculative verification. Check input pointers and dimensions at replay. Leave expert transfers, sequence waits and combining the current CPU result outside the graph. The original full-window graph path stays disabled. Require four captured nodes, both format markers and the 100-launch marker before interpreting a timed session.
+
 ### PCIe and VRAM checks
 
 Run `python3 host/gfx906-aperture.py` from the repository root on the host and again in the guest. The [read-only probe](../host/gfx906-aperture.py) decodes the [Linux PCI resource size mask](https://docs.kernel.org/admin-guide/abi-testing.html) in MiB. On this Radeon VII during A1 trial 115 both links reported 8 GT/s ×16, their advertised maximum.

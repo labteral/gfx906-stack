@@ -1,0 +1,74 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -3496,2 +3496,54 @@
+
++#if defined(MAYA_USE_HIP)
++    // Only the four GGUF compute kernels are invariant for this layer and
++    // width. Keep routing, mapped host waits and the combine outside capture.
++    struct ExpertGraph118 {
++        hipGraphExec_t exec = nullptr;
++        hipStream_t stream = nullptr;
++        x3::WinArgs args{};
++        bool primed = false;
++        ~ExpertGraph118() { if (exec) hipGraphExecDestroy(exec); }
++    };
++    ExpertGraph118 eg118[40][7];
++    bool enabled118 = false;
++    unsigned launches118 = 0;
++    bool run118(const x3::WinArgs& a, hipStream_t stream, int layer) {
++        auto& b = eg118[layer][a.T];
++        if (!b.primed) {
++            // Allocate stream-local scratch outside capture.
++            b.args = a;
++            b.stream = stream;
++            b.primed = true;
++            return gg::win_experts(a, stream);
++        }
++        // Layer layout and dimensions are fixed for the loaded model. Check
++        // every data pointer consumed before the wait, including group maps.
++        const auto& p = b.args;
++        if (b.stream != stream || p.x != a.x || p.x_stride != a.x_stride ||
++            p.h != a.h || p.part != a.part || p.grp_ptr != a.grp_ptr ||
++            p.grp_start != a.grp_start || p.grp_ent != a.grp_ent || p.n_groups != a.n_groups ||
++            p.k != a.k || p.n_embd != a.n_embd || p.n_ff != a.n_ff || p.limit != a.limit)
++            return gg::win_experts(a, stream);
++        if (!b.exec) {
++            hipGraph_t graph = nullptr;
++            if (hipStreamBeginCapture(stream, hipStreamCaptureModeThreadLocal) != hipSuccess) return false;
++            const bool ok = gg::win_experts(a, stream, true);
++            const auto status = hipStreamEndCapture(stream, &graph);
++            size_t nodes = 0;
++            const bool ready = ok && status == hipSuccess && graph &&
++                hipGraphGetNodes(graph, nullptr, &nodes) == hipSuccess && nodes == 4 &&
++                hipGraphInstantiateWithFlags(&b.exec, graph, 0) == hipSuccess;
++            if (graph) hipGraphDestroy(graph);
++            if (!ready) {
++                std::fprintf(stderr, "ds4: graph118 capture failed, %zu nodes\n", nodes);
++                return false;
++            }
++        }
++        if (hipGraphLaunch(b.exec, stream) != hipSuccess) return false;
++        if (++launches118 == 100)
++            std::fprintf(stderr, "ds4: graph118 reached 100 launches\n");
++        wait_seq(a.wait_ptr, a.wait_val, stream);
++        return gg::win_experts_combine(a, stream);
++    }
++#endif
+     ~Impl() {
+@@ -23675,2 +23727,7 @@
+                     !D.direct && !D.integrated && (iq2 || C.fmt == "IQ1_S/IQ1_S/IQ1_S 6912000 B")) {
++#if defined(MAYA_USE_HIP)
++                    const char* graphs118 = std::getenv("DS4_TEST_GRAPH118");
++                    enabled118 = graphs118 && graphs118[0] == '1' && !graphs118[1] && !prof_on;
++                    if (enabled118) std::fprintf(stderr, "ds4: graph118 enabled\n");
++#endif
+                     C.cost.c = iq2 ? 0.305 : 0.265;
+@@ -35667,2 +35724,8 @@
+                     bool ok_win = false;
++#if defined(MAYA_USE_HIP)
++                    if (enabled118 && graphs_step && spec_win && T >= 2 && T <= 6 && lc >= 0 &&
++                        !l.mtp && l.il >= 0 && l.il < 40 && devs.size() == 1 && s && wa.wait_ptr)
++                        ok_win = run118(wa, s, l.il);
++                    else
++#endif
+                     if (lay.fmt == gg::kFmtMXFP4) ok_win = gg::win_experts(wa, s);
