@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 1230" width="860" height="1230" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 1342" width="860" height="1342" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title>Radeon VII GPU energy by turn · DeepSeek V4.1 Flash 1214</title>
-<rect x="0.5" y="0.5" width="859" height="1229" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<rect x="0.5" y="0.5" width="859" height="1341" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Radeon VII GPU energy by turn · DeepSeek V4.1 Flash 1214</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Tokens and mean power exclude the first token of each request. Wh includes the wait for it. Tool gaps excluded.</text>
 <text x="20.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Covered turns</text>
@@ -248,4 +248,28 @@
 <text x="534.0" y="1202.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">3,056</text>
 <text x="630.0" y="1202.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">142.3</text>
 <text x="730.0" y="1202.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">8.437</text>
+<text x="20.0" y="1230.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">A1 118 solo  ·  Turn 1 (failed run)</text>
+<rect x="222" y="1219" width="138.0" height="12" rx="2" fill="#cf222e"/>
+<text x="460.0" y="1230.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">4.740</text>
+<text x="534.0" y="1230.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">529</text>
+<text x="630.0" y="1230.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">138.0</text>
+<text x="730.0" y="1230.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">4.733</text>
+<text x="20.0" y="1258.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">A1 118 solo  ·  Turn 2 (failed run)</text>
+<rect x="222" y="1247" width="189.9" height="12" rx="2" fill="#cf222e"/>
+<text x="460.0" y="1258.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">6.521</text>
+<text x="534.0" y="1258.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1,413</text>
+<text x="630.0" y="1258.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">142.1</text>
+<text x="730.0" y="1258.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">4.981</text>
+<text x="20.0" y="1286.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">A1 118 solo  ·  Turn 3 (failed run)</text>
+<rect x="222" y="1275" width="191.8" height="12" rx="2" fill="#cf222e"/>
+<text x="460.0" y="1286.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">6.585</text>
+<text x="534.0" y="1286.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1,160</text>
+<text x="630.0" y="1286.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">137.2</text>
+<text x="730.0" y="1286.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">2.828</text>
+<text x="20.0" y="1314.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">A1 118 solo  ·  Turn 4 (failed run)</text>
+<rect x="222" y="1303" width="195.6" height="12" rx="2" fill="#cf222e"/>
+<text x="460.0" y="1314.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">6.716</text>
+<text x="534.0" y="1314.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1,815</text>
+<text x="630.0" y="1314.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">144.3</text>
+<text x="730.0" y="1314.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">5.615</text>
 </svg>
