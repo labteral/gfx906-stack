@@ -565,6 +565,10 @@ All 18 requests matched 105 repeat in lengths, stop reasons, visible text and to
 | 105 repeat | 21.12 | 20.71 | 18.90 | 21.60 | 20.169 | 7.01 s | 620.6 s | 462 s |
 | 110 two streams | 21.20 | 20.73 | 18.89 | 21.79 | 20.215 | 6.98 s | 620.1 s | 194 s |
 
+**111 · Experimental HIP patch.** Apply [fixed planning](../tools/maya-plan105.patch) and [KV scheduling](../tools/maya-kv111.patch) in that order. Both applied together to the source file from Maya 51748ca. The isolated test build uses the same experimental tree as 105 and has executable SHA-256 prefix `1069468dad5f`. Start from 110 and add `DS4_TEST_KV111=1`. Leave `DS4_KV_ONE=1` and `DS4_FIN_FOLD=1` at their HIP defaults.
+
+For an eligible single-conversation window, rotate the query on its producer stream. The second stream can now read the attention inputs without waiting for the query projection. It uses the existing fused KV kernel with the speculative backup buffer, falling back to separate launches for unsupported shapes. The indexer still waits for the normalized query input. Sparse attention still waits for the second stream. Check the log for `kv111: fused KV on second stream, q on first` to confirm that the fused path ran. The marker alone cannot establish concurrent kernel execution. Unset `DS4_TEST_KV111` to restore the prior path, or use the unchanged 105 binary. Unset `MAYA_DS4_ATTN_OL` as well to restore the one-stream baseline.
+
 ### GPU energy
 
 Read the Radeon VII PPT sensor (`hwmon/power1_input`, microwatts) about five times per second. Match timestamps to client request start, first streamed token and response end. Integrate with trapezoids and linear interpolation at boundaries. Discard incomplete requests. Reject sampling gaps longer than 0.5 s. These GPU estimates exclude host CPU and RAM, power supply losses and other server components. The 250 W board rating is not a measured average.

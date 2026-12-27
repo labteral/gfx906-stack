@@ -1,0 +1,58 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -34618,6 +34618,19 @@
+         }
+         return true;
+     }
++    // Keep q rotation on the producer stream. The indexer consumes normalized qr,
++    // so the original ol_q event still orders its read without waiting for wq_b.
++    static bool overlap_kv111() {
++#if defined(MAYA_USE_HIP)
++        static const bool enabled = [] {
++            const char* v = std::getenv("DS4_TEST_KV111");
++            return v != nullptr && std::strcmp(v, "1") == 0;
++        }();
++        return enabled;
++#else
++        return false;
++#endif
++    }
+     // (MAYA_DS4_ATTN_OL) attn_core's head and tail apart, for the head to run on st2 beside the q side's GEMVs: the
+     // head is the KV row's finish, the ring and the compressor / indexer chain (attn_sel), the tail the sparse
+     // attention and its output's rotation back - the same kernels in the same streams' order, so the same bits; a
+@@ -34646,10 +34659,22 @@
+         const bool qp = d.q_fin_on;
+         d.q_fin_on = false;
+         if (qp && qev != nullptr) CK(cudaStreamWaitEvent(s2, qev, 0));   // (its input is st's q norm / wq_b output)
+-        ring_to_ext(A.win, d.ext, p0, g.win, HD, s2);
+-        if (qp) finish(d.q, d.q_fin_n, HD, HD, d.q_fin, s2);
+-        finish(kvr, T, HD, HD, fk, s2);
+-        ext_to_ring(d.ext, A.win, p0, g.win, T, HD, s2, spec_win ? l.ring_bak : nullptr);
++        // Match attn_core's r0=0 ring and speculative backup. Never bypass a
++        // pending q rotation. Keep the original launches for unsupported shapes.
++        if (overlap_kv111() && kv_one && !qp && !l.mtp &&
++            kv_rows(A.win, d.ext, p0, g.win, HD, kvr, T, HD, HD, fk,
++                    spec_win ? l.ring_bak : nullptr, s2)) {
++            static const bool logged = [] {
++                std::fprintf(stderr, "ds4: kv111: fused KV on second stream, q on first\n");
++                return true;
++            }();
++            (void) logged;
++        } else {
++            ring_to_ext(A.win, d.ext, p0, g.win, HD, s2);
++            if (qp) finish(d.q, d.q_fin_n, HD, HD, d.q_fin, s2);
++            finish(kvr, T, HD, HD, fk, s2);
++            ext_to_ring(d.ext, A.win, p0, g.win, T, HD, s2, spec_win ? l.ring_bak : nullptr);
++        }
+         ckv = nullptr;   // (a layer without the compressor: as attn_core's, which attn_sel leaves unset)
+         ckv_fmt = kKvFp4;
+         for (int t = 0; t < T; ++t) nsel[t] = 0;
+@@ -35244,7 +35269,7 @@
+                         err = "DS4_TREE_SPEC: q finish_rows refused";
+                         return false;
+                     }
+-                } else if (fin_fold && kv_one && !l.mtp) {   // (DS4_FIN_FOLD: attn_core's kv_rows launch rotates q)
++                } else if (fin_fold && kv_one && !l.mtp && !(ol && overlap_kv111())) {   // kv_rows rotates q unless split
+                     d.q_fin = fr;
+                     d.q_fin_n = T * NHL;
+                     d.q_fin_on = true;
