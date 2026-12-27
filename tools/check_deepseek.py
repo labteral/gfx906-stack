@@ -25,6 +25,10 @@ for tool in ("maya_resume.py", "maya_row_budget.py", "maya_prefix.py", "maya_dat
     output = subprocess.check_output([sys.executable, str(ROOT / "tools" / tool)], text=True)
     require(output.rstrip() + "\n\n", {"Maya report": report})
 
+attention = subprocess.check_output(
+    [sys.executable, str(ROOT / "tools/maya_prefix.py"), "--attention"], text=True)
+require(attention.rstrip() + "\n\n", {"Maya report": report})
+
 placement = subprocess.check_output(
     [sys.executable, str(ROOT / "tools/maya_dates.py"), "--placement"], text=True)
 require(placement.rstrip() + "\n\n", {"Maya report": report})

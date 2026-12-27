@@ -101,4 +101,4 @@ The prompt runs generate only 16 tokens, so their decode figures (in the raw dat
 | 25 Dec | Maya-XS + DSpark, first completed sessions | A1 18.13, B1 19.88 | [A1](data/maya-a1.csv) · [B1](data/maya-b1.csv) |
 | 27 Dec | Maya-XS + DSpark, best sessions passing live checks | A1 21.12, B1 21.60 | [Timing](data/maya-resume.csv) · [Checks](data/maya-outcomes.tsv) |
 
-The 25 Dec client timings and 27 Dec engine timings cover different tool paths. In the later series only 6 of 19 A1 and 2 of 6 B1 sessions passed live checks at ≥20 tok/s. The 25–30 tok/s target remains open.
+The 25 Dec client timings and 27 Dec engine timings cover different tool paths. In the later series only 6 of 20 A1 and 2 of 6 B1 sessions passed live checks at ≥20 tok/s. The 25–30 tok/s target remains open.

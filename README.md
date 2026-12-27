@@ -64,11 +64,11 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 **[Attention control 110](docs/report-maya-gfx906.md#attention-stream-synchronization)** passed A1 at 20.215 tok/s. Threaded decode disabled the requested overlap, so this is another baseline measurement.
 
-**[Fused KV on a second HIP stream](docs/report-maya-gfx906.md#attention-stream-synchronization)** ran at 20.391 tok/s. The saved deadlines disagreed with the report, so A1 failed.
+**[Fused KV and its control](docs/report-maya-gfx906.md#attention-stream-synchronization)** both failed A1 on the deadline year. The first 12 matching requests took 147.39 s of decode with the patch and 147.24 s without it. Keep the patch off.
 
 **B1 coding with fixed planning costs** passed all five turns and 15 tests at 21.471 tok/s. The task took 680.0 s excluding startup. The [GPU sensor](docs/report-maya-gfx906.md#gpu-energy) recorded 27.00 Wh over the task.
 
-In this series, 6 of 19 timed general agent sessions and 2 of 6 timed coding sessions passed all checks at ≥20 tok/s with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry and one repeat excluded for host contention have no validated session rate.
+In this series, 6 of 20 timed general agent sessions and 2 of 6 timed coding sessions passed all checks at ≥20 tok/s with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry and one repeat excluded for host contention have no validated session rate.
 
 The general agent reads meeting notes, fixes a revenue script, updates client settings and writes a Spanish report. The coding agent edits a Python project and runs tests. Both use synthetic workspaces and real tools. The fastest verified general agent run generated 21.12 tok/s and delivered 14.93 measured tokens per second including input processing and tools. **25–30 tok/s remains a target.**
 
