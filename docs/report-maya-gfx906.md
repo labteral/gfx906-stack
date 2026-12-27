@@ -435,6 +435,13 @@ The higher cut kept more drafts but slowed generation. The 0.40 cut improved pla
 
 # Live tools and resumed generation
 
+**How to read the results.** A1 and B1 identify tasks. Run numbers identify experiments. For example, 105 uses fixed planning costs and 123 adds a cache of frequently used experts. A repeat reruns the same task.
+
+| Task | What the agent does | Turns |
+|---|---|---:|
+| A1 · General agent | Extract deadlines, fix a revenue script, update settings and write a Spanish report | 4 |
+| B1 · Coding | Fix a bug, rename code, add a CSV exporter, run tests and summarize changes | 5 |
+
 **2026-12-27.** Only **10 of 26** timed general agent sessions and **3 of 7** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The 25–30 tok/s target remains open.
 
 ![Task completion and verified session speeds](img/maya-live.svg)

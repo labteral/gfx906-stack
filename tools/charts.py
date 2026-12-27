@@ -235,7 +235,7 @@ def maya_turns():
     if turns:
         raise ValueError("extra turns")
     return page(860, y+25, "Live tools · Requests per turn and how the turn ended",
-                "A1 allows six requests per turn and B1 ten · A final response can still contain errors", out)
+                "A1 general agent · 6 requests per turn at most    |    B1 coding · 10 at most    |    Final answers can contain errors", out)
 
 
 def maya_jobs():
@@ -296,7 +296,7 @@ def maya_turn_rates():
     out += [text(22, y+31, "Top number: decode tok/s for requests ≥32 tokens. Lower number: sum of first-token waits across all requests.", 13),
             text(22, y+53, "A1 has four turns. B1 has five. Session rates weight by decode time. Task time excludes server startup.", 13, MUTED)]
     return page(860, y+74, "DeepSeek 1214  ·  Does every turn reach 20 tok/s?",
-                "Maya-XS on Radeon VII · All sessions passing live checks · Colors indicate speed only", out)
+                "A1 general agent · B1 coding · Maya-XS on Radeon VII · Verified sessions only · Colors show speed", out)
 
 
 def maya_energy():

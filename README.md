@@ -56,6 +56,13 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 ### DeepSeek V4.1 Flash 1214 with live tools · 2026-12-27
 
+**How to read the results.** A1 and B1 identify tasks. Run numbers identify experiments. For example, 105 uses fixed planning costs and 123 adds a cache of frequently used experts. A repeat reruns the same task.
+
+| Task | What the agent does | Turns |
+|---|---|---:|
+| A1 · General agent | Extract deadlines, fix a revenue script, update settings and write a Spanish report | 4 |
+| B1 · Coding | Fix a bug, rename code, add a CSV exporter, run tests and summarize changes | 5 |
+
 **[Recent expert cache](docs/report-maya-gfx906.md#recent-expert-frequency-on-the-live-engine)** passed A1 at 22.089 and 22.330 tok/s. All 36 requests cleared 20 tok/s on the same fixture. Both runs generated longer answers and took more time than the fixed planner controls. This lab patch requires 5.4 GB more pinned host RAM.
 
 **Fixed planner baseline · Two consecutive A1 passes at 20.118 and 20.169 tok/s.** With fixed CPU/GPU planning costs the agent returned identical visible responses, called the same tools with the same arguments and saved four identical files. Both sessions used the same fixture. Turn 3 was below 19 tok/s both times. [Repetition and GPU energy](docs/report-maya-gfx906.md#fixed-planner-test).

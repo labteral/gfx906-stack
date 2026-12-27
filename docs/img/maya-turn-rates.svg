@@ -2,7 +2,7 @@
 <title>DeepSeek 1214  ·  Does every turn reach 20 tok/s?</title>
 <rect x="0.5" y="0.5" width="859" height="1107" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek 1214  ·  Does every turn reach 20 tok/s?</text>
-<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya-XS on Radeon VII · All sessions passing live checks · Colors indicate speed only</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">A1 general agent · B1 coding · Maya-XS on Radeon VII · Verified sessions only · Colors show speed</text>
 <rect x="22" y="69" width="12" height="12" rx="2" fill="#59636e"/>
 <text x="39.0" y="79.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Below 20</text>
 <rect x="109.6" y="69" width="12" height="12" rx="2" fill="#0969da"/>

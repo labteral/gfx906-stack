@@ -2,7 +2,7 @@
 <title>Live tools · Requests per turn and how the turn ended</title>
 <rect x="0.5" y="0.5" width="859" height="916" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Live tools · Requests per turn and how the turn ended</text>
-<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">A1 allows six requests per turn and B1 ten · A final response can still contain errors</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">A1 general agent · 6 requests per turn at most    |    B1 coding · 10 at most    |    Final answers can contain errors</text>
 <rect x="20" y="68" width="12" height="12" rx="2" fill="#0969da"/>
 <text x="37.0" y="78.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Final response</text>
 <rect x="147.8" y="68" width="12" height="12" rx="2" fill="#cf222e"/>
