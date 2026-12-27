@@ -6,7 +6,7 @@ lang: en
 
 # Summary
 
-**27 Dec · One user with live tools.** Best verified decode was **21.12 tok/s for A1** and **21.60 for B1**. Only 7 of 22 A1 and 2 of 6 B1 sessions passed live checks at ≥20 tok/s in the later series. Two more B1 results needed offline review. Sustained 25–30 tok/s remains open.
+**27 Dec · One user with live tools.** Best verified decode was **21.12 tok/s for A1** and **21.60 for B1**. Only 8 of 23 A1 and 2 of 6 B1 sessions passed live checks at ≥20 tok/s in the later series. Two more B1 results needed offline review. Sustained 25–30 tok/s remains open.
 
 [Progress chart](img/milestones-deepseek-decode.svg) · [Settings and outcomes](#which-configurations-passed) · [Date errors](#why-did-the-year-change) · [TTFT and task time](#session-log) · [Time per verified row](#time-per-verified-row)
 
@@ -424,7 +424,7 @@ The higher cut kept more drafts but slowed generation. The 0.40 cut improved pla
 
 # Live tools and resumed generation
 
-**2026-12-27.** Only **7 of 22** timed general agent sessions and **2 of 6** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The 25–30 tok/s target remains open.
+**2026-12-27.** Only **8 of 23** timed general agent sessions and **2 of 6** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The 25–30 tok/s target remains open.
 
 ![Task completion and verified session speeds](img/maya-live.svg)
 
@@ -448,6 +448,7 @@ All configurations use one reader. The table groups equivalent settings. The cou
 | General agent | Fixed planner and stock two-stream attention | 1 | 0 | 0 | 113 solo |
 | General agent | Fixed planner with GPU expert time in transfer estimate | 1 | 0 | 0 | 115 solo |
 | General agent | Fixed planner with pinned HIP fetch | 1 | 1 | 1 | 116 solo |
+| General agent | Fixed planner with DS4_LT disabled | 1 | 1 | 1 | 117 solo |
 | Coding | One reader | 1 | 0 | 0 | 90 |
 | Coding | One reader, FP32 attention output | 1 | 0 | 0 | 92 |
 | Coding | FP32 attention output, answer reserve | 2 | 1 | 1 | 94 (offline review), 95 |
@@ -627,6 +628,12 @@ For each trial verify both format markers in the engine log, tool calls and arti
 
 **116 A1 result · one pass.** Binary `f23bc29f6ec7` enabled the pinned path for both formats. All four turns passed with 16 tool calls. The actions, script and configuration matched 105 byte for byte. The status report differed in wording and included the correct totals and settings. The first 11 requests reached 20.448 tok/s against 20.130 and 20.190 for 105. GPU energy on requests 3–11 was 9.423 Wh against 9.318 Wh for the repeat. Later requests diverged in length. The full session generated 8,406 tokens at 20.511 tok/s with median TTFT 6.94 s and took 636.2 s. Turn 3 reached 19.28 tok/s. Keep this option experimental pending replication.
 
+### Avoiding unsupported hipBLASLt lookups
+
+**117 A1 · one pass.** Run the unchanged 105 executable with `DS4_LT=0`. The image lacks [hipBLASLt data for gfx906](report-stack.md). The default produced two library errors and three failed module loads on 115 and 116. This setting skips the direct hipBLASLt path in Maya and removed all five messages. The linked library is still required. Unset the variable to restore automatic selection.
+
+The agent passed four turns at 20.748 tok/s with 21 tool calls. The script emitted the warning for line 200 and produced the correct table. Median TTFT was 5.09 s, turn 3 ran at 19.19 tok/s and the task took 628.0 s after startup. Two decode snapshots showed 16,326 MiB used. No memory savings were demonstrated. Output lengths changed, so the rate difference cannot be attributed to the setting.
+
 ### PCIe and VRAM checks
 
 Run `python3 host/gfx906-aperture.py` from the repository root on the host and again in the guest. The [read-only probe](../host/gfx906-aperture.py) decodes the [Linux PCI resource size mask](https://docs.kernel.org/admin-guide/abi-testing.html) in MiB. On this Radeon VII during A1 trial 115 both links reported 8 GT/s ×16, their advertised maximum.
@@ -656,6 +663,8 @@ Read the Radeon VII PPT sensor (`hwmon/power1_input`, microwatts) about five tim
 
 **A1 112, failed task.** [Sensor samples](data/maya-power-112-a1-solo.csv) cover 22.46 Wh including tool gaps. The [19 requests](data/maya-power-112-a1-solo-requests.csv) used 22.38 Wh with mean GPU power of 157.1 W to first token and 142.7 W afterwards.
 
+**A1 117, passed.** [Sensor samples](data/maya-power-117-a1-solo.csv) cover 25.48 Wh including tool gaps. The [19 requests](data/maya-power-117-a1-solo-requests.csv) used 25.41 Wh and averaged 141.5 W after first token.
+
 **A1 116, passed.** [Sensor samples](data/maya-power-116-a1-solo.csv) cover 25.98 Wh including tool gaps. The [18 requests](data/maya-power-116-a1-solo-requests.csv) used 25.91 Wh and averaged 142.8 W after first token.
 
 **A1 115, failed task.** [Sensor samples](data/maya-power-115-a1-solo.csv) cover 18.54 Wh including tool gaps. The [16 requests](data/maya-power-115-a1-solo-requests.csv) used 18.48 Wh and averaged 138.3 W after first token.
@@ -668,7 +677,7 @@ The chart omits A1 105 repeat turn 1 because coverage is incomplete. For turns 2
 
 ### Session log
 
-The [request counters](data/maya-resume.csv) cover 547 requests in 28 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
+The [request counters](data/maya-resume.csv) cover 566 requests in 29 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
 
 | Run / task / attempt | Task checks | Measured tokens | Decode tok/s | Median | ≥20 | TTFT median s | Wall s | Calls | Limit hits |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -700,6 +709,7 @@ The [request counters](data/maya-resume.csv) cover 547 requests in 28 sessions. 
 | 113 A1 solo | Wrong year | 8167 | 20.419 | 21.24 | 13/19 | 5.09 | 607.9 | 17 | 0 |
 | 115 A1 solo | Wrong year | 6070 | 20.868 | 21.98 | 13/16 | 6.75 | 472.7 | 14 | 0 |
 | 116 A1 solo | All four turns correct | 8406 | 20.511 | 22.25 | 15/18 | 6.94 | 636.2 | 16 | 0 |
+| 117 A1 solo | All four turns correct | 8659 | 20.748 | 21.18 | 14/19 | 5.09 | 628.0 | 21 | 0 |
 
 **Workloads.** The four-turn A1 agent uses synthetic notes, order data, an API documentation fixture and a history rebuild. B1 has five coding turns including a bug fix, a rename, a CSV exporter and tests. Both use sandbox tools, medium reasoning, one user, a fresh process, an excluded warmup and up to 4,096 tokens per request. Wall time includes input processing, tools and harness overhead. Cold starts of about 138 s are separate. TTFT and tool counts include short requests too. The two 95 agent sessions delivered 13.17 output tokens per wall second combined. Coding runs 94 and 95 delivered 14.55 combined. Later inputs depend on tool choices, so session differences alone cannot establish a kernel speedup.
 
@@ -779,6 +789,7 @@ Run `python3 tools/maya_row_budget.py` to join the [engine counters](data/maya-d
 | 113 A1 solo | 9538 | 1.168 | 79.8% | 25.73 | 36.96 | 41.93 | 34.25 | 28.54 |
 | 115 A1 solo | 6959 | 1.146 | 82.5% | 27.76 | 37.63 | 41.80 | 34.89 | 29.08 |
 | 116 A1 solo | 9730 | 1.158 | 81.0% | 25.75 | 37.98 | 42.12 | 34.56 | 28.80 |
+| 117 A1 solo | 10007 | 1.156 | 81.4% | 25.01 | 37.61 | 41.70 | 34.61 | 28.84 |
 
 # Live coding: one successful retry, below 20 tok/s
 
