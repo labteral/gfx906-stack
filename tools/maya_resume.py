@@ -54,7 +54,26 @@ def summaries(path=DATA / "maya-resume.csv"):
                    limits=sum(r["limit"] for r in rows))
 
 
-if __name__ == "__main__":
+def sessions():
+    """Join task checks to the exact session that produced the counters."""
+    with (DATA / "maya-outcomes.tsv").open() as f:
+        checks = {}
+        for run, task, arm, status, desc in csv.reader(f, delimiter="\t"):
+            if run.startswith("#"):
+                continue
+            key = run, task, arm
+            if key in checks or status not in {"pass", "fail", "recount"}:
+                raise ValueError(f"duplicate or invalid outcome for {key}")
+            checks[key] = status, desc
     for r in summaries():
-        print(("| {run} {task} {arm} | {tokens} | {rate:.2f} | {median:.2f} | "
+        key = r["run"], r["task"], r["arm"]
+        status, desc = checks.pop(key)
+        yield dict(r, status=status, desc=desc)
+    if checks:
+        raise ValueError("unmatched outcomes")
+
+
+if __name__ == "__main__":
+    for r in sessions():
+        print(("| {run} {task} {arm} | {desc} | {tokens} | {rate:.3f} | {median:.2f} | "
                "{hits}/{count} | {ttft:.2f} | {wall:.1f} | {tools} | {limits} |").format(**r))

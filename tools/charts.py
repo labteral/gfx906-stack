@@ -97,30 +97,47 @@ def steps(title, subtitle, labels, lines, refs=(), ymin=0.0):
 
 
 def maya_live():
-    from maya_resume import summaries
-    outcomes = {(r, t, a): (status, desc) for r, t, a, status, desc in rows("maya-outcomes.tsv")}
-    data = sorted(summaries(), key=lambda r: (r["task"], int(r["run"])))
-    if len(outcomes) != len(data):
-        raise ValueError("one outcome required per live session")
-    lo = min(18, int(min(r["rate"] for r in data)))
-    hi = max(23, int(max(r["rate"] for r in data)) + 1)
-    x = lambda v: 160 + 312 * (v - lo) / (hi - lo)
-    end = 102 + len(data)*26
-    out = [text(20, 81, "Session", weight="600"), text(497, 81, "tok/s", weight="600"),
-           text(570, 81, "Task checks", weight="600")]
-    for v in range(lo, hi + 1):
-        col = BLUE if v == 20 else GRID
-        out += [text(x(v), 81, str(v), 12, INK, "middle"),
-                f'<path d="M{x(v):.1f} 90 V{end}" stroke="{col}" stroke-dasharray="4 3"/>']
-    for i, r in enumerate(data):
-        y = 106 + i*26
-        status, desc = outcomes[r["run"], r["task"], r["arm"]]
-        color = {"pass": GREEN, "fail": RED, "recount": MUTED}[status]
-        out += [text(20, y, "{task}   {run} / {arm}".format(**r), 13),
-                f'<circle cx="{x(r["rate"]):.1f}" cy="{y-4}" r="5" fill="{color}"/>',
-                text(530, y, f'{r["rate"]:.2f}', 13, INK, "end", "600"), text(570, y, desc, 13, color)]
-    return page(860, end + 16, "DeepSeek V4.1 Flash 1214 · Maya-XS with live tools on Radeon VII",
-                "A1 agent and B1 coding · Single session decode · Blue line at 20 tok/s · Each dot represents one session", out)
+    from maya_resume import sessions
+    data = list(sessions())
+    out = legend([("Passed at ≥20 tok/s", GREEN), ("Passed below 20", BLUE),
+                  ("Task failed", "#b45339"), ("Offline recount", GREY)], 22, 86)
+    y = 116
+    for task, title, detail in [
+        ("A1", "General agent", "Meeting deadlines, revenue table, client settings and a Spanish report"),
+        ("B1", "Coding", "Bug fix, rename, CSV export, tests and a summary"),
+    ]:
+        group = [r for r in data if r["task"] == task]
+        good = sorted((r for r in group if r["status"] == "pass"), key=lambda r: -r["rate"])
+        hits = sum(r["rate"] >= 20 for r in good)
+        failed = sum(r["status"] == "fail" for r in group)
+        recount = sum(r["status"] == "recount" for r in group)
+        out += [text(22, y+5, title, 17, INK, "start", "600"),
+                text(838, y+5, f"{hits} of {len(group)} passed at ≥20 tok/s", 16, INK, "end", "600"),
+                text(22, y+27, detail, 13, MUTED)]
+        x = 22
+        for n, color in [(hits, GREEN), (len(good)-hits, BLUE), (failed, "#b45339"), (recount, GREY)]:
+            if n:
+                width = 816*n/len(group)
+                out += [f'<rect x="{x:.2f}" y="{y+40}" width="{width-2:.2f}" height="26" fill="{color}"/>',
+                        text(x+width/2-1, y+58, str(n), 14, INK if color == GREY else "#fff", "middle", "600")]
+                x += width
+        y += 92
+        out.append(text(22, y, "Verified passes", 13, MUTED, "start", "600"))
+        for x, label in [(320, "Decode tok/s"), (492, "Requests ≥20"), (664, "Tool calls"), (836, "Task time")]:
+            out.append(text(x, y, label, 13, MUTED, "end", "600"))
+        for i, r in enumerate(good):
+            y += 25
+            seconds = round(r["wall"])
+            fields = [(320, f'{r["rate"]:.3f}'), (492, f'{r["hits"]} / {r["count"]}'),
+                      (664, str(r["tools"])), (836, f'{seconds//60}m {seconds%60:02d}s')]
+            out.append(text(22, y, f'Run {r["run"]} · {r["arm"]}', 14))
+            for x, value in fields:
+                color = (GREEN if r["rate"] >= 20 else BLUE) if x == 320 else INK
+                out.append(text(x, y, value, 14, color, "end", "600" if x == 320 else "normal"))
+        y += 42
+    out.append(text(22, y, "Task time includes tools and prompt processing. Decode speed excludes both. Cold startup is excluded.", 13, MUTED))
+    return page(860, y+20, "DeepSeek V4.1 Flash 1214 on Radeon VII · Task completion with live tools",
+                "One bar per workload · Numbers count timed sessions across settings · Only verified passes appear below each bar", out)
 
 
 def maya_grid():

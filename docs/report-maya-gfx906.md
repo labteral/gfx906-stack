@@ -394,31 +394,51 @@ The higher cut kept more drafts but slowed generation. The 0.40 cut improved pla
 
 # Live tools and resumed generation
 
-**2026-12-27.** Two of five A1 sessions on the same effective settings passed all checks at **21.12 and 20.015 tok/s**. The five include both 95 runs, 98 base and again, and 100 base. All five exceeded 20 on aggregate. Three failed on dates or missing answers. B1 passed at **21.60 tok/s**. In 95 B1, 14 of 23 eligible responses reached 20 tok/s. The aggregate includes the slower responses. Across the two A1 sessions in 95, 32 of 38 reached 20. The next target is 25–30 tok/s with correct results on both workloads.
+**2026-12-27.** Only **2 of 13** timed general agent sessions and **1 of 4** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The 25–30 tok/s target remains open.
 
-![Individual sessions and outcomes](img/maya-live.svg)
+![Task completion and verified session speeds](img/maya-live.svg)
+
+### Which configurations passed?
+
+The table groups equivalent settings. The counts cover timed sessions in this series. The interrupted retry in run 90 is listed separately below. A pass at 20 requires both a correct task and a session decode rate of at least 20 tok/s. An offline recount is reported separately. These small samples on one fixture do not establish that a setting caused an error or preserved baseline quality.
+
+| Task | Settings | Timed | Verified passes | Passes at ≥20 | Run IDs |
+|---|---|---:|---:|---:|---|
+| General agent | One reader | 2 | 0 | 0 | 90 |
+| General agent | One reader, draft threshold 0.4 | 2 | 1 | 0 | 93 |
+| General agent | One reader, FP32 attention output, answer reserve | 5 | 2 | 2 | 95, 98 base and again, 100 base |
+| General agent | FP32 output and answer reserve, draft threshold 0.4 | 2 | 0 | 0 | 97 |
+| General agent | FP32 output and answer reserve, queued quantization | 1 | 0 | 0 | 98 solo |
+| General agent | FP32 output and answer reserve, huge pages | 1 | 0 | 0 | 100 solo |
+| Coding | One reader | 1 | 0 | 0 | 90 |
+| Coding | One reader, FP32 attention output | 1 | 0 | 0 | 92 |
+| Coding | One reader, FP32 attention output, answer reserve | 2 | 1 | 1 | 94 (offline recount), 95 |
+
+**Reading the failures.** Seven agent runs dated the tasks January 2026 despite a December 2026 meeting. Five ran out of steps before returning at least one answer. Two had both problems. The labels “solo”, “repeat”, “base” and “again” identify attempts within an experiment. They do not refer to user concurrency. All runs used one user.
+
+### Session log
 
 The [request counters](data/maya-resume.csv) cover 336 requests in 17 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
 
-| Run / task / attempt | Measured tokens | Decode tok/s | Median | ≥20 | TTFT median s | Wall s | Calls | Limit hits |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 90 B1 solo | 16872 | 20.93 | 20.25 | 11/22 | 3.02 | 1112.3 | 25 | 2 |
-| 90 A1 solo | 8048 | 20.55 | 21.87 | 16/19 | 5.93 | 608.7 | 19 | 0 |
-| 90 A1 repeat | 10115 | 19.89 | 20.73 | 12/20 | 4.83 | 749.7 | 18 | 0 |
-| 92 B1 solo | 12587 | 20.39 | 20.49 | 11/20 | 5.21 | 921.1 | 23 | 1 |
-| 93 A1 solo | 6688 | 19.45 | 20.09 | 10/19 | 5.10 | 567.8 | 17 | 0 |
-| 93 A1 repeat | 8184 | 20.10 | 21.28 | 14/18 | 6.51 | 635.7 | 17 | 0 |
-| 94 B1 solo | 14470 | 22.36 | 21.27 | 20/26 | 6.13 | 1006.3 | 29 | 1 |
-| 95 B1 repeat | 13629 | 21.60 | 20.98 | 14/23 | 3.10 | 928.8 | 27 | 1 |
-| 95 A1 solo | 9678 | 20.51 | 21.38 | 16/17 | 4.90 | 709.7 | 15 | 0 |
-| 95 A1 repeat | 7711 | 20.51 | 20.80 | 16/21 | 5.51 | 611.0 | 20 | 0 |
-| 97 A1 solo | 10110 | 20.19 | 20.48 | 12/17 | 4.30 | 746.6 | 18 | 0 |
-| 97 A1 repeat | 5083 | 20.39 | 21.20 | 11/14 | 8.27 | 445.2 | 13 | 0 |
-| 98 A1 base | 8911 | 20.01 | 20.84 | 13/18 | 4.80 | 657.2 | 19 | 0 |
-| 98 A1 solo | 7953 | 20.99 | 21.29 | 18/22 | 3.72 | 604.8 | 20 | 0 |
-| 98 A1 again | 11867 | 20.67 | 21.03 | 14/19 | 5.20 | 835.9 | 21 | 0 |
-| 100 A1 solo | 9434 | 20.70 | 20.97 | 17/20 | 5.18 | 685.7 | 19 | 0 |
-| 100 A1 base | 11563 | 21.12 | 21.93 | 13/17 | 4.34 | 774.6 | 19 | 0 |
+| Run / task / attempt | Task checks | Measured tokens | Decode tok/s | Median | ≥20 | TTFT median s | Wall s | Calls | Limit hits |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 90 B1 solo | 15 tests, missing turn 4 answer | 16872 | 20.930 | 20.25 | 11/22 | 3.02 | 1112.3 | 25 | 2 |
+| 90 A1 solo | Wrong year, missing table | 8048 | 20.547 | 21.87 | 16/19 | 5.93 | 608.7 | 19 | 0 |
+| 90 A1 repeat | Wrong year, missing table | 10115 | 19.893 | 20.73 | 12/20 | 4.83 | 749.7 | 18 | 0 |
+| 92 B1 solo | 10 tests, no exporter | 12587 | 20.389 | 20.49 | 11/20 | 5.21 | 921.1 | 23 | 1 |
+| 93 A1 solo | All four turns correct | 6688 | 19.453 | 20.09 | 10/19 | 5.10 | 567.8 | 17 | 0 |
+| 93 A1 repeat | Wrong year | 8184 | 20.105 | 21.28 | 14/18 | 6.51 | 635.7 | 17 | 0 |
+| 94 B1 solo | 15 tests, offline recount | 14470 | 22.361 | 21.27 | 20/26 | 6.13 | 1006.3 | 29 | 1 |
+| 95 B1 repeat | 15 tests, all five turns | 13629 | 21.605 | 20.98 | 14/23 | 3.10 | 928.8 | 27 | 1 |
+| 95 A1 solo | Wrong year | 9678 | 20.509 | 21.38 | 16/17 | 4.90 | 709.7 | 15 | 0 |
+| 95 A1 repeat | Missing table | 7711 | 20.511 | 20.80 | 16/21 | 5.51 | 611.0 | 20 | 0 |
+| 97 A1 solo | Wrong year | 10110 | 20.194 | 20.48 | 12/17 | 4.30 | 746.6 | 18 | 0 |
+| 97 A1 repeat | Wrong year | 5083 | 20.392 | 21.20 | 11/14 | 8.27 | 445.2 | 13 | 0 |
+| 98 A1 base | All four turns correct | 8911 | 20.015 | 20.84 | 13/18 | 4.80 | 657.2 | 19 | 0 |
+| 98 A1 solo | Wrong year | 7953 | 20.988 | 21.29 | 18/22 | 3.72 | 604.8 | 20 | 0 |
+| 98 A1 again | No final answers on turns 2, 3 | 11867 | 20.669 | 21.03 | 14/19 | 5.20 | 835.9 | 21 | 0 |
+| 100 A1 solo | No final answer on turn 3 | 9434 | 20.695 | 20.97 | 17/20 | 5.18 | 685.7 | 19 | 0 |
+| 100 A1 base | All four turns correct | 11563 | 21.120 | 21.93 | 13/17 | 4.34 | 774.6 | 19 | 0 |
 
 **Workloads.** The four-turn A1 agent uses synthetic notes, order data, an API documentation fixture and a history rebuild. B1 has five coding turns including a bug fix, a rename, a CSV exporter and tests. Both use sandbox tools, medium reasoning, one user, a fresh process, an excluded warmup and up to 4,096 tokens per request. Wall time includes input processing, tools and harness overhead. Cold starts of about 138 s are separate. TTFT and tool counts include short requests too. The two 95 agent sessions delivered 13.17 output tokens per wall second combined. Coding runs 94 and 95 delivered 14.55 combined. Later inputs depend on tool choices, so session differences alone cannot establish a kernel speedup.
 

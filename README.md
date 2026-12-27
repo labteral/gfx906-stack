@@ -54,11 +54,13 @@ The charts are drawn by `tools/charts.py` from `docs/data/`; a new milestone is 
 
 ### DeepSeek V4.1 Flash 1214 with live tools · 2026-12-27
 
-On Radeon VII, Maya-XS completed the coding session at **21.60 tok/s** with 15 passing tests. One request reached its token limit and the agent recovered. Two four-turn agent sessions passed at **21.12 and 20.015 tok/s**. Three other trials with equivalent settings failed on dates or missing answers. The 21.12 run delivered 14.93 measured tokens per wall second including tools. The next target is 25–30 tok/s while passing both tasks.
+**The agent does not reliably complete tasks at 20 tok/s.** In this series, 2 of 13 timed general agent sessions and 1 of 4 timed coding sessions passed all checks at that speed with live validation. Another coding session passed the tests and required an offline timing recount. One interrupted coding retry has no session rate.
 
-![Decode rate and task checks for individual coding and general agent sessions](docs/img/maya-live.svg)
+The general agent reads meeting notes, fixes a revenue script, updates client settings and writes a Spanish report. The coding agent edits a Python project and runs tests. Both use synthetic workspaces and real tools. The fastest verified general agent run generated 21.12 tok/s and delivered 14.93 measured tokens per second including input processing and tools. **25–30 tok/s remains a target.**
 
-[Settings, wall times, failures and measurement method](docs/report-maya-gfx906.md#live-tools-and-resumed-generation) · [Request counters](docs/data/maya-resume.csv)
+![How often the agent and coding tasks passed, with speeds for verified sessions](docs/img/maya-live.svg)
+
+[Results by configuration and all failed attempts](docs/report-maya-gfx906.md#live-tools-and-resumed-generation) · [Request counters](docs/data/maya-resume.csv)
 
 ### Decode with and without this work (Radeon VII, one session)
 
