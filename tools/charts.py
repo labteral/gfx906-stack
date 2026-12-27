@@ -263,7 +263,44 @@ def maya_jobs():
                 "Right is faster · 666 paired feeds per row · Full feed uses totals, other columns use paired medians", out)
 
 
+def maya_turn_rates():
+    """Aggregate within a turn using the same numerator and timing as the live table."""
+    from maya_resume import measure, requests, sessions
+    groups = requests()
+    out = legend([("Below 20", MUTED), ("20 to <25", BLUE), ("25 or above", GREEN)], 22, 79)
+    for i in range(5):
+        out.append(text(242 + i*105, 113, f"Turn {i+1}", 13, MUTED, "middle"))
+    out.append(text(782, 113, "Session", 13, INK, "middle", "600"))
+    y = 124
+    for r in sorted(sessions(), key=lambda s: s["task"]):
+        if r["status"] != "pass":
+            continue
+        key = r["run"], r["task"], r["arm"]
+        rows = groups[key]
+        y += 14
+        out += [text(22, y+18, f'{r["task"]}  ·  {r["run"]} {r["arm"]}', 14, weight="600"),
+                text(22, y+39, f'{r["wall"]:.1f} s total', 12, MUTED)]
+        cells = [[q for q in rows if q["turn"] == turn] for turn in range(1, 6)] + [rows]
+        for i, cell in enumerate(cells):
+            if not cell:
+                continue
+            x = 242 + i*105 + (15 if i == 5 else 0)
+            samples = [(n, n/v) for n, v in map(measure, cell) if n >= 32]
+            wait = sum(q["ttft_ms"] for q in cell) / 1000
+            rate = sum(n for n, t in samples) / sum(t for n, t in samples) if samples else 0
+            color = GREEN if rate >= 25 else BLUE if rate >= 20 else MUTED
+            out += [f'<rect x="{x-48}" y="{y}" width="96" height="51" rx="5" fill="{color}"/>',
+                    text(x, y+20, f"{rate:.2f}" if samples else "n/a", 15, "#fff", "middle", "600"),
+                    text(x, y+40, f"{wait:.1f} s", 12, "#fff", "middle")]
+        y += 51
+    out += [text(22, y+31, "Top number: decode tok/s for requests ≥32 tokens. Lower number: sum of first-token waits across all requests.", 13),
+            text(22, y+53, "A1 has four turns. B1 has five. Session rates weight by decode time. Task time excludes server startup.", 13, MUTED)]
+    return page(860, y+74, "DeepSeek 1214  ·  Does every turn reach 20 tok/s?",
+                "Maya-XS on Radeon VII · All sessions passing live checks · Colors indicate speed only", out)
+
+
 def charts():
+    yield "maya-turn-rates.svg", maya_turn_rates()
     yield "maya-jobs.svg", maya_jobs()
     yield "maya-turns.svg", maya_turns()
     yield "maya-direct.svg", maya_direct()

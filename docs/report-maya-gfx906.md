@@ -506,6 +506,14 @@ B1 completed all five turns, including a 117-word summary. The six pre-existing 
 
 For each request sum generated tokens, excluding inserted close tokens. Subtract one first token per span for its rate numerator, and charge both decode times and any additional prefill to resume. Aggregate requests of at least 32 generated tokens as `sum(tokens) / sum(tokens / rate)`. The first prefill is measured separately. The wall column in the CSV is recorded once per session on its first row. The original failure of 94 remains flagged even though the numerical recount succeeded.
 
+## Decode by turn
+
+![Decode speed and cumulative first-token waits in every turn of the verified sessions](img/maya-turn-rates.svg)
+
+**None of the four sessions passing live checks reached 20 tok/s in every turn.** The fastest A1 pass (100 base) needed another 1.7 seconds of decode savings on turn 1 to reach 20 there. In B1 (95 repeat), turn 2 reached 25.66 tok/s but turns 1 and 5 ran at 18.32 and 18.26. Turn 1 also accumulated 157.3 seconds of first-token waits. Faster decode alone leaves those waits in place.
+
+The [same counters](data/maya-resume.csv) and request cutoff apply to each turn and the session. Decode time for a target rate is measured tokens divided by that rate. First-token waits are summed across requests, so they differ from the median per request in the session log.
+
 ## Turn completion
 
 ![Requests per turn by final stop reason](img/maya-turns.svg)

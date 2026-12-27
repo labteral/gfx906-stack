@@ -69,7 +69,7 @@ The general agent reads meeting notes, fixes a revenue script, updates client se
 | A1 agent · 100 base | 21.12 | 13/17 | 4.34 s | 774.6 s | 14.93 |
 | B1 coding · 95 repeat | 21.60 | 14/23 | 3.10 s | 928.8 s | 14.67 |
 
-Decode counts requests with at least 32 generated tokens. Task time includes prefill and tools, excluding startup. Different tool paths and the change from client to engine timing prevent a direct percentage comparison with 25 Dec.
+**No session passing live checks reached 20 tok/s in every turn.** [Rates and first-token waits by turn](docs/report-maya-gfx906.md#decode-by-turn). Decode counts requests with at least 32 generated tokens. Task time includes prefill and tools, excluding startup. Different tool paths and the change from client to engine timing prevent a direct percentage comparison with 25 Dec.
 
 ### Decode with and without this work (Radeon VII, one session)
 

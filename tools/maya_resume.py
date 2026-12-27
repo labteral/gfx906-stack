@@ -29,7 +29,7 @@ def measure(row):
     return n, (n - 1 - split) * 1000 / ms
 
 
-def summaries(path=DATA / "maya-resume.csv"):
+def requests(path=DATA / "maya-resume.csv"):
     groups = defaultdict(list)
     with path.open(newline="") as src:
         for record in csv.DictReader(src):
@@ -39,6 +39,11 @@ def summaries(path=DATA / "maya-resume.csv"):
             if any(v < 0 for v in row.values()) or row["request"] != len(groups[key]) + 1:
                 raise ValueError(f"invalid or missing request in {key}")
             groups[key].append(row)
+    return groups
+
+
+def summaries(path=DATA / "maya-resume.csv"):
+    groups = requests(path)
     for (run, task, arm), rows in groups.items():
         if ({r["turn"] for r in rows} != set(range(1, {"A1": 5, "B1": 6}[task]))
                 or not rows[0]["wall_ms"] or any(r["wall_ms"] for r in rows[1:])):
