@@ -344,6 +344,14 @@ Apply [the experimental direct-read patch](../tools/maya-direct.patch) after the
 
 The [paired measurements](data/maya-direct.csv) total 346.193 seconds in the control and 346.008 seconds with the mask. The device operation improved consistently, but the median full-feed change switched sign with process order. Width four regressed slightly. Keep the original synchronization. These fixed feeds measure verification time and do not establish an agent throughput gain.
 
+### CPU rows per job
+
+Experiment 101 changes the number of matrix rows assigned to each CPU worker job in the IQ gate/up and down projections. Keeping expert placement and GPU workgroups fixed isolates CPU scheduling. Smaller jobs can reduce time spent waiting for the last worker and add dispatch overhead.
+
+For an isolated diagnostic build apply [the job patch](../tools/maya-jobs.patch) immediately after the grid probe on a fresh checkout. Omit the direct-read patch. Follow the grid probe schedule and shifts with 15 CPU workers. Each feed uses one size across its 40 layers. The cycle is 64, 16, 64, 24, 64, 32, 64, 48 rows. The second pass advances by one entry. The GPU stays at 60 groups. The high byte records the size consumed by the IQ dispatcher or zero for an idle CPU lane. The test stops if the dispatcher is bypassed on an active layer.
+
+Run `python3 tools/maya_jobs.py left_dir right_dir` for the CSV. The [reader](../tools/maya_jobs.py) requires matching placements and reference output hashes. CPU medians use the sum of active layer compute intervals per feed. Full times include waiting and logits readback. The public patch applies and reverses on the pinned base. Hardware measurements are pending.
+
 ## CPU kernels, cache reuse and draft confidence
 
 **AVX2, experiment 86.** Six IQ1_S variants agreed bit for bit in 344,064 comparisons on synthetic inputs, over four accumulation settings. The single-thread test uses 1,024 rows, 9 or 20 blocks and 1, 2 or 4 activations. Each of nine rounds brackets each candidate with the original kernel and compares against the faster control. No single-activation variant consistently improved both lengths. Specializing the block count won 9/9 with four activations and 20 blocks (+3.5% median), but only 6/9 with nine blocks (+0.6%). This does not justify a general replacement.

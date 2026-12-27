@@ -11,10 +11,11 @@ from maya_fixed import DATA, N, WIDTHS, read_log, require, schedule
 from maya_windows import LAYERS, routes, sha
 
 GRID = (60, 32, 60, 16, 60, 8, 60, 4)
+JOBS = (64, 16, 64, 24, 64, 32, 64, 48)
 STAMP = struct.Struct("<6I2Q11d")
 
 
-def load(path, shift, direct=False):
+def load(path, shift, direct=False, jobs=False):
     log = (path / "engine.log").read_text()
     require(f"grid85: shift={shift}" in log and "stamp82: wrote 115440 records" in log, "markers")
     require("stamp82: clock_rc=0 reported_khz=25000 blocks=60" in log, "device clock")
@@ -42,17 +43,31 @@ def load(path, shift, direct=False):
             prev = stop
             mode = (len(result) + shift) % 2
             blocks = 60 if direct else GRID[(len(result) + shift) % len(GRID)]
-            ticks = 0
+            ticks = cpu_ms = 0
+            job = JOBS[(len(result) + shift) % len(JOBS)]
             for layer in range(LAYERS):
                 seq += 1
-                q, l, w, groups, streamed, done, begin, end, arrival, *_ = next(stamps)
+                q, l, w, groups, streamed, done, begin, end, arrival, *times = next(stamps)
                 require(q == seq == done and l == layer and w == width, "completion")
                 marker = blocks + int(direct and mode and streamed > 0)
+                if jobs:
+                    active = (groups & 0xffffff) != 0
+                    marker = job if active else 0
+                    compute, computed = times[5:7]
+                    if active:
+                        require(arrival <= compute <= computed <= mid, "CPU timing")
+                        cpu_ms += computed - compute
+                    else:
+                        require(compute == computed == 0, "inactive CPU timestamp")
                 require(groups >> 24 == marker and start <= arrival <= mid, "grid or timestamp")
                 require(0 < begin <= end and begin >= last, "device timing")
                 ticks += end - begin
                 last = end
-            result.append((i, width, mode if direct else blocks, stop-start, ticks))
+            if jobs:
+                require(cpu_ms > 0, "missing CPU measurements")
+                result.append((i, width, job, stop-start, cpu_ms))
+            else:
+                result.append((i, width, mode if direct else blocks, stop-start, ticks))
         require(abs(cost-t["feed_ms"]-t["read_ms"]) < .001, "elapsed")
     require(seq == 115440 and next(stamps, None) is None and next(bounds, None) is None, "trace length")
     return result

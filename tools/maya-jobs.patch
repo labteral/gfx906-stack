@@ -1,0 +1,62 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -16390,10 +16390,18 @@
+         }();
+         return on;
+     }
++    // Diagnostic only. One request thread hands the row count to the IQ dispatcher.
++    static int& job101() {
++        static thread_local int rows = 0;
++        return rows;
++    }
+     void cpu_experts_iq(const Layer& l, const float* x, const std::vector<Ent>& ents, size_t ldx, const int* ord) {
+         if (lane_par_layer(l)) return cpu_experts_par(l, x, ents, ldx, ord);
+         const int E = g.dim, FF = g.ff, FFh = FF / NH, Eh = E / NH, ne = (int) ents.size();
+-        const int RB = lane_rows(FFh, ne, 8, 4, 96), RD = lane_rows(Eh, ne, 8, 8, 96);   // rows a job: gate / up, down
++        const int rows101 = job101();
++        if (rows101 > 0) job101() = -rows101;
++        const int RB = rows101 > 0 ? rows101 : lane_rows(FFh, ne, 8, 4, 96);
++        const int RD = rows101 > 0 ? rows101 : lane_rows(Eh, ne, 8, 8, 96);   // rows a job: gate / up, down
+         const int GB = (FFh + RB - 1) / RB, DB = (Eh + RD - 1) / RD;
+         gg::IqCpu fm;
+         std::string ferr;
+@@ -21983,7 +21991,7 @@
+             std::atomic_thread_fence(std::memory_order_acquire);
+             a.beg = v->t_beg;
+             a.end = v->t_end;
+-            a.groups |= v->pad[0] << 24;
++            if (v->pad[0] != 60) std::abort();
+         };
+         auto last = std::chrono::steady_clock::now();
+         // Idle (through a prompt, between requests) the thread backs off in stages instead of waking every 20 us for
+@@ -22258,10 +22266,20 @@
+                 if (!ents.empty()) {
+                     const int64_t misses0 = store ? store->counts().misses.load(std::memory_order_relaxed) : 0;
+                     const double tc = now_ms();
++                    const bool test101 = z82 && shift85 >= 0;
++                    if (test101) {
++                        static constexpr int sizes[8] = {64,16,64,24,64,32,64,48};
++                        job101() = sizes[(((next - 1) / 40) + shift85) % 8];
++                    }
+                     if (store && store->covers(l.il)) cpu_experts_store(l, &r.x[0][0], ents, (size_t) kMaxDim, po);
+                     else cpu_experts(l, &r.x[0][0], ents, (size_t) kMaxDim, po);
+                     lt.c_ms = now_ms() - tc;
+                     if (z82) { z82->compute = tc; z82->computed = tc + lt.c_ms; z82->groups = (unsigned) ents.size(); }
++                    if (test101) {
++                        if (job101() >= 0) std::abort();
++                        z82->groups |= (unsigned) (-job101()) << 24;
++                        job101() = 0;
++                    }
+                     lt.n_cpu = (int) ents.size();
+                     if (store && store->counts().misses.load(std::memory_order_relaxed) != misses0) lt.warm = false;
+                     if (T > 1 && nslots != (int) ents.size()) lt.warm = false;   // (multi-token reuse: not a 1-tok/expert CPU sample)
+@@ -22407,8 +22425,7 @@
+     int grid85(unsigned seq, int blocks) const {
+         if (shift85 < 0) return blocks;
+         if (!seq || blocks != 60) std::_Exit(85);
+-        static constexpr int grid[8] = {60,32,60,16,60,8,60,4};
+-        return grid[(((seq-1)/40)+shift85)%8];
++        return blocks;
+     }
+     std::string ln_force;                    // DS4_STREAM_FORCE
+     bool ln_zc_all = false;                  // DS4_STREAM_ZC_ALL requested
