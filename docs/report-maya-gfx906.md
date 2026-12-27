@@ -455,6 +455,36 @@ In the [five matched-settings sessions](data/maya-date-choice.csv), the opening 
 
 This rules out an early reasoning cutoff as the direct cause in those attempts. It does not isolate sampling from numerical changes. With fixed inputs, changing expert placement can change predictions, while the paired transfer and CPU scheduling probes at fixed placement preserved the measured fingerprints. A missing final answer after six requests is a separate failure of the agent to finish within the step allowance.
 
+### Frozen date replay
+
+**Experiment 104 · 27 Dec.** Can the year flip without mapped decode reads? Yes. With the first staged control, greedy decoding proposed January 2027 on the first request and January 2026 on the last. The notes were identical. Cache reuse and the adaptive CPU/GPU split could change between calls. This rules out mapping as a necessary condition for the error. It does not identify a single cause.
+
+![Proposed January year by transfer setting and sampling seed](img/maya-date-replay.svg)
+
+We replayed A1 request 2 with the same December notes, message history and tool definitions. Each cell represents one proposed file write. We checked the four owner, reviewer and January day combinations and recorded the year. “Omitted” means the days and month appear without an explicit year. Only an explicit 2027 counts in this diagnostic. No tool ran. These are **30 diagnostic requests** outside the live-session counts.
+
+Three fresh processes used run 100 base settings with round logging enabled and suffix extension off, changing only `MAYA_DS4_PIN_BY_NEED` (0, 1, 0). Both paths pin prompt weights. The middle process also registered 106.8 GB for direct decode reads. Each process started with a greedy request with no reused prompt tokens, then eight requests at temperature 0.6, top-p 0.95 and top-k 20 in seed order 1214–1221, then another greedy request. Temperature zero bypasses the sampler, so the seed in those two client requests has no effect. Every request after the first reused 11,693 of 11,694 tokens. The matched live cases reused only 11,087. All requests used medium reasoning and a 4,096-token limit.
+
+At matching sampled seeds, the two staged controls differed on the year label for **3/8** requests and on the full list of proposed tool functions and arguments for **8/8**. Mapped reads differed on the year label from the first and second controls for 6/8 and 6/8 respectively. Eight seeds on one input cannot establish task reliability.
+
+| Sampled requests only | Explicit 2027 | Generated tokens | Decode tok/s | Median TTFT ms | Sum of request times s |
+|---|---:|---:|---:|---:|---:|
+| Staged first | 3/8 | 2847 | 19.96 | 149.7 | 143.5 |
+| Mapped | 5/8 | 3875 | 19.99 | 144.4 | 194.7 |
+| Staged repeat | 2/8 | 3983 | 17.54 | 148.7 | 227.8 |
+
+| Sampled requests only | Verified rows | Rows/token | Raw ms/row | CPU experts/row | Streamed/row | CPU ms/row | Head wait ms/row |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Staged first | 3227 | 1.133 | 44.08 | 93.43 | 21.33 | 28.19 | 40.36 |
+| Mapped | 4502 | 1.162 | 42.98 | 79.61 | 34.95 | 25.05 | 38.82 |
+| Staged repeat | 4653 | 1.168 | 48.70 | 120.55 | 8.33 | 33.47 | 44.56 |
+
+The mapped process spent less time per verified row than the first control but verified more rows per token. This left the two decode rates within 0.04 tok/s. The repeated staged control fell from 19.96 to 17.54 tok/s. It averaged 120.55 CPU experts per row against 93.43 in the first control, and streamed 8.33 against 21.33. On the final sampled request it streamed none. The shift between controls dwarfs the mapped advantage over the faster control. No speed gain at equal quality can be claimed here.
+
+The engine retimes its CPU lane during decoding. Changes in placement can affect predictions, and changes in generated text can also alter routing. A follow-up should hold placement fixed across processes and match prefix reuse before attributing the difference to the transfer path.
+
+Run `python3 tools/maya_dates.py` and add `--placement` for the second table. The [request data](data/maya-date-replay.csv) group identical tool functions and arguments by an anonymous ID. Decode follows the session convention below. Raw ms/row divides engine decode milliseconds by verified rows before the first-token adjustment. CPU and head wait overlap. Counter averages use verified rows as weights. Only the aggregate analysis is reproducible from this file. The original conversation and proposed file contents are excluded.
+
 ### Session log
 
 The [request counters](data/maya-resume.csv) cover 362 requests in 18 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.

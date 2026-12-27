@@ -299,7 +299,28 @@ def maya_turn_rates():
                 "Maya-XS on Radeon VII · All sessions passing live checks · Colors indicate speed only", out)
 
 
+def maya_dates():
+    from maya_dates import read
+    data = read()
+    out = legend([("Correct year", GREEN), ("Previous year", RED), ("Year omitted", MUTED)], 22, 79)
+    for i, label in enumerate(["Cold", *map(str, range(1214, 1222)), "Warm"]):
+        out.append(text(212 + 65*i, 110, label, 13, MUTED, "middle"))
+    for j, (arm, name) in enumerate([("left", "Staged · first"), ("mapped", "Mapped"), ("right", "Staged · repeat")]):
+        y = 133+36*j
+        out.append(text(22, y+5, name, 14, INK, "start", "600"))
+        for i in range(10):
+            r = data[10*j+i]
+            color = {"2027": GREEN, "2026": RED}.get(r["year"], MUTED)
+            x = 212 + 65*i
+            out += [f'<rect x="{x-29}" y="{y-13}" width="58" height="27" rx="4" fill="{color}"/>',
+                    text(x, y+5, r["year"], 13, "#fff", "middle", "600")]
+    out.append(text(22, 244, "Cold and warm use temperature zero. The eight middle columns use temperature 0.6 and the indicated seed.", 13, MUTED))
+    return page(860, 263, "January deadlines · Same meeting notes and tool history in every request",
+                "The meeting was in December 2026. Each cell shows the year proposed for the four deadlines.", out)
+
+
 def charts():
+    yield "maya-date-replay.svg", maya_dates()
     yield "maya-turn-rates.svg", maya_turn_rates()
     yield "maya-jobs.svg", maya_jobs()
     yield "maya-turns.svg", maya_turns()

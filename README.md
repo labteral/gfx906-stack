@@ -71,6 +71,8 @@ The general agent reads meeting notes, fixes a revenue script, updates client se
 
 **No session passing live checks reached 20 tok/s in every turn.** [Rates and first-token waits by turn](docs/report-maya-gfx906.md#decode-by-turn). Decode counts requests with at least 32 generated tokens. Task time includes prefill and tools, excluding startup. Different tool paths and the change from client to engine timing prevent a direct percentage comparison with 25 Dec.
 
+**January date errors.** In a [separate replay of the same meeting notes](docs/report-maya-gfx906.md#frozen-date-replay), both transfer paths sometimes produced the wrong year. Even the two controls disagreed on 3 of 8 year labels with matching seeds. The replay tested proposed writes only. It adds no live passes.
+
 ### Decode with and without this work (Radeon VII, one session)
 
 Tokens per second, median of three interleaved runs per arm. "Image" is the community Strata image as shipped, "series" the same commit with patches 0001-0037 at stock clocks, "+ overdrive" the same binary at the validated overdrive point. Ranges, harness details and raw data: `docs/decode-table.md`.

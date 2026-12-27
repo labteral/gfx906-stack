@@ -21,9 +21,13 @@ def require(block, sources):
             raise SystemExit(f"stale DeepSeek results in {name}, expected {block.splitlines()[0]}")
 
 
-for tool in ("maya_resume.py", "maya_row_budget.py"):
+for tool in ("maya_resume.py", "maya_row_budget.py", "maya_dates.py"):
     output = subprocess.check_output([sys.executable, str(ROOT / "tools" / tool)], text=True)
     require(output.rstrip() + "\n\n", {"Maya report": report})
+
+placement = subprocess.check_output(
+    [sys.executable, str(ROOT / "tools/maya_dates.py"), "--placement"], text=True)
+require(placement.rstrip() + "\n\n", {"Maya report": report})
 
 runs = list(sessions())
 with (DATA / "maya-resume.csv").open() as f:
