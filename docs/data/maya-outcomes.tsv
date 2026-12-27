@@ -21,3 +21,4 @@
 105	A1	repeat	pass	All four turns correct
 105	B1	solo	pass	15 tests, all five turns
 108	A1	solo	pass	All four turns correct
+109	A1	solo	fail	No final answer on turn 3

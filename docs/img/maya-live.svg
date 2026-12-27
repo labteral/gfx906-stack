@@ -12,14 +12,14 @@
 <rect x="425.5" y="76" width="12" height="12" rx="2" fill="#9aa4af"/>
 <text x="442.5" y="86.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Offline review</text>
 <text x="22.0" y="121.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">General agent</text>
-<text x="838.0" y="121.0" font-size="16" fill="#1f2328" text-anchor="end" font-weight="600">5 of 16 passed at ≥20 tok/s</text>
+<text x="838.0" y="121.0" font-size="16" fill="#1f2328" text-anchor="end" font-weight="600">5 of 17 passed at ≥20 tok/s</text>
 <text x="22.0" y="143.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Meeting deadlines, revenue table, client settings and a Spanish report</text>
-<rect x="22.00" y="156" width="253.00" height="26" fill="#1a7f37"/>
-<text x="148.5" y="174.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">5</text>
-<rect x="277.00" y="156" width="49.00" height="26" fill="#0969da"/>
-<text x="301.5" y="174.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">1</text>
-<rect x="328.00" y="156" width="508.00" height="26" fill="#b45339"/>
-<text x="582.0" y="174.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">10</text>
+<rect x="22.00" y="156" width="238.00" height="26" fill="#1a7f37"/>
+<text x="141.0" y="174.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">5</text>
+<rect x="262.00" y="156" width="46.00" height="26" fill="#0969da"/>
+<text x="285.0" y="174.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">1</text>
+<rect x="310.00" y="156" width="526.00" height="26" fill="#b45339"/>
+<text x="573.0" y="174.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">11</text>
 <text x="22.0" y="208.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">Verified passes</text>
 <text x="320.0" y="208.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Decode tok/s</text>
 <text x="492.0" y="208.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Requests ≥20</text>

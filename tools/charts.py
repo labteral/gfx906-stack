@@ -302,6 +302,9 @@ def maya_turn_rates():
 def maya_energy():
     from pathlib import Path
     from maya_power import turns
+    from maya_resume import sessions
+
+    outcomes = {(r["run"], r["task"], r["arm"]): r["status"] for r in sessions()}
 
     data = []
     for windows in sorted(Path(DATA).glob("maya-power-*-requests.csv")):
@@ -309,9 +312,13 @@ def maya_energy():
         _, _, run, task, arm = path.stem.split("-")
         for turn, tokens, watts, cost, wh in turns(path):
             label = f"{task.upper()} {run} {arm}  ·  Turn {turn}"
-            data.append((label, tokens, watts, cost, wh, BLUE if task == "a1" else GREEN))
+            color = BLUE if task == "a1" else GREEN
+            if outcomes[run, task.upper(), arm] != "pass":
+                label += " (failed run)"
+                color = RED
+            data.append((label, tokens, watts, cost, wh, color))
     body = [text(x, 81, s, 12, weight="600") for x, s in
-            [(20, "Complete turns"), (222, "J/token after first token"), (534, "Tokens"),
+            [(20, "Covered turns"), (222, "J/token after first token"), (534, "Tokens"),
              (630, "Mean W"), (730, "Request Wh")]]
     scale = 225 / max(d[3] for d in data)
     for i, (label, tokens, watts, cost, wh, color) in enumerate(data):

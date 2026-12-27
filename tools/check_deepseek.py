@@ -21,7 +21,7 @@ def require(block, sources):
             raise SystemExit(f"stale DeepSeek results in {name}, expected {block.splitlines()[0]}")
 
 
-for tool in ("maya_resume.py", "maya_row_budget.py", "maya_dates.py"):
+for tool in ("maya_resume.py", "maya_row_budget.py", "maya_prefix.py", "maya_dates.py"):
     output = subprocess.check_output([sys.executable, str(ROOT / "tools" / tool)], text=True)
     require(output.rstrip() + "\n\n", {"Maya report": report})
 
