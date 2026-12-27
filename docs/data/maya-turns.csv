@@ -80,3 +80,7 @@ run,task,arm,turn,steps,finish
 105,A1,solo,2,5,stop
 105,A1,solo,3,5,stop
 105,A1,solo,4,4,stop
+105,A1,repeat,1,4,stop
+105,A1,repeat,2,5,stop
+105,A1,repeat,3,5,stop
+105,A1,repeat,4,4,stop

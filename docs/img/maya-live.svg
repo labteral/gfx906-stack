@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 529" width="860" height="529" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 554" width="860" height="554" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title>DeepSeek V4.1 Flash 1214 on Radeon VII · Task completion with live tools</title>
-<rect x="0.5" y="0.5" width="859" height="528" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<rect x="0.5" y="0.5" width="859" height="553" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 on Radeon VII · Task completion with live tools</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">One bar per workload · Numbers count timed sessions across settings · Only verified passes appear below each bar</text>
 <rect x="22" y="76" width="12" height="12" rx="2" fill="#1a7f37"/>
@@ -12,14 +12,14 @@
 <rect x="425.5" y="76" width="12" height="12" rx="2" fill="#9aa4af"/>
 <text x="442.5" y="86.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Offline review</text>
 <text x="22.0" y="121.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">General agent</text>
-<text x="838.0" y="121.0" font-size="16" fill="#1f2328" text-anchor="end" font-weight="600">3 of 14 passed at ≥20 tok/s</text>
+<text x="838.0" y="121.0" font-size="16" fill="#1f2328" text-anchor="end" font-weight="600">4 of 15 passed at ≥20 tok/s</text>
 <text x="22.0" y="143.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Meeting deadlines, revenue table, client settings and a Spanish report</text>
-<rect x="22.00" y="156" width="172.86" height="26" fill="#1a7f37"/>
-<text x="108.4" y="174.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">3</text>
-<rect x="196.86" y="156" width="56.29" height="26" fill="#0969da"/>
-<text x="225.0" y="174.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">1</text>
-<rect x="255.14" y="156" width="580.86" height="26" fill="#b45339"/>
-<text x="545.6" y="174.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">10</text>
+<rect x="22.00" y="156" width="215.60" height="26" fill="#1a7f37"/>
+<text x="129.8" y="174.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">4</text>
+<rect x="239.60" y="156" width="52.40" height="26" fill="#0969da"/>
+<text x="265.8" y="174.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">1</text>
+<rect x="294.00" y="156" width="542.00" height="26" fill="#b45339"/>
+<text x="565.0" y="174.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">10</text>
 <text x="22.0" y="208.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">Verified passes</text>
 <text x="320.0" y="208.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Decode tok/s</text>
 <text x="492.0" y="208.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Requests ≥20</text>
@@ -30,39 +30,44 @@
 <text x="492.0" y="233.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">13 / 17</text>
 <text x="664.0" y="233.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">19</text>
 <text x="836.0" y="233.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">12m 55s</text>
-<text x="22.0" y="258.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Run 105 · solo</text>
-<text x="320.0" y="258.0" font-size="14" fill="#1a7f37" text-anchor="end" font-weight="600">20.118</text>
-<text x="492.0" y="258.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">13 / 18</text>
+<text x="22.0" y="258.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Run 105 · repeat</text>
+<text x="320.0" y="258.0" font-size="14" fill="#1a7f37" text-anchor="end" font-weight="600">20.169</text>
+<text x="492.0" y="258.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">12 / 18</text>
 <text x="664.0" y="258.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">16</text>
-<text x="836.0" y="258.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10m 22s</text>
-<text x="22.0" y="283.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Run 98 · base</text>
-<text x="320.0" y="283.0" font-size="14" fill="#1a7f37" text-anchor="end" font-weight="600">20.015</text>
+<text x="836.0" y="258.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10m 21s</text>
+<text x="22.0" y="283.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Run 105 · solo</text>
+<text x="320.0" y="283.0" font-size="14" fill="#1a7f37" text-anchor="end" font-weight="600">20.118</text>
 <text x="492.0" y="283.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">13 / 18</text>
-<text x="664.0" y="283.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">19</text>
-<text x="836.0" y="283.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10m 57s</text>
-<text x="22.0" y="308.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Run 93 · solo</text>
-<text x="320.0" y="308.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">19.453</text>
-<text x="492.0" y="308.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10 / 19</text>
-<text x="664.0" y="308.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">17</text>
-<text x="836.0" y="308.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">9m 28s</text>
-<text x="22.0" y="355.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Coding</text>
-<text x="838.0" y="355.0" font-size="16" fill="#1f2328" text-anchor="end" font-weight="600">1 of 5 passed at ≥20 tok/s</text>
-<text x="22.0" y="377.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Bug fix, rename, CSV export, tests and a summary</text>
-<rect x="22.00" y="390" width="161.20" height="26" fill="#1a7f37"/>
-<text x="102.6" y="408.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">1</text>
-<rect x="185.20" y="390" width="324.40" height="26" fill="#b45339"/>
-<text x="347.4" y="408.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">2</text>
-<rect x="511.60" y="390" width="324.40" height="26" fill="#9aa4af"/>
-<text x="673.8" y="408.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
-<text x="22.0" y="442.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">Verified passes</text>
-<text x="320.0" y="442.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Decode tok/s</text>
-<text x="492.0" y="442.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Requests ≥20</text>
-<text x="664.0" y="442.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Tool calls</text>
-<text x="836.0" y="442.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Task time</text>
-<text x="22.0" y="467.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Run 95 · repeat</text>
-<text x="320.0" y="467.0" font-size="14" fill="#1a7f37" text-anchor="end" font-weight="600">21.605</text>
-<text x="492.0" y="467.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">14 / 23</text>
-<text x="664.0" y="467.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">27</text>
-<text x="836.0" y="467.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">15m 29s</text>
-<text x="22.0" y="509.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Task time includes tools and prompt processing. Decode speed excludes both. Cold startup is excluded.</text>
+<text x="664.0" y="283.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">16</text>
+<text x="836.0" y="283.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10m 22s</text>
+<text x="22.0" y="308.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Run 98 · base</text>
+<text x="320.0" y="308.0" font-size="14" fill="#1a7f37" text-anchor="end" font-weight="600">20.015</text>
+<text x="492.0" y="308.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">13 / 18</text>
+<text x="664.0" y="308.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">19</text>
+<text x="836.0" y="308.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10m 57s</text>
+<text x="22.0" y="333.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Run 93 · solo</text>
+<text x="320.0" y="333.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">19.453</text>
+<text x="492.0" y="333.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10 / 19</text>
+<text x="664.0" y="333.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">17</text>
+<text x="836.0" y="333.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">9m 28s</text>
+<text x="22.0" y="380.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Coding</text>
+<text x="838.0" y="380.0" font-size="16" fill="#1f2328" text-anchor="end" font-weight="600">1 of 5 passed at ≥20 tok/s</text>
+<text x="22.0" y="402.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Bug fix, rename, CSV export, tests and a summary</text>
+<rect x="22.00" y="415" width="161.20" height="26" fill="#1a7f37"/>
+<text x="102.6" y="433.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">1</text>
+<rect x="185.20" y="415" width="324.40" height="26" fill="#b45339"/>
+<text x="347.4" y="433.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">2</text>
+<rect x="511.60" y="415" width="324.40" height="26" fill="#9aa4af"/>
+<text x="673.8" y="433.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
+<text x="22.0" y="467.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">Verified passes</text>
+<text x="320.0" y="467.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Decode tok/s</text>
+<text x="492.0" y="467.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Requests ≥20</text>
+<text x="664.0" y="467.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Tool calls</text>
+<text x="836.0" y="467.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Task time</text>
+<text x="22.0" y="492.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Run 95 · repeat</text>
+<text x="320.0" y="492.0" font-size="14" fill="#1a7f37" text-anchor="end" font-weight="600">21.605</text>
+<text x="492.0" y="492.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">14 / 23</text>
+<text x="664.0" y="492.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">27</text>
+<text x="836.0" y="492.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">15m 29s</text>
+<text x="22.0" y="534.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Task time includes tools and prompt processing. Decode speed excludes both. Cold startup is excluded.</text>
 </svg>

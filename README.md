@@ -50,13 +50,15 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 | 2026-12-25 | Kernels for narrow windows (0065-0066) | New text in one conversation on Qwen4 IQ2_S 127 -> 145 tok/s |
 | 2026-12-25 | Prompts of several agents read together (0067, option) | 16 agents on Qwen4 IQ2_S 156 -> 254 tok/s in total, worst wait 16.4 -> 6.1 s |
 | 2026-12-25 | Maya-XS + DSpark, first completed tool sessions | A1 agent 18.13 tok/s, B1 coding 19.88 tok/s (client timing) |
-| 2026-12-27 | Maya-XS + DSpark, best sessions passing live checks | A1 21.12 tok/s, B1 21.60 tok/s (engine timing). Repeatability remains open. |
+| 2026-12-27 | Maya-XS + DSpark, best sessions passing live checks | A1 21.12 tok/s, B1 21.60 tok/s (engine timing). See the two matched A1 passes below. |
 
 `tools/charts.py` reads [milestones](docs/data/milestones.tsv), [client timings](docs/data/maya-a1.csv), [coding timings](docs/data/maya-b1.csv), [engine counters](docs/data/maya-resume.csv) and [task outcomes](docs/data/maya-outcomes.tsv). CI checks the generated images. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
 
 ### DeepSeek V4.1 Flash 1214 with live tools · 2026-12-27
 
-**The agent does not reliably complete tasks at 20 tok/s.** In this series, 3 of 14 timed general agent sessions and 1 of 5 timed coding sessions passed all checks at that speed with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry has no session rate.
+**Two consecutive A1 passes at 20.118 and 20.169 tok/s.** With fixed CPU/GPU planning costs the agent returned identical visible responses, called the same tools with the same arguments and saved four identical files. Both sessions used the same fixture. Turn 3 was below 19 tok/s both times. [Repetition and GPU energy](docs/report-maya-gfx906.md#fixed-planner-test).
+
+In this series, 4 of 15 timed general agent sessions and 1 of 5 timed coding sessions passed all checks at that speed with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry has no session rate.
 
 The general agent reads meeting notes, fixes a revenue script, updates client settings and writes a Spanish report. The coding agent edits a Python project and runs tests. Both use synthetic workspaces and real tools. The fastest verified general agent run generated 21.12 tok/s and delivered 14.93 measured tokens per second including input processing and tools. **25–30 tok/s remains a target.**
 
@@ -327,7 +329,11 @@ Another engine, Project Maya, runs this checkpoint on gfx906 without patches. Wi
 
 Raw data: `docs/data/dsv41-1214-table-2026-12-22.tsv`; analysis: `docs/report-dsv41-gfx906.md`.
 
-### Energy (Radeon VII, Qwen4 IQ2_S, board power)
+### GPU energy on the Radeon VII
+
+**DeepSeek 1214, A1 repeat.** The GPU sensor averaged 140.3 W after the first token across requests 3–18. Together those requests consumed 20.73 Wh including first-token waits. Measurement started during request 2, so full task energy is unknown. [Scope and method](docs/report-maya-gfx906.md#gpu-energy).
+
+#### Qwen4 IQ2_S, board power
 
 | Setting | Decode | Power | Tokens per joule |
 |---|---:|---:|---:|

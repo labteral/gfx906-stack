@@ -63,3 +63,30 @@ for point, (batch, arm, size) in zip(points, arms):
         raise SystemExit(f"check Strata median for {point[2]}")
     if batch is None and any(int(r["evicted_ms_run"]) for r in samples):
         raise SystemExit(f"unexpected queue eviction for {arm}")
+
+
+# Verify power integration independently of the reported decode rates.
+from maya_power import integrate, report
+
+if abs(integrate([(0, 2), (0.3, 5), (0.7, 9)], 0.1, 0.6) - 2.75) > 1e-10:
+    raise SystemExit("incorrect interpolated power integral")
+for start, stop in [(-1, 0.1), (0.1, 2), (0.1, 0.8)]:
+    try:
+        integrate([(0, 1), (1, 3)], start, stop)
+    except ValueError:
+        continue
+    raise SystemExit("accepted uncovered or sparse power data")
+
+for path in sorted(DATA.glob("maya-power-*-requests.csv")):
+    _, _, run, task, arm, _ = path.stem.split("-")
+    with (DATA / "maya-resume.csv").open() as f:
+        counters = [r for r in csv.DictReader(f) if (r["run"], r["task"], r["arm"]) == (run, task.upper(), arm)]
+    with path.open() as f:
+        windows = list(csv.DictReader(f))
+    if not windows or len(windows) != len(counters):
+        raise SystemExit(f"unmatched energy windows in {path.name}")
+    for w, c in zip(windows, counters):
+        if (w["request"] != c["request"] or int(w["generated"]) != int(c["generated"]) + int(c["generated2"])
+                or abs((float(w["first_s"]) - float(w["start_s"])) * 1000 - float(c["ttft_ms"])) > 0.02):
+            raise SystemExit(f"bad timing join for {path.name} request {w['request']}")
+    report(path.with_name(path.name.replace("-requests.csv", ".csv")))

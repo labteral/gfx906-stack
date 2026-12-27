@@ -59,7 +59,7 @@
 <text x="22.0" y="430.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">A1  Agent</text>
 <rect x="146" y="418" width="380.1642497328579" height="14" rx="3" fill="#0969da"/>
 <text x="536.2" y="430.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">21.12</text>
-<text x="775.0" y="430.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">3 / 14</text>
+<text x="775.0" y="430.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">4 / 15</text>
 <text x="146.0" y="448.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">25 Dec reference  18.13 tok/s</text>
 <text x="22.0" y="486.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">B1  Coding</text>
 <rect x="146" y="474" width="388.8849043796819" height="14" rx="3" fill="#0969da"/>
@@ -69,5 +69,5 @@
 <text x="641.0" y="451.0" font-size="12" fill="#0969da" text-anchor="middle" font-weight="normal">Target</text>
 <text x="641.0" y="469.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">25–30</text>
 <text x="22.0" y="538.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">The 25 Dec references use client timing. Tool paths and settings vary. Offline reviews are excluded from passes.</text>
-<text x="22.0" y="561.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Neither task has sustained 20 tok/s with consistent quality across repeats.</text>
+<text x="22.0" y="561.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">A1 passed twice at 20.12 and 20.17 tok/s on one fixture. Turn 3 remained below 19 in both.</text>
 </svg>
