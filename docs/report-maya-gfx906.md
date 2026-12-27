@@ -515,6 +515,8 @@ All four final answers and 16 calls were checked. The agent selected the two ear
 
 For this coding run, `DS4_COPY_DIRECT=1` read 106.482 GB of expert weights directly at startup with no buffered fallback. Readiness took 236 s. Unset the variable to restore default I/O. Disk pressure varied across launches and there was no paired startup control.
 
+**105 repeat · B1 excluded for host contention.** The server was ready in 293 s. The driver logged five final answers, an exact rename, the bug fix and 15 passing tests. The host check returned VOID with 16 samples, a mean of 1.4 cores and a maximum of 3.5 above the 3.0 limit. The wrapper exited with code 76 before final validation. The 863.1 s task and 35.26 Wh GPU reading are diagnostic only. This attempt contributes no session rate, pass, energy comparison or change to the timed denominator. A clean repeat is still needed.
+
 ### GPU energy
 
 Read the Radeon VII PPT sensor (`hwmon/power1_input`, microwatts) about five times per second. Match timestamps to client request start, first streamed token and response end. Integrate with trapezoids and linear interpolation at boundaries. Discard incomplete requests. Reject sampling gaps longer than 0.5 s. These GPU estimates exclude host CPU and RAM, power supply losses and other server components. The 250 W board rating is not a measured average.
