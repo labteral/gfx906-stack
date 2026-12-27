@@ -14,3 +14,4 @@
 98	A1	base	pass	All four turns correct
 98	A1	solo	fail	Wrong year
 98	A1	again	fail	No final answers on turns 2, 3
+100	A1	solo	fail	No final answer on turn 3
