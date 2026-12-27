@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 163" width="880" height="163" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 221" width="880" height="221" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title>DeepSeek V4.1 Flash 1214 · Sampled decode time on Radeon VII</title>
-<rect x="0.5" y="0.5" width="879" height="162" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<rect x="0.5" y="0.5" width="879" height="220" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Sampled decode time on Radeon VII</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Share of summed layer intervals · Transfer includes host handoff · CPU work overlaps GPU execution</text>
 <rect x="20" y="74" width="12" height="12" rx="2" fill="#0969da"/>
@@ -26,4 +26,15 @@
 <text x="789.4" y="126.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">9.7%</text>
 <rect x="824.1615913399265" y="102" width="19.828490471377936" height="38" fill="#667180"/>
 <rect x="843.9900818113044" y="102" width="6.009918188695561" height="38" fill="#a9b5c3"/>
+<text x="20.0" y="175.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">B1 solo</text>
+<text x="20.0" y="193.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">1368 samples</text>
+<rect x="130" y="160" width="181.8668230904998" height="38" fill="#0969da"/>
+<text x="220.9" y="184.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">25.3%</text>
+<rect x="311.8668230904998" y="160" width="44.654608114331744" height="38" fill="#7948aa"/>
+<rect x="356.5214312048315" y="160" width="395.89257102202987" height="38" fill="#b45112"/>
+<text x="554.5" y="184.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">55.0%</text>
+<rect x="752.4140022268614" y="160" width="72.81479187455297" height="38" fill="#1a7f37"/>
+<text x="788.8" y="184.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">10.1%</text>
+<rect x="825.2287941014143" y="160" width="18.84699009146967" height="38" fill="#667180"/>
+<rect x="844.075784192884" y="160" width="5.924215807115986" height="38" fill="#a9b5c3"/>
 </svg>

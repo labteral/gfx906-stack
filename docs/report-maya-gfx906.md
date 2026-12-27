@@ -596,15 +596,20 @@ The event records can affect scheduling, especially for short stages. Treat the 
 
 **A1.** All four turns passed. The 18 requests matched the 105 repeat in lengths, visible responses, tool calls and arguments. All four saved files matched byte for byte. Of 906 samples, 54 covered prefill and are excluded. The transfer interval dominates across verification widths. Removing it would expose some of the CPU work now hidden by it.
 
+**B1.** All five turns completed with the exact rename, bug fix, exporter and 15 passing tests. The [B1 data](data/maya-stages-114-b1-solo.csv) exclude 23 prefill samples. In two requests with a continuation, the client reported the prompt length minus one as reused. First-span engine counts differed. We checked both spans against the engine log and assigned samples by engine phase. The transfer share was within 0.5 percentage points of A1 after rounding.
+
 ![Sampled HIP decode intervals](img/maya-stages.svg)
 
-Run `python3 tools/maya_stages.py` on the [numeric samples](data/maya-stages-114-a1-solo.csv). Percentages divide summed stage durations by summed layer time within each group. Width counts rows evaluated together. Each session covers all 40 layers. The final column is the median exposed CPU wait in microseconds.
+Run `python3 tools/maya_stages.py` on the [A1 samples](data/maya-stages-114-a1-solo.csv). Percentages divide summed stage durations by summed layer time within each group. Width counts rows evaluated together. Each session covers all 40 layers. The final column is the median exposed CPU wait in microseconds.
 
 | Session | Width | Samples | Entry + attention | Router + shared | Transfer | GPU experts | CPU wait | Finish | Wait µs |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | A1 solo | All | 852 | 25.1% | 6.1% | 55.5% | 9.7% | 2.8% | 0.8% | 8.6 |
 | A1 solo | 1 | 49 | 33.6% | 9.5% | 42.3% | 5.4% | 5.2% | 4.0% | 8.3 |
 | A1 solo | 2+ | 803 | 24.9% | 6.1% | 55.8% | 9.8% | 2.7% | 0.7% | 8.6 |
+| B1 solo | All | 1368 | 25.3% | 6.2% | 55.0% | 10.1% | 2.6% | 0.8% | 8.5 |
+| B1 solo | 1 | 68 | 34.1% | 9.5% | 41.3% | 5.5% | 5.5% | 4.0% | 8.3 |
+| B1 solo | 2+ | 1300 | 25.1% | 6.1% | 55.3% | 10.2% | 2.5% | 0.7% | 8.5 |
 
 ### GPU energy
 
