@@ -50,7 +50,7 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 | 2026-12-25 | Kernels for narrow windows (0065-0066) | New text in one conversation on Qwen4 IQ2_S 127 -> 145 tok/s |
 | 2026-12-25 | Prompts of several agents read together (0067, option) | 16 agents on Qwen4 IQ2_S 156 -> 254 tok/s in total, worst wait 16.4 -> 6.1 s |
 | 2026-12-25 | Maya-XS + DSpark, first completed tool sessions | A1 agent 18.13 tok/s, B1 coding 19.88 tok/s (client timing) |
-| 2026-12-27 | Maya-XS + DSpark, best sessions passing live checks | A1 21.12 tok/s, B1 21.60 tok/s (engine timing). See the two matched A1 passes below. |
+| 2026-12-27 | Maya-XS + DSpark, best sessions passing live checks | A1 22.09 tok/s, B1 21.60 tok/s (engine timing). See the two matched A1 passes below. |
 
 `tools/charts.py` reads [milestones](docs/data/milestones.tsv), [client timings](docs/data/maya-a1.csv), [coding timings](docs/data/maya-b1.csv), [engine counters](docs/data/maya-resume.csv) and [task outcomes](docs/data/maya-outcomes.tsv). CI checks the generated images. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
 
@@ -74,9 +74,9 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 **B1 coding with fixed planning costs** passed all five turns and 15 tests at 21.471 tok/s. The task took 680.0 s excluding startup. The [GPU sensor](docs/report-maya-gfx906.md#gpu-energy) recorded 27.00 Wh over the task.
 
-In this series, 8 of 24 timed general agent sessions and 2 of 6 timed coding sessions passed all checks at ≥20 tok/s with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry and one repeat excluded for host contention have no validated session rate.
+In this series, 9 of 25 timed general agent sessions and 2 of 6 timed coding sessions passed all checks at ≥20 tok/s with live validation. Two more coding sessions passed after offline review of timing or test counts. One interrupted coding retry and one repeat excluded for host contention have no validated session rate.
 
-The general agent reads meeting notes, fixes a revenue script, updates client settings and writes a Spanish report. The coding agent edits a Python project and runs tests. Both use synthetic workspaces and real tools. The fastest verified general agent run generated 21.12 tok/s and delivered 14.93 measured tokens per second including input processing and tools. **25–30 tok/s remains a target.**
+The general agent reads meeting notes, fixes a revenue script, updates client settings and writes a Spanish report. The coding agent edits a Python project and runs tests. Both use synthetic workspaces and real tools. The fastest verified general agent run generated 22.09 tok/s and delivered 14.68 measured tokens per second including input processing and tools. **25–30 tok/s remains a target.**
 
 ![How often the agent and coding tasks passed, with speeds for verified sessions](docs/img/maya-live.svg)
 
@@ -84,10 +84,10 @@ The general agent reads meeting notes, fixes a revenue script, updates client se
 
 | Best live pass | Decode tok/s | Requests ≥20 | Median TTFT | Task time | Measured tokens / wall second |
 |---|---:|---:|---:|---:|---:|
-| A1 agent · 100 base | 21.12 | 13/17 | 4.34 s | 774.6 s | 14.93 |
+| A1 agent · 123 solo | 22.09 | 19/19 | 5.48 s | 759.9 s | 14.68 |
 | B1 coding · 95 repeat | 21.60 | 14/23 | 3.10 s | 928.8 s | 14.67 |
 
-**No session passing live checks reached 20 tok/s in every turn.** [Rates and first-token waits by turn](docs/report-maya-gfx906.md#decode-by-turn). Decode counts requests with at least 32 generated tokens. Task time includes prefill and tools, excluding startup. Different tool paths and the change from client to engine timing prevent a direct percentage comparison with 25 Dec.
+**A1 cleared 20 tok/s in all four turns for the first time with the [experimental cache](docs/report-maya-gfx906.md#recent-expert-frequency-on-the-live-engine).** One pass so far. [Rates and first-token waits by turn](docs/report-maya-gfx906.md#decode-by-turn). Decode counts requests with at least 32 generated tokens. Task time includes prefill and tools, excluding startup. Different tool paths and the change from client to engine timing prevent a direct percentage comparison with 25 Dec.
 
 **January date errors.** In a [separate replay of the same meeting notes](docs/report-maya-gfx906.md#frozen-date-replay), both transfer paths sometimes produced the wrong year. Even the two controls disagreed on 3 of 8 year labels with matching seeds. The replay tested proposed writes only. It adds no live passes.
 

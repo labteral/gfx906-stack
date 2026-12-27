@@ -57,9 +57,9 @@
 <text x="686.0" y="382.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">30</text>
 <path d="M686 397V509" stroke="#d8dee4" stroke-dasharray="4 3"/>
 <text x="22.0" y="430.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">A1  Agent</text>
-<rect x="146" y="418" width="380.1642497328579" height="14" rx="3" fill="#0969da"/>
-<text x="536.2" y="430.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">21.12</text>
-<text x="775.0" y="430.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">8 / 24</text>
+<rect x="146" y="418" width="397.59488967394486" height="14" rx="3" fill="#0969da"/>
+<text x="553.6" y="430.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">22.09</text>
+<text x="775.0" y="430.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">9 / 25</text>
 <text x="146.0" y="448.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">25 Dec reference  18.13 tok/s</text>
 <text x="22.0" y="486.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">B1  Coding</text>
 <rect x="146" y="474" width="388.8849043796819" height="14" rx="3" fill="#0969da"/>
