@@ -97,3 +97,7 @@ run,task,arm,turn,steps,finish
 109,A1,solo,2,5,stop
 109,A1,solo,3,6,tool_calls
 109,A1,solo,4,5,stop
+110,A1,solo,1,4,stop
+110,A1,solo,2,5,stop
+110,A1,solo,3,5,stop
+110,A1,solo,4,4,stop
