@@ -29,7 +29,7 @@ def results():
 def table():
     for r in results():
         values = ", ".join(f"{v:.2f}" for v in r["rates"])
-        yield (f"| {r['task']} {r['arm']} | {r['desc']} | {r['rate']:.3f} | {values} | "
+        yield (f"| {r['run']} {r['task']} {r['arm']} | {r['desc']} | {r['rate']:.3f} | {values} | "
                f"{r['ttft']:.2f} | {r['wall']:.1f} | {r['tools']} | {r['wh']:.2f} |")
 
 

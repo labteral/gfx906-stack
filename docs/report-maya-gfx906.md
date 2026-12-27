@@ -664,13 +664,18 @@ On a single HIP GPU, prime the scratch buffers for each trunk layer at widths 2â
 
 | Task | Checks | tok/s | Turn tok/s | TTFT s | Task s | Tools | GPU Wh |
 |---|---|---:|---|---:|---:|---:|---:|
-| A1 solo | Wrong year, no turn 2 answer | 20.489 | 21.02, 19.85, 19.33, 21.45 | 4.69 | 604.5 | 22 | 24.49 |
-| B1 solo | 16 tests, five answers, one length limit | 21.394 | 18.68, 25.88, 22.84, 20.68, 18.65 | 3.59 | 901.3 | 24 | 35.91 |
-| A1 repeat | Wrong year, no turn 2 answer | 20.202 | 21.05, 19.98, 19.17, 20.76 | 4.90 | 567.7 | 20 | 23.41 |
+| 121 A1 solo | Wrong year, no turn 2 answer | 20.489 | 21.02, 19.85, 19.33, 21.45 | 4.69 | 604.5 | 22 | 24.49 |
+| 121 B1 solo | 16 tests, five answers, one length limit | 21.394 | 18.68, 25.88, 22.84, 20.68, 18.65 | 3.59 | 901.3 | 24 | 35.91 |
+| 121 A1 repeat | Wrong year, no turn 2 answer | 20.202 | 21.05, 19.98, 19.17, 20.76 | 4.90 | 567.7 | 20 | 23.41 |
+| 122 A1 solo | Wrong year | 20.533 | 20.98, 21.00, 19.18, 22.22 | 5.06 | 561.7 | 20 | 22.87 |
 
-In both A1 trials the script produced the correct table and warned about the invalid row. Turn 2 ended on a tool call both times. Both action lists used the wrong year. This build has not met the quality target.
+In both 121 A1 trials the script produced the correct table and warned about the invalid row. Turn 2 ended on a tool call both times. Both action lists used the wrong year. This build has not met the quality target.
 
-B1 completed the exact rename, bug fix and exporter. All 16 tests passed and the agent answered all five turns. Request 17 reached 4,096 tokens in turn 4 and the agent continued. The client reported 20.941 tok/s. The table uses 21.394 tok/s from 13,723 generated tokens in 20 qualifying requests, accounting for both continued generations and excluding inserted tokens. The first request had only 30 tokens.
+121 B1 completed the exact rename, bug fix and exporter. All 16 tests passed and the agent answered all five turns. Request 17 reached 4,096 tokens in turn 4 and the agent continued. The client reported 20.941 tok/s. The table uses 21.394 tok/s from 13,723 generated tokens in 20 qualifying requests, accounting for both continued generations and excluding inserted tokens. The first request had only 30 tokens.
+
+**122 Â· fused HC mix and split.** Use the same extracted package and 121 settings with `DS4_HC_MIX_SPLIT=1 DS4_HC_STREAM=0 DS4_HC_BATCH=1`. Verify the engine explicitly reports the fused operation on the layer stream. For supported widths this combines two launches and reuses weights across rows. The kernel uses 32-lane shuffles within wave64. Remove all three overrides to restore 121.
+
+A1 completed all four answers and produced the table with the correct total. It still placed the January deadlines in the previous year. The script warned about the invalid row and the saved configuration passed the independent value check. Output length changed. The shorter task time does not establish a speedup.
 
 ### Recent expert frequency on the live engine
 
