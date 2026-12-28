@@ -518,6 +518,21 @@ Source data from [request timing](data/maya-resume.csv) and [verification counte
 
 **Prompt lookup already contributes to both workloads.** Within measured requests, lookup supplied 716 of 6,847 accepted drafts for the agent (10.5%) and 2,440 of 8,639 for the verified coding session (28.2%). In the failed coding repeat it supplied 6,147 of 12,994 (47.3%). In turn two alone, lookup kept 4,553 of 4,653 proposals in that repeat, versus 1,559 of 1,657 originally. These shares describe accepted drafts. Measuring the speed benefit would require replaying identical requests with lookup disabled. [Counts by turn and source](data/maya-draft-sources.csv) sum to the kept and offered columns for the corresponding measured spans.
 
+#### Can shorter draft windows reach 30 tok/s?
+
+We replayed the two verified 131 sessions, omitting warmup and requests below 32 tokens. We counted the first mismatch separately from later positions in that round. For each hypothetical saving of S rows, the estimate is measured tok/s × verified rows / (verified rows − S). This assumes the same output, round count and average cost per row. Narrower windows can raise that cost. Both scenarios need advance knowledge of the mismatch and include lookup and DSpark. Neither is a measured acceleration.
+
+| Task | Measured tok/s | Rows after first mismatch | Modeled tok/s removing those rows | All unaccepted rows | Modeled tok/s removing all unaccepted rows |
+|---|---:|---:|---:|---:|---:|
+| A1 | 22.610 | 608 | 23.807 | 1,819 | 26.612 |
+| B1 | 23.923 | 717 | 25.199 | 1,967 | 27.784 |
+
+Even in the second scenario, 30 tok/s requires about 33.35 ms per remaining row, down from 37.60 ms in A1 and 36.01 ms in B1. Counts use the engine's verified rows directly, including its span boundary conventions.
+
+**What a confidence cutoff can actually identify.** Stop before the first verified DSpark position with logged confidence below the threshold. Count the accepted and unaccepted positions removed from each recorded prefix. At 0.70, A1 would lose 668 accepted positions while avoiding 655 unaccepted positions. B1 would lose 650 and avoid 677. The lost positions may need extra rounds. These counts cannot predict the next round after a change. Lookup proposals have no confidence field and remain unchanged. Keep the existing cutoff for now and prioritize reducing verification cost per row.
+
+[Counts at four cutoffs](data/maya-draft-trim.csv) · [Calculation](../tools/maya_draft_trim.py). Run `python3 tools/maya_draft_trim.py` to check the published aggregates and regenerate the estimates. Passing the private directory containing the two live131 solo folders regenerates the counts, checking every span against the engine counters.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.
