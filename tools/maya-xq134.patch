@@ -1,0 +1,33 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -16092,4 +16092,16 @@
+         std::atomic<int> gu{0}, q{0};
+     };
++    // Existing XQ tickets require whole rows. Gate on distinct rows actually
++    // consumed by CPU entries, which can be fewer than the window width.
++    static bool xq_route134(bool enabled, bool flow, int ne, int nq, bool adaptive) {
++        return enabled && flow && ne <= kSlots && (!adaptive || nq >= 4);
++    }
++    static bool xq_adaptive134() {
++        static const bool active = [] {
++            const char* v = std::getenv("DS4_TEST_XQ134");
++            return v && v[0] == '1' && !v[1];
++        }();
++        return active;
++    }
+     static void flow_until(const std::atomic<int>& a, int n) {
+         while (a.load(std::memory_order_acquire) < n) cpu_relax();
+@@ -16716,5 +16728,5 @@
+             return v == nullptr || std::atoi(v) != 0;
+         }();
+-        const bool xq_tickets = xq_on && xq_flow && ne <= kSlots;
++        const bool xq_tickets = xq_route134(xq_on, xq_flow, ne, nq, xq_adaptive134());
+         const int nb = fm.gu_blk > 0 ? E / fm.gu_blk : 0;
+         const auto qmode = choose_lane_x_quant(par_q, xq_tickets, nb, nq);
+@@ -16937,5 +16949,5 @@
+             return v == nullptr || std::atoi(v) != 0;
+         }();
+-        const bool xq_tickets = xq_on && xq_flow && ne <= kSlots;
++        const bool xq_tickets = xq_route134(xq_on, xq_flow, ne, nq, xq_adaptive134());
+         alignas(64) std::atomic<int> xq_flag[kWin];
+         for (int t = 0; t < kWin; ++t) xq_flag[t].store(0, std::memory_order_relaxed);

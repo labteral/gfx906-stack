@@ -543,6 +543,23 @@ Apply the patch on top of the rank 131 source with the original PCIe header (SHA
 
 Run `python3 tools/maya_pair133.py` with a C++17 compiler. Each branch passed 322 host cases checking every read and write index, zero length, partial grids and full expert sizes. Patch reversal restored the original header. GPU compilation, memory ordering on device, performance and quality remain unverified. Compare matched prefixes first, then run A1 and B1 separately with rank 131 settings and record answer checks, TTFT, wall time and GPU energy.
 
+#### Experiment 134 · Queue CPU inputs only for wider windows (host checks only)
+
+[Selector patch](../tools/maya-xq134.patch) · [Host test and width counter](../tools/maya_xq134.py) · [Round histogram](data/maya-xq134.csv)
+
+Experiment 98 put every eligible input row on the worker queue. The CPU already allows each expert to proceed once its inputs are ready. Experiment 134 tests whether to use that queue only when at least four distinct input rows actually reach the CPU. Shorter groups retain serial input preparation. The threshold is a hypothesis about scheduling overhead. The patch changes neither the quantizer nor the expert ranking.
+
+| Verified 131 session | Logged rounds | Width ≥4 | Rows represented | Verified rows outside the log |
+|---|---:|---:|---:|---:|
+| A1 | 3,240 | 1,305 | 11,906 | 191 |
+| B1 | 3,405 | 1,446 | 14,011 | 142 |
+
+For measured requests, width is one plus the number of draft positions verified in the round. The eligible count is an upper bound within logged rounds. Some routed rows need no CPU expert. The trace cannot tell which layers would cross the threshold. Unassigned rows stay outside this histogram.
+
+Apply to rank 131 alone. Hold `DS4_CPU_FLOW=1` and `MAYA_DS4_LANE_PAR_QUANT=0` fixed. Compare serial (`MAYA_DS4_LANE_XQ=0`), always queued (`MAYA_DS4_LANE_XQ=1`) and adaptive (also set `DS4_TEST_XQ134=1`). Explicitly set the test switch to zero on both controls. Keep the 132 and 133 experiments off. Start with matching prefixes and compare output and timing per verified row. Then check A1 and B1 separately with tool outcomes, TTFT, wall time and energy. Revert to the unpatched rank 131 build and previous environment.
+
+The host test compiles the selector in isolation, checks both call sites and exercises valid, disabled and malformed flag values. Patch application and reversal reproduced the source byte for byte. Run `python3 tools/maya_xq134.py` to validate the published totals or pass the private directory of live131 solo folders to regenerate the histogram. Full engine compilation, correctness on hardware and performance remain unverified.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.

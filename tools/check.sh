@@ -76,6 +76,7 @@ python3 tools/maya_retention.py > /dev/null || fail=1
 python3 tools/maya_admission.py > /dev/null || fail=1
 python3 tools/maya_draft_trim.py > /dev/null || fail=1
 python3 tools/maya_pair133.py || fail=1
+python3 tools/maya_xq134.py > /dev/null || fail=1
 
 # 4. patch series apply on their pinned upstream commits
 if [ "${1:-}" = "--patches" ]; then
