@@ -504,6 +504,18 @@ The new run used 22 tool calls versus 25 and generated 2,313 fewer measured toke
 
 Median TTFT was 1.80 s. Task time reached 945.3 s after 139 s startup and GPU energy including gaps was 40.16 Wh. All 40 layer markers and first landings passed. [Samples](data/maya-power-131-b1-repeat.csv) · [Request windows](data/maya-power-131-b1-repeat-requests.csv)
 
+**Why the repeat looked faster.** Turn two grew from 24.2% to 42.1% of measured tokens. At 94.2% draft acceptance it was also the fastest turn. Weighting each repeat turn's seconds per token by the original token counts gives 12,191 / Σ(original tokens per turn / repeat rate per turn) = **24.45 tok/s**. This accounts for about 72% of the apparent speed gain through the change in turn lengths alone. The remaining difference still includes different text and acceptance within each turn. Both sessions used the same executable and settings.
+
+| B1 turn | Original tokens | Repeat tokens | Original tok/s | Repeat tok/s | Drafts kept, original → repeat |
+|---|---:|---:|---:|---:|---:|
+| 1 | 1,943 | 1,275 | 21.119 | 20.926 | 72.1% → 70.4% |
+| 2 | 2,948 | 7,179 | 29.002 | 30.409 | 90.9% → 94.2% |
+| 3 | 407 | 377 | 26.817 | 25.152 | 90.7% → 82.3% |
+| 4 | 6,564 | 7,916 | 22.992 | 23.705 | 79.2% → 81.2% |
+| 5 | 329 | 312 | 21.524 | 20.916 | 78.5% → 76.2% |
+
+Source data from [request timing](data/maya-resume.csv) and [verification counters](data/maya-decode.csv), using the same 32-token minimum as the session table.
+
 #### How much more reuse could fit?
 
 [Next-use simulation](../tools/maya_cache_oracle.py) on the same 14,897 rows · [Aggregate counts](data/maya-cache-oracle.csv). These are offline estimates. Future requests are unavailable during live inference.
