@@ -151,3 +151,8 @@ run,task,arm,turn,steps,finish
 131,B1,solo,3,4,stop
 131,B1,solo,4,4,stop
 131,B1,solo,5,1,stop
+131,B1,repeat,1,6,stop
+131,B1,repeat,2,5,stop
+131,B1,repeat,3,4,stop
+131,B1,repeat,4,8,stop
+131,B1,repeat,5,1,stop

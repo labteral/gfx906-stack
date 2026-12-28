@@ -1,230 +1,236 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 969" width="860" height="969" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 993" width="860" height="993" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title>Radeon VII · Decode time per verified row</title>
-<rect x="0.5" y="0.5" width="859" height="968" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<rect x="0.5" y="0.5" width="859" height="992" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Radeon VII · Decode time per verified row</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Lower is faster · Markers assume unchanged rows per generated token · Includes failed sessions</text>
 <rect x="20" y="68" width="12" height="12" rx="2" fill="#0969da"/>
 <text x="37.0" y="78.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Effective ms</text>
 <rect x="134.4" y="68" width="12" height="12" rx="2" fill="#f0883e"/>
 <text x="151.4" y="78.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">25 tok/s</text>
-<rect x="222.0" y="68" width="12" height="12" rx="2" fill="#59636e"/>
-<text x="239.0" y="78.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">30 tok/s</text>
-<rect x="309.6" y="68" width="12" height="12" rx="2" fill="#1a7f37"/>
-<text x="326.6" y="78.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">50 tok/s target</text>
+<rect x="222.0" y="68" width="12" height="12" rx="2" fill="#1a7f37"/>
+<text x="239.0" y="78.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">30 tok/s target</text>
+<rect x="356.5" y="68" width="12" height="12" rx="2" fill="#59636e"/>
+<text x="373.5" y="78.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">50 tok/s stretch</text>
 <text x="20.0" y="108.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">90 A1 solo</text>
 <rect x="145" y="98" width="552.45" height="12" fill="#0969da"/>
 <text x="706.5" y="108.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">42.50</text>
 <path d="M599.05,95v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M523.37,95v18" stroke="#59636e" stroke-width="4"/>
-<path d="M372.02,95v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M523.37,95v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M372.02,95v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="132.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">90 A1 repeat</text>
 <rect x="145" y="122" width="553.01" height="12" fill="#0969da"/>
 <text x="707.0" y="132.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">42.54</text>
 <path d="M585.04,119v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M511.70,119v18" stroke="#59636e" stroke-width="4"/>
-<path d="M365.02,119v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M511.70,119v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M365.02,119v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="156.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">93 A1 solo</text>
 <rect x="145" y="146" width="560.71" height="12" fill="#0969da"/>
 <text x="714.7" y="156.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">43.13</text>
 <path d="M581.30,143v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M508.58,143v18" stroke="#59636e" stroke-width="4"/>
-<path d="M363.15,143v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M508.58,143v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M363.15,143v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="180.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">93 A1 repeat</text>
 <rect x="145" y="170" width="536.27" height="12" fill="#0969da"/>
 <text x="690.3" y="180.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">41.25</text>
 <path d="M576.26,167v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M504.38,167v18" stroke="#59636e" stroke-width="4"/>
-<path d="M360.63,167v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M504.38,167v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M360.63,167v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="204.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">95 A1 solo</text>
 <rect x="145" y="194" width="545.01" height="12" fill="#0969da"/>
 <text x="699.0" y="204.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">41.92</text>
 <path d="M592.10,191v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M517.58,191v18" stroke="#59636e" stroke-width="4"/>
-<path d="M368.55,191v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M517.58,191v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M368.55,191v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="228.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">95 A1 repeat</text>
 <rect x="145" y="218" width="543.16" height="12" fill="#0969da"/>
 <text x="697.2" y="228.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">41.78</text>
 <path d="M590.62,215v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M516.35,215v18" stroke="#59636e" stroke-width="4"/>
-<path d="M367.81,215v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M516.35,215v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M367.81,215v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="252.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">97 A1 solo</text>
 <rect x="145" y="242" width="531.08" height="12" fill="#0969da"/>
 <text x="685.1" y="252.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">40.85</text>
 <path d="M573.98,239v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M502.49,239v18" stroke="#59636e" stroke-width="4"/>
-<path d="M359.49,239v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M502.49,239v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M359.49,239v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="276.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">97 A1 repeat</text>
 <rect x="145" y="266" width="536.32" height="12" fill="#0969da"/>
 <text x="690.3" y="276.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">41.26</text>
 <path d="M582.46,263v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M509.55,263v18" stroke="#59636e" stroke-width="4"/>
-<path d="M363.73,263v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M509.55,263v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M363.73,263v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="300.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">98 A1 base</text>
 <rect x="145" y="290" width="553.23" height="12" fill="#0969da"/>
 <text x="707.2" y="300.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">42.56</text>
 <path d="M587.91,287v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M514.09,287v18" stroke="#59636e" stroke-width="4"/>
-<path d="M366.45,287v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M514.09,287v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M366.45,287v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="324.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">98 A1 solo</text>
 <rect x="145" y="314" width="530.72" height="12" fill="#0969da"/>
 <text x="684.7" y="324.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">40.82</text>
 <path d="M590.55,311v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M516.29,311v18" stroke="#59636e" stroke-width="4"/>
-<path d="M367.77,311v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M516.29,311v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M367.77,311v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="348.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">98 A1 again</text>
 <rect x="145" y="338" width="529.94" height="12" fill="#0969da"/>
 <text x="683.9" y="348.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">40.76</text>
 <path d="M583.15,335v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M510.12,335v18" stroke="#59636e" stroke-width="4"/>
-<path d="M364.07,335v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M510.12,335v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M364.07,335v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="372.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">100 A1 solo</text>
 <rect x="145" y="362" width="541.78" height="12" fill="#0969da"/>
 <text x="695.8" y="372.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">41.68</text>
 <path d="M593.50,359v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M518.75,359v18" stroke="#59636e" stroke-width="4"/>
-<path d="M369.25,359v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M518.75,359v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M369.25,359v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="396.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">100 A1 base</text>
 <rect x="145" y="386" width="534.01" height="12" fill="#0969da"/>
 <text x="688.0" y="396.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">41.08</text>
 <path d="M596.14,383v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M520.95,383v18" stroke="#59636e" stroke-width="4"/>
-<path d="M370.57,383v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M520.95,383v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M370.57,383v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="420.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">105 A1 solo</text>
 <rect x="145" y="410" width="557.73" height="12" fill="#0969da"/>
 <text x="711.7" y="420.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">42.90</text>
 <path d="M593.83,407v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M519.02,407v18" stroke="#59636e" stroke-width="4"/>
-<path d="M369.41,407v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M519.02,407v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M369.41,407v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="444.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">105 A1 repeat</text>
 <rect x="145" y="434" width="556.57" height="12" fill="#0969da"/>
 <text x="710.6" y="444.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">42.81</text>
 <path d="M594.03,431v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M519.19,431v18" stroke="#59636e" stroke-width="4"/>
-<path d="M369.51,431v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M519.19,431v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M369.51,431v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="468.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">108 A1 solo</text>
 <rect x="145" y="458" width="555.61" height="12" fill="#0969da"/>
 <text x="709.6" y="468.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">42.74</text>
 <path d="M594.12,455v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M519.27,455v18" stroke="#59636e" stroke-width="4"/>
-<path d="M369.56,455v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M519.27,455v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M369.56,455v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="492.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">109 A1 solo</text>
 <rect x="145" y="482" width="558.24" height="12" fill="#0969da"/>
 <text x="712.2" y="492.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">42.94</text>
 <path d="M597.65,479v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M522.21,479v18" stroke="#59636e" stroke-width="4"/>
-<path d="M371.33,479v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M522.21,479v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M371.33,479v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="516.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">110 A1 solo</text>
 <rect x="145" y="506" width="555.44" height="12" fill="#0969da"/>
 <text x="709.4" y="516.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">42.73</text>
 <path d="M594.12,503v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M519.27,503v18" stroke="#59636e" stroke-width="4"/>
-<path d="M369.56,503v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M519.27,503v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M369.56,503v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="540.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">112 A1 solo</text>
 <rect x="145" y="530" width="545.09" height="12" fill="#0969da"/>
 <text x="699.1" y="540.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">41.93</text>
 <path d="M589.59,527v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M515.49,527v18" stroke="#59636e" stroke-width="4"/>
-<path d="M367.30,527v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M515.49,527v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M367.30,527v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="564.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">113 A1 solo</text>
 <rect x="145" y="554" width="545.15" height="12" fill="#0969da"/>
 <text x="699.2" y="564.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">41.93</text>
 <path d="M590.25,551v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M516.05,551v18" stroke="#59636e" stroke-width="4"/>
-<path d="M367.63,551v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M516.05,551v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M367.63,551v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="588.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">115 A1 solo</text>
 <rect x="145" y="578" width="543.39" height="12" fill="#0969da"/>
 <text x="697.4" y="588.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">41.80</text>
 <path d="M598.57,575v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M522.98,575v18" stroke="#59636e" stroke-width="4"/>
-<path d="M371.79,575v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M522.98,575v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M371.79,575v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="612.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">116 A1 solo</text>
 <rect x="145" y="602" width="547.57" height="12" fill="#0969da"/>
 <text x="701.6" y="612.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">42.12</text>
 <path d="M594.24,599v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M519.37,599v18" stroke="#59636e" stroke-width="4"/>
-<path d="M369.62,599v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M519.37,599v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M369.62,599v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="636.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">117 A1 solo</text>
 <rect x="145" y="626" width="542.16" height="12" fill="#0969da"/>
 <text x="696.2" y="636.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">41.70</text>
 <path d="M594.95,623v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M519.96,623v18" stroke="#59636e" stroke-width="4"/>
-<path d="M369.98,623v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M519.96,623v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M369.98,623v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="660.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">118 A1 solo</text>
 <rect x="145" y="650" width="542.39" height="12" fill="#0969da"/>
 <text x="696.4" y="660.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">41.72</text>
 <path d="M605.50,647v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M528.75,647v18" stroke="#59636e" stroke-width="4"/>
-<path d="M375.25,647v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M528.75,647v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M375.25,647v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="684.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">123 A1 solo</text>
 <rect x="145" y="674" width="501.17" height="12" fill="#0969da"/>
 <text x="655.2" y="684.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">38.55</text>
 <path d="M587.81,671v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M514.01,671v18" stroke="#59636e" stroke-width="4"/>
-<path d="M366.41,671v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M514.01,671v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M366.41,671v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="708.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">123 A1 repeat</text>
 <rect x="145" y="698" width="499.93" height="12" fill="#0969da"/>
 <text x="653.9" y="708.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">38.46</text>
 <path d="M591.52,695v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M517.10,695v18" stroke="#59636e" stroke-width="4"/>
-<path d="M368.26,695v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M517.10,695v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M368.26,695v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="732.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">130 A1 solo</text>
 <rect x="145" y="722" width="488.44" height="12" fill="#0969da"/>
 <text x="642.4" y="732.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">37.57</text>
 <path d="M591.69,719v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M517.24,719v18" stroke="#59636e" stroke-width="4"/>
-<path d="M368.34,719v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M517.24,719v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M368.34,719v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="756.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">131 A1 solo</text>
 <rect x="145" y="746" width="488.74" height="12" fill="#0969da"/>
 <text x="642.7" y="756.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">37.60</text>
 <path d="M587.02,743v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M513.35,743v18" stroke="#59636e" stroke-width="4"/>
-<path d="M366.01,743v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M513.35,743v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M366.01,743v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="780.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">90 B1 solo</text>
 <rect x="145" y="770" width="522.02" height="12" fill="#0969da"/>
 <text x="676.0" y="780.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">40.16</text>
 <path d="M582.03,767v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M509.19,767v18" stroke="#59636e" stroke-width="4"/>
-<path d="M363.52,767v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M509.19,767v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M363.52,767v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="804.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">92 B1 solo</text>
 <rect x="145" y="794" width="544.18" height="12" fill="#0969da"/>
 <text x="698.2" y="804.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">41.86</text>
 <path d="M588.81,791v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M514.84,791v18" stroke="#59636e" stroke-width="4"/>
-<path d="M366.90,791v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M514.84,791v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M366.90,791v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="828.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">94 B1 solo</text>
 <rect x="145" y="818" width="503.68" height="12" fill="#0969da"/>
 <text x="657.7" y="828.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">38.74</text>
 <path d="M595.51,815v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M520.42,815v18" stroke="#59636e" stroke-width="4"/>
-<path d="M370.25,815v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M520.42,815v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M370.25,815v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="852.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">95 B1 repeat</text>
 <rect x="145" y="842" width="524.42" height="12" fill="#0969da"/>
 <text x="678.4" y="852.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">40.34</text>
 <path d="M598.20,839v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M522.66,839v18" stroke="#59636e" stroke-width="4"/>
-<path d="M371.60,839v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M522.66,839v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M371.60,839v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="876.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">103 B1 solo</text>
 <rect x="145" y="866" width="496.79" height="12" fill="#0969da"/>
 <text x="650.8" y="876.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">38.21</text>
 <path d="M564.67,863v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M494.72,863v18" stroke="#59636e" stroke-width="4"/>
-<path d="M354.83,863v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M494.72,863v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M354.83,863v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="900.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">105 B1 solo</text>
 <rect x="145" y="890" width="524.59" height="12" fill="#0969da"/>
 <text x="678.6" y="900.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">40.35</text>
 <path d="M595.53,887v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M520.45,887v18" stroke="#59636e" stroke-width="4"/>
-<path d="M370.27,887v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M520.45,887v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M370.27,887v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="924.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">123 B1 solo</text>
 <rect x="145" y="914" width="491.32" height="12" fill="#0969da"/>
 <text x="645.3" y="924.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">37.79</text>
 <path d="M586.68,911v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M513.06,911v18" stroke="#59636e" stroke-width="4"/>
-<path d="M365.84,911v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M513.06,911v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M365.84,911v18" stroke="#59636e" stroke-width="4"/>
 <text x="20.0" y="948.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">131 B1 solo</text>
 <rect x="145" y="938" width="468.09" height="12" fill="#0969da"/>
 <text x="622.1" y="948.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">36.01</text>
 <path d="M592.91,935v18" stroke="#f0883e" stroke-width="4"/>
-<path d="M518.26,935v18" stroke="#59636e" stroke-width="4"/>
-<path d="M368.96,935v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M518.26,935v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M368.96,935v18" stroke="#59636e" stroke-width="4"/>
+<text x="20.0" y="972.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">131 B1 repeat</text>
+<rect x="145" y="962" width="448.18" height="12" fill="#0969da"/>
+<text x="602.2" y="972.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">34.48</text>
+<path d="M607.76,959v18" stroke="#f0883e" stroke-width="4"/>
+<path d="M530.63,959v18" stroke="#1a7f37" stroke-width="4"/>
+<path d="M376.38,959v18" stroke="#59636e" stroke-width="4"/>
 </svg>

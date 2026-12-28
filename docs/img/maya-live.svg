@@ -86,14 +86,14 @@
 <text x="664.0" y="508.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">17</text>
 <text x="836.0" y="508.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">9m 28s</text>
 <text x="22.0" y="555.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Coding</text>
-<text x="838.0" y="555.0" font-size="16" fill="#1f2328" text-anchor="end" font-weight="600">4 of 8 passed at ≥20 tok/s</text>
+<text x="838.0" y="555.0" font-size="16" fill="#1f2328" text-anchor="end" font-weight="600">4 of 9 passed at ≥20 tok/s</text>
 <text x="22.0" y="577.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Bug fix, rename, CSV export, tests and a summary</text>
-<rect x="22.00" y="590" width="406.00" height="26" fill="#1a7f37"/>
-<text x="225.0" y="608.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">4</text>
-<rect x="430.00" y="590" width="202.00" height="26" fill="#b45339"/>
-<text x="531.0" y="608.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">2</text>
-<rect x="634.00" y="590" width="202.00" height="26" fill="#9aa4af"/>
-<text x="735.0" y="608.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
+<rect x="22.00" y="590" width="360.67" height="26" fill="#1a7f37"/>
+<text x="202.3" y="608.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">4</text>
+<rect x="384.67" y="590" width="270.00" height="26" fill="#b45339"/>
+<text x="519.7" y="608.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="600">3</text>
+<rect x="656.67" y="590" width="179.33" height="26" fill="#9aa4af"/>
+<text x="746.3" y="608.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
 <text x="22.0" y="642.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">Verified passes</text>
 <text x="320.0" y="642.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Decode tok/s</text>
 <text x="492.0" y="642.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Requests ≥20</text>

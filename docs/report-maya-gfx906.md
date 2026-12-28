@@ -6,7 +6,7 @@ lang: en
 
 # Summary
 
-**28 Dec · One user with live tools.** Best verified decode was **22.61 tok/s for A1** and **23.92 for B1**. Only 11 of 28 A1 and 4 of 8 B1 sessions passed live checks at ≥20 tok/s in the later series. Two more B1 results needed offline review. Sustained 50 tok/s remains open.
+**28 Dec · One user with live tools.** Best verified decode was **22.61 tok/s for A1** and **23.92 for B1**. Only 11 of 28 A1 and 4 of 9 B1 sessions passed live checks at ≥20 tok/s in the later series. Two more B1 results needed offline review. The next sustained target is 30 tok/s per task, with 50 as a longer-term goal.
 
 [Progress chart](img/milestones-deepseek-decode.svg) · [Settings and outcomes](#which-configurations-passed) · [Date errors](#why-did-the-year-change) · [TTFT and task time](#session-log) · [Time per verified row](#time-per-verified-row)
 
@@ -500,6 +500,10 @@ Median TTFT was 6.27 s. Task time was 702.4 s after 139 s startup, compared with
 
 The new run used 22 tool calls versus 25 and generated 2,313 fewer measured tokens. Its shorter task and lower GPU energy therefore reflect a different path as well as a faster decode. Startup was 139 s, excluded from both task time and energy. [Samples](data/maya-power-131-b1-solo.csv) · [Request windows](data/maya-power-131-b1-solo-requests.csv)
 
+**131 B1 repeat · Exact rename failed.** The engine reached 25.814 tok/s over 17,059 measured tokens. The run passed 15 tests, but the task required preserving every character outside three substitutions. Comparing the expected and returned files found one missing final newline. The run stays outside verified records. One request hit its length limit during turn two. Draft acceptance rose to 86.0% and effective cost fell to 34.48 ms per row. The changed output and acceptance rate limit the comparison.
+
+Median TTFT was 1.80 s. Task time reached 945.3 s after 139 s startup and GPU energy including gaps was 40.16 Wh. All 40 layer markers and first landings passed. [Samples](data/maya-power-131-b1-repeat.csv) · [Request windows](data/maya-power-131-b1-repeat-requests.csv)
+
 #### How much more reuse could fit?
 
 [Next-use simulation](../tools/maya_cache_oracle.py) on the same 14,897 rows · [Aggregate counts](data/maya-cache-oracle.csv). These are offline estimates. Future requests are unavailable during live inference.
@@ -540,7 +544,7 @@ The higher cut kept more drafts but slowed generation. The 0.40 cut improved pla
 | A1 · General agent | Extract deadlines, fix a revenue script, update settings and write a Spanish report | 4 |
 | B1 · Coding | Fix a bug, rename code, add a CSV exporter, run tests and summarize changes | 5 |
 
-**2026-12-28.** Only **11 of 28** timed general agent sessions and **4 of 8** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The 50 tok/s target remains open.
+**2026-12-28.** Only **11 of 28** timed general agent sessions and **4 of 9** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The next target is 30 tok/s per task. The stretch goal is 50.
 
 ![Task completion and verified session speeds](img/maya-live.svg)
 
@@ -575,7 +579,7 @@ All configurations use one reader. The table groups equivalent settings. The cou
 | Coding | FP32 output and answer reserve, suffix extension | 1 | 0 | 0 | 103 solo (offline review) |
 | Coding | FP32 output and answer reserve, fixed planner | 1 | 1 | 1 | 105 solo |
 | Coding | Fixed planner with recent frequency cache | 1 | 1 | 1 | 123 solo |
-| Coding | Frequency cache with fixed-point predictive ranking | 1 | 1 | 1 | 131 solo |
+| Coding | Frequency cache with fixed-point predictive ranking | 2 | 1 | 1 | 131 solo, 131 repeat |
 
 **Reading the failures.** In 12 agent sessions the deadlines were in January 2026 despite a December 2026 meeting. In 7 sessions at least one turn exhausted its step allowance. Both happened in 3 sessions. The labels “solo”, “repeat”, “base” and “again” identify attempts within an experiment. They do not refer to user concurrency. All runs used one user.
 
@@ -894,7 +898,7 @@ The chart omits A1 105 repeat turn 1 because coverage is incomplete. For turns 2
 
 ### Session log
 
-The [request counters](data/maya-resume.csv) cover 700 requests in 36 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
+The [request counters](data/maya-resume.csv) cover 724 requests in 37 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
 
 | Run / task / attempt | Task checks | Measured tokens | Decode tok/s | Median | ≥20 | TTFT median s | Wall s | Calls | Limit hits |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -934,6 +938,7 @@ The [request counters](data/maya-resume.csv) cover 700 requests in 36 sessions. 
 | 130 A1 solo | Wrong year, config review | 12040 | 22.863 | 23.51 | 17/17 | 5.74 | 779.3 | 16 | 0 |
 | 131 A1 solo | All four turns correct | 10283 | 22.610 | 23.15 | 17/17 | 6.27 | 702.4 | 20 | 0 |
 | 131 B1 solo | 16 tests, all five turns | 12191 | 23.923 | 24.55 | 17/18 | 3.82 | 794.2 | 22 | 0 |
+| 131 B1 repeat | 15 tests, inexact rename | 17059 | 25.814 | 23.07 | 21/23 | 1.80 | 945.3 | 27 | 1 |
 
 **Workloads.** The four-turn A1 agent uses synthetic notes, order data, an API documentation fixture and a history rebuild. B1 has five coding turns including a bug fix, a rename, a CSV exporter and tests. Both use sandbox tools, medium reasoning, one user, a fresh process, an excluded warmup and up to 4,096 tokens per request. Wall time includes input processing, tools and harness overhead. Cold starts of about 138 s are separate. TTFT and tool counts include short requests too. The two 95 agent sessions delivered 13.17 output tokens per wall second combined. Coding runs 94 and 95 delivered 14.55 combined. Later inputs depend on tool choices, so session differences alone cannot establish a kernel speedup.
 
@@ -979,7 +984,7 @@ The frozen harness allows six model requests per A1 turn and ten per B1 turn. A 
 
 ![Effective milliseconds per verified row and target budgets](img/maya-budget.svg)
 
-**Target: 50 sustained decode tok/s in each task.** At the acceptance ratios of the 131 solo sessions, the agent needs 17.00 ms per verified row and coding needs 17.23 ms. This requires cutting effective row time by 54.8% and 52.2% respectively. Even the measured CPU lane alone exceeds both budgets. Reaching the target needs faster computation, fewer verified rows per token or a different division of work. The 25 and 30 tok/s columns track intermediate milestones.
+**Next target of 30 sustained tok/s per task.** With the verified 131 solo ratios, the agent needs 28.33 ms per row (24.6% less) and coding needs 28.71 ms (20.3% less). For the longer-term 50 tok/s goal, the budgets fall to 17.00 and 17.23 ms. This requires cutting effective row time by 54.8% and 52.2% respectively. Even the measured CPU lane alone exceeds both budgets. Reaching the target needs faster computation, fewer verified rows per token or a different division of work. The 25 tok/s column tracks the nearest milestone.
 
 Run `python3 tools/maya_row_budget.py` to join the [engine counters](data/maya-decode.csv) with the request table. The same 32-token cutoff applies to complete requests. Rows/token divides verified rows by generated tokens. Kept divides accepted drafts by offered drafts. CPU lane and head wait are engine averages weighted by verified rows. They overlap and cannot be added. Effective ms divides the session's decode time under the above convention by verified rows, including the first-token adjustment and continuation cost. The final three columns give required milliseconds per row at unchanged rows/token, calculated as 1,000 divided by target tok/s and by rows/token. They are projections. The table includes quality failures.
 
@@ -1021,6 +1026,7 @@ Run `python3 tools/maya_row_budget.py` to join the [engine counters](data/maya-d
 | 130 A1 solo | 14016 | 1.164 | 80.3% | 20.87 | 32.97 | 37.57 | 34.36 | 28.63 | 17.18 |
 | 131 A1 solo | 12097 | 1.176 | 79.0% | 19.83 | 33.47 | 37.60 | 34.00 | 28.33 | 17.00 |
 | 131 B1 solo | 14153 | 1.161 | 81.5% | 19.10 | 32.31 | 36.01 | 34.45 | 28.71 | 17.23 |
+| 131 B1 repeat | 19169 | 1.124 | 86.0% | 18.47 | 31.47 | 34.48 | 35.60 | 29.66 | 17.80 |
 
 # Live coding: one successful retry, below 20 tok/s
 

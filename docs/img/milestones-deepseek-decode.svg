@@ -41,7 +41,7 @@
 <text x="22.0" y="346.0" font-size="15" fill="#0969da" text-anchor="start" font-weight="600">Maya  /  Maya-XS + DSpark</text>
 <text x="280.0" y="346.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Live tools · Best session passing live checks · 28 Dec</text>
 <text x="712.0" y="382.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Passes ≥20 / timed</text>
-<path d="M686.0 397V509" stroke="#1a7f37" stroke-width="3"/>
+<path d="M470.0 397V509" stroke="#1a7f37" stroke-width="3"/>
 <text x="146.0" y="382.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>
 <path d="M146.0 397V509" stroke="#d8dee4" stroke-dasharray="4 3"/>
 <text x="200.0" y="382.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">5</text>
@@ -55,7 +55,7 @@
 <text x="416.0" y="382.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">25</text>
 <path d="M416.0 397V509" stroke="#d8dee4" stroke-dasharray="4 3"/>
 <text x="470.0" y="382.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">30</text>
-<path d="M470.0 397V509" stroke="#d8dee4" stroke-dasharray="4 3"/>
+<path d="M470.0 397V509" stroke="#1a7f37" stroke-dasharray="4 3"/>
 <text x="524.0" y="382.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">35</text>
 <path d="M524.0 397V509" stroke="#d8dee4" stroke-dasharray="4 3"/>
 <text x="578.0" y="382.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">40</text>
@@ -63,7 +63,7 @@
 <text x="632.0" y="382.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">45</text>
 <path d="M632.0 397V509" stroke="#d8dee4" stroke-dasharray="4 3"/>
 <text x="686.0" y="382.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">50</text>
-<path d="M686.0 397V509" stroke="#1a7f37" stroke-dasharray="4 3"/>
+<path d="M686.0 397V509" stroke="#d8dee4" stroke-dasharray="4 3"/>
 <text x="22.0" y="430.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">A1  Agent</text>
 <rect x="146" y="418" width="244.19" height="14" rx="3" fill="#0969da"/>
 <text x="400.2" y="430.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">22.61</text>
@@ -72,9 +72,10 @@
 <text x="22.0" y="486.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">B1  Coding</text>
 <rect x="146" y="474" width="258.36" height="14" rx="3" fill="#0969da"/>
 <text x="414.4" y="486.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">23.92</text>
-<text x="775.0" y="486.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">4 / 8</text>
+<text x="775.0" y="486.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">4 / 9</text>
 <text x="146.0" y="504.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">25 Dec reference  19.88 tok/s</text>
-<text x="675.0" y="456.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="600">Target 50 tok/s</text>
+<text x="479.0" y="456.0" font-size="13" fill="#1a7f37" text-anchor="start" font-weight="600">Target 30</text>
+<text x="681.0" y="456.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Stretch 50</text>
 <text x="22.0" y="538.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">The 25 Dec references use client timing. Tool paths and settings vary. Offline reviews are excluded from passes.</text>
 <text x="22.0" y="561.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Requests ≥20 tok/s in each best session (≥32 tokens)    A1 131 solo   17/17   ·   B1 131 solo   17/18</text>
 </svg>

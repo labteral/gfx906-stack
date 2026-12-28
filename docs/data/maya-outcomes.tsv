@@ -35,3 +35,4 @@
 130	A1	solo	fail	Wrong year, config review
 131	A1	solo	pass	All four turns correct
 131	B1	solo	pass	16 tests, all five turns
+131	B1	repeat	fail	15 tests, inexact rename

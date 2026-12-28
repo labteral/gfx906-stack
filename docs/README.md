@@ -4,7 +4,7 @@ Read in this order for the full story; each report states its method, repetition
 
 ## Start here
 
-- [DeepSeek 1214 progress through 28 Dec](img/milestones-deepseek-decode.svg) · [Results and sources](decode-table.md#later-deepseek-measurements) · [Live sessions including failures](report-maya-gfx906.md#session-log) · [Per-turn rates](report-maya-gfx906.md#decode-by-turn) · [Date replay](report-maya-gfx906.md#frozen-date-replay). The target is 50 tok/s on each task with quality checks.
+- [DeepSeek 1214 progress through 28 Dec](img/milestones-deepseek-decode.svg) · [Results and sources](decode-table.md#later-deepseek-measurements) · [Live sessions including failures](report-maya-gfx906.md#session-log) · [Per-turn rates](report-maya-gfx906.md#decode-by-turn) · [Date replay](report-maya-gfx906.md#frozen-date-replay). The next target is 30 tok/s on each task with quality checks. The stretch goal is 50.
 
 - [Decode and prompt speed with and without this work](decode-table.md): one session, three arms (community image, patch series, patch series + overdrive), four models.
 
@@ -35,7 +35,7 @@ Read in this order for the full story; each report states its method, repetition
 - [Phase 11](report-phase11-gfx906.md): Qwen4 prompts at 16K 1848 -> 2604 tok/s on IQ2_S and 1719 -> 2522 on UD-IQ4_XS (patches 0052-0061).
 - [Phase 10](report-phase10-gfx906.md): 64-token verify windows; file edits on Qwen4 IQ2_S at twice the speed (patches 0046-0050).
 - [Phase 9](report-phase9-gfx906.md): prompt scheduling, copies and GDN (patches 0038-0045); Flash-Next prompts pass a single RTX 3060 at 4K and 32K.
-- [Project Maya on a Radeon VII](report-maya-gfx906.md) · DeepSeek V4.1 Flash 1214 with DSpark. [Live tools](report-maya-gfx906.md#live-tools-and-resumed-generation) cleared 20 tok/s with live validation in 11 of 28 general agent sessions and 4 of 8 coding sessions.
+- [Project Maya on a Radeon VII](report-maya-gfx906.md) · DeepSeek V4.1 Flash 1214 with DSpark. [Live tools](report-maya-gfx906.md#live-tools-and-resumed-generation) cleared 20 tok/s with live validation in 11 of 28 general agent sessions and 4 of 9 coding sessions.
 - [DeepSeek decode on the CPU](report-dsv41-cpu-lane.md): AVX2 kernels for 1-bit experts and lossless recoded copies, 12.3 tok/s initially, 17.2 with ROCm flags and 17.46 with patch 0008 in a separate batch.
 - [Decode kernels](report-decode-kernels.md): multi-column IQ4_XS GEMV; nine grouped-expert kernel designs that did not win; memory-layout microbenchmark.
 

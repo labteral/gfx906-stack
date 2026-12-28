@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 2070" width="860" height="2070" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 2210" width="860" height="2210" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title>Radeon VII GPU energy by turn · DeepSeek V4.1 Flash 1214</title>
-<rect x="0.5" y="0.5" width="859" height="2069" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<rect x="0.5" y="0.5" width="859" height="2209" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Radeon VII GPU energy by turn · DeepSeek V4.1 Flash 1214</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Tokens and mean power exclude the first token of each request. Wh includes the wait for it. Tool gaps excluded.</text>
 <text x="20.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Covered turns</text>
@@ -398,34 +398,64 @@
 <text x="534.0" y="1902.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">2,524</text>
 <text x="630.0" y="1902.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">147.9</text>
 <text x="730.0" y="1902.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">7.489</text>
-<text x="20.0" y="1930.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 solo  ·  Turn 1</text>
-<rect x="222" y="1919" width="205.2" height="12" rx="2" fill="#1a7f37"/>
-<text x="460.0" y="1930.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">7.045</text>
-<text x="534.0" y="1930.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1,967</text>
-<text x="630.0" y="1930.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">148.6</text>
-<text x="730.0" y="1930.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">11.370</text>
-<text x="20.0" y="1958.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 solo  ·  Turn 2</text>
-<rect x="222" y="1947" width="144.4" height="12" rx="2" fill="#1a7f37"/>
-<text x="460.0" y="1958.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">4.957</text>
-<text x="534.0" y="1958.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">2,944</text>
-<text x="630.0" y="1958.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">143.8</text>
-<text x="730.0" y="1958.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">4.462</text>
-<text x="20.0" y="1986.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 solo  ·  Turn 3</text>
-<rect x="222" y="1975" width="165.1" height="12" rx="2" fill="#1a7f37"/>
-<text x="460.0" y="1986.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">5.669</text>
-<text x="534.0" y="1986.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">403</text>
-<text x="630.0" y="1986.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">152.0</text>
-<text x="730.0" y="1986.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1.111</text>
-<text x="20.0" y="2014.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 solo  ·  Turn 4</text>
-<rect x="222" y="2003" width="194.1" height="12" rx="2" fill="#1a7f37"/>
-<text x="460.0" y="2014.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">6.663</text>
-<text x="534.0" y="2014.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">6,560</text>
-<text x="630.0" y="2014.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">153.2</text>
-<text x="730.0" y="2014.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">15.040</text>
-<text x="20.0" y="2042.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 solo  ·  Turn 5</text>
-<rect x="222" y="2031" width="211.8" height="12" rx="2" fill="#1a7f37"/>
-<text x="460.0" y="2042.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">7.272</text>
-<text x="534.0" y="2042.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">328</text>
-<text x="630.0" y="2042.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">156.5</text>
-<text x="730.0" y="2042.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">0.765</text>
+<text x="20.0" y="1930.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 repeat  ·  Turn 1 (failed run)</text>
+<rect x="222" y="1919" width="198.1" height="12" rx="2" fill="#cf222e"/>
+<text x="460.0" y="1930.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">6.802</text>
+<text x="534.0" y="1930.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1,299</text>
+<text x="630.0" y="1930.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">153.5</text>
+<text x="730.0" y="1930.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">10.230</text>
+<text x="20.0" y="1958.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 repeat  ·  Turn 2 (failed run)</text>
+<rect x="222" y="1947" width="138.7" height="12" rx="2" fill="#cf222e"/>
+<text x="460.0" y="1958.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">4.761</text>
+<text x="534.0" y="1958.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">7,174</text>
+<text x="630.0" y="1958.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">144.8</text>
+<text x="730.0" y="1958.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">9.755</text>
+<text x="20.0" y="1986.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 repeat  ·  Turn 3 (failed run)</text>
+<rect x="222" y="1975" width="147.3" height="12" rx="2" fill="#cf222e"/>
+<text x="460.0" y="1986.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">5.057</text>
+<text x="534.0" y="1986.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">373</text>
+<text x="630.0" y="1986.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">155.7</text>
+<text x="730.0" y="1986.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1.007</text>
+<text x="20.0" y="2014.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 repeat  ·  Turn 4 (failed run)</text>
+<rect x="222" y="2003" width="190.5" height="12" rx="2" fill="#cf222e"/>
+<text x="460.0" y="2014.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">6.542</text>
+<text x="534.0" y="2014.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">7,908</text>
+<text x="630.0" y="2014.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">155.1</text>
+<text x="730.0" y="2014.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">18.394</text>
+<text x="20.0" y="2042.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 repeat  ·  Turn 5 (failed run)</text>
+<rect x="222" y="2031" width="214.4" height="12" rx="2" fill="#cf222e"/>
+<text x="460.0" y="2042.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">7.362</text>
+<text x="534.0" y="2042.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">311</text>
+<text x="630.0" y="2042.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">154.0</text>
+<text x="730.0" y="2042.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">0.675</text>
+<text x="20.0" y="2070.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 solo  ·  Turn 1</text>
+<rect x="222" y="2059" width="205.2" height="12" rx="2" fill="#1a7f37"/>
+<text x="460.0" y="2070.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">7.045</text>
+<text x="534.0" y="2070.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1,967</text>
+<text x="630.0" y="2070.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">148.6</text>
+<text x="730.0" y="2070.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">11.370</text>
+<text x="20.0" y="2098.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 solo  ·  Turn 2</text>
+<rect x="222" y="2087" width="144.4" height="12" rx="2" fill="#1a7f37"/>
+<text x="460.0" y="2098.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">4.957</text>
+<text x="534.0" y="2098.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">2,944</text>
+<text x="630.0" y="2098.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">143.8</text>
+<text x="730.0" y="2098.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">4.462</text>
+<text x="20.0" y="2126.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 solo  ·  Turn 3</text>
+<rect x="222" y="2115" width="165.1" height="12" rx="2" fill="#1a7f37"/>
+<text x="460.0" y="2126.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">5.669</text>
+<text x="534.0" y="2126.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">403</text>
+<text x="630.0" y="2126.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">152.0</text>
+<text x="730.0" y="2126.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1.111</text>
+<text x="20.0" y="2154.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 solo  ·  Turn 4</text>
+<rect x="222" y="2143" width="194.1" height="12" rx="2" fill="#1a7f37"/>
+<text x="460.0" y="2154.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">6.663</text>
+<text x="534.0" y="2154.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">6,560</text>
+<text x="630.0" y="2154.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">153.2</text>
+<text x="730.0" y="2154.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">15.040</text>
+<text x="20.0" y="2182.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 131 solo  ·  Turn 5</text>
+<rect x="222" y="2171" width="211.8" height="12" rx="2" fill="#1a7f37"/>
+<text x="460.0" y="2182.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">7.272</text>
+<text x="534.0" y="2182.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">328</text>
+<text x="630.0" y="2182.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">156.5</text>
+<text x="730.0" y="2182.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">0.765</text>
 </svg>
