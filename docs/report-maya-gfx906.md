@@ -464,6 +464,27 @@ For each adjacent layer pair fit a ridge regression on expert multiplicities ove
 
 Training directly on the planner's pulls matched 19,439 of 69,147 guesses. An exact previous-layer lookup issued only 67 guesses. The threshold sweep is exploratory and shares one evaluation suffix. A score of at least 3 matched 70.3% of issued guesses to planned pulls but covered only 0.46% of all 159,708 pulls. CPU-assigned experts count as needed, yet copying them adds PCIe traffic under unchanged routing. No predictor ran on the GPU. The replay excludes inference cost, cache pollution from new copies and overlap time. Keep automatic speculative transfers off.
 
+#### Predicting which transferred experts to keep
+
+![Transfer volume for five retention policies](img/maya-retention.svg)
+
+[Simulator](../tools/maya_retention.py) · [Per-layer totals for 14 policies](data/maya-retention.csv) · [Opt-in lab patch](../tools/maya-rank131.patch)
+
+Use the same split and cold start as the layer budget replay. Each layer retains its original capacity. Score only eligible victims, protecting current hits. The order variants also rank current misses of equal multiplicity before the planner transfers its chosen count. No prefetch is issued. Different evictions can affect future miss counts. The held-out suffix was also used for other exploratory comparisons, so it is not an independent confirmation.
+
+Train ridge regression with penalty 128 and a free intercept on binary presence in one layer. The target counts visits in the next four windows of the target layer. The last training feature window is index 1,810 and its targets end at 1,814, before evaluation starts at 1,815. The full blend averages predictions from the current and preceding layers, using the current layer alone for layer zero. Add the previous 32-window count divided by eight. The compact model uses just the current layer and rounds the intercept and coefficients in units of 1/4096.
+
+| Policy | Host MB/row | PCIe MB/row |
+|---|---:|---:|
+| 32-window frequency | 691.499 | 206.870 |
+| Blend for eviction only | 678.310 | 202.832 |
+| Blend for eviction and transfer ties | 672.207 | 200.999 |
+| Fixed point for eviction and transfer ties | 672.717 | 201.265 |
+
+The compact model reduced simulated PCIe traffic by 2.71%. It uses 11,827,200 bytes of host coefficients. At runtime the CPU adds one row per distinct expert in the current window to the intercept. The score includes 512 times recent frequency. Changing transfer order can change floating-point results, so live task checks remain necessary.
+
+**Reproduction.** Run `python3 tools/maya_retention.py` to validate the public aggregates against all 40 reference layers. With NumPy, supply the private trace and a new private output path as arguments to regenerate the CSV on stdout and the little-endian signed 16-bit table on disk. Tables are model-specific and can encode routing history. They are excluded from publication. Apply trial 131 after 105 and 123, without 128. Set `DS4_TEST_RANK131` to the table path and verify the ready marker and 40 layer markers. Unset the variable to restore 123. A missing or malformed-length table cannot count as a predictor trial.
+
 #### How much more reuse could fit?
 
 [Next-use simulation](../tools/maya_cache_oracle.py) on the same 14,897 rows · [Aggregate counts](data/maya-cache-oracle.csv). These are offline estimates. Future requests are unavailable during live inference.

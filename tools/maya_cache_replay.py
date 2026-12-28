@@ -135,7 +135,7 @@ def read_trace(data):
     return headers, windows, rows
 
 
-def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, probe=None):
+def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, probe=None, retention=None, promote=None):
     static = initial[0]
     if capacity is None:
         capacity = len(initial) - 1
@@ -164,7 +164,11 @@ def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, pr
         stream += planned
         # The single-row split uses the first warm picks in router order.
         # Windows use decreasing multiplicity then increasing expert index.
-        if width == 1:
+        if promote is not None:
+            require(policy == 'lfu' and tie, 'promotion requires LFU placement')
+            # Keep current multiplicity first and preserve original tie order.
+            candidates.sort(key=lambda e: (-counts[e], -promote(step, e, past[e]), 0 if width == 1 else e))
+        elif width == 1:
             if tie:
                 candidates.sort(key=lambda e: -past[e])  # stable
         else:
@@ -174,7 +178,11 @@ def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, pr
             probe.score(candidates, planned)
         # Fix the victim list before admission. Hits and new landings are protected.
         victims = [e for e in cache if cache[e] < step]
-        if policy in ('lfu', 'filtered'):
+        if retention is not None:
+            # The ordering and number of planned transfers are already fixed.
+            require(policy == 'lfu', 'retention requires LFU placement')
+            victims.sort(key=lambda e: (retention(step, e, past[e], cache[e]), cache[e], e))
+        elif policy in ('lfu', 'filtered'):
             victims.sort(key=lambda e: (past[e], cache[e], e))
         else:
             victims.sort(key=lambda e: (cache[e], e))

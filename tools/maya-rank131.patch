@@ -1,0 +1,56 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -1312,7 +1312,9 @@
+     // One bit per window in which the expert was selected, last 32 only.
+     std::vector<uint32_t> seen123;
++    std::vector<int> scores131;
+     bool checked123 = false;
+     int hits123(int e) const {
+-        return e >= 0 && (size_t) e < seen123.size() ? __builtin_popcount(seen123[(size_t) e]) : 0;
++        const int freq = e >= 0 && (size_t) e < seen123.size() ? __builtin_popcount(seen123[(size_t) e]) : 0;
++        return e >= 0 && (size_t) e < scores131.size() ? 512 * freq + scores131[(size_t) e] : freq;
+     }
+     std::vector<unsigned> rc_stamp;             // the tick that last used it
+@@ -3035,4 +3037,5 @@
+     // optimum ~32), at most DS4_RECENT_FILLS (2) new ones a layer a tick
+     bool cache123 = false;
++    std::vector<int16_t> rank131;
+     int recent_n = 0;
+     // DS4_RECENT_FIT (MAYA_DS4_RECENT_FIT, ds4_place.hpp; unset or 0: off, the split below as before): 1 - a layer whose
+@@ -22430,4 +22433,21 @@
+                 LaneTake lt;
+                 if (lc >= 0) {
++                    // Score next-window reuse from this layer's current unique picks.
++                    // Bounded 32-bit sum. No speculative copies and no change to pull count.
++                    if (cache123 && !rank131.empty() && l.rc_n && li >= 0 && li < 40 && l.n_exp == 384) {
++                        if (l.scores131.empty()) std::fprintf(stderr, "ds4: rank131 layer %d\n", (int) li);
++                        const int16_t* weights = rank131.data() + (size_t) li * 385 * 384;
++                        l.scores131.assign(weights, weights + 384);
++                        bool used[384] = {};
++                        for (int t = 0; t < T; ++t) {
++                            for (int i = 0; i < l.k_exp; ++i) {
++                                const int e = r.ids[t][i];
++                                if (e < 0 || e >= 384 || used[e]) continue;
++                                used[e] = true;
++                                const int16_t* row = weights + 384 * (1 + e);
++                                for (int j = 0; j < 384; ++j) l.scores131[j] += row[j];
++                            }
++                        }
++                    }
+                     if (cache123 && l.rc_n && T == 1)
+                         std::stable_sort(picks.begin(), picks.end(), [&](const auto& a, const auto& b) {
+@@ -23720,4 +23740,14 @@
+                     cache123 = freq && freq[0] == '1' && !freq[1] && recent_fit == 1 && recent_n == 384 &&
+                                !store && ln_land;
++                    const char* file131 = std::getenv("DS4_TEST_RANK131");
++                    if (cache123 && file131 && *file131 && rank131.empty()) {
++                        std::vector<int16_t> table(40 * 385 * 384);
++                        FILE* f = std::fopen(file131, "rb");
++                        const bool ok = f && std::fread(table.data(), sizeof(int16_t), table.size(), f) == table.size()
++                                        && std::fgetc(f) == EOF && !std::ferror(f);
++                        if (f) std::fclose(f);
++                        if (ok) rank131.swap(table);
++                        std::fprintf(stderr, "ds4: rank131 table %s\n", ok ? "ready" : "rejected");
++                    }
+                     if (cache123) std::fprintf(stderr, "ds4: cache123 enabled\n");
+                     C.cost.c = iq2 ? 0.305 : 0.265;

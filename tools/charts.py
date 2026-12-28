@@ -472,7 +472,35 @@ def predicted_pulls():
                 "Offline · 1–6 rows · 69,147 layer windows · 159,708 planned pulls · No added transfers", out)
 
 
+def retention_chart():
+    from maya_retention import OUT, summary
+    with OUT.open() as f:
+        data = {method: p for method, h, p in summary(list(csv.DictReader(f)))}
+    cases = [("prior", "Training frequency only"), ("rolling_order", "32 + 256 windows"),
+             ("blend", "Learned eviction"), ("fixed_order", "Fixed point · trial 131"),
+             ("blend_order", "Two-layer model + ties")]
+    out = [text(20, 84, "Policy", 14, weight="600"),
+           text(434, 84, "Change in PCIe traffic", 14, anchor="middle", weight="600"),
+           text(810, 84, "MB/row", 14, anchor="end", weight="600")]
+    zero = 528
+    for j, (key, name) in enumerate(cases):
+        y = 113 + 32*j
+        value = data[key]
+        change = 100*(value/data["lfu32"]-1)
+        dx = 70*change
+        color = BLUE if dx < 0 else ORANGE
+        out += [text(20, y, name, 14),
+                f'<rect x="{zero+min(dx,0):.2f}" y="{y-15}" width="{abs(dx):.2f}" height="19" fill="{color}"/>',
+                text(zero+dx+(-8 if dx < 0 else 8), y, f"{change:+.2f}%", 13, INK,
+                     "end" if dx < 0 else "start"), text(810, y, f"{value:.3f}", 14, anchor="end")]
+    out += [f'<path d="M{zero} 92V253" stroke="{INK}"/>',
+            text(20, 279, "Left of zero means fewer transferred bytes. The simulation excludes predictor runtime and measures no token speed.", 13, MUTED)]
+    return page(860, 298, "Retaining experts in GPU memory · Simulated transfer volume",
+                f"6,255 held-out rows · Same 767 slots · Reference: 32-window frequency at {data['lfu32']:.3f} MB/row", out)
+
+
 def charts():
+    yield "maya-retention.svg", retention_chart()
     yield "maya-predict.svg", predicted_pulls()
     yield "maya-layer-waits.svg", layer_waits()
     yield "strata-refill129.svg", strata_refills()
