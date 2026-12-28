@@ -161,13 +161,13 @@ def maya_grid():
 def maya_row_budget():
     from maya_row_budget import budgets
     data = sorted(budgets(), key=lambda r: r["name"].split()[1])
-    out = legend([("Effective ms", BLUE), ("25 tok/s", ORANGE), ("30 tok/s", GREEN)], 20, 78)
+    out = legend([("Effective ms", BLUE), ("25 tok/s", ORANGE), ("30 tok/s", MUTED), ("50 tok/s target", GREEN)], 20, 78)
     for i, row in enumerate(data):
         y = 104 + 24*i
         out += [text(20, y+4, row["name"], 13),
                 f'<rect x="145" y="{y-6}" width="{13*row["actual"]:.2f}" height="12" fill="{BLUE}"/>',
                 text(154 + 13*row["actual"], y+4, f'{row["actual"]:.2f}', 12)]
-        for field, color in (("target25", ORANGE), ("target30", GREEN)):
+        for field, color in (("target25", ORANGE), ("target30", MUTED), ("target50", GREEN)):
             x = 145 + 13*row[field]
             out.append(f'<path d="M{x:.2f},{y-9}v18" stroke="{color}" stroke-width="4"/>')
     return page(860, y+25, "Radeon VII · Decode time per verified row",
@@ -605,11 +605,11 @@ def deepseek_progress(labels, rates):
     winners = [max((r for r in data if r["task"] == task and r["status"] == "pass"),
                    key=lambda r: r["rate"]) for task in ("A1", "B1")]
     coverage = "   ·   ".join(f"{r['task']} {r['run']} {r['arm']}   {r['hits']}/{r['count']}" for r in winners)
-    x = lambda rate: 146 + rate * 18
-    out.append(f'<rect x="{x(25)}" y="397" width="90" height="112" fill="#eaf3ff"/>')
-    for tick in (0, 5, 10, 15, 20, 25, 30):
+    x = lambda rate: 146 + rate * 10.8
+    out.append(f'<path d="M{x(50)} 397V509" stroke="{GREEN}" stroke-width="3"/>')
+    for tick in (0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50):
         out += [text(x(tick), 382, str(tick), 12, MUTED, "middle"),
-                f'<path d="M{x(tick)} 397V509" stroke="{BLUE if tick == 20 else GRID}" stroke-dasharray="4 3"/>']
+                f'<path d="M{x(tick)} 397V509" stroke="{GREEN if tick == 50 else BLUE if tick == 20 else GRID}" stroke-dasharray="4 3"/>']
     for task, name, y in [("A1", "Agent", 425), ("B1", "Coding", 481)]:
         group = [r for r in data if r["task"] == task]
         good = [r["rate"] for r in group if r["status"] == "pass"]
@@ -619,11 +619,11 @@ def deepseek_progress(labels, rates):
                      if int(r["output"]) >= 32]
         initial = sum(n for n, v in spans) / sum(n / v for n, v in spans)
         out += [text(22, y + 5, f"{task}  {name}", 14, weight="600"),
-                f'<rect x="146" y="{y - 7}" width="{best * 18}" height="14" rx="3" fill="{BLUE}"/>',
+                f'<rect x="146" y="{y - 7}" width="{x(best) - x(0):.2f}" height="14" rx="3" fill="{BLUE}"/>',
                 text(x(best) + 10, y + 5, f"{best:.2f}", 14, BLUE, weight="600"),
                 text(775, y + 5, f"{sum(v >= 20 for v in good)} / {len(group)}", 15, INK, "middle", "600"),
                 text(146, y + 23, f"25 Dec reference  {initial:.2f} tok/s", 12, MUTED)]
-    out += [text(641, 451, "Target", 12, BLUE, "middle"), text(641, 469, "25–30", 13, BLUE, "middle", "600"),
+    out += [text(675, 456, "Target 50 tok/s", 13, GREEN, "end", "600"),
             text(22, 538, "The 25 Dec references use client timing. Tool paths and settings vary. Offline reviews are excluded from passes.", 13),
             text(22, 561, f"Requests ≥20 tok/s in each best session (≥32 tokens)    {coverage}", 13, weight="600")]
     return page(880, 582, "DeepSeek V4.1 Flash 1214  ·  Decode on Radeon VII + Xeon E5-2697 v4",

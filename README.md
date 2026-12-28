@@ -87,7 +87,7 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 In this series, 11 of 28 timed general agent sessions and 4 of 8 timed coding sessions passed all checks at ≥20 tok/s with live validation. Two more coding sessions passed after offline review of timing or test counts. Six coding attempts have no validated rate. One was interrupted, one had host contention, two timed out during startup and runs 126 and 130 reached the overall deadline during turn four.
 
-The general agent reads meeting notes, fixes a revenue script, updates client settings and writes a Spanish report. The coding agent edits a Python project and runs tests. Both use synthetic workspaces and real tools. The fastest verified general agent run generated 22.61 tok/s and delivered 14.64 measured tokens per second including input processing and tools. **25–30 tok/s remains a target.**
+The general agent reads meeting notes, fixes a revenue script, updates client settings and writes a Spanish report. The coding agent edits a Python project and runs tests. Both use synthetic workspaces and real tools. The fastest verified general agent run generated 22.61 tok/s and delivered 14.64 measured tokens per second including input processing and tools. **The target is 50 sustained decode tok/s in each task with all quality checks passing.** The 25 and 30 tok/s marks are intermediate milestones.
 
 ![How often the agent and coding tasks passed, with speeds for verified sessions](docs/img/maya-live.svg)
 

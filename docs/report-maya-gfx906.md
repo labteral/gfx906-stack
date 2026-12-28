@@ -6,7 +6,7 @@ lang: en
 
 # Summary
 
-**28 Dec · One user with live tools.** Best verified decode was **22.61 tok/s for A1** and **23.92 for B1**. Only 11 of 28 A1 and 4 of 8 B1 sessions passed live checks at ≥20 tok/s in the later series. Two more B1 results needed offline review. Sustained 25–30 tok/s remains open.
+**28 Dec · One user with live tools.** Best verified decode was **22.61 tok/s for A1** and **23.92 for B1**. Only 11 of 28 A1 and 4 of 8 B1 sessions passed live checks at ≥20 tok/s in the later series. Two more B1 results needed offline review. Sustained 50 tok/s remains open.
 
 [Progress chart](img/milestones-deepseek-decode.svg) · [Settings and outcomes](#which-configurations-passed) · [Date errors](#why-did-the-year-change) · [TTFT and task time](#session-log) · [Time per verified row](#time-per-verified-row)
 
@@ -540,7 +540,7 @@ The higher cut kept more drafts but slowed generation. The 0.40 cut improved pla
 | A1 · General agent | Extract deadlines, fix a revenue script, update settings and write a Spanish report | 4 |
 | B1 · Coding | Fix a bug, rename code, add a CSV exporter, run tests and summarize changes | 5 |
 
-**2026-12-28.** Only **11 of 28** timed general agent sessions and **4 of 8** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The 25–30 tok/s target remains open.
+**2026-12-28.** Only **11 of 28** timed general agent sessions and **4 of 8** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The 50 tok/s target remains open.
 
 ![Task completion and verified session speeds](img/maya-live.svg)
 
@@ -979,48 +979,48 @@ The frozen harness allows six model requests per A1 turn and ten per B1 turn. A 
 
 ![Effective milliseconds per verified row and target budgets](img/maya-budget.svg)
 
-The passing A1 control in 98 needed 10,462 verified rows for 8,911 generated tokens. At that ratio, 25 tok/s requires a 20% reduction in effective time per row and 30 requires 33%. In B1 run 95 the corresponding reductions are 14% and 28%. Changes in draft acceptance can also change the number of rows needed.
+**Target: 50 sustained decode tok/s in each task.** At the acceptance ratios of the 131 solo sessions, the agent needs 17.00 ms per verified row and coding needs 17.23 ms. This requires cutting effective row time by 54.8% and 52.2% respectively. Even the measured CPU lane alone exceeds both budgets. Reaching the target needs faster computation, fewer verified rows per token or a different division of work. The 25 and 30 tok/s columns track intermediate milestones.
 
-Run `python3 tools/maya_row_budget.py` to join the [engine counters](data/maya-decode.csv) with the request table. The same 32-token cutoff applies to complete requests. Rows/token divides verified rows by generated tokens. Kept divides accepted drafts by offered drafts. CPU lane and head wait are engine averages weighted by verified rows. They overlap and cannot be added. Effective ms divides the session's decode time under the above convention by verified rows, including the first-token adjustment and continuation cost. The final two columns give required milliseconds per row at unchanged rows/token, calculated as 1,000 divided by target tok/s and by rows/token. They are projections. The table includes quality failures.
+Run `python3 tools/maya_row_budget.py` to join the [engine counters](data/maya-decode.csv) with the request table. The same 32-token cutoff applies to complete requests. Rows/token divides verified rows by generated tokens. Kept divides accepted drafts by offered drafts. CPU lane and head wait are engine averages weighted by verified rows. They overlap and cannot be added. Effective ms divides the session's decode time under the above convention by verified rows, including the first-token adjustment and continuation cost. The final three columns give required milliseconds per row at unchanged rows/token, calculated as 1,000 divided by target tok/s and by rows/token. They are projections. The table includes quality failures.
 
-| Run | Rows | Rows/token | Kept | CPU ms | Wait ms | Effective ms | At 25 | At 30 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 90 B1 solo | 20075 | 1.190 | 78.2% | 24.24 | 36.24 | 40.16 | 33.62 | 28.01 |
-| 90 A1 solo | 9217 | 1.145 | 82.4% | 25.40 | 38.18 | 42.50 | 34.93 | 29.11 |
-| 90 A1 repeat | 11953 | 1.182 | 78.0% | 24.84 | 38.00 | 42.54 | 33.85 | 28.21 |
-| 92 B1 solo | 14748 | 1.172 | 79.3% | 25.62 | 37.52 | 41.86 | 34.14 | 28.45 |
-| 93 A1 solo | 7971 | 1.192 | 78.2% | 24.83 | 38.89 | 43.13 | 33.56 | 27.97 |
-| 93 A1 repeat | 9868 | 1.206 | 76.7% | 25.06 | 37.14 | 41.25 | 33.17 | 27.64 |
-| 94 B1 solo | 16702 | 1.154 | 82.1% | 24.06 | 35.04 | 38.74 | 34.65 | 28.88 |
-| 95 B1 repeat | 15638 | 1.147 | 83.0% | 23.87 | 36.74 | 40.34 | 34.86 | 29.05 |
-| 95 A1 solo | 11256 | 1.163 | 80.1% | 26.15 | 37.51 | 41.92 | 34.39 | 28.66 |
-| 95 A1 repeat | 8998 | 1.167 | 80.0% | 26.10 | 37.38 | 41.78 | 34.28 | 28.57 |
-| 97 A1 solo | 12255 | 1.212 | 76.0% | 24.74 | 36.76 | 40.85 | 33.00 | 27.50 |
-| 97 A1 repeat | 6042 | 1.189 | 78.4% | 26.08 | 37.14 | 41.26 | 33.65 | 28.04 |
-| 98 A1 base | 10462 | 1.174 | 79.2% | 24.96 | 38.27 | 42.56 | 34.07 | 28.39 |
-| 98 A1 solo | 9282 | 1.167 | 80.2% | 25.51 | 36.64 | 40.82 | 34.27 | 28.56 |
-| 98 A1 again | 14084 | 1.187 | 77.6% | 24.02 | 36.42 | 40.76 | 33.70 | 28.09 |
-| 100 A1 solo | 10938 | 1.159 | 80.8% | 24.99 | 37.22 | 41.68 | 34.50 | 28.75 |
-| 100 A1 base | 13328 | 1.153 | 81.5% | 24.69 | 36.81 | 41.08 | 34.70 | 28.92 |
-| 103 B1 solo | 16994 | 1.239 | 74.7% | 23.13 | 34.62 | 38.21 | 32.28 | 26.90 |
-| 105 A1 solo | 9133 | 1.159 | 81.0% | 26.72 | 38.50 | 42.90 | 34.53 | 28.77 |
-| 105 A1 repeat | 9129 | 1.158 | 81.1% | 26.71 | 38.66 | 42.81 | 34.54 | 28.78 |
-| 105 B1 solo | 11543 | 1.154 | 82.3% | 25.04 | 36.49 | 40.35 | 34.66 | 28.88 |
-| 108 A1 solo | 9127 | 1.158 | 81.1% | 26.22 | 38.41 | 42.74 | 34.55 | 28.79 |
-| 109 A1 solo | 9937 | 1.149 | 82.1% | 26.99 | 38.57 | 42.94 | 34.82 | 29.02 |
-| 110 A1 solo | 9127 | 1.158 | 81.1% | 26.45 | 38.63 | 42.73 | 34.55 | 28.79 |
-| 112 A1 solo | 8392 | 1.170 | 79.7% | 26.72 | 36.98 | 41.93 | 34.20 | 28.50 |
-| 113 A1 solo | 9538 | 1.168 | 79.8% | 25.73 | 36.96 | 41.93 | 34.25 | 28.54 |
-| 115 A1 solo | 6959 | 1.146 | 82.5% | 27.76 | 37.63 | 41.80 | 34.89 | 29.08 |
-| 116 A1 solo | 9730 | 1.158 | 81.0% | 25.75 | 37.98 | 42.12 | 34.56 | 28.80 |
-| 117 A1 solo | 10007 | 1.156 | 81.4% | 25.01 | 37.61 | 41.70 | 34.61 | 28.84 |
-| 118 A1 solo | 5576 | 1.129 | 84.7% | 25.65 | 37.52 | 41.72 | 35.42 | 29.52 |
-| 123 A1 solo | 13096 | 1.174 | 79.1% | 21.15 | 34.17 | 38.55 | 34.06 | 28.39 |
-| 123 B1 solo | 17076 | 1.177 | 79.2% | 20.20 | 33.73 | 37.79 | 33.98 | 28.31 |
-| 123 A1 repeat | 11465 | 1.165 | 80.3% | 20.87 | 34.25 | 38.46 | 34.35 | 28.62 |
-| 130 A1 solo | 14016 | 1.164 | 80.3% | 20.87 | 32.97 | 37.57 | 34.36 | 28.63 |
-| 131 A1 solo | 12097 | 1.176 | 79.0% | 19.83 | 33.47 | 37.60 | 34.00 | 28.33 |
-| 131 B1 solo | 14153 | 1.161 | 81.5% | 19.10 | 32.31 | 36.01 | 34.45 | 28.71 |
+| Run | Rows | Rows/token | Kept | CPU ms | Wait ms | Effective ms | At 25 | At 30 | At 50 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 90 B1 solo | 20075 | 1.190 | 78.2% | 24.24 | 36.24 | 40.16 | 33.62 | 28.01 | 16.81 |
+| 90 A1 solo | 9217 | 1.145 | 82.4% | 25.40 | 38.18 | 42.50 | 34.93 | 29.11 | 17.46 |
+| 90 A1 repeat | 11953 | 1.182 | 78.0% | 24.84 | 38.00 | 42.54 | 33.85 | 28.21 | 16.92 |
+| 92 B1 solo | 14748 | 1.172 | 79.3% | 25.62 | 37.52 | 41.86 | 34.14 | 28.45 | 17.07 |
+| 93 A1 solo | 7971 | 1.192 | 78.2% | 24.83 | 38.89 | 43.13 | 33.56 | 27.97 | 16.78 |
+| 93 A1 repeat | 9868 | 1.206 | 76.7% | 25.06 | 37.14 | 41.25 | 33.17 | 27.64 | 16.59 |
+| 94 B1 solo | 16702 | 1.154 | 82.1% | 24.06 | 35.04 | 38.74 | 34.65 | 28.88 | 17.33 |
+| 95 B1 repeat | 15638 | 1.147 | 83.0% | 23.87 | 36.74 | 40.34 | 34.86 | 29.05 | 17.43 |
+| 95 A1 solo | 11256 | 1.163 | 80.1% | 26.15 | 37.51 | 41.92 | 34.39 | 28.66 | 17.20 |
+| 95 A1 repeat | 8998 | 1.167 | 80.0% | 26.10 | 37.38 | 41.78 | 34.28 | 28.57 | 17.14 |
+| 97 A1 solo | 12255 | 1.212 | 76.0% | 24.74 | 36.76 | 40.85 | 33.00 | 27.50 | 16.50 |
+| 97 A1 repeat | 6042 | 1.189 | 78.4% | 26.08 | 37.14 | 41.26 | 33.65 | 28.04 | 16.83 |
+| 98 A1 base | 10462 | 1.174 | 79.2% | 24.96 | 38.27 | 42.56 | 34.07 | 28.39 | 17.03 |
+| 98 A1 solo | 9282 | 1.167 | 80.2% | 25.51 | 36.64 | 40.82 | 34.27 | 28.56 | 17.14 |
+| 98 A1 again | 14084 | 1.187 | 77.6% | 24.02 | 36.42 | 40.76 | 33.70 | 28.09 | 16.85 |
+| 100 A1 solo | 10938 | 1.159 | 80.8% | 24.99 | 37.22 | 41.68 | 34.50 | 28.75 | 17.25 |
+| 100 A1 base | 13328 | 1.153 | 81.5% | 24.69 | 36.81 | 41.08 | 34.70 | 28.92 | 17.35 |
+| 103 B1 solo | 16994 | 1.239 | 74.7% | 23.13 | 34.62 | 38.21 | 32.28 | 26.90 | 16.14 |
+| 105 A1 solo | 9133 | 1.159 | 81.0% | 26.72 | 38.50 | 42.90 | 34.53 | 28.77 | 17.26 |
+| 105 A1 repeat | 9129 | 1.158 | 81.1% | 26.71 | 38.66 | 42.81 | 34.54 | 28.78 | 17.27 |
+| 105 B1 solo | 11543 | 1.154 | 82.3% | 25.04 | 36.49 | 40.35 | 34.66 | 28.88 | 17.33 |
+| 108 A1 solo | 9127 | 1.158 | 81.1% | 26.22 | 38.41 | 42.74 | 34.55 | 28.79 | 17.27 |
+| 109 A1 solo | 9937 | 1.149 | 82.1% | 26.99 | 38.57 | 42.94 | 34.82 | 29.02 | 17.41 |
+| 110 A1 solo | 9127 | 1.158 | 81.1% | 26.45 | 38.63 | 42.73 | 34.55 | 28.79 | 17.27 |
+| 112 A1 solo | 8392 | 1.170 | 79.7% | 26.72 | 36.98 | 41.93 | 34.20 | 28.50 | 17.10 |
+| 113 A1 solo | 9538 | 1.168 | 79.8% | 25.73 | 36.96 | 41.93 | 34.25 | 28.54 | 17.13 |
+| 115 A1 solo | 6959 | 1.146 | 82.5% | 27.76 | 37.63 | 41.80 | 34.89 | 29.08 | 17.45 |
+| 116 A1 solo | 9730 | 1.158 | 81.0% | 25.75 | 37.98 | 42.12 | 34.56 | 28.80 | 17.28 |
+| 117 A1 solo | 10007 | 1.156 | 81.4% | 25.01 | 37.61 | 41.70 | 34.61 | 28.84 | 17.31 |
+| 118 A1 solo | 5576 | 1.129 | 84.7% | 25.65 | 37.52 | 41.72 | 35.42 | 29.52 | 17.71 |
+| 123 A1 solo | 13096 | 1.174 | 79.1% | 21.15 | 34.17 | 38.55 | 34.06 | 28.39 | 17.03 |
+| 123 B1 solo | 17076 | 1.177 | 79.2% | 20.20 | 33.73 | 37.79 | 33.98 | 28.31 | 16.99 |
+| 123 A1 repeat | 11465 | 1.165 | 80.3% | 20.87 | 34.25 | 38.46 | 34.35 | 28.62 | 17.17 |
+| 130 A1 solo | 14016 | 1.164 | 80.3% | 20.87 | 32.97 | 37.57 | 34.36 | 28.63 | 17.18 |
+| 131 A1 solo | 12097 | 1.176 | 79.0% | 19.83 | 33.47 | 37.60 | 34.00 | 28.33 | 17.00 |
+| 131 B1 solo | 14153 | 1.161 | 81.5% | 19.10 | 32.31 | 36.01 | 34.45 | 28.71 | 17.23 |
 
 # Live coding: one successful retry, below 20 tok/s
 

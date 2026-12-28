@@ -38,10 +38,10 @@ def budgets():
         yield dict(name=" ".join(key), rows=verified, ratio=ratio, accept=100*total("kept")/total("offered"),
                    cpu=weighted("cpu_ms"), wait=weighted("wait_ms"),
                    actual=1000*sum(t for _, t, _ in records)/verified,
-                   target25=1000/(25*ratio), target30=1000/(30*ratio))
+                   target25=1000/(25*ratio), target30=1000/(30*ratio), target50=1000/(50*ratio))
 
 
 if __name__ == "__main__":
     for r in budgets():
         print(("| {name} | {rows} | {ratio:.3f} | {accept:.1f}% | {cpu:.2f} | {wait:.2f} | "
-               "{actual:.2f} | {target25:.2f} | {target30:.2f} |").format(**r))
+               "{actual:.2f} | {target25:.2f} | {target30:.2f} | {target50:.2f} |").format(**r))
