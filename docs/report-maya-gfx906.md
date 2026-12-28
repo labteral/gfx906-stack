@@ -1,12 +1,12 @@
 ---
 title: "Project Maya on a Radeon VII: DeepSeek-V4.1-Flash-1214 with the DSpark drafter"
-date: "2026-12-27"
+date: "2026-12-28"
 lang: en
 ---
 
 # Summary
 
-**27 Dec · One user with live tools.** Best verified decode was **22.33 tok/s for A1** and **22.47 for B1**. Only 10 of 27 A1 and 3 of 7 B1 sessions passed live checks at ≥20 tok/s in the later series. Two more B1 results needed offline review. Sustained 25–30 tok/s remains open.
+**28 Dec · One user with live tools.** Best verified decode was **22.33 tok/s for A1** and **22.47 for B1**. Only 10 of 27 A1 and 3 of 7 B1 sessions passed live checks at ≥20 tok/s in the later series. Two more B1 results needed offline review. Sustained 25–30 tok/s remains open.
 
 [Progress chart](img/milestones-deepseek-decode.svg) · [Settings and outcomes](#which-configurations-passed) · [Date errors](#why-did-the-year-change) · [TTFT and task time](#session-log) · [Time per verified row](#time-per-verified-row)
 
@@ -504,7 +504,7 @@ The higher cut kept more drafts but slowed generation. The 0.40 cut improved pla
 | A1 · General agent | Extract deadlines, fix a revenue script, update settings and write a Spanish report | 4 |
 | B1 · Coding | Fix a bug, rename code, add a CSV exporter, run tests and summarize changes | 5 |
 
-**2026-12-27.** Only **10 of 27** timed general agent sessions and **3 of 7** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The 25–30 tok/s target remains open.
+**2026-12-28.** Only **10 of 27** timed general agent sessions and **3 of 7** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The 25–30 tok/s target remains open.
 
 ![Task completion and verified session speeds](img/maya-live.svg)
 
@@ -808,6 +808,8 @@ The runs used the same binary and 110 readiness attempts. Storage load and page 
 **130 A1 solo · Wrong deadline year.** Startup took 252 s. The second-stream marker appeared and all 40 first landings matched. The revenue table and invalid-line warning passed. The action list used January 2026 instead of 2027. The YAML contained a list outside the simple validator's grammar. Manual inspection confirmed the required numeric limits but did not establish support for additional keys. This session fails quality regardless of the YAML review.
 
 All 17 qualifying requests exceeded 20 tok/s. The engine reported 22.863 tok/s across 12,040 measured tokens. Effective time per verified row was 37.57 ms versus 38.46–38.55 ms in the two 123 sessions. Different outputs and loader settings limit attribution. Median TTFT was 5.74 s, task time 779.3 s and GPU energy 32.43 Wh including tool gaps. [Samples](data/maya-power-130-a1-solo.csv) · [Request windows](data/maya-power-130-a1-solo-requests.csv)
+
+**130 B1 solo · Incomplete.** Startup took 139 s. The driver marked the run partial after 20 requests and 1,242.5 s of task time. Turn four ended on a tool call and turn five never started. The outer timeout returned 124. All 40 first landings matched, the second-stream marker appeared and no out-of-memory message was recorded. No session rate or task energy is credited. Keep the second-stream patch disabled by default.
 
 ### PCIe and VRAM checks
 

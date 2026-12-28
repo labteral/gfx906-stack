@@ -54,7 +54,9 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 `tools/charts.py` reads [milestones](docs/data/milestones.tsv), [client timings](docs/data/maya-a1.csv), [coding timings](docs/data/maya-b1.csv), [engine counters](docs/data/maya-resume.csv) and [task outcomes](docs/data/maya-outcomes.tsv). CI checks the generated images. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
 
-### DeepSeek V4.1 Flash 1214 with live tools · 2026-12-27
+### DeepSeek V4.1 Flash 1214 with live tools · 2026-12-28
+
+**28 Dec update.** [Next-layer prediction](docs/report-maya-gfx906.md#predicting-the-next-layer-without-sending-speculative-copies) identified more planned transfers than frequency alone in replay. [Second-stream fetch](docs/report-maya-gfx906.md#overlapping-expert-reads-with-the-shared-expert) failed the agent date check and the coding run timed out. [Qwen4 Strata refills](docs/report-qwen4-gfx906.md#results-for-trial-129) passed byte checks in isolation. No new verified decode record.
 
 **How to read the results.** A1 and B1 identify tasks. Run numbers identify experiments. For example, 105 uses fixed planning costs and 123 adds a cache of frequently used experts. A repeat reruns the same task.
 
@@ -83,7 +85,7 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 **B1 coding with fixed planning costs** passed all five turns and 15 tests at 21.471 tok/s. The task took 680.0 s excluding startup. The [GPU sensor](docs/report-maya-gfx906.md#gpu-energy) recorded 27.00 Wh over the task.
 
-In this series, 10 of 27 timed general agent sessions and 3 of 7 timed coding sessions passed all checks at ≥20 tok/s with live validation. Two more coding sessions passed after offline review of timing or test counts. Five coding attempts have no validated rate. One was interrupted, one had host contention, two timed out during startup and run 126 reached the overall deadline during turn four.
+In this series, 10 of 27 timed general agent sessions and 3 of 7 timed coding sessions passed all checks at ≥20 tok/s with live validation. Two more coding sessions passed after offline review of timing or test counts. Six coding attempts have no validated rate. One was interrupted, one had host contention, two timed out during startup and runs 126 and 130 reached the overall deadline during turn four.
 
 The general agent reads meeting notes, fixes a revenue script, updates client settings and writes a Spanish report. The coding agent edits a Python project and runs tests. Both use synthetic workspaces and real tools. The fastest verified general agent run generated 22.33 tok/s and delivered 14.03 measured tokens per second including input processing and tools. **25–30 tok/s remains a target.**
 

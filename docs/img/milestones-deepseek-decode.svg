@@ -39,7 +39,7 @@
 <text x="22.0" y="293.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">The 22 Dec builds could stall. Zero queue evictions with ROCm flags (6 runs) and patch 0008 (3 separate runs).</text>
 <path d="M22 315H858" stroke="#d8dee4"/>
 <text x="22.0" y="346.0" font-size="15" fill="#0969da" text-anchor="start" font-weight="600">Maya  /  Maya-XS + DSpark</text>
-<text x="280.0" y="346.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Live tools · Best session passing live checks · 27 Dec</text>
+<text x="280.0" y="346.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Live tools · Best session passing live checks · 28 Dec</text>
 <text x="712.0" y="382.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Passes ≥20 / timed</text>
 <rect x="596" y="397" width="90" height="112" fill="#eaf3ff"/>
 <text x="146.0" y="382.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>

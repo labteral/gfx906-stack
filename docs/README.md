@@ -4,7 +4,7 @@ Read in this order for the full story; each report states its method, repetition
 
 ## Start here
 
-- [DeepSeek 1214 progress through 27 Dec](img/milestones-deepseek-decode.svg) · [Results and sources](decode-table.md#later-deepseek-measurements) · [Live sessions including failures](report-maya-gfx906.md#session-log) · [Per-turn rates](report-maya-gfx906.md#decode-by-turn) · [Date replay](report-maya-gfx906.md#frozen-date-replay). The target is 25–30 tok/s on each task with quality checks.
+- [DeepSeek 1214 progress through 28 Dec](img/milestones-deepseek-decode.svg) · [Results and sources](decode-table.md#later-deepseek-measurements) · [Live sessions including failures](report-maya-gfx906.md#session-log) · [Per-turn rates](report-maya-gfx906.md#decode-by-turn) · [Date replay](report-maya-gfx906.md#frozen-date-replay). The target is 25–30 tok/s on each task with quality checks.
 
 - [Decode and prompt speed with and without this work](decode-table.md): one session, three arms (community image, patch series, patch series + overdrive), four models.
 

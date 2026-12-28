@@ -571,7 +571,7 @@ def deepseek_progress(labels, rates):
     out += [text(22, 293, "The 22 Dec builds could stall. Zero queue evictions with ROCm flags (6 runs) and patch 0008 (3 separate runs).", 13),
             f'<path d="M22 315H858" stroke="{GRID}"/>',
             text(22, 346, "Maya  /  Maya-XS + DSpark", 15, BLUE, weight="600"),
-            text(280, 346, "Live tools · Best session passing live checks · 27 Dec", 13, MUTED),
+            text(280, 346, "Live tools · Best session passing live checks · 28 Dec", 13, MUTED),
             text(712, 382, "Passes ≥20 / timed", 13, weight="600")]
     data = list(sessions())
     winners = [max((r for r in data if r["task"] == task and r["status"] == "pass"),
