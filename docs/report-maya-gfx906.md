@@ -6,7 +6,7 @@ lang: en
 
 # Summary
 
-**27 Dec · One user with live tools.** Best verified decode was **22.33 tok/s for A1** and **22.47 for B1**. Only 10 of 26 A1 and 3 of 7 B1 sessions passed live checks at ≥20 tok/s in the later series. Two more B1 results needed offline review. Sustained 25–30 tok/s remains open.
+**27 Dec · One user with live tools.** Best verified decode was **22.33 tok/s for A1** and **22.47 for B1**. Only 10 of 27 A1 and 3 of 7 B1 sessions passed live checks at ≥20 tok/s in the later series. Two more B1 results needed offline review. Sustained 25–30 tok/s remains open.
 
 [Progress chart](img/milestones-deepseek-decode.svg) · [Settings and outcomes](#which-configurations-passed) · [Date errors](#why-did-the-year-change) · [TTFT and task time](#session-log) · [Time per verified row](#time-per-verified-row)
 
@@ -504,7 +504,7 @@ The higher cut kept more drafts but slowed generation. The 0.40 cut improved pla
 | A1 · General agent | Extract deadlines, fix a revenue script, update settings and write a Spanish report | 4 |
 | B1 · Coding | Fix a bug, rename code, add a CSV exporter, run tests and summarize changes | 5 |
 
-**2026-12-27.** Only **10 of 26** timed general agent sessions and **3 of 7** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The 25–30 tok/s target remains open.
+**2026-12-27.** Only **10 of 27** timed general agent sessions and **3 of 7** coding sessions cleared 20 tok/s with all task checks and live validation. The general agent must turn December meeting notes into January deadlines, produce a revenue table, update client settings and write a Spanish report. Coding requires repository edits, passing tests and answers on all five turns. The 25–30 tok/s target remains open.
 
 ![Task completion and verified session speeds](img/maya-live.svg)
 
@@ -531,6 +531,7 @@ All configurations use one reader. The table groups equivalent settings. The cou
 | General agent | Fixed planner with DS4_LT disabled | 1 | 1 | 1 | 117 solo |
 | General agent | Fixed planner with HIP expert graphs | 1 | 0 | 0 | 118 solo |
 | General agent | Fixed planner with recent frequency cache | 2 | 2 | 2 | 123 solo, 123 repeat |
+| General agent | Recent frequency cache with window fetch on a second HIP stream and one loader | 1 | 0 | 0 | 130 solo |
 | Coding | One reader | 1 | 0 | 0 | 90 |
 | Coding | One reader, FP32 attention output | 1 | 0 | 0 | 92 |
 | Coding | FP32 attention output, answer reserve | 2 | 1 | 1 | 94 (offline review), 95 |
@@ -538,7 +539,7 @@ All configurations use one reader. The table groups equivalent settings. The cou
 | Coding | FP32 output and answer reserve, fixed planner | 1 | 1 | 1 | 105 solo |
 | Coding | Fixed planner with recent frequency cache | 1 | 1 | 1 | 123 solo |
 
-**Reading the failures.** In 11 agent sessions the deadlines were in January 2026 despite a December 2026 meeting. In 7 sessions at least one turn exhausted its step allowance. Both happened in 3 sessions. The labels “solo”, “repeat”, “base” and “again” identify attempts within an experiment. They do not refer to user concurrency. All runs used one user.
+**Reading the failures.** In 12 agent sessions the deadlines were in January 2026 despite a December 2026 meeting. In 7 sessions at least one turn exhausted its step allowance. Both happened in 3 sessions. The labels “solo”, “repeat”, “base” and “again” identify attempts within an experiment. They do not refer to user concurrency. All runs used one user.
 
 ### Why did the year change?
 
@@ -804,6 +805,10 @@ The runs used the same binary and 110 readiness attempts. Storage load and page 
 
 **128 A1 solo · Startup timeout.** The server was still loading at 500 s. The readiness check returned 77 before a task request. No decode or quality result. Trial 130 uses the same binary with one loader, interleaving disabled and 125 readiness attempts. The overall 1,300 s driver deadline remains unchanged.
 
+**130 A1 solo · Wrong deadline year.** Startup took 252 s. The second-stream marker appeared and all 40 first landings matched. The revenue table and invalid-line warning passed. The action list used January 2026 instead of 2027. The YAML contained a list outside the simple validator's grammar. Manual inspection confirmed the required numeric limits but did not establish support for additional keys. This session fails quality regardless of the YAML review.
+
+All 17 qualifying requests exceeded 20 tok/s. The engine reported 22.863 tok/s across 12,040 measured tokens. Effective time per verified row was 37.57 ms versus 38.46–38.55 ms in the two 123 sessions. Different outputs and loader settings limit attribution. Median TTFT was 5.74 s, task time 779.3 s and GPU energy 32.43 Wh including tool gaps. [Samples](data/maya-power-130-a1-solo.csv) · [Request windows](data/maya-power-130-a1-solo-requests.csv)
+
 ### PCIe and VRAM checks
 
 Run `python3 host/gfx906-aperture.py` from the repository root on the host and again in the guest. The [read-only probe](../host/gfx906-aperture.py) decodes the [Linux PCI resource size mask](https://docs.kernel.org/admin-guide/abi-testing.html) in MiB. On this Radeon VII during A1 trial 115 both links reported 8 GT/s ×16, their advertised maximum.
@@ -849,7 +854,7 @@ The chart omits A1 105 repeat turn 1 because coverage is incomplete. For turns 2
 
 ### Session log
 
-The [request counters](data/maya-resume.csv) cover 647 requests in 33 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
+The [request counters](data/maya-resume.csv) cover 664 requests in 34 sessions. Run `python3 tools/maya_resume.py` from the repository root to regenerate the numbers. The [outcomes](data/maya-outcomes.tsv) come from independent checks of tool results and saved artifacts. The chart and table include failed tasks. No prompts, generated text or private conversations are needed for the calculation.
 
 | Run / task / attempt | Task checks | Measured tokens | Decode tok/s | Median | ≥20 | TTFT median s | Wall s | Calls | Limit hits |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -886,6 +891,7 @@ The [request counters](data/maya-resume.csv) cover 647 requests in 33 sessions. 
 | 123 A1 solo | All four turns correct | 11152 | 22.089 | 23.38 | 19/19 | 5.48 | 759.9 | 18 | 0 |
 | 123 B1 solo | 16 tests, all five turns | 14504 | 22.474 | 22.74 | 20/23 | 4.45 | 953.8 | 25 | 0 |
 | 123 A1 repeat | All four turns correct | 9845 | 22.330 | 23.56 | 17/17 | 6.19 | 701.8 | 16 | 0 |
+| 130 A1 solo | Wrong year, config review | 12040 | 22.863 | 23.51 | 17/17 | 5.74 | 779.3 | 16 | 0 |
 
 **Workloads.** The four-turn A1 agent uses synthetic notes, order data, an API documentation fixture and a history rebuild. B1 has five coding turns including a bug fix, a rename, a CSV exporter and tests. Both use sandbox tools, medium reasoning, one user, a fresh process, an excluded warmup and up to 4,096 tokens per request. Wall time includes input processing, tools and harness overhead. Cold starts of about 138 s are separate. TTFT and tool counts include short requests too. The two 95 agent sessions delivered 13.17 output tokens per wall second combined. Coding runs 94 and 95 delivered 14.55 combined. Later inputs depend on tool choices, so session differences alone cannot establish a kernel speedup.
 
@@ -970,6 +976,7 @@ Run `python3 tools/maya_row_budget.py` to join the [engine counters](data/maya-d
 | 123 A1 solo | 13096 | 1.174 | 79.1% | 21.15 | 34.17 | 38.55 | 34.06 | 28.39 |
 | 123 B1 solo | 17076 | 1.177 | 79.2% | 20.20 | 33.73 | 37.79 | 33.98 | 28.31 |
 | 123 A1 repeat | 11465 | 1.165 | 80.3% | 20.87 | 34.25 | 38.46 | 34.35 | 28.62 |
+| 130 A1 solo | 14016 | 1.164 | 80.3% | 20.87 | 32.97 | 37.57 | 34.36 | 28.63 |
 
 # Live coding: one successful retry, below 20 tok/s
 

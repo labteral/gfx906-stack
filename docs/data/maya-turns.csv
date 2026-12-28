@@ -138,3 +138,7 @@ run,task,arm,turn,steps,finish
 123,A1,repeat,2,5,stop
 123,A1,repeat,3,4,stop
 123,A1,repeat,4,4,stop
+130,A1,solo,1,4,stop
+130,A1,solo,2,5,stop
+130,A1,solo,3,4,stop
+130,A1,solo,4,4,stop
