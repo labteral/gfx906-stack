@@ -142,3 +142,7 @@ run,task,arm,turn,steps,finish
 130,A1,solo,2,5,stop
 130,A1,solo,3,4,stop
 130,A1,solo,4,4,stop
+131,A1,solo,1,4,stop
+131,A1,solo,2,5,stop
+131,A1,solo,3,4,stop
+131,A1,solo,4,4,stop

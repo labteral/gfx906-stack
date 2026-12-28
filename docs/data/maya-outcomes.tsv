@@ -33,3 +33,4 @@
 123	B1	solo	pass	16 tests, all five turns
 123	A1	repeat	pass	All four turns correct
 130	A1	solo	fail	Wrong year, config review
+131	A1	solo	pass	All four turns correct
