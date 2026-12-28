@@ -135,7 +135,7 @@ def read_trace(data):
     return headers, windows, rows
 
 
-def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, probe=None, retention=None, promote=None):
+def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, probe=None, retention=None, promote=None, margin=None):
     static = initial[0]
     if capacity is None:
         capacity = len(initial) - 1
@@ -189,6 +189,21 @@ def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, pr
         free = capacity - len(cache)
         accepted = min(planned, free + len(victims))
         selected = candidates[:accepted]
+        if margin is not None:
+            require(policy == 'lfu' and retention is not None, 'rank required')
+            # Reject the landing only. The pull still uses its staging buffer.
+            # A rejected expert leaves the same victim available to the next.
+            admitted = []
+            for e in candidates[:planned]:
+                i = len(admitted) - free
+                if i >= len(victims):
+                    break
+                if i >= 0:
+                    old = victims[i]
+                    if retention(step, e, past[e], step) + margin < retention(step, old, past[old], cache[old]):
+                        continue
+                admitted.append(e)
+            selected, accepted = admitted, len(admitted)
         if policy == 'filtered':
             # Only reorder the already planned transfers for admission.
             # Keep incumbents with strictly higher historical frequency.

@@ -518,6 +518,26 @@ Source data from [request timing](data/maya-resume.csv) and [verification counte
 
 **Prompt lookup already contributes to both workloads.** Within measured requests, lookup supplied 716 of 6,847 accepted drafts for the agent (10.5%) and 2,440 of 8,639 for the verified coding session (28.2%). In the failed coding repeat it supplied 6,147 of 12,994 (47.3%). In turn two alone, lookup kept 4,553 of 4,653 proposals in that repeat, versus 1,559 of 1,657 originally. These shares describe accepted drafts. Measuring the speed benefit would require replaying identical requests with lookup disabled. [Counts by turn and source](data/maya-draft-sources.csv) sum to the kept and offered columns for the corresponding measured spans.
 
+#### Should a streamed expert always stay in VRAM?
+
+The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.
+
+| Frequency weight | Bypass margin | Landings | Host MB/row | PCIe MB/row |
+|---:|---:|---:|---:|---:|
+| 512 (rank 131) | off | 168,422 | 672.717 | 201.265 |
+| 512 | +1024 | 103,684 | 676.468 | 202.387 |
+| 512 | +512 | 88,060 | 679.679 | 203.324 |
+| 512 | 0 | 72,213 | 683.670 | 204.459 |
+| 512 | −512 | 57,623 | 688.492 | 205.981 |
+| 0 | off | 170,261 | 679.561 | 203.234 |
+| 128 | off | 168,373 | 672.867 | 201.177 |
+| 256 | off | 167,944 | 671.330 | 200.739 |
+| 1024 | off | 169,643 | 677.321 | 202.614 |
+
+All four bypass policies increased traffic. Halving the frequency weight reduced pulls in 30 of 40 layers, saving 0.26% of estimated PCIe bytes overall. Selecting the best weight on this trace makes that saving exploratory. Keep rank 131 unchanged pending independent validation. These are modeled bytes, with no measured change to speed, energy or quality. The cost-aware drafting trial (132 A1) lost connectivity during a maintenance shutdown and remains excluded pending recovery of the complete logs.
+
+[Layer totals](data/maya-admission.csv) · [Replay and checks](../tools/maya_admission.py). Run `python3 tools/maya_admission.py` to validate the public totals against the rank 131 control. Passing the private route71.bin path regenerates them with NumPy.
+
 #### How much more reuse could fit?
 
 [Next-use simulation](../tools/maya_cache_oracle.py) on the same 14,897 rows · [Aggregate counts](data/maya-cache-oracle.csv). These are offline estimates. Future requests are unavailable during live inference.
