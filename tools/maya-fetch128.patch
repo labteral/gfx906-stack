@@ -1,0 +1,45 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -3035,4 +3035,6 @@
+     // optimum ~32), at most DS4_RECENT_FILLS (2) new ones a layer a tick
+     bool cache123 = false;
++    bool fetch128 = false;
++    std::atomic<bool> fetch128_seen{false};
+     int recent_n = 0;
+     // DS4_RECENT_FIT (MAYA_DS4_RECENT_FIT, ds4_place.hpp; unset or 0: off, the split below as before): 1 - a layer whose
+@@ -23720,4 +23722,6 @@
+                     cache123 = freq && freq[0] == '1' && !freq[1] && recent_fit == 1 && recent_n == 384 &&
+                                !store && ln_land;
++                    const char* overlap = std::getenv("DS4_TEST_FETCH128");
++                    fetch128 = cache123 && overlap && overlap[0] == '1' && !overlap[1];
+                     if (cache123) std::fprintf(stderr, "ds4: cache123 enabled\n");
+                     C.cost.c = iq2 ? 0.305 : 0.265;
+@@ -35483,4 +35487,19 @@
+             }
+             if (rh_mir() && lead && !rh_req_out(slot, T, s, err)) return false;
++            // Route publication produces the plan. The shared FFN only reads x
++            // and its own weights. Reuse idle attention events for this window.
++            const bool early128 = fetch128 && !ol && T > 1 && T <= kWin && ln_win &&
++                                  lead && nm == 1 && !rh_mir() && ln_zc &&
++                                  l.lay.fmt == gg::kFmtMXFP4 && lane_win_class(l.il) >= 0;
++            if (early128) {
++                const LaneDev& LD = ln_dev[(size_t) l.dev];
++                CK(cudaEventRecord(d.ol_go, s));
++                CK(cudaStreamWaitEvent(d.st2, d.ol_go, 0));
++                pcie::stream_fetch_win(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,
++                                       d.plan_ptr, T, LD.blocks, d.st2);
++                CK(cudaEventRecord(d.ol_done, d.st2));
++                if (!fetch128_seen.exchange(true))
++                    std::fprintf(stderr, "ds4: fetch128 window on st2\n");
++            }
+             {
+                 x3::MvJob js[2] = {job(l.s1, d.x, d.sg, T, D, FF), job(l.s3, d.x, d.su, T, D, FF)};
+@@ -35594,5 +35613,7 @@
+                 // GPU's slots, their entries into the plan - the grouping below takes them as VRAM ones
+                 const int lc = ln_win && T <= kWin && lead && nm == 1 && lay.fmt == gg::kFmtMXFP4 ? lane_win_class(l.il) : -1;
+-                if (lc >= 0) {
++                if (early128) {
++                    CK(cudaStreamWaitEvent(s, d.ol_done, 0));
++                } else if (lc >= 0) {
+                     const LaneDev& LD = ln_dev[(size_t) l.dev];
+                     pcie::stream_fetch_win(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,

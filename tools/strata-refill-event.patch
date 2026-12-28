@@ -1,0 +1,98 @@
+--- a/engine/include/strata/core/expert_cache.hpp
++++ b/engine/include/strata/core/expert_cache.hpp
+@@ -87,3 +87,7 @@
+ public:
++#ifdef STRATA_REFILL_CHECK
++    int test_streams() const { return q_streams_n_; }
++    bool test_has_event() const { return q_ready_ != nullptr; }
++#endif
+     ExpertCache() = default;
+     ~ExpertCache();
+@@ -309,5 +313,6 @@
+     void shadow_drop();
+     int64_t q_pending_ = 0;             ///< queued fills since the last sync_queued
+-    void* queued_stream();              ///< the stream of the next queued fill (null: the legacy stream)
++    void* q_ready_ = nullptr;           ///< optional event owned by the fill streams' device
++    bool queued_stream(void*& stream, std::string& err);              ///< the stream of the next queued fill (null: the legacy stream)
+     /// R4.2g.  `per_layer_` off (the default) leaves `next_free_` as the only admission counter, so the
+     /// pre-existing path is untouched.
+--- a/engine/src/core/expert_cache.cpp
++++ b/engine/src/core/expert_cache.cpp
+@@ -738,4 +738,17 @@
+
+ void ExpertCache::close() {
++    // Drain queued writes before releasing the slot arena, including error exits.
++    if (q_streams_n_ > 1) {
++        for (int i = 0; i < q_streams_n_; ++i) {
++            cudaStream_t stream = (cudaStream_t) q_streams_[i];
++            (void) cudaStreamSynchronize(stream);
++            (void) cudaStreamDestroy(stream);
++            q_streams_[i] = nullptr;
++        }
++    }
++    if (q_ready_) (void) cudaEventDestroy((cudaEvent_t) q_ready_);
++    q_ready_ = nullptr;
++    q_pending_ = 0;
++    q_streams_n_ = -1;
+     shadow_drop();
+ #if defined(STRATA_USE_HIP)
+@@ -942,5 +955,6 @@
+ // so what was queued there before (a scrub of the loan boundary, a blocking fill) still comes before the batch, and sync_queued
+ // waits for all of them.  The same bytes into the same slots.
+-void* ExpertCache::queued_stream() {
++bool ExpertCache::queued_stream(void*& stream, std::string& err) {
++    stream = nullptr;
+     if (q_streams_n_ < 0) {
+         const char* v = std::getenv("STRATA_REFILL_STREAMS");
+@@ -964,7 +978,30 @@
+         }
+     }
+-    if (q_streams_n_ <= 1) return nullptr;
+-    if (q_pending_ == 0) (void) cudaStreamSynchronize((cudaStream_t) 0);
+-    return q_streams_[(size_t) (q_pending_++ % q_streams_n_)];
++    if (q_streams_n_ <= 1) return true;
++    if (q_pending_ == 0) {
++        cudaError_t e = cudaSuccess;
++#if defined(STRATA_HIP_GFX906)
++        const char* flag = std::getenv("STRATA_GFX906_REFILL_EVENT");
++        if (flag && flag[0] == '1' && !flag[1]) {
++            if (!q_ready_) {
++                cudaEvent_t ready = nullptr;
++                e = cudaEventCreateWithFlags(&ready, cudaEventDisableTiming);
++                if (e == cudaSuccess) q_ready_ = (void*) ready;
++            }
++            if (e == cudaSuccess) e = cudaEventRecord((cudaEvent_t) q_ready_, (cudaStream_t) 0);
++            for (int i = 0; e == cudaSuccess && i < q_streams_n_; ++i)
++                e = cudaStreamWaitEvent((cudaStream_t) q_streams_[i], (cudaEvent_t) q_ready_, 0);
++        } else
++#endif
++        {
++            e = cudaStreamSynchronize((cudaStream_t) 0);
++        }
++        if (e != cudaSuccess) {
++            err = std::string("ExpertCache::queued_stream: ") + cudaGetErrorString(e);
++            return false;
++        }
++    }
++    stream = q_streams_[(size_t) (q_pending_++ % q_streams_n_)];
++    return true;
+ }
+
+@@ -979,5 +1016,7 @@
+         return false;
+     }
+-    const cudaStream_t qs = (cudaStream_t) queued_stream();
++    void* stream = nullptr;
++    if (!queued_stream(stream, err)) return false;
++    const cudaStream_t qs = (cudaStream_t) stream;
+     cudaError_t e = cudaMemcpyAsync(dst, host_blob, n, cudaMemcpyHostToDevice, qs);
+     if (e == cudaSuccess && n < cap) {
+@@ -1009,5 +1048,7 @@
+         return false;
+     }
+-    const cudaStream_t qs = (cudaStream_t) queued_stream();   // the pieces of a slot on one stream
++    void* stream = nullptr;
++    if (!queued_stream(stream, err)) return false;
++    const cudaStream_t qs = (cudaStream_t) stream;   // the pieces of a slot on one stream
+     for (int i = 0; i < n; ++i) {
+         const cudaError_t e = cudaMemcpyAsync(dst + parts[i].at, parts[i].p, (size_t) parts[i].n, cudaMemcpyHostToDevice,

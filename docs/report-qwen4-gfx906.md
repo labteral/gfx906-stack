@@ -255,3 +255,19 @@ Build (incremental / full):
       local/strata-gfx906-build:rocm10.1 /b/build_q4lite.sh
 
 Microbenchmarks (sources and build scripts in `bench/tools`): `launchbench.hip` (graph launches and bandwidth), `wgbench.hip` (dispatch versus number of workgroups), `gemmbench.cpp` (hipBLAS FP16), `build-q4lite/gfx906_mmvq_bench` and `build-q4lite/fused_gr_bench`.
+
+
+## Experimental queued refills on Radeon VII (28 Dec)
+
+The Strata expert cache refills slots borrowed by prompt processing. This is separate from the Maya window fetch. A Qwen4 run with all experts resident cannot benefit from avoiding decode transfers that never occur.
+
+Apply the [experimental patch](../tools/strata-refill-event.patch) with `git apply` on Strata after 0061. It is outside the default series. The queued batch normally blocks the caller on the legacy stream before issuing the first copy. With `STRATA_GFX906_REFILL_EVENT=1` on gfx906, the caller records a timing-disabled event and enqueues waits on each refill stream instead. The final synchronization still checks completion. Both paths propagate setup errors. Closing the cache drains and releases the refill streams and event. Unset the flag to restore the initial host wait. Rebuild without the patch to revert the cleanup changes.
+
+The [standalone test](../tools/strata-refill-check.cpp) uses 96 one-MiB slots, half filled in two pieces. Before each batch it queues a scrub on the legacy stream. It alternates both synchronization modes, verifies every byte after the final wait and checks teardown. The single-stream arm is a negative control. These timings exclude verification and include the remaining scrub wait. This test does not run Qwen4 or establish a change in token speed.
+
+From the patched Strata root, set `CHECK` to the absolute path of the test source and use the ROCm build environment.
+
+```sh
+/opt/rocm/llvm/bin/clang++ -O3 -std=c++20 -DSTRATA_HIP_GFX906=1 -DSTRATA_HAVE_Q4S=1 -DSTRATA_REFILL_CHECK=1 -D__HIP_PLATFORM_AMD__=1 -Iengine/include -isystem engine/include/strata/platform/hip_compat -isystem /opt/rocm/include -isystem /opt/rocm/core-10.1/include "$CHECK" engine/src/core/expert_cache.cpp engine/src/core/vmm.cpp -L/opt/rocm/lib -lamdhip64 -o refill-check
+./refill-check
+```
