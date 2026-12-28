@@ -1,0 +1,25 @@
+--- a/src/ds4/ds4_pcie.cuh
++++ b/src/ds4/ds4_pcie.cuh
+@@ -115,8 +115,22 @@
+             const uint4* src = (const uint4*) (s_mat[i][r] != 0ull ? s_mat[i][r] : s_src[i] + m.off[r]);
+             uint4* dst = (uint4*) (s_dst[i] + m.off[r]);
+             const size_t n16 = (m.bytes[r] + 15) / 16;
++#if defined(__HIP_PLATFORM_AMD__) && defined(DS4_TEST_PAIR133) && DS4_TEST_PAIR133 == 1
++            // Preserve coalescing within a wave. Issue two independent reads
++            // before the stores. A partial final grid needs at most one read.
++            const size_t step = (size_t) gridDim.x * blockDim.x;
++            size_t j = (size_t) blockIdx.x * blockDim.x + tid;
++            for (; j + step < n16; j += 2 * step) {
++                const uint4 a = src[j];
++                const uint4 b = src[j + step];
++                dst[j] = a;
++                dst[j + step] = b;
++            }
++            if (j < n16) dst[j] = src[j];
++#else
+             for (size_t j = (size_t) blockIdx.x * blockDim.x + tid; j < n16; j += (size_t) gridDim.x * blockDim.x)
+                 dst[j] = src[j];
++#endif
+         }
+     }
+     __syncthreads();

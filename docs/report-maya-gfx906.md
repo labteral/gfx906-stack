@@ -533,6 +533,16 @@ Even in the second scenario, 30 tok/s requires about 33.35 ms per remaining row,
 
 [Counts at four cutoffs](data/maya-draft-trim.csv) · [Calculation](../tools/maya_draft_trim.py). Run `python3 tools/maya_draft_trim.py` to check the published aggregates and regenerate the estimates. Passing the private directory containing the two live131 solo folders regenerates the counts, checking every span against the engine counters.
 
+#### Experiment 133 · Pair independent PCIe reads (host checks only)
+
+[HIP patch](../tools/maya-pair133.patch) · [Host loop test](../tools/maya_pair133.py)
+
+The fetch kernel reads two 16-byte vectors a grid stride apart before issuing their stores. Adjacent lanes still read adjacent vectors. The final partial iteration handles a single vector. The original matrix readiness checks, barriers, destination selection and completion signals stay in place. The compiler may reorder instructions or increase register usage. Check generated gfx906 instructions and occupancy before interpreting any timing change.
+
+Apply the patch on top of the rank 131 source with the original PCIe header (SHA-256 `e2c1c5b6cc3eff6015499ef195c3ef20b5c0eb1ea6fb4b1de577ab4a8f0e44ce`). Compile the HIP model translation unit with `-DDS4_TEST_PAIR133=1`. Omit the define and rebuild for the control, or revert with `git apply -R` on the patch. Leave experiment 116 disabled. No released binary uses this change.
+
+Run `python3 tools/maya_pair133.py` with a C++17 compiler. Each branch passed 322 host cases checking every read and write index, zero length, partial grids and full expert sizes. Patch reversal restored the original header. GPU compilation, memory ordering on device, performance and quality remain unverified. Compare matched prefixes first, then run A1 and B1 separately with rank 131 settings and record answer checks, TTFT, wall time and GPU energy.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.
