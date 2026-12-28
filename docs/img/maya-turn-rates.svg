@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 1173" width="860" height="1173" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 1238" width="860" height="1238" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title>DeepSeek 1214  ·  Does every turn reach 20 tok/s?</title>
-<rect x="0.5" y="0.5" width="859" height="1172" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<rect x="0.5" y="0.5" width="859" height="1237" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek 1214  ·  Does every turn reach 20 tok/s?</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">A1 general agent · B1 coding · Maya-XS on Radeon VII · Verified sessions only · Colors show speed</text>
 <rect x="22" y="69" width="12" height="12" rx="2" fill="#59636e"/>
@@ -279,6 +279,26 @@
 <rect x="734" y="1048" width="96" height="51" rx="5" fill="#0969da"/>
 <text x="782.0" y="1068.0" font-size="15" fill="#fff" text-anchor="middle" font-weight="600">22.47</text>
 <text x="782.0" y="1088.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">297.6 s</text>
-<text x="22.0" y="1130.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Top number: decode tok/s for requests ≥32 tokens. Lower number: sum of first-token waits across all requests.</text>
-<text x="22.0" y="1152.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">A1 has four turns. B1 has five. Session rates weight by decode time. Task time excludes server startup.</text>
+<text x="22.0" y="1131.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">B1  ·  131 solo</text>
+<text x="22.0" y="1152.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">794.2 s total</text>
+<rect x="194" y="1113" width="96" height="51" rx="5" fill="#0969da"/>
+<text x="242.0" y="1133.0" font-size="15" fill="#fff" text-anchor="middle" font-weight="600">21.12</text>
+<text x="242.0" y="1153.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">177.0 s</text>
+<rect x="299" y="1113" width="96" height="51" rx="5" fill="#1a7f37"/>
+<text x="347.0" y="1133.0" font-size="15" fill="#fff" text-anchor="middle" font-weight="600">29.00</text>
+<text x="347.0" y="1153.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">14.1 s</text>
+<rect x="404" y="1113" width="96" height="51" rx="5" fill="#1a7f37"/>
+<text x="452.0" y="1133.0" font-size="15" fill="#fff" text-anchor="middle" font-weight="600">26.82</text>
+<text x="452.0" y="1153.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">13.7 s</text>
+<rect x="509" y="1113" width="96" height="51" rx="5" fill="#0969da"/>
+<text x="557.0" y="1133.0" font-size="15" fill="#fff" text-anchor="middle" font-weight="600">22.99</text>
+<text x="557.0" y="1153.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">64.1 s</text>
+<rect x="614" y="1113" width="96" height="51" rx="5" fill="#0969da"/>
+<text x="662.0" y="1133.0" font-size="15" fill="#fff" text-anchor="middle" font-weight="600">21.52</text>
+<text x="662.0" y="1153.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">2.9 s</text>
+<rect x="734" y="1113" width="96" height="51" rx="5" fill="#0969da"/>
+<text x="782.0" y="1133.0" font-size="15" fill="#fff" text-anchor="middle" font-weight="600">23.92</text>
+<text x="782.0" y="1153.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">271.8 s</text>
+<text x="22.0" y="1195.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Top number: decode tok/s for requests ≥32 tokens. Lower number: sum of first-token waits across all requests.</text>
+<text x="22.0" y="1217.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">A1 has four turns. B1 has five. Session rates weight by decode time. Task time excludes server startup.</text>
 </svg>

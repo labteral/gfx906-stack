@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 945" width="860" height="945" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 969" width="860" height="969" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title>Radeon VII · Decode time per verified row</title>
-<rect x="0.5" y="0.5" width="859" height="944" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<rect x="0.5" y="0.5" width="859" height="968" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Radeon VII · Decode time per verified row</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Lower is faster · Markers assume unchanged rows per generated token · Includes failed sessions</text>
 <rect x="20" y="68" width="12" height="12" rx="2" fill="#0969da"/>
@@ -184,4 +184,9 @@
 <text x="645.3" y="924.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">37.79</text>
 <path d="M586.68,911v18" stroke="#f0883e" stroke-width="4"/>
 <path d="M513.06,911v18" stroke="#1a7f37" stroke-width="4"/>
+<text x="20.0" y="948.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">131 B1 solo</text>
+<rect x="145" y="938" width="468.09" height="12" fill="#0969da"/>
+<text x="622.1" y="948.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">36.01</text>
+<path d="M592.91,935v18" stroke="#f0883e" stroke-width="4"/>
+<path d="M518.26,935v18" stroke="#1a7f37" stroke-width="4"/>
 </svg>

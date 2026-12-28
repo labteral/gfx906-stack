@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 965" width="860" height="965" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 989" width="860" height="989" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title>Live tools · Requests per turn and how the turn ended</title>
-<rect x="0.5" y="0.5" width="859" height="964" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<rect x="0.5" y="0.5" width="859" height="988" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Live tools · Requests per turn and how the turn ended</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">A1 general agent · 6 requests per turn at most    |    B1 coding · 10 at most    |    Final answers can contain errors</text>
 <rect x="20" y="68" width="12" height="12" rx="2" fill="#0969da"/>
@@ -343,4 +343,15 @@
 <text x="620.0" y="945.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">6</text>
 <rect x="698" y="933" width="8" height="14" fill="#0969da"/>
 <text x="712.0" y="945.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1</text>
+<text x="20.0" y="969.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1   131 / solo</text>
+<rect x="170" y="957" width="48" height="14" fill="#0969da"/>
+<text x="224.0" y="969.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">6</text>
+<rect x="302" y="957" width="32" height="14" fill="#0969da"/>
+<text x="340.0" y="969.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">4</text>
+<rect x="434" y="957" width="32" height="14" fill="#0969da"/>
+<text x="472.0" y="969.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">4</text>
+<rect x="566" y="957" width="32" height="14" fill="#0969da"/>
+<text x="604.0" y="969.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">4</text>
+<rect x="698" y="957" width="8" height="14" fill="#0969da"/>
+<text x="712.0" y="969.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1</text>
 </svg>
