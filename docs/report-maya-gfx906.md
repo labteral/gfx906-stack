@@ -764,6 +764,8 @@ The runs used the same binary and 110 readiness attempts. Storage load and page 
 
 **128 · Experimental.** Apply [window fetch](../tools/maya-fetch128.patch) after 105 and 123, with the same cache flags as 123. Set `DS4_TEST_FETCH128=1` to queue mapped expert reads on the second HIP stream after route publication. The shared feed-forward work stays on the main stream. It must wait for the fetch event before grouping the expert plan. Single-token and attention-overlap paths retain their original ordering. Unset the flag to revert. The test binary starts with SHA-256 `7ba4761e44a0`. Use the two loader settings from 126. A log marker confirms submission to the other stream, which alone cannot demonstrate concurrent execution or a speed gain.
 
+**128 A1 solo · Startup timeout.** The server was still loading at 500 s. The readiness check returned 77 before a task request. No decode or quality result. Trial 130 uses the same binary with one loader, interleaving disabled and 125 readiness attempts. The overall 1,300 s driver deadline remains unchanged.
+
 ### PCIe and VRAM checks
 
 Run `python3 host/gfx906-aperture.py` from the repository root on the host and again in the guest. The [read-only probe](../host/gfx906-aperture.py) decodes the [Linux PCI resource size mask](https://docs.kernel.org/admin-guide/abi-testing.html) in MiB. On this Radeon VII during A1 trial 115 both links reported 8 GT/s ×16, their advertised maximum.

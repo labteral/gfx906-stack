@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 209" width="860" height="209" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Strata on Radeon VII · Expert cache refill with three streams</title>
+<rect x="0.5" y="0.5" width="859" height="208" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Strata on Radeon VII · Expert cache refill with three streams</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">96 MiB per batch · Median of six warm rounds · Alternating order · Synthetic copies, no model inference</text>
+<text x="20.0" y="87.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Host enqueue</text>
+<text x="20.0" y="118.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Host wait</text>
+<rect x="107" y="104" width="228.8" height="18" rx="3" fill="#59636e"/>
+<text x="343.8" y="118.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">0.847 ms</text>
+<text x="20.0" y="152.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">HIP event</text>
+<rect x="107" y="138" width="142.0" height="18" rx="3" fill="#0969da"/>
+<text x="257.0" y="152.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">0.526 ms</text>
+<text x="448.0" y="87.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Through completion</text>
+<text x="448.0" y="118.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Host wait</text>
+<rect x="535" y="104" width="229.7" height="18" rx="3" fill="#59636e"/>
+<text x="772.7" y="118.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">9.572 ms</text>
+<text x="448.0" y="152.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">HIP event</text>
+<rect x="535" y="138" width="227.0" height="18" rx="3" fill="#0969da"/>
+<text x="770.0" y="152.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">9.460 ms</text>
+<text x="20.0" y="190.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Separate scales. Total includes enqueue. All 3,072 slots matched across the one- and three-stream tests.</text>
+</svg>

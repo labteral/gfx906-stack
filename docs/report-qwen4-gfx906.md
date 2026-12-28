@@ -6,6 +6,8 @@ lang: en
 
 # Executive summary
 
+[28 Dec · Experimental Strata refill synchronization on Radeon VII](#experimental-queued-refills-on-radeon-vii-28-dec)
+
 Goal: understand where the time goes in a speculative decoding round (MTP, `--spec 4`) and in the prefill of Qwen4-35B-A3B (UD-IQ4_XS) on a Radeon Pro VII (gfx906) with Strata, and improve it with configuration and code changes, always with verified output parity.
 
 Main result (same 62-token prompt and 256 generated tokens of the standard arm, greedy output bit-for-bit identical across all arms of the table):
@@ -271,3 +273,18 @@ From the patched Strata root, set `CHECK` to the absolute path of the test sourc
 /opt/rocm/llvm/bin/clang++ -O3 -std=c++20 -DSTRATA_HIP_GFX906=1 -DSTRATA_HAVE_Q4S=1 -DSTRATA_REFILL_CHECK=1 -D__HIP_PLATFORM_AMD__=1 -Iengine/include -isystem engine/include/strata/platform/hip_compat -isystem /opt/rocm/include -isystem /opt/rocm/core-10.1/include "$CHECK" engine/src/core/expert_cache.cpp engine/src/core/vmm.cpp -L/opt/rocm/lib -lamdhip64 -o refill-check
 ./refill-check
 ```
+
+### Results for trial 129
+
+![Enqueue and completion times for refilling the Strata cache](img/strata-refill129.svg)
+
+[All 32 batches](data/strata-refill129.csv) passed full readback, including the first two pairs per stream count. The warm comparison excludes those two pairs to remove stream creation and retain balanced run order. The first three-stream host-wait batch took 46.432 ms including initialization. The first event batch took 9.581 ms with streams already allocated.
+
+| Streams | Flag | Enqueue median (ms) | Completion median (ms) |
+|---|---:|---:|---:|
+| 1 | 0 | 0.455 | 19.527 |
+| 1 | 1 | 0.481 | 19.302 |
+| 3 | 0 | 0.847 | 9.572 |
+| 3 | 1 | 0.526 | 9.460 |
+
+With three streams the event reduced enqueue time in all six warm pairs. The completion median moved by just 0.112 ms. The single-stream control takes the same path for both flag values. Keep the event opt-in until a live Qwen4 comparison measures first-token latency, prompt throughput, generation quality and energy. The Qwen4 service remained stopped.

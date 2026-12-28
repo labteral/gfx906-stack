@@ -398,7 +398,34 @@ def maya_public():
                 "One live session per row · Turn rates in tok/s · Marker at 20 · Session rate excludes requests below 32 tokens", out)
 
 
+def strata_refills():
+    with open(os.path.join(DATA, "strata-refill129.csv"), encoding="utf-8") as f:
+        samples = list(csv.DictReader(f))
+    expected = [(n, arm ^ (r & 1), r) for n in (1, 3) for r in range(8) for arm in (0, 1)]
+    for row, key in zip(samples, expected, strict=True):
+        if (tuple(int(row[k]) for k in ("streams", "event", "round")) != key or
+                int(row["verified_slots"]) != 96 or
+                not 0 < float(row["enqueue_ms"]) <= float(row["total_ms"]) < 1000):
+            raise ValueError("Invalid refill batch")
+    out = []
+    for left, field, title, scale in [(20, "enqueue_ms", "Host enqueue", 270),
+                                      (448, "total_ms", "Through completion", 24)]:
+        out.append(text(left, 87, title, 14, weight="600"))
+        for event, color, label in [(0, MUTED, "Host wait"), (1, BLUE, "HIP event")]:
+            times = [float(r[field]) for r in samples if r["streams"] == "3" and
+                     int(r["event"]) == event and int(r["round"]) >= 2]
+            value = statistics.median(times)
+            y = 104 + event*34
+            out += [text(left, y+14, label, 13),
+                    f'<rect x="{left+87}" y="{y}" width="{value*scale:.1f}" height="18" rx="3" fill="{color}"/>',
+                    text(left+95+value*scale, y+14, f"{value:.3f} ms", 13, weight="600")]
+    out.append(text(20, 190, "Separate scales. Total includes enqueue. All 3,072 slots matched across the one- and three-stream tests.", 13, MUTED))
+    return page(860, 209, "Strata on Radeon VII · Expert cache refill with three streams",
+                "96 MiB per batch · Median of six warm rounds · Alternating order · Synthetic copies, no model inference", out)
+
+
 def charts():
+    yield "strata-refill129.svg", strata_refills()
     yield "maya-public.svg", maya_public()
     yield "maya-stages.svg", maya_stages()
     yield "maya-date-replay.svg", maya_dates()
