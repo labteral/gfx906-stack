@@ -445,7 +445,35 @@ def layer_waits():
                 "Radeon VII · One session at a time · Trial 114, before the frequency cache · No concurrent requests", out)
 
 
+def predicted_pulls():
+    with open(os.path.join(DATA, "maya-predict.csv"), encoding="utf-8") as f:
+        data = {r["method"]: r for r in csv.DictReader(f) if r["width"] == "1-6"}
+    out = [text(20, 86, "Predictor", 14, weight="600"),
+           text(240, 86, "Of issued guesses", 14, weight="600"),
+           text(630, 86, "Issued", 14, anchor="end", weight="600"),
+           text(830, 86, "All planned pulls hit", 14, anchor="end", weight="600")]
+    cases = [("frequency32", "Frequency"), ("transition", "Previous layer"),
+             ("combined", "Both"), ("gate1.5", "Both · score ≥1.5"), ("gate3.0", "Both · score ≥3")]
+    for j, (key, name) in enumerate(cases):
+        y = 116 + 34*j
+        issued, used, hit, planned = [int(data[key][k]) for k in ("issued", "used", "on_plan", "planned")]
+        out += [text(20, y, name, 14), text(630, y, f"{issued:,}", 14, anchor="end"),
+                text(830, y, f"{100*hit/planned:.2f}%", 14, anchor="end")]
+        x = 240
+        for n, color in [(hit, GREEN), (used-hit, BLUE), (issued-used, MUTED)]:
+            w = 292*n/issued
+            out.append(f'<rect x="{x:.2f}" y="{y-16}" width="{w:.2f}" height="22" fill="{color}"/>')
+            if w > 33:
+                out.append(text(x+w/2, y, f"{100*n/issued:.0f}%", 12, "#fff", "middle"))
+            x += w
+    for x, name, color in [(20, "Planned GPU pull", GREEN), (250, "CPU expert", BLUE), (470, "Unused", MUTED)]:
+        out.append(text(x, 297, name, 14, color, weight="600"))
+    return page(860, 319, "Predicting the next layer · One nonresident expert per opportunity",
+                "Offline · 1–6 rows · 69,147 layer windows · 159,708 planned pulls · No added transfers", out)
+
+
 def charts():
+    yield "maya-predict.svg", predicted_pulls()
     yield "maya-layer-waits.svg", layer_waits()
     yield "strata-refill129.svg", strata_refills()
     yield "maya-public.svg", maya_public()

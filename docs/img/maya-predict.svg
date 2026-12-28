@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 319" width="860" height="319" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Predicting the next layer · One nonresident expert per opportunity</title>
+<rect x="0.5" y="0.5" width="859" height="318" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Predicting the next layer · One nonresident expert per opportunity</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Offline · 1–6 rows · 69,147 layer windows · 159,708 planned pulls · No added transfers</text>
+<text x="20.0" y="86.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Predictor</text>
+<text x="240.0" y="86.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Of issued guesses</text>
+<text x="630.0" y="86.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">Issued</text>
+<text x="830.0" y="86.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">All planned pulls hit</text>
+<text x="20.0" y="116.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Frequency</text>
+<text x="630.0" y="116.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">69,147</text>
+<text x="830.0" y="116.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">5.71%</text>
+<rect x="240.00" y="100" width="38.53" height="22" fill="#1a7f37"/>
+<text x="259.3" y="116.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">13%</text>
+<rect x="278.53" y="100" width="5.30" height="22" fill="#0969da"/>
+<rect x="283.83" y="100" width="248.17" height="22" fill="#59636e"/>
+<text x="407.9" y="116.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">85%</text>
+<text x="20.0" y="150.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Previous layer</text>
+<text x="630.0" y="150.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">69,147</text>
+<text x="830.0" y="150.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">14.41%</text>
+<rect x="240.00" y="134" width="97.20" height="22" fill="#1a7f37"/>
+<text x="288.6" y="150.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">33%</text>
+<rect x="337.20" y="134" width="64.65" height="22" fill="#0969da"/>
+<text x="369.5" y="150.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">22%</text>
+<rect x="401.85" y="134" width="130.15" height="22" fill="#59636e"/>
+<text x="466.9" y="150.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">45%</text>
+<text x="20.0" y="184.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Both</text>
+<text x="630.0" y="184.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">69,147</text>
+<text x="830.0" y="184.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">15.58%</text>
+<rect x="240.00" y="168" width="105.11" height="22" fill="#1a7f37"/>
+<text x="292.6" y="184.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">36%</text>
+<rect x="345.11" y="168" width="59.27" height="22" fill="#0969da"/>
+<text x="374.7" y="184.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">20%</text>
+<rect x="404.38" y="168" width="127.62" height="22" fill="#59636e"/>
+<text x="468.2" y="184.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">44%</text>
+<text x="20.0" y="218.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Both · score ≥1.5</text>
+<text x="630.0" y="218.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">16,383</text>
+<text x="830.0" y="218.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">5.59%</text>
+<rect x="240.00" y="202" width="159.11" height="22" fill="#1a7f37"/>
+<text x="319.6" y="218.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">54%</text>
+<rect x="399.11" y="202" width="45.75" height="22" fill="#0969da"/>
+<text x="422.0" y="218.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">16%</text>
+<rect x="444.86" y="202" width="87.14" height="22" fill="#59636e"/>
+<text x="488.4" y="218.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">30%</text>
+<text x="20.0" y="252.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Both · score ≥3</text>
+<text x="630.0" y="252.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">1,039</text>
+<text x="830.0" y="252.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">0.46%</text>
+<rect x="240.00" y="236" width="205.16" height="22" fill="#1a7f37"/>
+<text x="342.6" y="252.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">70%</text>
+<rect x="445.16" y="236" width="28.38" height="22" fill="#0969da"/>
+<rect x="473.54" y="236" width="58.46" height="22" fill="#59636e"/>
+<text x="502.8" y="252.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="normal">20%</text>
+<text x="20.0" y="297.0" font-size="14" fill="#1a7f37" text-anchor="start" font-weight="600">Planned GPU pull</text>
+<text x="250.0" y="297.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">CPU expert</text>
+<text x="470.0" y="297.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">Unused</text>
+</svg>

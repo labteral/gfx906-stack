@@ -135,7 +135,7 @@ def read_trace(data):
     return headers, windows, rows
 
 
-def replay_layer(initial, windows, blob, policy, history, tie, capacity=None):
+def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, probe=None):
     static = initial[0]
     if capacity is None:
         capacity = len(initial) - 1
@@ -150,6 +150,9 @@ def replay_layer(initial, windows, blob, policy, history, tie, capacity=None):
             stream += pulls(blob, observed)
             continue
 
+        # Score before exposing this window's target picks to the predictor.
+        if probe is not None:
+            probe.predict(step, cache.keys(), static, past)
         candidates = []
         for e in counts:
             if e in cache:
@@ -167,6 +170,8 @@ def replay_layer(initial, windows, blob, policy, history, tie, capacity=None):
         else:
             candidates.sort(key=lambda e: (-counts[e], -past[e] if tie else 0, e))
 
+        if probe is not None:
+            probe.score(candidates, planned)
         # Fix the victim list before admission. Hits and new landings are protected.
         victims = [e for e in cache if cache[e] < step]
         if policy in ('lfu', 'filtered'):

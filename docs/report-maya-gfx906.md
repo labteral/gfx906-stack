@@ -446,6 +446,24 @@ The reuse policy estimates pull savings for adding four slots and the cost of re
 
 The best traffic reduction was 0.43%. This does not measure changes in time spent waiting for the CPU. The observed waits and the replay come from different runs. A concurrent service needs its own timings and a live comparison before adopting a new split. Run `python3 tools/maya_layer_budget.py` to check the totals or supply the private trace to regenerate the counts.
 
+#### Predicting the next layer without sending speculative copies
+
+![Hit rate and coverage for predicting a nonresident expert](img/maya-predict.svg)
+
+[Replay code](../tools/maya_predict.py) · [Raw counts for both width groups](data/maya-predict.csv). Run `python3 tools/maya_predict.py` to validate the counts. To refit with NumPy, pass the private routing trace. Neither weights nor requests are published.
+
+For each adjacent layer pair fit a ridge regression on expert multiplicities over the first 1,815 windows (penalty 16, unpenalized intercept). Evaluate on the next 1,815 with cold 32-window frequency caches. Before revealing the target route, exclude resident experts and choose at most one candidate. The combined score adds previous-window frequency times current width divided by 128 to the regression score. The width is known from the preceding layer. Scores are not probabilities. Widths 1–6 include speculative verification and may also include prompt work.
+
+| Predictor, widths 1–6 | Guesses | Needed by next layer | Already planned GPU pulls | Unused |
+|---|---:|---:|---:|---:|
+| Frequency only | 69,147 | 10,379 | 9,124 | 58,768 |
+| Previous layer only | 69,147 | 38,327 | 23,018 | 30,820 |
+| Combined | 69,147 | 38,925 | 24,890 | 30,222 |
+| Combined score ≥1.5 | 16,383 | 11,494 | 8,927 | 4,889 |
+| Combined score ≥3 | 1,039 | 831 | 730 | 208 |
+
+Training directly on the planner's pulls matched 19,439 of 69,147 guesses. An exact previous-layer lookup issued only 67 guesses. The threshold sweep is exploratory and shares one evaluation suffix. A score of at least 3 matched 70.3% of issued guesses to planned pulls but covered only 0.46% of all 159,708 pulls. CPU-assigned experts count as needed, yet copying them adds PCIe traffic under unchanged routing. No predictor ran on the GPU. The replay excludes inference cost, cache pollution from new copies and overlap time. Keep automatic speculative transfers off.
+
 #### How much more reuse could fit?
 
 [Next-use simulation](../tools/maya_cache_oracle.py) on the same 14,897 rows · [Aggregate counts](data/maya-cache-oracle.csv). These are offline estimates. Future requests are unavailable during live inference.
