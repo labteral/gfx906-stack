@@ -426,6 +426,26 @@ Extending history from 32 to 64 windows cut modeled PCIe traffic by just 0.15%. 
 
 The 32-window policy reduces modeled PCIe traffic by 12.5%. It requires RAM copies for replaceable entries. The trace cannot measure synchronization, memory pressure, changes in generated text or elapsed time. Run `python3 tools/maya_cache_replay.py` to check the arithmetic from the published counts. Full replay requires the private routing trace.
 
+#### Moving expert slots toward layers with longer waits
+
+![Mean sampled wait per row in each layer of the general agent and coding sessions](img/maya-layer-waits.svg)
+
+[Simulator](../tools/maya_layer_budget.py) · [Per-layer counts](data/maya-layer-budget.csv) · [A1 timings](data/maya-stages-114-a1-solo.csv) · [B1 timings](data/maya-stages-114-b1-solo.csv)
+
+Within each expert format, shift four dynamic slots per layer from the bottom quarter to the top quarter of the ranking. Moving 40 slots this way preserves both the 767-slot total and the exact byte budget. The wait rankings average the final CPU wait divided by window width over decode samples from experiment 114. They measure one session, so width four means four verification rows, not four concurrent users.
+
+The reuse policy estimates pull savings for adding four slots and the cost of removing four on the first half of the 3,630 windows. It greedily pairs distinct layers of equal format with positive net savings. All policies start the second half with empty dynamic slots and use 32-window frequency. This older trace mixes prompt and decode. The held-out 6,255 rows give the following simulated traffic.
+
+| Ranking | Host MB/row | PCIe MB/row |
+|---|---:|---:|
+| Unchanged | 691.499 | 206.870 |
+| Earlier layers first | 692.700 | 207.275 |
+| Longest A1 wait | 693.196 | 207.473 |
+| Longest B1 wait | 693.405 | 207.432 |
+| Predicted net reuse | 688.434 | 205.990 |
+
+The best traffic reduction was 0.43%. This does not measure changes in time spent waiting for the CPU. The observed waits and the replay come from different runs. A concurrent service needs its own timings and a live comparison before adopting a new split. Run `python3 tools/maya_layer_budget.py` to check the totals or supply the private trace to regenerate the counts.
+
 #### How much more reuse could fit?
 
 [Next-use simulation](../tools/maya_cache_oracle.py) on the same 14,897 rows · [Aggregate counts](data/maya-cache-oracle.csv). These are offline estimates. Future requests are unavailable during live inference.

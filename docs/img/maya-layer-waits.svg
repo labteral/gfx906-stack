@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 350" width="860" height="350" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek 1214 · GPU wait for CPU results by layer (µs per row)</title>
+<rect x="0.5" y="0.5" width="859" height="349" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek 1214 · GPU wait for CPU results by layer (µs per row)</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Radeon VII · One session at a time · Trial 114, before the frequency cache · No concurrent requests</text>
+<text x="60.0" y="83.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">A1 general agent</text>
+<text x="240.0" y="83.0" font-size="14" fill="#1a7f37" text-anchor="start" font-weight="600">B1 coding</text>
+<text x="44.0" y="286.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">0</text>
+<path d="M56 282.0H816" stroke="#d8dee4"/>
+<text x="44.0" y="242.2" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">20</text>
+<path d="M56 238.25H816" stroke="#d8dee4"/>
+<text x="44.0" y="198.5" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">40</text>
+<path d="M56 194.5H816" stroke="#d8dee4"/>
+<text x="44.0" y="154.8" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">60</text>
+<path d="M56 150.75H816" stroke="#d8dee4"/>
+<text x="44.0" y="111.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">80</text>
+<path d="M56 107.0H816" stroke="#d8dee4"/>
+<rect x="58" y="217.12" width="7" height="64.88" fill="#0969da"/>
+<rect x="66" y="121.23" width="7" height="160.77" fill="#1a7f37"/>
+<text x="66.0" y="303.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>
+<rect x="77" y="193.80" width="7" height="88.20" fill="#0969da"/>
+<rect x="85" y="186.55" width="7" height="95.45" fill="#1a7f37"/>
+<rect x="96" y="193.87" width="7" height="88.13" fill="#0969da"/>
+<rect x="104" y="172.86" width="7" height="109.14" fill="#1a7f37"/>
+<rect x="115" y="211.68" width="7" height="70.32" fill="#0969da"/>
+<rect x="123" y="219.19" width="7" height="62.81" fill="#1a7f37"/>
+<rect x="134" y="189.78" width="7" height="92.22" fill="#0969da"/>
+<rect x="142" y="205.62" width="7" height="76.38" fill="#1a7f37"/>
+<rect x="153" y="193.94" width="7" height="88.06" fill="#0969da"/>
+<rect x="161" y="185.89" width="7" height="96.11" fill="#1a7f37"/>
+<text x="161.0" y="303.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">5</text>
+<rect x="172" y="195.33" width="7" height="86.67" fill="#0969da"/>
+<rect x="180" y="252.40" width="7" height="29.60" fill="#1a7f37"/>
+<rect x="191" y="203.47" width="7" height="78.53" fill="#0969da"/>
+<rect x="199" y="224.06" width="7" height="57.94" fill="#1a7f37"/>
+<rect x="210" y="165.62" width="7" height="116.38" fill="#0969da"/>
+<rect x="218" y="181.33" width="7" height="100.67" fill="#1a7f37"/>
+<rect x="229" y="124.15" width="7" height="157.85" fill="#0969da"/>
+<rect x="237" y="230.08" width="7" height="51.92" fill="#1a7f37"/>
+<rect x="248" y="239.15" width="7" height="42.85" fill="#0969da"/>
+<rect x="256" y="208.09" width="7" height="73.91" fill="#1a7f37"/>
+<text x="256.0" y="303.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">10</text>
+<rect x="267" y="196.70" width="7" height="85.30" fill="#0969da"/>
+<rect x="275" y="217.36" width="7" height="64.64" fill="#1a7f37"/>
+<rect x="286" y="165.71" width="7" height="116.29" fill="#0969da"/>
+<rect x="294" y="200.74" width="7" height="81.26" fill="#1a7f37"/>
+<rect x="305" y="135.97" width="7" height="146.03" fill="#0969da"/>
+<rect x="313" y="204.94" width="7" height="77.06" fill="#1a7f37"/>
+<rect x="324" y="255.82" width="7" height="26.18" fill="#0969da"/>
+<rect x="332" y="213.71" width="7" height="68.29" fill="#1a7f37"/>
+<rect x="343" y="246.83" width="7" height="35.17" fill="#0969da"/>
+<rect x="351" y="197.96" width="7" height="84.04" fill="#1a7f37"/>
+<text x="351.0" y="303.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">15</text>
+<rect x="362" y="117.01" width="7" height="164.99" fill="#0969da"/>
+<rect x="370" y="198.72" width="7" height="83.28" fill="#1a7f37"/>
+<rect x="381" y="163.68" width="7" height="118.32" fill="#0969da"/>
+<rect x="389" y="206.17" width="7" height="75.83" fill="#1a7f37"/>
+<rect x="400" y="237.78" width="7" height="44.22" fill="#0969da"/>
+<rect x="408" y="208.26" width="7" height="73.74" fill="#1a7f37"/>
+<rect x="419" y="204.17" width="7" height="77.83" fill="#0969da"/>
+<rect x="427" y="197.61" width="7" height="84.39" fill="#1a7f37"/>
+<rect x="438" y="170.53" width="7" height="111.47" fill="#0969da"/>
+<rect x="446" y="158.76" width="7" height="123.24" fill="#1a7f37"/>
+<text x="446.0" y="303.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">20</text>
+<rect x="457" y="210.00" width="7" height="72.00" fill="#0969da"/>
+<rect x="465" y="190.28" width="7" height="91.72" fill="#1a7f37"/>
+<rect x="476" y="209.91" width="7" height="72.09" fill="#0969da"/>
+<rect x="484" y="190.79" width="7" height="91.21" fill="#1a7f37"/>
+<rect x="495" y="229.27" width="7" height="52.73" fill="#0969da"/>
+<rect x="503" y="208.02" width="7" height="73.98" fill="#1a7f37"/>
+<rect x="514" y="210.91" width="7" height="71.09" fill="#0969da"/>
+<rect x="522" y="207.56" width="7" height="74.44" fill="#1a7f37"/>
+<rect x="533" y="219.05" width="7" height="62.95" fill="#0969da"/>
+<rect x="541" y="197.48" width="7" height="84.52" fill="#1a7f37"/>
+<text x="541.0" y="303.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">25</text>
+<rect x="552" y="229.50" width="7" height="52.50" fill="#0969da"/>
+<rect x="560" y="236.49" width="7" height="45.51" fill="#1a7f37"/>
+<rect x="571" y="208.32" width="7" height="73.68" fill="#0969da"/>
+<rect x="579" y="214.32" width="7" height="67.68" fill="#1a7f37"/>
+<rect x="590" y="222.59" width="7" height="59.41" fill="#0969da"/>
+<rect x="598" y="240.25" width="7" height="41.75" fill="#1a7f37"/>
+<rect x="609" y="224.67" width="7" height="57.33" fill="#0969da"/>
+<rect x="617" y="248.78" width="7" height="33.22" fill="#1a7f37"/>
+<rect x="628" y="193.72" width="7" height="88.28" fill="#0969da"/>
+<rect x="636" y="240.30" width="7" height="41.70" fill="#1a7f37"/>
+<text x="636.0" y="303.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">30</text>
+<rect x="647" y="203.24" width="7" height="78.76" fill="#0969da"/>
+<rect x="655" y="244.89" width="7" height="37.11" fill="#1a7f37"/>
+<rect x="666" y="203.78" width="7" height="78.22" fill="#0969da"/>
+<rect x="674" y="201.72" width="7" height="80.28" fill="#1a7f37"/>
+<rect x="685" y="250.72" width="7" height="31.28" fill="#0969da"/>
+<rect x="693" y="205.30" width="7" height="76.70" fill="#1a7f37"/>
+<rect x="704" y="204.24" width="7" height="77.76" fill="#0969da"/>
+<rect x="712" y="212.92" width="7" height="69.08" fill="#1a7f37"/>
+<rect x="723" y="238.25" width="7" height="43.75" fill="#0969da"/>
+<rect x="731" y="177.35" width="7" height="104.65" fill="#1a7f37"/>
+<text x="731.0" y="303.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">35</text>
+<rect x="742" y="205.96" width="7" height="76.04" fill="#0969da"/>
+<rect x="750" y="200.09" width="7" height="81.91" fill="#1a7f37"/>
+<rect x="761" y="227.85" width="7" height="54.15" fill="#0969da"/>
+<rect x="769" y="237.09" width="7" height="44.91" fill="#1a7f37"/>
+<rect x="780" y="204.90" width="7" height="77.10" fill="#0969da"/>
+<rect x="788" y="202.72" width="7" height="79.28" fill="#1a7f37"/>
+<rect x="799" y="203.00" width="7" height="79.00" fill="#0969da"/>
+<rect x="807" y="236.99" width="7" height="45.01" fill="#1a7f37"/>
+<text x="807.0" y="303.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">39</text>
+<text x="20.0" y="331.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Layer index · Each bar averages wait per row over sampled decode windows. Samples mix window widths.</text>
+</svg>

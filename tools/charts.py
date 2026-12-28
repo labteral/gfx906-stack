@@ -424,7 +424,29 @@ def strata_refills():
                 "96 MiB per batch · Median of six warm rounds · Alternating order · Synthetic copies, no model inference", out)
 
 
+def layer_waits():
+    from maya_layer_budget import waits
+    data = [(waits("a1"), BLUE), (waits("b1"), GREEN)]
+    out = [text(60, 83, "A1 general agent", 14, BLUE, weight="600"),
+           text(240, 83, "B1 coding", 14, GREEN, weight="600")]
+    top = 20 * (1 + int(max(max(v) for v, _ in data) // 20))
+    for tick in range(0, top+1, 20):
+        y = 282 - 175*tick/top
+        out += [text(44, y+4, str(tick), 12, MUTED, "end"),
+                f'<path d="M56 {y}H816" stroke="{GRID}"/>']
+    for i in range(40):
+        for arm, (v, color) in enumerate(data):
+            h = 175*v[i]/top
+            out.append(f'<rect x="{58+i*19+arm*8}" y="{282-h:.2f}" width="7" height="{h:.2f}" fill="{color}"/>')
+        if i % 5 == 0 or i == 39:
+            out.append(text(66+i*19, 303, str(i), 12, MUTED, "middle"))
+    out.append(text(20, 331, "Layer index · Each bar averages wait per row over sampled decode windows. Samples mix window widths.", 13, MUTED))
+    return page(860, 350, "DeepSeek 1214 · GPU wait for CPU results by layer (µs per row)",
+                "Radeon VII · One session at a time · Trial 114, before the frequency cache · No concurrent requests", out)
+
+
 def charts():
+    yield "maya-layer-waits.svg", layer_waits()
     yield "strata-refill129.svg", strata_refills()
     yield "maya-public.svg", maya_public()
     yield "maya-stages.svg", maya_stages()

@@ -135,9 +135,11 @@ def read_trace(data):
     return headers, windows, rows
 
 
-def replay_layer(initial, windows, blob, policy, history, tie):
+def replay_layer(initial, windows, blob, policy, history, tie, capacity=None):
     static = initial[0]
-    capacity = len(initial) - 1
+    if capacity is None:
+        capacity = len(initial) - 1
+    require(0 < capacity < 384, "invalid dynamic capacity")
     cache = {}  # expert -> last layer visit
     past = [0] * 384
     recent = deque()
