@@ -516,6 +516,8 @@ Median TTFT was 1.80 s. Task time reached 945.3 s after 139 s startup and GPU en
 
 Source data from [request timing](data/maya-resume.csv) and [verification counters](data/maya-decode.csv), using the same 32-token minimum as the session table.
 
+**Prompt lookup already contributes to both workloads.** Within measured requests, lookup supplied 716 of 6,847 accepted drafts for the agent (10.5%) and 2,440 of 8,639 for the verified coding session (28.2%). In the failed coding repeat it supplied 6,147 of 12,994 (47.3%). In turn two alone, lookup kept 4,553 of 4,653 proposals in that repeat, versus 1,559 of 1,657 originally. These shares describe accepted drafts. Measuring the speed benefit would require replaying identical requests with lookup disabled. [Counts by turn and source](data/maya-draft-sources.csv) sum to the kept and offered columns for the corresponding measured spans.
+
 #### How much more reuse could fit?
 
 [Next-use simulation](../tools/maya_cache_oracle.py) on the same 14,897 rows · [Aggregate counts](data/maya-cache-oracle.csv). These are offline estimates. Future requests are unavailable during live inference.
