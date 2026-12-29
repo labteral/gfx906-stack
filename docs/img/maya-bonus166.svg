@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 408" width="860" height="408" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · How often is the extra draw needed?</title>
+<rect x="0.5" y="0.5" width="859" height="407" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · How often is the extra draw needed?</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Radeon VII · Passing single-session runs · Window counts from DSpark and lookup combined</text>
+<rect x="20" y="74" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="37.0" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Every proposal accepted</text>
+<rect x="208.1" y="74" width="12" height="12" rx="2" fill="#a9b5c3"/>
+<text x="225.1" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">At least one rejected</text>
+<text x="840.0" y="84.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">Width includes one target position</text>
+<text x="20.0" y="120.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">A1 agent</text>
+<text x="402.0" y="120.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">Full windows</text>
+<text x="20.0" y="157.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 2</text>
+<rect x="86.00" y="143" width="109.85" height="18" fill="#0969da"/>
+<rect x="195.85" y="143" width="85.74" height="18" fill="#a9b5c3"/>
+<text x="402.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">597 / 1,063</text>
+<text x="20.0" y="197.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 3</text>
+<rect x="86.00" y="183" width="86.11" height="18" fill="#0969da"/>
+<rect x="172.11" y="183" width="72.68" height="18" fill="#a9b5c3"/>
+<text x="402.0" y="197.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">468 / 863</text>
+<text x="20.0" y="237.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 4</text>
+<rect x="86.00" y="223" width="46.55" height="18" fill="#0969da"/>
+<rect x="132.55" y="223" width="27.78" height="18" fill="#a9b5c3"/>
+<text x="402.0" y="237.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">253 / 404</text>
+<text x="20.0" y="277.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 5</text>
+<rect x="86.00" y="263" width="27.05" height="18" fill="#0969da"/>
+<rect x="113.05" y="263" width="17.30" height="18" fill="#a9b5c3"/>
+<text x="402.0" y="277.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">147 / 241</text>
+<rect x="14" y="295" width="402" height="34" fill="#ddf4ff" rx="5"/>
+<text x="20.0" y="317.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Width 6</text>
+<rect x="86.00" y="303" width="96.05" height="18" fill="#0969da"/>
+<rect x="182.05" y="303" width="16.56" height="18" fill="#a9b5c3"/>
+<text x="402.0" y="317.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">522 / 612</text>
+<text x="441.0" y="120.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">B1 coding</text>
+<text x="823.0" y="120.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">Full windows</text>
+<text x="441.0" y="157.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 2</text>
+<rect x="507.00" y="143" width="108.38" height="18" fill="#0969da"/>
+<rect x="615.38" y="143" width="91.63" height="18" fill="#a9b5c3"/>
+<text x="823.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">589 / 1,087</text>
+<text x="441.0" y="197.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 3</text>
+<rect x="507.00" y="183" width="87.58" height="18" fill="#0969da"/>
+<rect x="594.58" y="183" width="71.02" height="18" fill="#a9b5c3"/>
+<text x="823.0" y="197.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">476 / 862</text>
+<text x="441.0" y="237.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 4</text>
+<rect x="507.00" y="223" width="42.69" height="18" fill="#0969da"/>
+<rect x="549.69" y="223" width="27.97" height="18" fill="#a9b5c3"/>
+<text x="823.0" y="237.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">232 / 384</text>
+<text x="441.0" y="277.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Width 5</text>
+<rect x="507.00" y="263" width="26.13" height="18" fill="#0969da"/>
+<rect x="533.13" y="263" width="16.56" height="18" fill="#a9b5c3"/>
+<text x="823.0" y="277.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">142 / 232</text>
+<rect x="435" y="295" width="402" height="34" fill="#ddf4ff" rx="5"/>
+<text x="441.0" y="317.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Width 6</text>
+<rect x="507.00" y="303" width="102.86" height="18" fill="#0969da"/>
+<rect x="609.86" y="303" width="16.01" height="18" fill="#a9b5c3"/>
+<text x="823.0" y="317.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">559 / 646</text>
+<text x="20.0" y="363.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">At width six, 85.29% of A1 and 86.53% of B1 windows accepted all five proposals.</text>
+<text x="20.0" y="386.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Wider windows came from lookup alone. Counts cannot establish runtime eligibility or the cost of a wait.</text>
+</svg>

@@ -61,6 +61,12 @@ class TrialTests(unittest.TestCase):
                 if label == 'q6140':
                     self.assertNotIn('maya-scope158.patch', spec['inputs'])
                     self.assertNotIn('DS4_TEST_Q6140_SCOPE', spec['arms']['trial']['environment'])
+                if label == 'bonus166':
+                    self.assertEqual(spec['builds']['shared'], {'HIP': ['-DDS4_TEST_BONUS166=1'], 'CXX': []})
+                    for arm, value in (('control', '0'), ('trial', '1')):
+                        settings = spec['arms'][arm]['environment']
+                        self.assertEqual(settings['DS4_TEST_BONUS166'], value)
+                        self.assertEqual(settings['DS4_TEST_BONUS166_AUDIT'], '0')
                 if label == 'width156':
                     self.assertEqual(spec['builds']['shared'], {'CXX': ['-DDS4_TEST_WIDTH156=1'], 'HIP': []})
                     for arm, value in (('control', '0'), ('trial', '1')):

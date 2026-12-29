@@ -38,6 +38,8 @@ Prioritize observing A1 turn three and B1 turn four with the [width timer](maya-
 
 ## Reproduce and compare
 
+[Experiment 166](maya-bonus166.md) examines a separate source of round cost. When the target accepts all five proposals, the host waits a second time for the next draw. The candidate issues it alongside verification while leaving all five proposals in place.
+
 ```sh
 python3 -B tools/maya_requests164.py
 python3 -B tools/maya_requests164_test.py

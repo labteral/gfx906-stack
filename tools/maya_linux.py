@@ -143,7 +143,7 @@ def compile_one(root, env, cc, r, index, mode):
     elif mode == 'observer':
         require(path.name in OBS_UNITS, 'unexpected observer unit')
         args += ['-DDS4_TEST_SAMPLE150=1', '-Werror=format']
-    elif mode in ('scope158', 'row162'):
+    elif mode in ('scope158', 'row162', 'bonus166'):
         args += TRIALS['scope158-wo_b' if mode == 'scope158' else mode].flags('trial', 'HIP' if hip else 'CXX')
     else:
         require(mode == 'block', 'unknown build')
@@ -167,7 +167,8 @@ def seed(root, opt):
     stamp = sp.check_output(['git', '-C', opt.maya, 'show', '-s', '--format=%ct', PIN],
                             env=env, text=True).strip()
     require(stamp == env['SOURCE_DATE_EPOCH'], 'Maya time mismatch')
-    overlay(root, TRIALS['scope158-wo_b' if opt.scope158 else 'row162' if opt.row162 else 'lane145'])
+    if not opt.bonus166:
+        overlay(root, TRIALS['scope158-wo_b' if opt.scope158 else 'row162' if opt.row162 else 'lane145'])
     require((root / 'maya/VERSION').read_text().strip() == '1.2.35' and
             'project(maya VERSION 0.1.27 LANGUAGES CXX)' in (root / 'maya/CMakeLists.txt').read_text(), 'Maya version')
     generated = root / 'generated'
@@ -338,6 +339,22 @@ def build(root, opt):
         return [summary]
     objects = [compile_one(root, env, cc, r, i, 'block') for i, r in enumerate(rows)]
     link(root, env, objects, 'block')
+    if opt.bonus166:
+        # The sampler API, all kernels and the 95 other objects stay fixed.
+        original = root / 'maya-ds4-block'
+        overlay(root, TRIALS['bonus166'])
+        i, = [j for j, r in enumerate(rows) if r['source'].endswith('/ds4_model.cu')]
+        objects[i] = compile_one(root, env, cc, rows[i], i, 'bonus166')
+        candidate = link(root, env, objects, 'bonus166')
+        base, left = inspect(root, env, cc, original)
+        trial, right = inspect(root, env, cc, candidate)
+        require(left == right, 'sampler trial changed device images')
+        for path, enabled in ((original, False), (candidate, True)):
+            data = path.read_bytes()
+            for marker in (b'DS4_TEST_BONUS166\0', b'DS4_TEST_BONUS166_AUDIT\0', b'ds4: bonus166 on=%d full=%d'):
+                require((marker in data) == enabled, 'missing or unexpected bonus path')
+        print('PASS  both CLI host paths present and all device images identical across builds', file=sys.stderr)
+        return [base, trial]
     # Only the IQ implementation reads the wave switch. Reuse 95 objects to isolate it.
     i, = [j for j, r in enumerate(rows) if r['source'].endswith('/ds4_iq.cu')]
     wave = objects.copy()
@@ -362,6 +379,7 @@ def main():
     mode.add_argument('--observer', action='store_true', help='also link sample150 and compare all device images')
     mode.add_argument('--scope158', action='store_true', help='only build the shared Q6_K projection executable')
     mode.add_argument('--row162', action='store_true', help='only build the output projection with aligned Q6_K rows')
+    mode.add_argument('--bonus166', action='store_true', help='link baseline and single-launch sampler overlay')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--inputs', type=Path)
     group.add_argument('--fetch', action='store_true')
@@ -369,7 +387,8 @@ def main():
     opt = parser.parse_args()
     inputs()
     units()
-    if not any((opt.maya, opt.llama, opt.inputs, opt.fetch, opt.link_inputs, opt.observer, opt.scope158, opt.row162)):
+    if not any((opt.maya, opt.llama, opt.inputs, opt.fetch, opt.link_inputs, opt.observer, opt.scope158,
+                opt.row162, opt.bonus166)):
         print('PASS  Maya Linux link manifests, 96 units and six additional inputs')
         return
     if not (opt.maya and opt.llama and (opt.inputs or opt.fetch)) or (opt.link_inputs and not opt.inputs):
@@ -379,6 +398,8 @@ def main():
     writer = csv.DictWriter(sys.stdout, fieldnames=['arm', *result[0]], lineterminator='\n')
     writer.writeheader()
     arms = ('scope158',) if opt.scope158 else ('row162',) if opt.row162 else ('block', 'wave', 'observer')
+    if opt.bonus166:
+        arms = ('block', 'bonus166')
     for arm, row in zip(arms, result):
         writer.writerow(dict(arm=arm, **row))
 

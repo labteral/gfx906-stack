@@ -51,6 +51,21 @@ class Linux(unittest.TestCase):
         self.assertRaises(ValueError, check, prefix=head[:-1] + b'Z')
         self.assertRaises(ValueError, check, after=b'group')
 
+    def test_bonus166(self):
+        folder = Path(__file__).resolve().parents[1] / 'docs/data'
+        with (folder / 'maya-linux.csv').open() as f:
+            baseline = next(csv.DictReader(f))
+        with (folder / 'maya-bonus166-linux.csv').open() as f:
+            original, candidate = csv.DictReader(f)
+        self.assertEqual(original, baseline)
+        self.assertEqual(candidate['arm'], 'bonus166')
+        self.assertEqual(int(candidate['binary_bytes']), 57163920)
+        for field in ('binary_sha256', 'outside_iq_sha256'):
+            self.assertRegex(candidate[field], r'^[0-9a-f]{64}$')
+            self.assertNotEqual(candidate[field], baseline[field])
+        for field in ('hip_bytes', 'device_images', 'descriptors', 'iq_index'):
+            self.assertEqual(candidate[field], baseline[field])
+
     def test_record(self):
         path = Path(__file__).resolve().parents[1] / 'docs/data/maya-linux.csv'
         with path.open() as f:

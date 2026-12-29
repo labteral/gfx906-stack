@@ -33,6 +33,8 @@ For the [aligned output layout](maya-row162.md), select `--row162`. Its private 
 
 ## What the check covers
 
+The [sampler check](maya-bonus166.md) uses `--bonus166` in place of `--observer`. The [two linked files](data/maya-bonus166-linux.csv) share 95 of 96 objects. The checker compares all device image digests, including the image in the recompiled model object. The runtime control and trial will share the second executable.
+
 - The control compiles 16 CLI units and 80 dependencies from pinned Maya and ggml sources. The wave variant recompiles only `ds4_iq.cu`. The observer independently recompiles both HIP sources and the C++ command that include the changed GGUF header.
 - LLVM links a position-independent Linux executable against the actual AMD HIP runtime and hipBLAS libraries from ROCm 7.2.4 and the Debian runtime files. The check verifies the interpreter, direct library dependencies, stack flags, relocation protection, CLI entry point and feature markers. Embedded build directories and runtime search paths fail the check.
 - Each embedded image must be an AMDGPU shared object targeting `gfx906:sramecc+:xnack-` with no unresolved device symbols. The parser checks bundle boundaries, padding, device headers and descriptor counts. The host comparison includes all bytes outside the two explicit exclusions.

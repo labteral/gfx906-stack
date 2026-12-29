@@ -1,0 +1,65 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -25407,17 +25407,39 @@
+             // never kept); past the first rejection the rows do not count
+             const bool own = drafts_q && dq_temp == temperature && dq_top_p == top_p && dq_top_k == top_k &&
+                              dq_min_p == min_p && dq_seed == seed && dq_counter == counter;
++            // Bonus166 only handles five point drafts on a serial sampled request.
++            int rows166 = n;
++#if defined(MAYA_USE_HIP) && DS4_TEST_BONUS166 == 1
++            static const auto flag166 = [](const char* key) {
++                const char* v = std::getenv(key);
++                return v && std::strcmp(v, "1") == 0;
++            };
++            static const bool enabled166 = flag166("DS4_TEST_BONUS166");
++            static const bool audit166 = flag166("DS4_TEST_BONUS166_AUDIT");
++            const bool eligible166 = n == 5 && !own && V >= 2 && temperature > 0.0f && devs.size() == 1 &&
++                                     o.seqs == 1 && g.nl == 40 && g.dim == 5120 && g.n_mtp == 3 &&
++                                     pen_n <= 0 && !cur_bias && lp_k < 0 && fly_cfg().window <= 0;
++            if (enabled166 && eligible166) rows166 = n + 1;
++#endif
+             if (!own) {   // the drafter's argmax: q a point at each draft
+                 for (int i = 0; i < n; ++i) {
+                     h_specq[(size_t) i].n = 1;
+                     h_specq[(size_t) i].ids[0] = drafts[(size_t) i];
+                     h_specq[(size_t) i].p[0] = 1.0;
+                 }
+-                CK(cudaMemcpyAsync(d_specq, h_specq.data(), (size_t) n * sizeof(maya::kernels::SpecList),
++                if (rows166 > n) {
++                    // sample_verify draws normally if q does not contain the draft.
++                    // q is a point at token 0. A distinct valid ID 1 selects that path.
++                    h_specq[(size_t) n].n = 1;
++                    h_specq[(size_t) n].ids[0] = 0;
++                    h_specq[(size_t) n].p[0] = 1.0;
++                    h_idx[n] = 1;
++                }
++                CK(cudaMemcpyAsync(d_specq, h_specq.data(), (size_t) rows166 * sizeof(maya::kernels::SpecList),
+                                    cudaMemcpyHostToDevice, hd.st));
+             }
+             for (int i = 0; i < n; ++i) h_idx[i] = drafts[(size_t) i];
+-            CK(cudaMemcpyAsync(d_ints + 32, h_idx, (size_t) n * 4, cudaMemcpyHostToDevice, hd.st));
++            CK(cudaMemcpyAsync(d_ints + 32, h_idx, (size_t) rows166 * 4, cudaMemcpyHostToDevice, hd.st));
+             maya::kernels::SamplerParams sp;
+             sp.greedy = false;
+             sp.temperature = temperature;
+@@ -25429,13 +25451,17 @@
+             sp.logit_bias = cur_bias;
+             int h = 0;
+             const int* hr = pen_rows(p0 + 1, n, sp, h);
+-            maya::kernels::sample_verify(hd.logits, n, V, sp, d_specq, d_ints + 32, d_ints + 16, hd.st, hr, h);
+-            CK(cudaMemcpyAsync(h_idx, d_ints + 16, (size_t) n * 4, cudaMemcpyDeviceToHost, hd.st));
++            maya::kernels::sample_verify(hd.logits, rows166, V, sp, d_specq, d_ints + 32, d_ints + 16, hd.st, hr, h);
++            CK(cudaMemcpyAsync(h_idx, d_ints + 16, (size_t) rows166 * 4, cudaMemcpyDeviceToHost, hd.st));
+             if (!peer_ok()) return false;
+             CK(cudaStreamSynchronize(hd.st));
+             while (m < n && h_idx[m] == drafts[(size_t) m]) ++m;
+             if (fly_cfg().window > 0 && m < n) m = fly_apply(m, n, h_idx, drafts.data(), temperature, hd.logits, hd);
+-            next = m < n ? h_idx[m]
++#if defined(MAYA_USE_HIP) && DS4_TEST_BONUS166 == 1
++            if (audit166 && eligible166)
++                std::fprintf(stderr, "ds4: bonus166 on=%d full=%d\n", (int) (rows166 > n), (int) (m == n));
++#endif
++            next = m < rows166 ? h_idx[m]
+                          : sample_row(n, temperature, top_p, top_k, min_p, seed, counter + (uint64_t) n, cur_bias,
+                                       p0 + 1 + n);
+         }

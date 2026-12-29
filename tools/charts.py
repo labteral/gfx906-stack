@@ -787,6 +787,33 @@ def lane145_chart():
                 "gfx906 · Persistent IQ1_S gate and up · Static compiler counts · Hardware timing pending", out)
 
 
+def bonus166_chart():
+    with open(os.path.join(DATA, "maya-bonus166.csv"), encoding="utf-8") as f:
+        rows = {(r["task"], int(r["width"])): r for r in csv.DictReader(f)}
+    out = legend([("Every proposal accepted", BLUE), ("At least one rejected", "#a9b5c3")], 20, 84)
+    out.append(text(840, 84, "Width includes one target position", 12, MUTED, "end"))
+    for i, (task, label) in enumerate((("A1", "A1 agent"), ("B1", "B1 coding"))):
+        x = 20 + i * 421
+        out += [text(x, 120, label, 15, weight="600"),
+                text(x+382, 120, "Full windows", 12, MUTED, "end")]
+        for w in range(2, 7):
+            r = rows[task, w]
+            y = 152 + 40*(w-2)
+            if w == 6:
+                out.append(f'<rect x="{x-6}" y="{y-17}" width="402" height="34" fill="#ddf4ff" rx="5"/>')
+            out.append(text(x, y+5, f"Width {w}", 13, weight="600" if w == 6 else "normal"))
+            start = x+66
+            for name, color in (("full", BLUE), ("rejected", "#a9b5c3")):
+                length = int(r[name]) * .184
+                out.append(f'<rect x="{start:.2f}" y="{y-9}" width="{length:.2f}" height="18" fill="{color}"/>')
+                start += length
+            out.append(text(x+382, y+5, f"{r['full']} / {int(r['windows']):,}", 14, anchor="end", weight="600"))
+    out += [text(20, 363, "At width six, 85.29% of A1 and 86.53% of B1 windows accepted all five proposals.", 14, weight="600"),
+            text(20, 386, "Wider windows came from lookup alone. Counts cannot establish runtime eligibility or the cost of a wait.", 13, MUTED)]
+    return page(860, 408, "DeepSeek V4.1 Flash 1214 · How often is the extra draw needed?",
+                "Radeon VII · Passing single-session runs · Window counts from DSpark and lookup combined", out)
+
+
 def requests164_chart():
     with open(os.path.join(DATA, "maya-requests164.csv"), encoding="utf-8") as f:
         rows = [r for r in csv.DictReader(f) if r["quality"] == "pass" and r["turn"] != "0"]
@@ -1024,6 +1051,7 @@ def charts():
     yield "maya-fetch-hip.svg", fetch_hip_chart()
     yield "maya-rounds142.svg", rounds142_chart()
     yield "maya-requests164.svg", requests164_chart()
+    yield "maya-bonus166.svg", bonus166_chart()
     yield "maya-ne143.svg", ne143_chart()
     yield "maya-lane145.svg", lane145_chart()
     yield "maya-slots.svg", maya_slots_chart()
