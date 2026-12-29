@@ -6,6 +6,8 @@ lang: en
 
 # Summary
 
+[Selective admission](maya-admit172.md) saved another 0.13% of modeled traffic over voting. The [comparison by width](img/maya-admit172.svg) shows the original penalty at 7–16 positions all but disappeared. CPU planning took longer in all 12 paired tests. The engine is unchanged.
+
 **29 Dec · Expert placement.** [Changing the initial fixed expert](maya-static171.md) moved planned PCIe traffic from 201.265 to 198.377 MB/row at the same rank131 settings. Compare voting against its own matched control. [The width breakdown](img/maya-static171.svg) shows the wider windows regressed under all three starting profiles. No hardware throughput or energy estimate follows from the replay.
 
 **29 Dec · Host-side expert transfers.** The [optional reader bypass](maya-inline174.md) keeps the GPU handshake and moves the completion check to the next join. The rank131 replay found 70,296 batches with nonempty transfers. The real proportion with every matrix pinned remains unknown. Measure reader and service CPU time together.

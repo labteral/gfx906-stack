@@ -29,7 +29,7 @@ CONTROL_SHA = "92a573fe1da1c5ab59c157f80c3fb16a19d7ceb49b21562e17f6e232ab722719"
 OUT = LAYERS_CSV.with_name("maya-vote138-cpu.csv")
 
 
-def extract(tmp, path, headers, env, sanitize, timing):
+def extract(tmp, path, headers, env, sanitize, timing, *, admission=False):
     src = path.read_bytes()
     pcie = (headers / "ds4_pcie.hpp").read_bytes()
     require(hashlib.sha256(pcie).hexdigest() == PCIE, "wrong PCIe header")
@@ -69,8 +69,9 @@ def extract(tmp, path, headers, env, sanitize, timing):
                                          "-fno-sanitize-recover=all", "-fno-omit-frame-pointer"]
     if timing:
         flags.append("-DCOMPARE_VOTES")
+    driver = "maya_admit172.cpp" if admission else "maya_vote138.cpp"
     sp.run([os.environ.get("CXX", "c++"), "-std=c++20", "-Wall", "-Wextra", "-Werror",
-            *flags, "-I", tmp, TOOLS/"maya_vote138.cpp", "-o", exe], cwd=tmp, env=env, check=True)
+            *flags, "-I", tmp, TOOLS/driver, "-o", exe], cwd=tmp, env=env, check=True)
     return exe
 
 

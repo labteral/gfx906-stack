@@ -698,6 +698,52 @@ def maya_static_chart():
                 "Maya-XS · The same 6,255 rows in all six replays · Each percentage compares two policies within a profile", out)
 
 
+def maya_admit_chart():
+    def read(name):
+        with open(os.path.join(DATA, name), encoding="utf-8") as f:
+            return [r for r in csv.DictReader(f) if r.get("fold", "held") == "held"]
+
+    data = read("maya-admit172.csv")
+    controls = read("maya-policy-blocks.csv")
+    profiles = read("maya-static171.csv")
+    out = [text(20, 84, "Starting layout", 13, weight="600"),
+           text(225, 84, "Width", 13, INK, "middle", "600"),
+           text(665, 84, "Voting", 13, BLUE, "end", "600"),
+           text(836, 84, "Voting + admission", 13, GREEN, "end", "600")]
+    axis = lambda pct: 516 + pct*135
+    for tick in (-1.5, -1, -0.5, 0, 0.5):
+        x = axis(tick)
+        out.extend([text(x, 84, f"{tick:g}%".replace("-", "−"), 12, MUTED, "middle"),
+                    f'<path d="M{x} 98V333" stroke="{MUTED if tick == 0 else GRID}"/>'])
+    for i, (name, label) in enumerate((("header", "Original slots"), ("shipped", "Shipped profile"),
+                                       ("even", "Even slots"))):
+        if name == "shipped":
+            base = [r for r in profiles if r["profile"] == name and r["policy"] == "rank131"]
+        else:
+            base = [r for r in controls if r["policy"] == ("rank131_even" if name == "even" else "rank131")]
+        out.append(f'<path d="M20 {99+78*i}H840" stroke="{GRID}"/>')
+        for j, width in enumerate(("1-6", "7-16")):
+            y = 124 + i*78 + j*35
+            if not j:
+                out.append(text(20, y+17, label, 14))
+            out.append(text(225, y+4, width.replace("-", "–"), 13, INK, "middle"))
+
+            def volume(rows):
+                return sum(int(r["pulls"])*int(r["blob"]) for r in rows if r["widths"] == width)
+
+            a, b = [100*(volume(r for r in data if r["profile"] == name and r["policy"] == policy)
+                         / volume(base)-1) for policy in ("votes", "admit")]
+            out.append(f'<path d="M{axis(a):.2f} {y}H{axis(b):.2f}" stroke="{GREY}" stroke-width="3"/>')
+            for value, color, right in ((a, BLUE, 665), (b, GREEN, 836)):
+                out.append(f'<circle cx="{axis(value):.2f}" cy="{y}" r="5" fill="{color}"/>')
+                out.append(text(right, y+5, f"{value:+.3f}%".replace("-", "−"), 14, color, "end", "600"))
+    out.extend([f'<path d="M20 333H840" stroke="{GRID}"/>',
+                text(20, 357, "Negative values mean fewer planned bytes than rank 131 with the same slots and fixed experts.", 13),
+                text(20, 379, "5,601 rows at widths 1–6 · 654 at widths 7–16 · Prompt and decode combined · CPU replay only", 12, MUTED)])
+    return page(860, 400, "DeepSeek V4.1 Flash 1214 · Keeping a resident expert after a transfer",
+                "Maya-XS · Change in planned PCIe traffic relative to rank 131 · The transfer is charged even if the cache stays unchanged", out)
+
+
 def maya_ready_chart():
     with open(os.path.join(DATA, "maya-ready169.csv"), encoding="utf-8") as f:
         sums = collections.Counter()
@@ -1186,6 +1232,7 @@ def charts():
     yield "maya-row165.svg", maya_query_chart()
     yield "maya-ready169.svg", maya_ready_chart()
     yield "maya-static171.svg", maya_static_chart()
+    yield "maya-admit172.svg", maya_admit_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

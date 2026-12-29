@@ -79,7 +79,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
-**29 Dec · Starting profiles.** [Six fixed-budget replays](docs/maya-static171.md) show that the starting profile alone can move predicted transfer volume by about as much as voting. [By width](docs/img/maya-static171.svg), voting saved 1.54–1.57% at 1–6 positions and added 0.29–0.46% at 7–16. The pilot can now freeze both planning inputs before comparing runs.
+**29 Dec · Starting profiles.** [Six fixed-budget replays](docs/maya-static171.md) show that the starting profile alone can move predicted transfer volume by about as much as voting. [By width](docs/img/maya-static171.svg), voting saved 1.54–1.57% at 1–6 positions and added 0.29–0.46% at 7–16. [Selective admission](docs/maya-admit172.md) reduced the [wide-window penalty](docs/img/maya-admit172.svg) to 0.003% in the original layout. It added 13.9 µs per window in a local CPU replay. The pilot can now freeze both planning inputs before comparing runs.
 
 **29 Dec · Mapped expert transfers.** [The service thread can signal readiness directly](docs/maya-inline174.md) when every selected matrix is already pinned. Tests of 65,535 synthetic slot combinations preserved the final records. The Linux build kept all 33 GPU images unchanged. CPU time and system energy need hardware tests.
 

@@ -10,6 +10,8 @@ This is a CPU replay of one mixed prompt and verification archive. No live engin
 
 [Three starting profiles](maya-static171.md) give the same direction of change for voting. The absolute transfer volumes depend on which expert starts in each fixed slot. For live comparisons use the [same two input files](maya-static171.md#keep-the-two-inputs-fixed-for-live-tests) in every process.
 
+The [admission check](maya-admit172.md) asks whether a paid transfer should displace a resident expert. It saved another 226 transfers on the reserved sequence and added about 14 µs of planner work per window on one M1 Max CPU thread.
+
 ## Reserved half
 
 All comparisons use the [original planner and simulator](../tools/maya_cache_replay.py). Each row contributes six selections at each of 40 trunk layers. The replay keeps all 1,501,200 selections. A distinct nonresident expert in a layer-window costs one logical host blob. Planned transfers are a subset of those bytes. MB is decimal. CPU groups count misses left after transfers. CPU picks count the corresponding expert-row pairs, including repeated uses within a window. Neither count includes predictor overhead.

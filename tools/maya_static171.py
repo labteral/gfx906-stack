@@ -41,11 +41,15 @@ def first(train):
     return max(range(384), key=counts.__getitem__)
 
 
-def replay(trace, maya):
+def shipped_profile(maya):
     raw = sp.check_output(['git', '--no-replace-objects', '-C', maya, 'show',
                            PIN + ':data/expert-profile-ds4.bin'], stderr=sp.DEVNULL)
     require(hashlib.sha256(raw).hexdigest() == SHIPPED, 'unexpected upstream profile')
-    shipped = profile(raw)
+    return profile(raw)
+
+
+def replay(trace, maya):
+    shipped = shipped_profile(maya)
     headers, windows, _ = read_trace(trace.read_bytes())
     test = [layer[CUT:] for layer in windows]
     lists = list(shortlists(test))

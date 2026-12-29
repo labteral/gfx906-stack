@@ -14,6 +14,9 @@
 #ifdef COMPARE_VOTES
 #include "reference.inc"
 #endif
+#if !defined(COMPARE_VOTES) && !defined(ADMIT172)
+#define CHECK_VOTE_DECISIONS
+#endif
 #ifdef NDEBUG
 #error "Run with assertions enabled"
 #endif
@@ -50,7 +53,7 @@ struct Input {
     std::vector<int16_t> table;
     std::vector<Record> routes;
     std::vector<int> widths;
-#ifndef COMPARE_VOTES
+#ifdef CHECK_VOTE_DECISIONS
     struct Expected { std::vector<int> selected, cache; };
     std::vector<Expected> decisions;
 #endif
@@ -84,7 +87,7 @@ struct Input {
                         assert(id < 384);
                     }
         }
-#ifndef COMPARE_VOTES
+#ifdef CHECK_VOTE_DECISIONS
         decisions.resize(routes.size());
         for (auto& visit : decisions)
             for (auto* values : {&visit.selected, &visit.cache}) {
@@ -107,8 +110,11 @@ struct Fixture {
     const std::vector<int16_t>& rank131;
     std::array<Layer, 40> layers;
     int ln_cls[1] = {};
-#ifndef COMPARE_VOTES
+#ifdef CHECK_VOTE_DECISIONS
     size_t visit = 0;
+#endif
+#ifdef ADMIT172
+    Admission *admission = nullptr;
 #endif
     explicit Fixture(const Input& data) : input(data), rank131(data.table) {
         for (int i = 0; i < 40; ++i) layers[i].init(input.slots[i], input.fixed[i]);
@@ -131,11 +137,23 @@ struct Fixture {
         }
         l.host += misses;
         l.pulls += planned;
+#ifdef ADMIT172
+        if (admission) admission->account(int(&l - layers.data()), mixed, T, ex, planned, best);
+#endif
         for (int q = planned; q < misses; ++q) l.cpu -= ex[q].first;
         for (int q = 0; q < planned; ++q) {
             const auto dst = land_dst(l, ex[q].second, q, seq, ids, T);
             if (dst) {
                 assert(l.rc_land.at(dst-1) == ex[q].second && l.rc_lseq[dst-1] == seq && l.rc_lq[dst-1] == q);
+#ifdef ADMIT172
+                // In this fixture land_dst only reserves a slot. Undo the
+                // reservation before any copy, keeping the pull fully charged.
+                if (admission && admission->bypass(int(&l - layers.data()), l, int(dst-1),
+                                                   ex[q].second, -ex[q].first, ids, T)) {
+                    l.rc_land[dst-1] = -1;
+                    continue;
+                }
+#endif
                 ++l.admissions;
             }
         }
@@ -147,7 +165,7 @@ struct Fixture {
             l.rc_stamp[s] = seq;
             l.rc_land[s] = -1;
         }
-#ifndef COMPARE_VOTES
+#ifdef CHECK_VOTE_DECISIONS
         // Check the exact ordered pull list and the set of occupied slots
         // after every visit, including the final window and pure hits.
         const auto& ref = input.decisions.at(visit++);
@@ -177,6 +195,13 @@ struct Fixture {
     void replay(bool expect_vote) {
 #include "gate.inc"
         assert(enabled138 == expect_vote);
+#ifdef ADMIT172
+        if (admission) {
+            assert(enabled138);
+            history138 = std::make_unique<gfx906_vote::Stream>();
+            admission->votes = &history138->state;
+        }
+#endif
         unsigned next = 1;
         for (size_t w = 0; w < input.widths.size(); ++w) {
             const int T = input.widths[w];
@@ -189,17 +214,24 @@ struct Fixture {
                         int e = r.ids[t][i];
                         if (e == l.fixed) continue;
                         const auto it = std::find(l.rc_exp.begin(), l.rc_exp.end(), e);
-                        if (it != l.rc_exp.end()) l.rc_stamp[it - l.rc_exp.begin()] = next;
-                        else picks.emplace_back(e, t * kPicks + i);
+                        if (it != l.rc_exp.end()) {
+                            l.rc_stamp[it - l.rc_exp.begin()] = next;
+#ifdef ADMIT172
+                            if (admission) admission->hit(li, e);
+#endif
+                        } else picks.emplace_back(e, t * kPicks + i);
                     }
                 const int lc = 0;
 #include "serve.inc"
                 assert(l.votes138.empty() && l.seen123.size() == 384);
                 if (enabled138) assert(l.scores131.empty());
             }
+#ifdef ADMIT172
+            if (admission) admission->close();
+#endif
             next += w % 4;  // visits to drafter layers between full windows
         }
-#ifndef COMPARE_VOTES
+#ifdef CHECK_VOTE_DECISIONS
         assert(visit == input.decisions.size());
 #endif
         assert(bool(history138) == enabled138);
@@ -260,6 +292,7 @@ void guards(const Input& data) {
     assert(l.hits123(0) == -238 && l.hits123(-1) == 0);
 }
 
+#ifndef ADMIT172
 int main(int argc, char** argv) {
     assert(argc == 2 || argc == 3);
     Input input;
@@ -305,3 +338,4 @@ int main(int argc, char** argv) {
     for (auto& l : test.layers)
         std::printf("%d,%d,%d,%d\n", l.host, l.pulls, l.admissions, l.cpu);
 }
+#endif

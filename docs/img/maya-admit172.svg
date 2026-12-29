@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 400" width="860" height="400" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · Keeping a resident expert after a transfer</title>
+<rect x="0.5" y="0.5" width="859" height="399" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Keeping a resident expert after a transfer</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya-XS · Change in planned PCIe traffic relative to rank 131 · The transfer is charged even if the cache stays unchanged</text>
+<text x="20.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Starting layout</text>
+<text x="225.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">Width</text>
+<text x="665.0" y="84.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">Voting</text>
+<text x="836.0" y="84.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="600">Voting + admission</text>
+<text x="313.5" y="84.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">−1.5%</text>
+<path d="M313.5 98V333" stroke="#d8dee4"/>
+<text x="381.0" y="84.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">−1%</text>
+<path d="M381 98V333" stroke="#d8dee4"/>
+<text x="448.5" y="84.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">−0.5%</text>
+<path d="M448.5 98V333" stroke="#d8dee4"/>
+<text x="516.0" y="84.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0%</text>
+<path d="M516 98V333" stroke="#59636e"/>
+<text x="583.5" y="84.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0.5%</text>
+<path d="M583.5 98V333" stroke="#d8dee4"/>
+<path d="M20 99H840" stroke="#d8dee4"/>
+<text x="20.0" y="141.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Original slots</text>
+<text x="225.0" y="128.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">1–6</text>
+<path d="M307.74 124H292.58" stroke="#9aa4af" stroke-width="3"/>
+<circle cx="307.74" cy="124" r="5" fill="#0969da"/>
+<text x="665.0" y="129.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">−1.543%</text>
+<circle cx="292.58" cy="124" r="5" fill="#1a7f37"/>
+<text x="836.0" y="129.0" font-size="14" fill="#1a7f37" text-anchor="end" font-weight="600">−1.655%</text>
+<text x="225.0" y="163.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">7–16</text>
+<path d="M562.50 159H516.46" stroke="#9aa4af" stroke-width="3"/>
+<circle cx="562.50" cy="159" r="5" fill="#0969da"/>
+<text x="665.0" y="164.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">+0.344%</text>
+<circle cx="516.46" cy="159" r="5" fill="#1a7f37"/>
+<text x="836.0" y="164.0" font-size="14" fill="#1a7f37" text-anchor="end" font-weight="600">+0.003%</text>
+<path d="M20 177H840" stroke="#d8dee4"/>
+<text x="20.0" y="219.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Shipped profile</text>
+<text x="225.0" y="206.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">1–6</text>
+<path d="M308.25 202H293.80" stroke="#9aa4af" stroke-width="3"/>
+<circle cx="308.25" cy="202" r="5" fill="#0969da"/>
+<text x="665.0" y="207.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">−1.539%</text>
+<circle cx="293.80" cy="202" r="5" fill="#1a7f37"/>
+<text x="836.0" y="207.0" font-size="14" fill="#1a7f37" text-anchor="end" font-weight="600">−1.646%</text>
+<text x="225.0" y="241.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">7–16</text>
+<path d="M578.62 237H509.11" stroke="#9aa4af" stroke-width="3"/>
+<circle cx="578.62" cy="237" r="5" fill="#0969da"/>
+<text x="665.0" y="242.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">+0.464%</text>
+<circle cx="509.11" cy="237" r="5" fill="#1a7f37"/>
+<text x="836.0" y="242.0" font-size="14" fill="#1a7f37" text-anchor="end" font-weight="600">−0.051%</text>
+<path d="M20 255H840" stroke="#d8dee4"/>
+<text x="20.0" y="297.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Even slots</text>
+<text x="225.0" y="284.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">1–6</text>
+<path d="M305.69 280H291.69" stroke="#9aa4af" stroke-width="3"/>
+<circle cx="305.69" cy="280" r="5" fill="#0969da"/>
+<text x="665.0" y="285.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">−1.558%</text>
+<circle cx="291.69" cy="280" r="5" fill="#1a7f37"/>
+<text x="836.0" y="285.0" font-size="14" fill="#1a7f37" text-anchor="end" font-weight="600">−1.662%</text>
+<text x="225.0" y="319.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">7–16</text>
+<path d="M560.57 315H514.06" stroke="#9aa4af" stroke-width="3"/>
+<circle cx="560.57" cy="315" r="5" fill="#0969da"/>
+<text x="665.0" y="320.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">+0.330%</text>
+<circle cx="514.06" cy="315" r="5" fill="#1a7f37"/>
+<text x="836.0" y="320.0" font-size="14" fill="#1a7f37" text-anchor="end" font-weight="600">−0.014%</text>
+<path d="M20 333H840" stroke="#d8dee4"/>
+<text x="20.0" y="357.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Negative values mean fewer planned bytes than rank 131 with the same slots and fixed experts.</text>
+<text x="20.0" y="379.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">5,601 rows at widths 1–6 · 654 at widths 7–16 · Prompt and decode combined · CPU replay only</text>
+</svg>

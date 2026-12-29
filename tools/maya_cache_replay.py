@@ -77,8 +77,8 @@ def pulls(blob, misses):
     return min(range(min(misses, 16) + 1), key=cost)
 
 
-def read_trace(data):
-    """Read little-endian P headers and R records. Never emit route values."""
+def read_trace(data, *, ordered=False):
+    """Read the P and R records. Optionally keep row order instead of counts."""
     pos = 0
 
     def take(n):
@@ -125,7 +125,7 @@ def read_trace(data):
         resident = dict(zip(picks, flags))
         require(all(resident[e] == f for e, f in zip(picks, flags)), 'inconsistent residency')
         misses = len(counts) - sum(resident.values())
-        windows[layer].append((width, counts, misses))
+        windows[layer].append((width, picks if ordered else counts, misses))
         records += 1
         unique += len(counts)
         cold += misses
