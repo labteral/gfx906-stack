@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 480" width="860" height="480" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 580" width="860" height="580" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title>Qwen4-35B-A3B · Paired reductions in the Q6_K vocabulary head</title>
-<rect x="0.5" y="0.5" width="859" height="479" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<rect x="0.5" y="0.5" width="859" height="579" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · Paired reductions in the Q6_K vocabulary head</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Static instruction sites on gfx906 · The number of global loads stays the same · GPU timing pending</text>
 <rect x="20" y="74" width="12" height="12" rx="2" fill="#59636e"/>
@@ -18,17 +18,17 @@
 <text x="156.0" y="145.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">32</text>
 <rect x="109" y="151" width="19.52" height="11" rx="2" fill="#0969da"/>
 <text x="136.5" y="161.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">16</text>
-<text x="448.0" y="153.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">25 to 14</text>
-<text x="584.0" y="153.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">6 to 11</text>
-<text x="740.0" y="153.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">64 to 60</text>
+<text x="448.0" y="153.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">25 to 8</text>
+<text x="584.0" y="153.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">6 to 4</text>
+<text x="740.0" y="153.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">64 to 56</text>
 <text x="46.0" y="200.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
 <rect x="109" y="182" width="78.08" height="11" rx="2" fill="#59636e"/>
 <text x="195.1" y="192.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">64</text>
 <rect x="109" y="198" width="39.04" height="11" rx="2" fill="#0969da"/>
 <text x="156.0" y="208.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">32</text>
-<text x="448.0" y="200.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">57 to 26</text>
-<text x="584.0" y="200.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">8 to 11</text>
-<text x="740.0" y="200.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">84 to 74</text>
+<text x="448.0" y="200.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">57 to 7</text>
+<text x="584.0" y="200.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">8 to 6</text>
+<text x="740.0" y="200.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">84 to 75</text>
 <text x="46.0" y="247.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">3</text>
 <rect x="109" y="229" width="117.12" height="11" rx="2" fill="#59636e"/>
 <text x="234.1" y="239.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">96</text>
@@ -42,26 +42,48 @@
 <text x="273.2" y="286.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">128</text>
 <rect x="109" y="292" width="78.08" height="11" rx="2" fill="#0969da"/>
 <text x="195.1" y="302.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">64</text>
-<text x="448.0" y="294.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">112 to 57</text>
-<text x="584.0" y="294.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">19 to 19</text>
-<text x="740.0" y="294.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">92 to 94</text>
+<text x="448.0" y="294.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">112 to 6</text>
+<text x="584.0" y="294.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">19 to 6</text>
+<text x="740.0" y="294.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">92 to 83</text>
 <text x="46.0" y="341.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">5</text>
 <rect x="109" y="323" width="195.20" height="11" rx="2" fill="#59636e"/>
 <text x="312.2" y="333.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">160</text>
 <rect x="109" y="339" width="97.60" height="11" rx="2" fill="#0969da"/>
 <text x="214.6" y="349.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">80</text>
-<text x="448.0" y="341.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">143 to 73</text>
-<text x="584.0" y="341.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">24 to 24</text>
-<text x="740.0" y="341.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">103 to 105</text>
+<text x="448.0" y="341.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">143 to 6</text>
+<text x="584.0" y="341.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">24 to 12</text>
+<text x="740.0" y="341.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">103 to 101</text>
 <text x="46.0" y="388.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">6</text>
 <rect x="109" y="370" width="234.24" height="11" rx="2" fill="#59636e"/>
 <text x="351.2" y="380.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">192</text>
 <rect x="109" y="386" width="117.12" height="11" rx="2" fill="#0969da"/>
 <text x="234.1" y="396.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">96</text>
-<text x="448.0" y="388.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">169 to 88</text>
-<text x="584.0" y="388.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">28 to 28</text>
+<text x="448.0" y="388.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">169 to 6</text>
+<text x="584.0" y="388.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">28 to 10</text>
 <text x="740.0" y="388.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">111 to 113</text>
 <path d="M20 411H840" stroke="#d8dee4"/>
-<text x="20.0" y="438.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">All six kernels halve the exchanges and FP32 additions. Vector register use rises by at most two.</text>
-<text x="20.0" y="461.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">At three columns, the new schedule needs 83 registers. The first paired version needed 108.</text>
+<text x="20.0" y="439.0" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Two paired schedules · Full rows, four passes</text>
+<text x="840.0" y="439.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">Earlier (168) to current (170)</text>
+<text x="20.0" y="471.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Columns</text>
+<text x="20.0" y="499.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">All wait instructions</text>
+<text x="20.0" y="527.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Of which vmcnt(0)</text>
+<text x="225.0" y="471.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">1</text>
+<text x="225.0" y="499.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="normal">58 to 24</text>
+<text x="225.0" y="527.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="normal">16 to 4</text>
+<text x="337.0" y="471.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
+<text x="337.0" y="499.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="normal">70 to 31</text>
+<text x="337.0" y="527.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="normal">8 to 4</text>
+<text x="449.0" y="471.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">3</text>
+<text x="449.0" y="499.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">26 to 26</text>
+<text x="449.0" y="527.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">12 to 12</text>
+<text x="561.0" y="471.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">4</text>
+<text x="561.0" y="499.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="normal">133 to 30</text>
+<text x="561.0" y="527.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">16 to 16</text>
+<text x="673.0" y="471.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">5</text>
+<text x="673.0" y="499.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="normal">169 to 54</text>
+<text x="673.0" y="527.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="normal">20 to 4</text>
+<text x="785.0" y="471.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">6</text>
+<text x="785.0" y="499.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="normal">200 to 46</text>
+<text x="785.0" y="527.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="normal">24 to 4</text>
+<text x="20.0" y="560.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">A wait can complete immediately. The instruction counts give no measure of time stalled.</text>
 </svg>

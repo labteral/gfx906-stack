@@ -1068,10 +1068,21 @@ def qwen4_pair_chart():
             diff = int(b[k]) - int(a[k])
             color = RED if diff > 0 else BLUE if diff < 0 else MUTED
             out.append(text(x, y + 4, f"{a[k]} to {b[k]}", 14, color, "middle", "600" if diff > 0 else "normal"))
+    with open(os.path.join(DATA, "qwen4-pair163-schedule.csv"), encoding="utf-8") as f:
+        schedules = {(int(r["version"]), int(r["columns"])): r for r in csv.DictReader(f)}
     out += [f'<path d="M20 411H840" stroke="{GRID}"/>',
-            text(20, 438, "All six kernels halve the exchanges and FP32 additions. Vector register use rises by at most two.", 13),
-            text(20, 461, "At three columns, the new schedule needs 83 registers. The first paired version needed 108.", 12, MUTED)]
-    return page(860, 480, "Qwen4-35B-A3B · Paired reductions in the Q6_K vocabulary head",
+            text(20, 439, "Two paired schedules · Full rows, four passes", 16, weight="600"),
+            text(840, 439, "Earlier (168) to current (170)", 12, MUTED, "end")]
+    for i, label in enumerate(("Columns", "All wait instructions", "Of which vmcnt(0)")):
+        out.append(text(20, 471 + 28 * i, label, 13, weight="600"))
+    for t in range(1, 7):
+        x = 225 + (t - 1) * 112
+        out.append(text(x, 471, str(t), 13, anchor="middle", weight="600"))
+        for i, field in enumerate(("full_waits", "full_vm_zero")):
+            old, new = (schedules[v, t][field] for v in (168, 170))
+            out.append(text(x, 499 + 28 * i, f"{old} to {new}", 13, BLUE if old != new else MUTED, "middle"))
+    out.append(text(20, 560, "A wait can complete immediately. The instruction counts give no measure of time stalled.", 12, MUTED))
+    return page(860, 580, "Qwen4-35B-A3B · Paired reductions in the Q6_K vocabulary head",
                 "Static instruction sites on gfx906 · The number of global loads stays the same · GPU timing pending", out)
 
 
