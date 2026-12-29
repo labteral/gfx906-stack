@@ -127,6 +127,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_anchor135.py --maya "$w" &&
       python3 tools/maya_cpu_offline.py --maya "$w" &&
       python3 tools/maya_vote138.py --maya "$w" &&
+      python3 tools/maya_iq1_single.py --maya "$w" > "$w/iq1-single.csv" &&
       git init -q "$w/llama" &&
       git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&
       python3 tools/maya_cpu_offline.py --maya "$w" --native "$w/llama"

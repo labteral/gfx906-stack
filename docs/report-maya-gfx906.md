@@ -636,6 +636,12 @@ A rolling history of similar routing windows supplies votes for transfer ties an
 
 [Weight reuse by window width and lane](maya-reuse.md) shows that 404,882 of 412,649 CPU groups serve a single row under rank 131. Only three groups exceed four rows. Moving from four to eight rows per CPU pass would save 3,433 logical bytes per evaluated row. Prioritize single-row work on CPU and preserve the device's grouped reads.
 
+#### Experiment 139 · Sum scaled byte pairs before widening on AVX2
+
+[Arithmetic and reproduction](maya-iq1-single.md) · [Validation cases](data/maya-iq1-single.csv)
+
+For an IQ1_S expert serving one row, the candidate applies each scale while multiplying byte pairs. The eight partial sums fit in signed 16-bit lanes. This cuts the block's widening multiply-adds from eight to one but adds two memory operands in the GCC loop. All 79,832 single-token outputs and 3,980 fallback outputs matched in the portable test. This changes neither the requested experts nor the weight traffic. Leave the switch off until the Xeon tests establish a benefit.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.
