@@ -114,6 +114,24 @@ The last column divides the extra modeled cost by skipped updates. It assumes al
 
 `python3 -B tools/maya_cadence197.py` checks the table against the per-window controls. Adding `--trace "$trace"` replays the decisions on the local archive. The engine is unchanged.
 
+## Experiment 198 · Matching the last row
+
+**Keep the single-window match.** Two consecutive windows required more PCIe traffic in both development intervals. Giving extra weight to the last row helped in development, but cost 52 additional transfers on the reserved sequence, including 41 at widths 1–6. On that same sequence it saved 741 CPU assignments. [Counts by time and width](data/maya-context198.csv)
+
+| Match | Interval | Planned PCIe bytes | CPU assignments | Modeled split cost |
+|---|---|---:|---:|---:|
+| Two windows | Development 1 | +0.045% | −0.008% | −0.002% |
+| Two windows | Development 2 | +0.140% | −0.064% | −0.019% |
+| Last row | Development 1 | −0.101% | −0.048% | −0.050% |
+| Last row | Development 2 | −0.148% | −0.255% | −0.234% |
+| Last row | Reserved | **+0.034%** | **−0.179%** | **−0.107%** |
+
+All changes are relative to voting at the original 767 dynamic slots. Keep three quarters of the current similarity `D` and add one quarter of a second similarity, rounding down before mixing across layers. The two-window rule compares both predecessors, skipping keys without one. The last-row rule compares just the final six picks in each window. The final row can be an unaccepted draft. Current decisions never use its later acceptance. Both variants keep every pick and the original transfer budget for each miss count. Only the last-row variant advanced to the reserved half. It increased planned traffic in two of the three chronological blocks. The [replay](../tools/maya_context198.py) covers one mixed archive without task labels.
+
+The [native scorer comparison](../tools/maya_context198_cpu.py) verified 27,878,400 integer scores per arm against the Python calculations, including ring wrap. On one Apple M1 Max CPU thread with Apple Clang 15 and `-O3`, median time per window went from 103.47 to 121.43 µs. The last-row variant was slower in [all 12 alternating pairs](data/maya-context198-cpu.csv) by a median paired 17.37 µs. Its additional masks took 491,568 bytes. After a warmup per arm, each call allocated fresh state and wrote all output scores. Input masks, reference checks, cache placement, weight movement and the model were outside the timed interval. The split cost above excludes scoring. Neither measurement determines Xeon or Radeon speed, quality or energy.
+
+`python3 -B tools/maya_context198.py` checks the counts, controls and synthetic cases. Use `--trace "$ROUTE71"` for the full replay. Add `--timing` to run the scorer comparison separately with NumPy and a C++17 compiler.
+
 ## Native integration and decision checks
 
 [Opt-in Maya patch](../tools/maya-vote138.patch) · [Scoring header](../tools/maya_policy_cpu.hpp) · [Decision harness](../tools/maya_vote138.cpp) · [Reproduction](../tools/maya_vote138.py)
