@@ -99,6 +99,21 @@ The sums cover 40 layers. Each row represents a processed position in mixed prom
 
 `python3 -B tools/maya_value187.py` checks the marginal costs, history limits, histogram and both controls against the original counts. Add `--trace "$trace"` with the local archive and NumPy to repeat the decisions. The default engine and cache remain unchanged.
 
+## Experiment 197 · Refreshing every eight positions
+
+**Keep updating the forecast at every window.** The [eight-position replay](../tools/maya_cadence197.py) skipped 639 of 1,210 forecast updates but required 1,213 more expert transfers and 2,931 more CPU picks. Both development intervals got worse. The replay stopped at window 1,814 and left the reserved sequence unused.
+
+| Development interval | Processed rows | Forecasts, current / slower | Planned PCIe bytes | CPU assignments | Modeled split cost | Break-even per skipped update |
+|---|---:|---:|---:|---:|---:|---:|
+| [605, 1210) | 3,405 | 605 / 337 | +0.476% | +0.514% | +0.451% | 1.039 ms |
+| [1210, 1815) | 1,893 | 605 / 234 | +1.435% | +1.397% | +1.217% | 1.364 ms |
+
+The clock advances by processed positions, including unaccepted verification rows. At the start of each window, refresh the forecast if the number of completed positions has crossed a multiple of eight. A wide window can cross several boundaries but triggers one update. Only the predicted successor votes are reused. The recent counts, router choices, transfer plan, landing and eviction decisions update on every visit. The simulation computes both forecasts for comparison and charges the same warm-RAM cost model used in experiment 187.
+
+The last column divides the extra modeled cost by skipped updates. It assumes all saved CPU time lies on the critical path. These figures are neither measured host times nor GPU speedups. The [counts by width](data/maya-cadence197.csv) cover 5,298 positions, 40 layers and all 1,271,520 assignments. The archive mixes prompt and verification work with no separate task or concurrency labels.
+
+`python3 -B tools/maya_cadence197.py` checks the table against the per-window controls. Adding `--trace "$trace"` replays the decisions on the local archive. The engine is unchanged.
+
 ## Native integration and decision checks
 
 [Opt-in Maya patch](../tools/maya-vote138.patch) · [Scoring header](../tools/maya_policy_cpu.hpp) · [Decision harness](../tools/maya_vote138.cpp) · [Reproduction](../tools/maya_vote138.py)

@@ -114,6 +114,7 @@ python3 tools/maya_vote138.py || fail=1
 python3 -B tools/maya_admit172.py || fail=1
 python3 -B tools/maya_ties175.py || fail=1
 python3 -B tools/maya_value187.py || fail=1
+python3 -B tools/maya_cadence197.py || fail=1
 python3 tools/maya_q6_inventory.py || fail=1
 python3 tools/maya_q6_isa.py || fail=1
 python3 -B tools/maya_row162.py || fail=1
