@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 402" width="860" height="402" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · How much task time could 30 tok/s save?</title>
+<rect x="0.5" y="0.5" width="859" height="401" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · How much task time could 30 tok/s save?</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Radeon VII · One session per task · Passing runs only · The second bar in each pair is hypothetical</text>
+<rect x="146" y="73" width="12" height="12" rx="2" fill="#8250df"/>
+<text x="163.0" y="83.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Time to first payload</text>
+<rect x="320.70000000000005" y="73" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="337.7" y="83.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">After first payload</text>
+<rect x="482.00000000000006" y="73" width="12" height="12" rx="2" fill="#9aa4af"/>
+<text x="499.0" y="83.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Short responses, gaps and margins</text>
+<path d="M145.0 101V173M145.0 224V296" stroke="#d8dee4"/>
+<text x="145.0" y="346.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0 s</text>
+<path d="M292.5 101V173M292.5 224V296" stroke="#d8dee4"/>
+<text x="292.5" y="346.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">200 s</text>
+<path d="M440.0 101V173M440.0 224V296" stroke="#d8dee4"/>
+<text x="440.0" y="346.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">400 s</text>
+<path d="M587.5 101V173M587.5 224V296" stroke="#d8dee4"/>
+<text x="587.5" y="346.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">600 s</text>
+<path d="M735.0 101V173M735.0 224V296" stroke="#d8dee4"/>
+<text x="735.0" y="346.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">800 s</text>
+<text x="20.0" y="122.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">A1 · observed</text>
+<text x="837.0" y="122.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">702.4 s</text>
+<rect x="145.00" y="104" width="176.58" height="26" fill="#8250df"/>
+<text x="233.3" y="121.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">239.4 s</text>
+<rect x="321.58" y="104" width="334.87" height="26" fill="#0969da"/>
+<text x="489.0" y="121.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">454.1 s</text>
+<rect x="656.45" y="104" width="6.58" height="26" fill="#9aa4af"/>
+<text x="20.0" y="158.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">A1 · if 30 tok/s</text>
+<text x="837.0" y="158.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">590.6 s</text>
+<rect x="145.00" y="140" width="176.58" height="26" fill="#8250df"/>
+<text x="233.3" y="157.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">239.4 s</text>
+<rect x="321.58" y="140" width="252.37" height="26" fill="#0969da"/>
+<text x="447.8" y="157.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">342.2 s</text>
+<rect x="573.95" y="140" width="6.58" height="26" fill="#9aa4af"/>
+<text x="146.0" y="189.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Three requests accounted for 68.5% of the initial waits. Reaching 30 tok/s alone would save 111.9 s.</text>
+<text x="20.0" y="245.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">B1 · observed</text>
+<text x="837.0" y="245.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">794.2 s</text>
+<rect x="145.00" y="227" width="200.46" height="26" fill="#8250df"/>
+<text x="245.2" y="244.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">271.8 s</text>
+<rect x="345.46" y="227" width="375.30" height="26" fill="#0969da"/>
+<text x="533.1" y="244.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">508.9 s</text>
+<rect x="720.76" y="227" width="9.98" height="26" fill="#9aa4af"/>
+<text x="20.0" y="281.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">B1 · if 30 tok/s</text>
+<text x="837.0" y="281.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">691.1 s</text>
+<rect x="145.00" y="263" width="200.46" height="26" fill="#8250df"/>
+<text x="245.2" y="280.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">271.8 s</text>
+<rect x="345.46" y="263" width="299.25" height="26" fill="#0969da"/>
+<text x="495.1" y="280.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">405.8 s</text>
+<rect x="644.72" y="263" width="9.98" height="26" fill="#9aa4af"/>
+<text x="146.0" y="312.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Three requests accounted for 76.6% of the initial waits. Reaching 30 tok/s alone would save 103.1 s.</text>
+<text x="20.0" y="380.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">The scenario holds token counts, initial waits, short responses and all other costs fixed. No energy projection.</text>
+</svg>

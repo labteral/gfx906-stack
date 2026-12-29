@@ -26,6 +26,8 @@ Each row describes a separate rank 131 session on DeepSeek V4.1 Flash 1214 Maya-
 
 **Client.** The request windows pair engine token counts with client timestamps. Count the generated tokens after one first token per request and divide by the sum of first-token-to-end intervals. This includes any pause within a continued request. The client rate is an estimate based on timestamps and engine counts. It does not measure displayed characters, independently tokenize streamed text or include the initial wait. The short first request in each B1 session still counts toward task time, tool calls, TTFT and GPU energy.
 
+The [client timing audit](maya-stream144.md) separates initial waits, time after first payload, gaps and short requests. It also shows how much task time would change at a hypothetical 30 client tok/s.
+
 **Power.** GPU Wh integrates the card sensor from first request start through last response end, including gaps. Task time covers the harness and excludes model startup. After-first-token J/token includes only the timed request intervals in the client rate. A resumed span gets no extra first-token subtraction on the client side. Whole-machine power remains unknown. The audit rejects incomplete sessions and sensor gaps over 0.5 seconds.
 
 ## How to read the round counts

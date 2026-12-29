@@ -538,6 +538,42 @@ def policy_chart():
                 "6,255 held-out rows · Prompt and verification mixed · 767 dynamic slots · Same 5.45 GB · CPU replay", out)
 
 
+def stream144_chart():
+    with open(os.path.join(DATA, "maya-stream144.csv"), encoding="utf-8") as f:
+        valid = [r for r in csv.DictReader(f) if r["quality"] == "pass"]
+    ttft = "#8250df"
+    out = legend([("Time to first payload", ttft), ("After first payload", BLUE),
+                  ("Short responses, gaps and margins", GREY)], 146, 83)
+    x = lambda seconds: 145 + seconds * 0.7375
+    for n in range(0, 801, 200):
+        out += [f'<path d="M{x(n)} 101V173M{x(n)} 224V296" stroke="{GRID}"/>',
+                text(x(n), 346, str(n) + " s", 12, MUTED, "middle")]
+    for j, r in enumerate(valid):
+        top = 117 + 123*j
+        first = float(r["all_first_payload_s"])
+        stream = float(r["timed_first_to_end_s"])
+        task = float(r["task_s"])
+        scenario = float(r["scenario30_task_s"])
+        other = task - first - stream
+        for i, t in enumerate((task, scenario)):
+            y = top + i*36
+            label = r["task"] + (" · observed" if i == 0 else " · if 30 tok/s")
+            out += [text(20, y+5, label, 13, weight="600" if not i else "normal"),
+                    text(837, y+5, f"{t:.1f} s", 14, INK if not i else MUTED, "end", "600")]
+            start = 0
+            for value, color in ((first, ttft), (t-first-other, BLUE), (other, GREY)):
+                out.append(f'<rect x="{x(start):.2f}" y="{y-13}" width="{value*.7375:.2f}" height="26" fill="{color}"/>')
+                if value > 100:
+                    out.append(text(x(start+value/2), y+4, f"{value:.1f} s", 13, "#fff", "middle", "600"))
+                start += value
+        fraction = float(r["longest_three_first_s"])/first
+        out.append(text(146, top+72, f"Three requests accounted for {fraction:.1%} of the initial waits. "
+                        f"Reaching 30 tok/s alone would save {task-scenario:.1f} s.", 13, MUTED))
+    out.append(text(20, 380, "The scenario holds token counts, initial waits, short responses and all other costs fixed. No energy projection.", 12, MUTED))
+    return page(860, 402, "DeepSeek V4.1 Flash 1214 · How much task time could 30 tok/s save?",
+                "Radeon VII · One session per task · Passing runs only · The second bar in each pair is hypothetical", out)
+
+
 def ne143_chart():
     with open(os.path.join(DATA, "maya-ne143.csv"), encoding="utf-8") as f:
         rows143 = list(csv.DictReader(f))
@@ -725,6 +761,7 @@ def charts():
     yield "maya-fetch-hip.svg", fetch_hip_chart()
     yield "maya-rounds142.svg", rounds142_chart()
     yield "maya-ne143.svg", ne143_chart()
+    yield "maya-stream144.svg", stream144_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()

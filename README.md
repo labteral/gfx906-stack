@@ -72,6 +72,8 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 Both rates cover decode on requests with at least 32 generated tokens. The first request waited 66.39 s in A1 and 59.17 s in B1. The coding repeat at 25.814 tok/s missed a required final newline. It is excluded from the table.
 
+**Time to first payload.** Initial waits across all requests took 239 s in A1 and 272 s in B1, about a third of task time. The [time breakdown](docs/maya-stream144.md) includes a [30 tok/s scenario](docs/img/maya-stream144.svg) with the same waits and output lengths.
+
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
