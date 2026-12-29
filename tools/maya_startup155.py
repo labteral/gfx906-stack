@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Check XS startup and dispatch markers without printing paths or log content."""
+import argparse
+from dataclasses import dataclass
+import hashlib
+import math
+from pathlib import Path
+import re
+import sys
+
+FORMATS = ("IQ1_S/IQ1_S/IQ1_S 6912000 B", "IQ1_S/IQ1_S/IQ2_XXS 7649280 B")
+PIN = "ds4: PCIe lane: pin by need: "
+PINNED = re.compile(re.escape(PIN) + r"(\d{1,5}\.\d) of the copies' (\d{1,5}\.\d) GB pinned, "
+                    r"the most-used layers first \(\d+\.\d s\): those pulled in place, the rest through the staging")
+STREAM = re.compile(r"ds4: PCIe lane: 40 layers on 1 GPU\(s\) stream some of a token's CPU-lane experts "
+                    r"\(1 reading threads; timed, \d+ ms\)")
+NUMBER = r"([0-9]+(?:\.[0-9]+)?(?:e[+-]?\d+)?)"
+CHECK = re.compile(r"ds4: lane check: (.+?): an expert on the CPU lane vs streamed to CUDA0: "
+                   r"(\d{1,5}) of 20480 outputs bit-identical, max \|diff\| " + NUMBER +
+                   r" \(" + NUMBER + r" of the largest output\)")
+TIMEOUT = ("ds4: PCIe lane: the device's pull of streamed experts not seen by the host - "
+           "decode times the CPU lane alone")
+VOTE = re.compile(r"ds4: vote138 windows=(\d{1,15}) resets=0 skipped=0")
+GATE = re.compile(r"maya ds4 ne143 selected projection=gate_up type=19 capacity=([23])")
+GROUPS = re.compile(r"maya ds4 groups153 selected capacity=([4568]) blocks=(\d{1,4}) full=(\d{1,4})")
+TRIALS = ('vote138', 'gate143', 'groups153')
+
+
+class Invalid(ValueError):
+    """Only predefined diagnostic strings may reach the console."""
+
+
+def require(condition, message):
+    if not condition:
+        raise Invalid(message)
+
+
+@dataclass(frozen=True)
+class Startup:
+    pinned: float
+    lanes: tuple
+    timeout: bool
+    vote: int
+    capacities: tuple
+
+    def summary(self):
+        lanes = ' '.join(f'lane{i}={same}/20480,{diff:.3g},{rel:.3g}'
+                         for i, (same, diff, rel) in enumerate(self.lanes, 1))
+        caps = ','.join(map(str, self.capacities)) or 'none'
+        return (f'pinned_gb_rounded={self.pinned:.1f} {lanes} pull_timeout={int(self.timeout)} '
+                f'last_vote_marker={self.vote} selected_capacities={caps}')
+
+
+def inspect(lines, trial=None):
+    """One complete process log. Accept a reported timing fallback only for inspection."""
+    require(trial in (None, *TRIALS), 'unsupported trial')
+    pinned, table, stream, timeout = None, False, False, False
+    caches, vote = 0, 0
+    planners, layers, capacities, checks = set(), set(), set(), {}
+    for raw in lines:
+        line = raw.rstrip('\r\n')
+        if line.startswith(("ds4: PCIe lane: reading a streamed expert failed",
+                            "ds4: WARNING: pinning the CPU lane's experts in RAM failed",
+                            "ds4: PCIe lane: the copied experts pinned", "ds4: PCIe lane: DS4_STREAM_")):
+            raise Invalid('incompatible pinning, stream mode or expert read failure')
+        if line.startswith("ds4: PCIe lane: pin by need"):
+            m = PINNED.fullmatch(line)
+            require(m and pinned is None and not stream, 'missing or repeated pin coverage')
+            pinned = float(m[1])
+            require(pinned > 0 and pinned == float(m[2]), 'incomplete reported pin coverage')
+        elif line.startswith('ds4: rank131 table'):
+            require(line == 'ds4: rank131 table ready' and not table and not stream, 'rank table unavailable or repeated')
+            table = True
+        elif line.startswith('ds4: cache123'):
+            require(line == 'ds4: cache123 enabled' and table and not stream, 'unexpected cache state')
+            caches += 1
+        elif line.startswith('ds4: fixed planner 105'):
+            fmt = line.removeprefix('ds4: fixed planner 105: ')
+            require(fmt in FORMATS and fmt not in planners and caches == len(planners) + 1 and not stream,
+                    'missing, repeated or unexpected planner class')
+            planners.add(fmt)
+        elif line.startswith('ds4: lane check'):
+            m = CHECK.fullmatch(line)
+            require(m and m[1] in planners and m[1] not in checks and not stream, 'invalid lane check or copy failure')
+            same, diff, rel = int(m[2]), float(m[3]), float(m[4])
+            require(same <= 20480 and math.isfinite(diff) and math.isfinite(rel) and
+                    (same < 20480 or diff == rel == 0), 'invalid lane check values')
+            checks[m[1]] = same, diff, rel
+        elif re.match(r'ds4: PCIe lane: \d+ layers', line):
+            require(STREAM.fullmatch(line) and not stream and pinned and table and caches == 2 and
+                    set(checks) == set(FORMATS), 'unexpected GPU, reader count, calibration or incomplete setup')
+            stream = True
+        elif line.startswith("ds4: PCIe lane: the device's pull"):
+            require(stream and line == TIMEOUT and not timeout, 'unexpected pull warning')
+            timeout = True
+        elif line.startswith('ds4: rank131 layer'):
+            m = re.fullmatch(r'ds4: rank131 layer (\d{1,2})', line)
+            require(stream and trial != 'vote138' and m and int(m[1]) < 40 and int(m[1]) not in layers,
+                    'invalid or repeated ranked layer')
+            layers.add(int(m[1]))
+        elif line.startswith('ds4: vote138'):
+            m = VOTE.fullmatch(line)
+            require(stream and trial == 'vote138' and m and int(m[1]) == (1 if not vote else 256 if vote == 1 else vote + 256),
+                    'unexpected vote marker, gap, reset or skip')
+            vote = int(m[1])
+        elif line.startswith(('maya ds4 ne143', 'maya ds4 groups153')):
+            m = GATE.fullmatch(line) if trial == 'gate143' else GROUPS.fullmatch(line) if trial == 'groups153' else None
+            require(stream and m and int(m[1]) not in capacities, 'unexpected dispatch or repeated capacity')
+            if trial == 'groups153':
+                require(0 < int(m[2]) < int(m[3]) and int(m[3]) in range(1920, 7681, 960),
+                        'invalid paired launch dimensions')
+            capacities.add(int(m[1]))
+    require(stream and (vote > 0 if trial == 'vote138' else len(layers) == 40), 'incomplete setup or routing markers')
+    require(trial not in ('gate143', 'groups153') or capacities, 'no selected capacity')
+    return Startup(pinned, tuple(checks[f] for f in FORMATS), timeout, vote, tuple(sorted(capacities)))
+
+
+def audit(paths, trial=None):
+    require(len(paths) in (1, 3), 'expected one log or three logs')
+    results, seen = [], set()
+    for i, path in enumerate(paths):
+        digest = hashlib.sha256()
+        with path.open('rb') as f:
+            def decoded():
+                for raw in f:
+                    digest.update(raw)
+                    yield raw.decode('utf-8', 'replace')
+            result = inspect(decoded(), trial if len(paths) == 1 or i == 1 else None)
+        require(digest.digest() not in seen, 'reused process log')
+        seen.add(digest.digest())
+        results.append(result)
+    if len(paths) == 3:
+        require(not any(r.timeout for r in results), 'host pull timeout prevents a clean timing comparison')
+        require(all((r.pinned, r.lanes) == (results[0].pinned, results[0].lanes) for r in results),
+                'pin coverage or lane fingerprint changed')
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument('--log', type=Path)
+    modes.add_argument('--compare', type=Path, nargs=3, metavar=('BEFORE', 'TRIAL', 'AFTER'))
+    parser.add_argument('--trial', choices=TRIALS, help='require an additional dispatch marker for this trial')
+    args = parser.parse_args()
+    try:
+        results = audit(args.compare or [args.log], args.trial)
+    except Invalid as exc:
+        sys.exit('FAIL  ' + str(exc))
+    except OSError:
+        sys.exit('FAIL  cannot read process log')
+    for i, result in enumerate(results, 1):
+        print(f'process={i} {result.summary()}')
+    if any(r.timeout for r in results):
+        print('WARN  host pull timeout, incomplete stream timing')
+    print('PASS  startup markers only, task quality and throughput require separate checks')
+
+
+if __name__ == '__main__':
+    main()

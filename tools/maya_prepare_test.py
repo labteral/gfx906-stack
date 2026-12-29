@@ -17,7 +17,8 @@ def database(flags):
         hip = name.endswith('.cu')
         arch = ['--offload-arch=gfx906', '-std=c++20', '-fno-fast-math'] if hip else []
         args = ['clang++', '-DMAYA_USE_HIP=1', '-DMAYA_HIP_WAVE64=1', '-DMAYA_NATIVE_EXPERTS=1',
-                *flags['HIP' if hip else 'CXX'], *arch, '-o', 'CMakeFiles/maya-ds4.dir/' + name + '.o', name]
+                '-DMAYA_HIP_ARCHS="gfx906"', *flags['HIP' if hip else 'CXX'], *arch,
+                '-o', 'CMakeFiles/maya-ds4.dir/' + name + '.o', name]
         out.append(dict(file=name, command=shlex.join(args)))
     out.append(dict(file='suffix_drafter.cpp', arguments=['c++', *flags['CXX'],
                                                          '-o', 'CMakeFiles/maya_spec.dir/suffix_drafter.cpp.o']))
@@ -63,6 +64,10 @@ class TrialTests(unittest.TestCase):
                 for arm, env in spec['arms'].items():
                     self.assertEqual(env['environment']['DS4_TEST_ROUNDS142'], '1')
                     self.assertNotIn('DS4_TEST_RANK131', env['environment'])
+                    for key, value in dict(MAYA_DS4_PIN_BY_NEED='1', DS4_STREAM_THREADS='1',
+                                           DS4_STREAM_TOKEN_AB='0', DS4_LANE_CAL='none', DS4_LANE_CHECK='1',
+                                           MAYA_DS4_DRAFT_COST='0', MAYA_DS4_FLOW_COPY_DMA='0').items():
+                        self.assertEqual(env['environment'][key], value)
 
     def test_incomplete_or_mixed_build(self):
         flags = {'HIP': [], 'CXX': ['-DDS4_TEST_ORIGIN147=1']}
@@ -71,6 +76,10 @@ class TrialTests(unittest.TestCase):
         for broken in (original[1:], original[:-1], original + [original[0]]):
             self.assertRaises(ValueError, p.audit_commands, broken, flags)
         for old, new in (('-DMAYA_HIP_WAVE64=1', '-DMAYA_HIP_WAVE64=0'), ('gfx906', 'gfx1100'),
+                         ('--offload-arch=gfx906', '--offload-arch=gfx1100'),
+                         ('-DMAYA_HIP_ARCHS="gfx906"', '-DMAYA_HIP_ARCHS=gfx906'),
+                         ('-DMAYA_HIP_ARCHS="gfx906"', ''),
+                         ('-o ', '-UMAYA_HIP_ARCHS -o '), ('-o ', '-D MAYA_HIP_ARCHS=gfx1100 -o '),
                          ('-DMAYA_NATIVE_EXPERTS=1', ''), ('-fno-fast-math', '-ffast-math'),
                          ('-std=c++20', '-std=c++17'), ('-DDS4_TEST_ORIGIN147=1', ''),
                          ('-o ', '-DDS4_TEST_IQ1_SINGLE=1 -o ')):

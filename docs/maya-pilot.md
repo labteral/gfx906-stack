@@ -37,6 +37,10 @@ The first command applies and reverses each overlay in turn and checks the resto
 
 Measure the [current stage split](maya-sample150.md) in a separate diagnostic run. If fetch still dominates, start with the three-read candidate. The [older stage sample](img/maya-stages.svg) put about 55% of single-session layer time inside the fetch interval. That interval includes publication and readiness waits. Compare layers with equal widths and scheduled bytes before attributing the delay to PCIe. Test the vote candidate separately for fewer transfers. The [route replay](maya-policy.md) reduced planned bytes by only 1.39% under its fixed capacity.
 
+## Keep the control comparable
+
+The [startup check](maya-startup155.md) documents the shared settings for all 14 plans. One loading thread and one reader for streamed experts have different jobs. Both counts are independent of the 15 CPU workers. Each launch calibrates from scratch. Pinning by need and CPU/GPU lane checks are explicit. Regenerate older trial directories at a fresh path because the plan includes the preparation script's digest.
+
 ## Build on a Linux test host
 
 The [offline link check](maya-linux.md) can first inspect the complete x86-64 Linux command and its gfx906 images without a GPU. It uses a fixed dependency list and discards all executables. Follow the native build steps below for a hardware test.
@@ -54,6 +58,6 @@ The build checks the compilation database for all 16 main translation units, the
 
 1. Keep the same model, drafter, prompt template, 15 CPU workers, device, memory budget and initial profile. Run one task at a time. Use the same binary for the first and last control. Start a fresh process for every arm, also when the binary is shared.
 2. The plan's environment contains overrides for an existing isolated XS harness. Clear inherited test flags and conflicting `MAYA_DS4_*` aliases. Set `DS4_TEST_RANK131` separately to the **same local file** for every arm. Check its local hash and size of 11,827,200 bytes. Never publish routing data or coefficients. A missing file can silently fall back to 123.
-3. Check both fixed planner classes, two cache activations, one accepted rank table and all 40 layer markers in the reference. For vote138, confirm the vote window counters and inspect resets and skips. Never credit a candidate that did not run. Exclude warmup and keep continuous power coverage.
+3. Check the three fresh process logs with [the startup checker](maya-startup155.md). Confirm the candidate actually ran. For vote138, gate143 and groups153 use the additional dispatch check. Exclude warmup and keep continuous power coverage.
 4. Compare fixed prefixes, exact tool results and output bytes. Then score A1 and B1 separately. Reject wrong dates, missing answers, incomplete tests or any unexpected file difference. Separate single-session decode from concurrent totals. Record [round costs](maya-rounds142.md), [client waits](maya-visible146.md), task time, GPU Wh and joules per token. Mark timings with changed work as descriptive. Keep diagnostic timing separate from uninstrumented confirmation.
 5. To revert, select the control executable with the control environment. For complete removal return to the original executable, profile and process environment. Keep the stable installation untouched.

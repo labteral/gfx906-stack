@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Synthetic startup and dispatch records, without model inputs or outputs."""
+from pathlib import Path
+import subprocess as sp
+import sys
+import tempfile
+import unittest
+
+sys.dont_write_bytecode = True
+import maya_startup155 as m
+
+
+def start():
+    lines = ["ds4: PCIe lane: pin by need: 93.4 of the copies' 93.4 GB pinned, the most-used layers first "
+             "(6.5 s): those pulled in place, the rest through the staging", 'ds4: rank131 table ready']
+    for i, fmt in enumerate(m.FORMATS):
+        lines += ['ds4: cache123 enabled', 'ds4: fixed planner 105: ' + fmt,
+                  f'ds4: lane check: {fmt}: an expert on the CPU lane vs streamed to CUDA0: {2000+i} of 20480 '
+                  'outputs bit-identical, max |diff| 1e-06 (2.5e-07 of the largest output)']
+    lines.append("ds4: PCIe lane: 40 layers on 1 GPU(s) stream some of a token's CPU-lane experts "
+                 "(1 reading threads; timed, 404 ms)")
+    return lines
+
+
+LAYERS = [f'ds4: rank131 layer {i}' for i in range(40)]
+BASE = start() + LAYERS
+VOTES = [f'ds4: vote138 windows={n} resets=0 skipped=0' for n in (1, 256, 512)]
+GATE = 'maya ds4 ne143 selected projection=gate_up type=19 capacity=3'
+GROUPS = 'maya ds4 groups153 selected capacity=4 blocks=128 full=1920'
+
+
+class TestStartup(unittest.TestCase):
+    def test_control(self):
+        r = m.inspect(BASE)
+        self.assertEqual(r.pinned, 93.4)
+        self.assertEqual(r.lanes, ((2000, 1e-6, 2.5e-7), (2001, 1e-6, 2.5e-7)))
+        self.assertFalse(r.timeout)
+        self.assertTrue(m.inspect(BASE + [m.TIMEOUT]).timeout)
+        for i in range(len(BASE)):
+            self.assertRaises(m.Invalid, m.inspect, BASE[:i] + BASE[i + 1:])
+            self.assertRaises(m.Invalid, m.inspect, BASE[:i + 1] + BASE[i:])
+
+    def test_damage(self):
+        for old, new in (('93.4 of', '91.4 of'), ('ready', 'rejected'), ('40 layers', '39 layers'),
+                         ('1 GPU', '2 GPU'), ('1 reading', '2 reading'), ('timed', "the times file's"),
+                         ('404 ms)', '404 ms) - DS4_STREAM_FORCE'), ('IQ2_XXS', 'IQ1_S'),
+                         ('CUDA0', 'CUDA1'), ('1e-06', 'nan'), ('1e-06', '1e9999'),
+                         ('2.5e-07', 'inf'), ('2000 of', '20481 of'), ('20480 outputs', '15360 outputs'),
+                         ('output)', 'output) - a copy FAILED'), ('layer 39', 'layer 40')):
+            with self.subTest(damage=new):
+                lines = [x.replace(old, new) for x in BASE]
+                self.assertNotEqual(lines, BASE)
+                self.assertRaises(m.Invalid, m.inspect, lines)
+        for line in ('ds4: PCIe lane: reading a streamed expert failed - that token went without it',
+                     'ds4: rank131 table rejected', "ds4: PCIe lane: DS4_STREAM_ZC_ALL=1: ordinary routes",
+                     'ds4: WARNING: pinning the CPU lane\'s experts in RAM failed'):
+            self.assertRaises(m.Invalid, m.inspect, BASE + [line])
+
+    def test_marker(self):
+        self.assertEqual(m.inspect(start() + VOTES, 'vote138').vote, 512)
+        self.assertEqual(m.inspect(BASE + [GROUPS], 'groups153').capacities, (4,))
+        self.assertEqual(m.inspect(BASE + [GATE, GATE[:-1] + '2'], 'gate143').capacities, (2, 3))
+        for bad in (VOTES[1:], [VOTES[0], VOTES[2]], VOTES + LAYERS, VOTES + [VOTES[-1]],
+                    [VOTES[0].replace('resets=0', 'resets=1')], [VOTES[0].replace('skipped=0', 'skipped=1')]):
+            self.assertRaises(m.Invalid, m.inspect, start() + bad, 'vote138')
+        for bad in (GATE.replace('gate_up', 'down'), GATE[:-1] + '4', GROUPS):
+            self.assertRaises(m.Invalid, m.inspect, BASE + [bad], 'gate143')
+        for bad in (GROUPS.replace('128', '1920'), GROUPS.replace('1920', '961'), GATE):
+            self.assertRaises(m.Invalid, m.inspect, BASE + [bad], 'groups153')
+        for tag, lines in zip(m.TRIALS, (VOTES, [GATE], [GROUPS])):
+            self.assertRaises(m.Invalid, m.inspect, BASE, tag)
+            self.assertRaises(m.Invalid, m.inspect, BASE + lines)
+
+    def test_compare(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / s for s in ('before', 'middle', 'after')]
+            for i, path in enumerate(paths):
+                path.write_text('\n'.join(BASE).replace('404 ms', f'{405+i} ms') + '\n')
+            self.assertEqual(len(m.audit(paths)), 3)
+            self.assertRaises(m.Invalid, m.audit, paths, 'groups153')
+            body = paths[1].read_text()
+            paths[1].write_text(body + GROUPS + '\n')
+            self.assertEqual(m.audit(paths, 'groups153')[1].capacities, (4,))
+            paths[1].write_text('\n'.join(start() + VOTES))
+            self.assertEqual(m.audit(paths, 'vote138')[1].vote, 512)
+            for bad in (paths[0].read_text(), body.replace('93.4', '96.6'), body + m.TIMEOUT,
+                        body.replace('2000 of', '2001 of'), body.replace('1e-06', '2e-06')):
+                paths[1].write_text(bad)
+                self.assertRaises(m.Invalid, m.audit, paths)
+
+    def test_private(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'sentinel'
+            for result, text in ((1, None), (1, 'ds4: lane check: sentinel'),
+                                 (0, '\n'.join(BASE + ['unrelated sentinel']))):
+                if text is not None:
+                    path.write_text(text)
+                p = sp.run([sys.executable, '-B', m.__file__, '--log', path], capture_output=True)
+                self.assertEqual(p.returncode, result)
+                self.assertNotIn(b'sentinel', p.stdout + p.stderr)
+                self.assertNotIn(str(tmp).encode(), p.stdout + p.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()

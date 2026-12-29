@@ -29,7 +29,11 @@ HEADER = 'maya_policy_cpu.hpp'
 COMMON = dict(DS4_TEST_PLAN105='1', DS4_TEST_CACHE123='1', DS4_TEST_ROUNDS142='1',
               DS4_RECENT_FIT='1', DS4_RECENT='384', DS4_LAND='1', DS4_RECENT_PRESEED='0',
               DS4_STREAM_WIN='1', DS4_STREAM_ZC='1', DS4_DRAFT_VRAM='32',
-              MAYA_DS4_LOAD_THREADS='1', MAYA_DS4_LOAD_INTERLEAVE='0')
+              MAYA_DS4_LOAD_THREADS='1', MAYA_DS4_LOAD_INTERLEAVE='0',
+              MAYA_DS4_PIN_BY_NEED='1', DS4_STREAM_THREADS='1', DS4_STREAM_TOKEN_AB='0',
+              DS4_LANE_CAL='none', DS4_LANE_CHECK='1', MAYA_DS4_FLOW_COPY_DMA='0',
+              DS4_ATTN_F16_OUT='0', MAYA_DS4_DRAFT_COST='0', MAYA_DS4_RESTORE_TAIL_AUTO='0',
+              MAYA_DS4_SFX_EXT='0', MAYA_DS4_SLOT_KEEP='1')
 TABLE_BYTES = 40 * 385 * 384 * 2
 UNITS = {f'ds4_{name}.cu' for name in ('model', 'kernels', 'vision', 'gguf', 'iq', 'lt', 'peer_calibrate')} | {
     f'ds4_{name}.cpp' for name in ('main', 'gguf_cpu', 'iq_cpu', 'fitq_cpu', 'lane_parity',
@@ -200,6 +204,10 @@ def audit_commands(commands, flags):
         lang = 'HIP' if path.suffix == '.cu' else 'CXX'
         require(test == flags[lang], 'unexpected test flags on ' + path.name)
         require('-DMAYA_USE_HIP=1' in tokens and '-DMAYA_HIP_WAVE64=1' in tokens, 'missing HIP wave64 flags')
+        # Host launchers use the C string as well as the device offload target.
+        arch = [x for x in tokens if x.startswith(('-DMAYA_HIP_ARCHS', '-UMAYA_HIP_ARCHS'))]
+        require(arch == ['-DMAYA_HIP_ARCHS="gfx906"'] and
+                not any(x.startswith('MAYA_HIP_ARCHS') for x in tokens), 'unexpected HIP host target')
         require('-DMAYA_NATIVE_EXPERTS=1' in tokens, 'missing native expert support')
         if lang == 'HIP':
             standards = [arg for arg in tokens if arg.startswith('-std=')]

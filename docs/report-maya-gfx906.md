@@ -720,6 +720,12 @@ The grouped Q8_K conversion launches six rows per position and skips assignments
 
 The original down projection on 12 of 40 layers can launch 36 groups at width six. The rank131 model used 13.62 on average. Empty groups already return early. A fixed-shape persistent grid removes one static wait site but needs 6–8 more vector registers and 14 more scalar registers. The 1,333,760 sampled CPU values matched before reduction. Keep this experiment secondary until hardware timing is available.
 
+#### Experiment 155 · Check the operating conditions of each run
+
+[Startup evidence and timing limits](maya-startup155.md) · [Local checker](../tools/maya_startup155.py)
+
+The three archived rank131 processes reported the same pin coverage, planner classes, reader count and CPU/GPU check values. The valid A1 process also reported one host timeout. Subsequent stream completion timing was incomplete. A1's end-to-end timing and task checks remain usable. One B1 run failed the final file check despite matching the successful B1 startup. Keep both tests independent.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.
