@@ -986,6 +986,32 @@ def maya_halves_chart():
                 "Experiment 114 · One session per task · Widths 1–6 · A1 agent, 846 samples · B1 coding, 1,319 samples", out)
 
 
+def maya_second_chart():
+    with open(os.path.join(DATA,"maya-second207.csv"), encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    out = [text(20,84,"Task / cut",13,weight="600"),
+           text(146,84,"Extra verification rows",13,weight="600"),
+           text(685,84,"First held",13,INK,"end","600"),
+           text(838,84,"Token limit¹",13,INK,"end","600")]
+    for v in range(0,601,150):
+        x = 147 + .69*v
+        out.extend([text(x,106,f"{v}",11,MUTED,"middle"),
+                    f'<path d="M{x} 113V410" stroke="{GRID}" stroke-dasharray="3 4"/>'])
+    for i,r in enumerate(rows):
+        y = 118+i*29+10*(i//5)
+        a,b = int(r['attempts']),int(r['reached'])
+        out.extend([text(20,y+13,f"{r['task']} / {int(r['product_pct'])/100:.2f}",14),
+                    f'<rect x="147" y="{y}" width="{.69*a:.2f}" height="16" fill="{GRID}" rx="2"/>',
+                    f'<rect x="147" y="{y}" width="{.69*b:.2f}" height="16" fill="{BLUE}" rx="2"/>',
+                    text(685,y+13,f"{b} / {a}",13,INK,"end"),
+                    text(838,y+13,f"+{float(r['extra_pct']):.2f}%",13,INK,"end","600")])
+    out.extend([f'<path d="M20 260H840" stroke="{GRID}"/>',
+                text(20,438,"¹ Assumes every reachable extra proposal succeeds, with all other recorded rounds unchanged.",13),
+                text(20,461,"Blue indicates a correct first proposal. Gray indicates a rejection before the second could count.",12,MUTED)])
+    return page(860,479,"DeepSeek 1214 Maya-XS · How often could a second proposal help?",
+                "Two valid single sessions · Product cut for position two only · Individual confidence floor 0.50",out)
+
+
 def maya_calibration_chart():
     with open(os.path.join(DATA, "maya-calibration157.csv"), encoding="utf-8") as f:
         rows = [r for r in csv.DictReader(f) if r["position"] == "1"]
@@ -1690,6 +1716,7 @@ def charts():
     yield "maya-lane145.svg", lane145_chart()
     yield "maya-slots.svg", maya_slots_chart()
     yield "maya-calibration157.svg", maya_calibration_chart()
+    yield "maya-second207.svg", maya_second_chart()
     yield "maya-halves159.svg", maya_halves_chart()
     yield "maya-row162.svg", maya_row_chart()
     yield "maya-row165.svg", maya_query_chart()

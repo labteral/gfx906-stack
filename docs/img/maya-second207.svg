@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 479" width="860" height="479" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek 1214 Maya-XS · How often could a second proposal help?</title>
+<rect x="0.5" y="0.5" width="859" height="478" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek 1214 Maya-XS · How often could a second proposal help?</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Two valid single sessions · Product cut for position two only · Individual confidence floor 0.50</text>
+<text x="20.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Task / cut</text>
+<text x="146.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Extra verification rows</text>
+<text x="685.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">First held</text>
+<text x="838.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Token limit¹</text>
+<text x="147.0" y="106.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>
+<path d="M147.0 113V410" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="250.5" y="106.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">150</text>
+<path d="M250.5 113V410" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="354.0" y="106.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">300</text>
+<path d="M354.0 113V410" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="457.5" y="106.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">450</text>
+<path d="M457.5 113V410" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="561.0" y="106.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">600</text>
+<path d="M561.0 113V410" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="20.0" y="131.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">A1 / 0.25</text>
+<rect x="147" y="118" width="402.27" height="16" fill="#d8dee4" rx="2"/>
+<rect x="147" y="118" width="224.25" height="16" fill="#0969da" rx="2"/>
+<text x="685.0" y="131.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">325 / 583</text>
+<text x="838.0" y="131.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">+3.16%</text>
+<text x="20.0" y="160.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">A1 / 0.30</text>
+<rect x="147" y="147" width="391.92" height="16" fill="#d8dee4" rx="2"/>
+<rect x="147" y="147" width="222.18" height="16" fill="#0969da" rx="2"/>
+<text x="685.0" y="160.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">322 / 568</text>
+<text x="838.0" y="160.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">+3.13%</text>
+<text x="20.0" y="189.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">A1 / 0.35</text>
+<rect x="147" y="176" width="339.48" height="16" fill="#d8dee4" rx="2"/>
+<rect x="147" y="176" width="199.41" height="16" fill="#0969da" rx="2"/>
+<text x="685.0" y="189.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">289 / 492</text>
+<text x="838.0" y="189.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">+2.81%</text>
+<text x="20.0" y="218.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">A1 / 0.40</text>
+<rect x="147" y="205" width="238.74" height="16" fill="#d8dee4" rx="2"/>
+<rect x="147" y="205" width="148.35" height="16" fill="#0969da" rx="2"/>
+<text x="685.0" y="218.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">215 / 346</text>
+<text x="838.0" y="218.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">+2.09%</text>
+<text x="20.0" y="247.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">A1 / 0.45</text>
+<rect x="147" y="234" width="120.06" height="16" fill="#d8dee4" rx="2"/>
+<rect x="147" y="234" width="79.35" height="16" fill="#0969da" rx="2"/>
+<text x="685.0" y="247.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">115 / 174</text>
+<text x="838.0" y="247.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">+1.12%</text>
+<text x="20.0" y="286.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">B1 / 0.25</text>
+<rect x="147" y="273" width="393.30" height="16" fill="#d8dee4" rx="2"/>
+<rect x="147" y="273" width="218.04" height="16" fill="#0969da" rx="2"/>
+<text x="685.0" y="286.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">316 / 570</text>
+<text x="838.0" y="286.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">+2.59%</text>
+<text x="20.0" y="315.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">B1 / 0.30</text>
+<rect x="147" y="302" width="382.95" height="16" fill="#d8dee4" rx="2"/>
+<rect x="147" y="302" width="213.21" height="16" fill="#0969da" rx="2"/>
+<text x="685.0" y="315.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">309 / 555</text>
+<text x="838.0" y="315.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">+2.54%</text>
+<text x="20.0" y="344.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">B1 / 0.35</text>
+<rect x="147" y="331" width="329.82" height="16" fill="#d8dee4" rx="2"/>
+<rect x="147" y="331" width="186.30" height="16" fill="#0969da" rx="2"/>
+<text x="685.0" y="344.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">270 / 478</text>
+<text x="838.0" y="344.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">+2.21%</text>
+<text x="20.0" y="373.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">B1 / 0.40</text>
+<rect x="147" y="360" width="235.29" height="16" fill="#d8dee4" rx="2"/>
+<rect x="147" y="360" width="133.86" height="16" fill="#0969da" rx="2"/>
+<text x="685.0" y="373.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">194 / 341</text>
+<text x="838.0" y="373.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">+1.59%</text>
+<text x="20.0" y="402.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">B1 / 0.45</text>
+<rect x="147" y="389" width="111.09" height="16" fill="#d8dee4" rx="2"/>
+<rect x="147" y="389" width="65.55" height="16" fill="#0969da" rx="2"/>
+<text x="685.0" y="402.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">95 / 161</text>
+<text x="838.0" y="402.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">+0.78%</text>
+<path d="M20 260H840" stroke="#d8dee4"/>
+<text x="20.0" y="438.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">¹ Assumes every reachable extra proposal succeeds, with all other recorded rounds unchanged.</text>
+<text x="20.0" y="461.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Blue indicates a correct first proposal. Gray indicates a rejection before the second could count.</text>
+</svg>

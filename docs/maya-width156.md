@@ -4,6 +4,27 @@ The [8 → 12 → 16 lookup replay](maya-ramp180.md) illustrates the tradeoff. F
 
 A round runs the target model on one current token and up to 15 proposed tokens. A longer window can accept more tokens and still take more time per token. We can check confidence against the two valid [rank131 sessions](maya-rounds142.md). The old logs cannot tell us the elapsed time of each round.
 
+## Experiment 207 · Offering a second proposal already in memory
+
+**Keep the draft thresholds unchanged.** Relaxing only the second cumulative confidence test has limited scope in the two [valid rank 131 sessions](maya-rounds142.md). The [draft head](maya-pack206.md) produced two proposals but sent just one to the verifier in 1,049 A1 rounds and 1,077 B1 rounds. What would happen if the verifier also checked the second? The first must hold before the second can help. Its successor has no recorded verdict.
+
+![Number of extra verifier rows with a surviving first proposal, across five product thresholds](img/maya-second207.svg)
+
+The [calculation](../tools/maya_second207.py) keeps the 0.50 floor on each score, then applies the indicated cut to their product. A cut of 0.25 admits every pair clearing both individual floors. Each candidate adds one verification row even when the first token fails. The two right columns give a deliberately optimistic scenario in which **every reachable second proposal succeeds**, extra verification takes zero time and all later rounds stay fixed.
+
+| Session | Product cut | Extra rows | First held | Extra tokens at most | Hypothetical tok/s |
+|---|---:|---:|---:|---:|---:|
+| A1 agent | 0.25 | 583 | 325 | 3.16% | 23.325 |
+| A1 agent | 0.40 | 346 | 215 | 2.09% | 23.083 |
+| B1 coding | 0.25 | 570 | 316 | 2.59% | 24.543 |
+| B1 coding | 0.40 | 341 | 194 | 1.59% | 24.303 |
+
+These are fixed-log estimates. Live decisions can change subsequent text, routing, lookup matches and verification costs. No additional tokens were generated. With `N` measured tokens, effective time `S`, `A` extra rows and `R` first proposals held, the optimistic rate is `(N + R) / S`. At the original rate, each attempt can cost at most `1000 × S × R / (N × A)` ms on average before consuming even this best-case gain. At 0.25 that leaves 24.66 ms in A1 and 23.17 ms in B1. Reaching 30 tok/s under the same assumptions still requires saving 101.2 s and 92.7 s respectively.
+
+The [full table](data/maya-second207.csv) includes boundary counts for four-decimal scores. One B1 pair at the individual floor could change the attempt count at 0.25 or 0.30. Its first proposal failed. One A1 pair with a surviving first proposal is ambiguous at 0.45. No threshold or verification rule was changed. A subsequent live test would need the target sampler's actual acceptance decision. A match with the ordinary next-token draw can give a different answer under sampling.
+
+Run `python3 -B tools/maya_second207_test.py` for public checks or `python3 -B tools/maya_second207.py --rounds "$a1_tsv" "$b1_tsv"` to regenerate counts in memory from the local archives. The latter first checks all [50 calibration cells](data/maya-calibration157.csv) and both request ledgers.
+
 ## Experiment 157 · Historical acceptance
 
 ![Observed first-position acceptance and logged confidence for two single-session tasks](img/maya-calibration157.svg)

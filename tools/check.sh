@@ -78,6 +78,7 @@ python3 -B tools/maya_queue169_test.py || fail=1
 python3 -B tools/maya_pair179_test.py || fail=1
 python3 -B tools/maya_sum204_test.py || fail=1
 python3 -B tools/maya_pack206_test.py || fail=1
+python3 -B tools/maya_second207_test.py || fail=1
 python3 -B tools/maya_next184.py || fail=1
 python3 -B tools/maya_reserve183_test.py || fail=1
 python3 -B tools/maya_ready169.py || fail=1
