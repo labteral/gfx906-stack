@@ -39,6 +39,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [groups153](maya-groups153.md) | Reuse blocks for active IQ2_XXS groups | 1 | Paired down marker, original entry order and output bytes |
 | [six149](maya-six149.md) | Fixed six-pick sum | 2 | Both launch sites, including a nonzero CPU subtotal |
 | [hblock](maya-cpu-offline.md) | CPU producer work in 256-row blocks | 1 | CPU flow parity before timing |
+| [queue169](maya-queue169.md) | Assign down jobs to ready CPU experts | 1 | Check order counters and independent CPU flow results, then unset the flow check |
 | [xq134](report-maya-gfx906.md) | Queue input quantization at four or more distinct rows | 1 | Hold the queue and flow settings fixed |
 | [anchor135](report-maya-gfx906.md#experiment-135--recover-a-code-match-after-repeated-lines) | Recover a displaced code match | 1 | Exact original-file edits including the final newline |
 | [origin147](maya-origin147.md) | Count lookup positions by source | 1 | Diagnostic only, verify totals against the serial counters |

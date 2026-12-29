@@ -664,6 +664,45 @@ def maya_row_chart():
                 "Address model · Two adjacent rows · Count each region once per weight instruction and loop iteration", out)
 
 
+def maya_ready_chart():
+    with open(os.path.join(DATA, "maya-ready169.csv"), encoding="utf-8") as f:
+        sums = collections.Counter()
+        for r in csv.DictReader(f):
+            sums.update({k: int(v) for k, v in r.items() if k != "down"})
+    with open(os.path.join(DATA, "maya-queue169.csv"), encoding="utf-8") as f:
+        held = list(csv.DictReader(f))
+    out = [text(20, 84, "Replay · CPU entries per layer and window", 14, weight="600"),
+           text(20, 106, f'{sums["layer_windows"]:,} layer-windows · Prompt and decode combined', 12, MUTED),
+           f'<path d="M412 71V326" stroke="{GRID}"/>',
+           text(437, 84, "Synthetic delay · Down bands finished", 14, weight="600"),
+           text(437, 106, "One producer held back · 15 workers", 12, MUTED)]
+    bins = (("0", "empty"), ("1", "one"), ("2", "two"), ("3", "three"),
+            ("4–6", "four_to_six"), ("7+", "seven_plus"))
+    for i, (label, key) in enumerate(bins):
+        y = 138 + 32*i
+        x = sums[key]/30000*234
+        color = MUTED if i < 2 else BLUE
+        out += [text(20, y, label, 13, weight="600"),
+                f'<rect x="64" y="{y-13}" width="{x:.2f}" height="16" rx="2" fill="{color}"/>',
+                text(73+x, y, f"{sums[key]:,}", 13, color, weight="600")]
+    out += legend([("Control", MUTED), ("Ready queue", BLUE)], 437, 132)
+    for i, r in enumerate(held):
+        y = 157 + 35*i
+        out.append(text(437, y+5, f'Held {int(r["held_index"])+1} of {r["entries"]}', 12, weight="600"))
+        for j, (field, color) in enumerate((("control_bands", MUTED), ("ready_bands", BLUE))):
+            value = int(r[field])
+            x = value*.62
+            out += [f'<rect x="529" y="{y-12+13*j}" width="{x:.2f}" height="10" rx="2" fill="{color}"/>',
+                    text(535+x, y-3+13*j, str(value), 12, color, weight="600")]
+    pct = sums["eligible_batches"]/sums["layer_windows"]*100
+    out += [text(20, 326, f'{sums["eligible_batches"]:,} have two or more entries ({pct:.1f}%).', 12, BLUE, weight="600"),
+            f'<path d="M20 343H840" stroke="{GRID}"/>',
+            text(20, 368, "A band covers 64 output rows. The right panel counts work finished before the delayed producer resumes.", 12),
+            text(20, 389, "The replay gives batch sizes only. The frequency and duration of real stalls are unknown.", 12, MUTED)]
+    return page(860, 408, "DeepSeek 1214 · Can a free CPU worker start the next ready expert?",
+                "Maya-XS · Rank 131 placement replay and a separate scheduling test · No throughput measurements", out)
+
+
 def maya_query_chart():
     with open(os.path.join(DATA, "maya-row165-loads.csv"), encoding="utf-8") as f:
         rows64 = [r for r in csv.DictReader(f) if r["region_bytes"] == "64"]
@@ -1100,6 +1139,7 @@ def charts():
     yield "maya-halves159.svg", maya_halves_chart()
     yield "maya-row162.svg", maya_row_chart()
     yield "maya-row165.svg", maya_query_chart()
+    yield "maya-ready169.svg", maya_ready_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

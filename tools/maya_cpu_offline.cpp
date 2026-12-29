@@ -120,7 +120,9 @@ struct Engine {
 };
 struct Host : Engine {
     using Ent = LaneEnt;
-    struct { int dim = E0, ff = F0; float lim = 0; } g;
+    struct { int dim = E0, ff = F0, nl = 40, n_mtp = 3; float lim = 0; } g;
+    struct { int seqs = 1; } o;
+    std::vector<int> devs{0};
     std::mutex lane_mu;
     void* fast_map = nullptr;
     int fast_calls = 0, kFastOwnLow = 0, jobs = 0;

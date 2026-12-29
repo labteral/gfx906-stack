@@ -1,0 +1,6 @@
+entries,held_index,control_bands,ready_bands
+2,0,0,80
+3,0,0,160
+6,0,0,400
+6,2,160,400
+6,5,400,400

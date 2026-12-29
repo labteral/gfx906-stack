@@ -69,9 +69,14 @@ struct Native {
         };
         run(a);
         run(b);
+#ifdef CHECK_QUEUE169
+        assert(a.jobs - b.jobs == (primary.size() == 15 ? ne : 0));
+        assert(same(a.c_xhd, b.c_xhd));
+#else
         assert(a.jobs - b.jobs == 28 * ne);
-        assert(same(a.c_xh, b.c_xh) && same(a.c_yd, b.c_yd));
         assert(std::all_of(b.c_xhd.begin(), b.c_xhd.end(), [](float v) { return v == sentinel; }));
+#endif
+        assert(same(a.c_xh, b.c_xh) && same(a.c_yd, b.c_yd));
         for (const auto& e : ents) {
             for (int i = 0; i < e.n; ++i) {
                 auto p = b.c_yd.begin() + (e.slot0 + i) * E0;

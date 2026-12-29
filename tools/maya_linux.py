@@ -26,6 +26,7 @@ FILES = HERE / 'maya_linux_units.csv'
 TARGET = 'gfx906:sramecc+:xnack-'
 OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
 PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
+ISOLATED = ('bonus166', 'point167', 'queue169')
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -144,7 +145,7 @@ def compile_one(root, env, cc, r, index, mode):
     elif mode == 'observer':
         require(path.name in OBS_UNITS, 'unexpected observer unit')
         args += ['-DDS4_TEST_SAMPLE150=1', '-Werror=format']
-    elif mode in PACKED_TAGS or mode in ('bonus166', 'point167'):
+    elif mode in PACKED_TAGS or mode in ISOLATED:
         args += TRIALS['scope158-wo_b' if mode == 'scope158' else mode].flags('trial', 'HIP' if hip else 'CXX')
     else:
         require(mode == 'block', 'unknown build')
@@ -168,7 +169,7 @@ def seed(root, opt):
     stamp = sp.check_output(['git', '-C', opt.maya, 'show', '-s', '--format=%ct', PIN],
                             env=env, text=True).strip()
     require(stamp == env['SOURCE_DATE_EPOCH'], 'Maya time mismatch')
-    if not opt.sampler:
+    if not opt.isolated:
         overlay(root, TRIALS['scope158-wo_b' if opt.scoped == 'scope158' else opt.scoped or 'lane145'])
     require((root / 'maya/VERSION').read_text().strip() == '1.2.35' and
             'project(maya VERSION 0.1.27 LANGUAGES CXX)' in (root / 'maya/CMakeLists.txt').read_text(), 'Maya version')
@@ -346,14 +347,14 @@ def build(root, opt):
         return [summary]
     objects = [compile_one(root, env, cc, r, i, 'block') for i, r in enumerate(rows)]
     link(root, env, objects, 'block')
-    if opt.sampler:
-        mode = opt.sampler
+    if opt.isolated:
+        mode = opt.isolated
         point = mode == 'point167'
         original = root / 'maya-ds4-block'
         overlay(root, TRIALS[mode])
         selected = {'ds4_model.cu', 'sampler.cu'} if point else {'ds4_model.cu'}
         targets = {Path(r['source']).name: i for i, r in enumerate(rows) if Path(r['source']).name in selected}
-        require(targets.keys() == selected, 'sampler unit coverage')
+        require(targets.keys() == selected, 'isolated unit coverage')
         for i in targets.values():
             objects[i] = compile_one(root, env, cc, rows[i], i, mode)
         candidate = link(root, env, objects, mode)
@@ -363,14 +364,16 @@ def build(root, opt):
             from maya_point167 import verify_images
             verify_images(root, cc, env, original, candidate, left, right, objects[targets['sampler.cu']])
         else:
-            require(left == right, 'sampler trial changed device images')
+            require(left == right, 'host trial changed device images')
             print('PASS  all device images identical across builds', file=sys.stderr)
         switch = TRIALS[mode].switch
+        message = ('ds4: queue169 on=%d batches=%llu entries=%llu changed=%llu moved=%llu first=%llu'
+                   if mode == 'queue169' else 'ds4: '+mode+' on=%d full=%d')
         for path, enabled in ((original, False), (candidate, True)):
             data = path.read_bytes()
-            for marker in (switch+'\0', switch+'_AUDIT\0', 'ds4: '+mode+' on=%d full=%d'):
-                require((marker.encode() in data) == enabled, 'missing or unexpected sampler path')
-        print('PASS  sampler switches and audit coverage', file=sys.stderr)
+            for marker in (switch+'\0', switch+'_AUDIT\0', message):
+                require((marker.encode() in data) == enabled, 'missing or unexpected trial path')
+        print(f'PASS  {mode} switches and audit coverage', file=sys.stderr)
         return [base, trial]
     # Only the IQ implementation reads the wave switch. Reuse 95 objects to isolate it.
     i, = [j for j, r in enumerate(rows) if r['source'].endswith('/ds4_iq.cu')]
@@ -397,9 +400,9 @@ def main():
     for label, role in zip(PACKED_TAGS, ('single-projection', 'aligned output', 'aligned query'), strict=True):
         mode.add_argument('--'+label, action='store_const', dest='scoped', const=label,
                           help='only build the ' + role + ' Q6_K executable')
-    for label in ('bonus166', 'point167'):
-        mode.add_argument('--'+label, action='store_const', dest='sampler', const=label,
-                          help='link baseline and ' + label + ' sampler overlay')
+    for label in ISOLATED:
+        mode.add_argument('--'+label, action='store_const', dest='isolated', const=label,
+                          help='link baseline and ' + label + ' overlay')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--inputs', type=Path)
     group.add_argument('--fetch', action='store_true')
@@ -407,7 +410,7 @@ def main():
     opt = parser.parse_args()
     inputs()
     units()
-    if not any((opt.maya, opt.llama, opt.inputs, opt.fetch, opt.link_inputs, opt.observer, opt.scoped, opt.sampler)):
+    if not any((opt.maya, opt.llama, opt.inputs, opt.fetch, opt.link_inputs, opt.observer, opt.scoped, opt.isolated)):
         print('PASS  Maya Linux link manifests, 96 units and six additional inputs')
         return
     if not (opt.maya and opt.llama and (opt.inputs or opt.fetch)) or (opt.link_inputs and not opt.inputs):
@@ -417,8 +420,8 @@ def main():
     writer = csv.DictWriter(sys.stdout, fieldnames=['arm', *result[0]], lineterminator='\n')
     writer.writeheader()
     arms = (opt.scoped,) if opt.scoped else ('block', 'wave', 'observer')
-    if opt.sampler:
-        arms = ('block', opt.sampler)
+    if opt.isolated:
+        arms = ('block', opt.isolated)
     for arm, row in zip(arms, result):
         writer.writerow(dict(arm=arm, **row))
 

@@ -1,0 +1,139 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -16561,62 +16561,131 @@
+         int lpt[kSlots];
+         if (ord == nullptr && ne > 1 && ne <= kSlots) {
+             static const bool lpt_on = [] {
+                 const char* v = ds4_env("DS4_LANE_LPT");
+                 return v == nullptr || std::atoi(v) != 0;
+             }();
+             if (lpt_on) {
+                 for (int j = 0; j < ne; ++j) lpt[j] = j;
+                 std::stable_sort(lpt, lpt + ne, [&](int a, int b) { return ents[(size_t) a].n > ents[(size_t) b].n; });
+                 ord = lpt;
+             }
+         }
++        // Public XS, one 15-way pool including the caller. Keep the existing order for
++        // gate/up tickets. Only independent entries may change order on the down side.
++        static const auto flag169 = [](const char* key) {
++            const char* v = std::getenv(key);
++            return v && v[0] == '1' && !v[1];
++        };
++        static const bool enabled169 = flag169("DS4_TEST_QUEUE169");
++        static const bool audit169 = flag169("DS4_TEST_QUEUE169_AUDIT");
++        bool eligible169 = (enabled169 || audit169) && NH == 1 && ne >= 2 && pools[0]->size() == 15 &&
++                           devs.size() == 1 && o.seqs == 1 && g.nl == 40 && g.n_mtp == 3 &&
++                           E == 5120 && FF == 2304 && RB == 64 && RD == 64 &&
++                           fm.tg == 19 && gg::expert_type(l.lay, 1) == 19 && (fm.td == 19 || fm.td == 16);
++        if (eligible169)
++            for (const Ent& en : ents)
++                for (int i = 0; i < en.n; ++i)
++                    if (en.tok[i] < 0 || en.tok[i] >= kWin) eligible169 = false;
++        const bool queue169 = enabled169 && eligible169;
+         alignas(64) FlowCnt fc[kSlots];
+         for (int j = 0; j < ne; ++j) fc[j].gu.store(0, std::memory_order_relaxed), fc[j].q.store(0, std::memory_order_relaxed);
+         std::function<void(int)> f[4];
+         const int xq_n = xq_tickets ? nq : 0;   // (the rows' own tickets ahead of the wave, DS4_LANE_XQ)
+-        for (int X = 0; X < NH; ++X)
+-            f[X] = [&, X](int j) {
++        // Select the scheduler once per batch. No per-ticket mode test on either path.
++        auto make_job = [&]<bool Ready>(int X) {
++            return [&, X](int j) {
+                 if (j < xq_n) {   // (a window row's activation quantized: node 0's pool alone, as the h-quants)
+                     if (X == 0) {
+                         gg::iq_cpu_quant(fm.gu_act, x + (size_t) xq_tok[j] * ldx, E, x_act_of(xq_tok[j]));
+                         xq_flag[xq_tok[j]].store(1, std::memory_order_release);
+                     }
+                     return;
+                 }
+                 j -= xq_n;
+                 if (j < J0) {
+                     const Ent& en = ents[(size_t) (ord != nullptr ? ord[j / GB] : j / GB)];
+                     if (xq_n > 0)   // (its rows' quantizations first - the serial loop ran them before the batch)
+                         for (int i = 0; i < en.n; ++i)
+                             if (en.tok[i] < kWin)
+                                 flow_until(xq_flag[en.tok[i]], 1);
+                     step0(X, j);
+-                    fc[j / GB].gu.fetch_add(1, std::memory_order_release);
++                    if constexpr (Ready) {
++                        // The last RMW acquires all earlier bands. Quantize each slot whole,
++                        // in the original order, before publishing this logical entry.
++                        const int e = j / GB;
++                        if (fc[e].gu.fetch_add(1, std::memory_order_acq_rel) != GB - 1) return;
++                        step1(e);
++                        // q is a dense list of ready entries, encoded as e+1. Claim AND
++                        // publish in one CAS so a preempted producer cannot leave a hole.
++                        // Slots never clear. At most ne-1 other entries can have published.
++                        for (int p = 0; p < ne; ++p) {
++                            if (fc[p].q.load(std::memory_order_relaxed) != 0) continue;
++                            int empty = 0;
++                            if (fc[p].q.compare_exchange_strong(empty, e + 1, std::memory_order_release,
++                                                                std::memory_order_relaxed)) return;
++                        }
++                        std::abort();   // unreachable with one publisher per entry
++                    } else {
++                        fc[j / GB].gu.fetch_add(1, std::memory_order_release);
++                    }
+                     return;
+                 }
+                 j -= J0;
+-                if (j < ne) {   // (the entry's h quantized once, node 0's pool alone: the serial loop's one entry)
++                if constexpr (Ready) {
++                    // Every producer ticket precedes every consumer. One group of DB
++                    // tickets per published entry, with the original band and ord lookup.
++                    int id;
++                    while ((id = fc[j / DB].q.load(std::memory_order_acquire)) == 0) cpu_relax();
++                    step2(X, (id - 1) * DB + j % DB);
++                    return;
++                } else if (j < ne) {   // (the entry's h quantized once, node 0's pool alone: the serial loop's one entry)
+                     if (X == 0) {
+                         flow_until(fc[j].gu, NH * GB);
+                         step1(j);
+                         fc[j].q.store(1, std::memory_order_release);
+                     }
+                     return;
+                 }
+                 j -= ne;   // (a down job: its entry's h quantized, which took its gate / up jobs all done)
+                 flow_until(fc[j / DB].q, 1);
+                 step2(X, j);
+             };
+-        run_nodes(xq_n + J0 + ne + J2, f);
++        };
++        if (queue169) f[0] = make_job.operator()<true>(0);
++        else for (int X = 0; X < NH; ++X) f[X] = make_job.operator()<false>(X);
++        run_nodes(xq_n + J0 + (queue169 ? 0 : ne) + J2, f);
++        if (audit169 && eligible169) {
++            // Diagnostics run only after the workers have joined. Keep the
++            // original control path intact and count changes in ticket mapping.
++            int moved = 0, other_first = 0;
++            if (queue169) {
++                for (int j = 0; j < ne; ++j) {
++                    const int e = fc[j].q.load(std::memory_order_relaxed) - 1;
++                    moved += e != j;
++                    if (j == 0) other_first = e != j;
++                }
++            }
++            static std::mutex report_mu;
++            std::lock_guard<std::mutex> lk(report_mu);
++            static unsigned long long batches = 0, entries = 0, changed = 0, positions = 0, first = 0;
++            ++batches;
++            entries += ne;
++            changed += moved != 0;
++            positions += moved;
++            first += other_first;
++            if (batches == 1 || batches % 256 == 0)
++                std::fprintf(stderr, "ds4: queue169 on=%d batches=%llu entries=%llu changed=%llu moved=%llu first=%llu\n",
++                             (int) queue169, batches, entries, changed, positions, first);
++        }
+         if (flow_check) {   // (the flow's outputs against the steps', bit for bit - twice the time)
+             int rows = 0;
+             for (const Ent& en : ents) rows = std::max(rows, en.slot0 + en.n);
+             const std::vector<float> y0(c_yd.begin(), c_yd.begin() + (size_t) rows * E);
+             run_steps();
+             const bool bad = std::memcmp(y0.data(), c_yd.data(), y0.size() * 4) != 0;
+             static std::atomic<long long> calls{0}, diffs{0};
+             if (bad) ++diffs;
+             const long long nc = ++calls;
+             if (nc % 256 == 0 || bad)
+                 std::fprintf(stderr, "ds4: CPU flow check (iq): %lld calls, %lld differed\n", nc, diffs.load());
+         }

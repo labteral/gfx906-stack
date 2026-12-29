@@ -33,9 +33,11 @@ For the [aligned output layout](maya-row162.md), select `--row162`. For [aligned
 
 The [by-value sampler](maya-point167.md) uses `--point167`. Its [two CLI builds](data/maya-point167-linux.csv) share 94 of 96 objects. Exactly one device image changes. All four original sampler kernels retain their code and resource counts. The new kernel takes a 20-byte argument for the five proposals.
 
-## What the check covers
-
 The [sampler check](maya-bonus166.md) uses `--bonus166` in place of `--observer`. The [two linked files](data/maya-bonus166-linux.csv) share 95 of 96 objects. The checker compares all device image digests, including the image in the recompiled model object. The runtime control and trial will share the second executable.
+
+The [ready queue](maya-queue169.md) uses `--queue169`. Its [Linux build](data/maya-queue169-linux.csv) adds 5,552 bytes of host code and data to the file. The inspector verifies both runtime switches and the audit marker. All 33 device images match the control.
+
+## What the check covers
 
 - The control compiles 16 CLI units and 80 dependencies from pinned Maya and ggml sources. The wave variant recompiles only `ds4_iq.cu`. The observer independently recompiles both HIP sources and the C++ command that include the changed GGUF header.
 - LLVM links a position-independent Linux executable against the actual AMD HIP runtime and hipBLAS libraries from ROCm 7.2.4 and the Debian runtime files. The check verifies the interpreter, direct library dependencies, stack flags, relocation protection, CLI entry point and feature markers. Embedded build directories and runtime search paths fail the check.

@@ -44,6 +44,8 @@ Only the exact process setting `DS4_TEST_CPU_HBLOCK=1` opts in. The flow must al
 
 The [published fixed-order replay](data/maya-retention.csv) has 588,460 nonresident groups and 175,811 planned pulls in 40 layers over 1,815 windows and 6,255 rows. This leaves 412,649 CPU groups. Assuming the above configuration, one batch per layer-window and no other exclusions, batches with fewer than four entries can account for at most `3 * 40 * 1815` groups. At least 194,849 groups (47.2%) would qualify. Each group needs at least one entry, giving a conditional lower bound of 5,455,772 fewer jobs, about 872 per replay row. The replay mixes prompt and decode work. The live 131 counters cannot establish actual coverage.
 
+The [batch census in experiment 169](maya-queue169.md) resolves the earlier lower bound under the same grouping assumptions. Batches of four or more account for 45,937 layer and window pairs and 364,554 CPU entries. Experiment 169 separately tests assigning down jobs by readiness while keeping whole-vector quantization.
+
 ## Reproduce offline
 
 Use Python 3, Git, tar, a C++20 compiler and CMake 3.24 or newer. The runner reads pinned objects from local clones, even when a different branch is checked out. It reconstructs the public rank 131 source with the 105, 123 and 131 patches, verifies five CPU headers, restricts the diff to the complete `cpu_experts_iq` method and checks byte-exact reversal. A similar mixed-format method has almost the same job loop, so successful patch application alone is insufficient. Git fetches are only needed for the initial clones.

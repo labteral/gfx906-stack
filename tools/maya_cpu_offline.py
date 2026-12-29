@@ -35,7 +35,7 @@ def slice_code(code, start, end):
     return code[lo:code.index(end, lo)]
 
 
-def prepare(tmp, base, headers, run, tsan):
+def prepare(tmp, base, headers, run, tsan, patch=PATCH):
     raw = base.read_bytes()
     require(hashlib.sha256(raw).hexdigest() in (BASE, PUBLIC), "wrong 131 source")
     files = {k: (headers / f"ds4_{k}.hpp").read_bytes() for k in NAMES}
@@ -60,16 +60,16 @@ def prepare(tmp, base, headers, run, tsan):
     target.parent.mkdir(parents=True)
     target.write_bytes(raw)
     git = ["git", "apply", "--no-index", "--whitespace=error"]
-    run(git + ["--check", PATCH])
-    run(git + [PATCH])
+    run(git + ["--check", patch])
+    run(git + [patch])
     result = target.read_text()
     for name, code in (("original", source), ("variant", result)):
         body = slice_code(code, "    void cpu_experts_iq(", "    // ... a layer of both (MXFP4")
         (tmp / f"{name}.inc").write_text(body)
         require(code.replace(body, "") == source.replace((tmp / "original.inc").read_text(), ""),
                 "change outside the IQ routine")
-    run(git + ["--reverse", "--check", PATCH])
-    run(git + ["--reverse", PATCH])
+    run(git + ["--reverse", "--check", patch])
+    run(git + ["--reverse", patch])
     require(target.read_bytes() == raw and base.read_bytes() == raw, "round trip mismatch")
     print("131 patch and reversal OK, SHA-256", hashlib.sha256(result.encode()).hexdigest(), file=sys.stderr)
 
@@ -135,32 +135,35 @@ def iq_probe(tmp, run, settings):
           "verified" if expected.startswith("dispatch,1,") else "fallback only", file=sys.stderr)
 
 
-def native_check(tmp, llama, run, env, emit):
+def native_check(tmp, llama, run, env, emit, queue=False):
     prepare_iq_probe(tmp, env)
     unpack(llama, LLAMA, tmp / "llama", env, "ggml", "cmake")
     for f in ("maya_cpu_native.cpp", "maya_cpu_offline.cpp"):
         shutil.copyfile(TOOLS / f, tmp / f)
     shutil.copyfile(TOOLS / "maya_cpu_native.cmake", tmp / "CMakeLists.txt")
     for cmd in (["cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Release",
-                 "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"],
+                 "-DFETCHCONTENT_FULLY_DISCONNECTED=ON", "-DQUEUE169=" + ("ON" if queue else "OFF")],
                 ["cmake", "--build", "build", "--target", "iq-check", "iq-single", "-j", "4"]):
         subprocess.run(cmd, cwd=tmp, env=env, check=True, stdout=sys.stderr, timeout=600)
     output = io.StringIO()
     writer = csv.writer(output, lineterminator="\n")
     writer.writerow(["mode", "down_type", "cases", "slots", "output_values", "jobs_saved"])
     for mode, flag in [("serial", "0"), ("queued", "1")]:
-        settings = {"DS4_TEST_CPU_HBLOCK": "1", "DS4_LANE_XQ": flag}
+        switch = "DS4_TEST_QUEUE169" if queue else "DS4_TEST_CPU_HBLOCK"
+        settings = {switch: "1", "DS4_LANE_XQ": flag}
         result = run([tmp / "build/iq-check"], settings)
         iq_probe(tmp, run, settings)
         rows = [list(map(int, row)) for row in csv.reader(result.splitlines())]
         require([r[0] for r in rows] == [19, 16], "unexpected native formats")
         for td, cases, slots, values, saved in rows:
-            require(cases == 9 and slots == 129 and values == slots*5120 and saved == cases*4*28,
+            # Only the three 15-worker batches per format select the ready queue.
+            require(cases == 9 and slots == 129 and values == slots*5120 and saved == (3*4 if queue else cases*4*28),
                     "incomplete native comparisons")
             writer.writerow([mode, td, cases, slots, values, saved])
     report = output.getvalue()
     if not emit:
-        require(report == (DATA / "maya-cpu-native.csv").read_text(), "native counter regression")
+        name = "maya-queue169-native.csv" if queue else "maya-cpu-native.csv"
+        require(report == (DATA / name).read_text(), "native counter regression")
     print(report, end="")
 
 

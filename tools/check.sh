@@ -74,6 +74,8 @@ python3 -B tools/maya_requests164.py || fail=1
 python3 -B tools/maya_requests164_test.py || fail=1
 python3 -B tools/maya_bonus166_counts.py || fail=1
 python3 -B tools/maya_bonus166_counts_test.py || fail=1
+python3 -B tools/maya_queue169_test.py || fail=1
+python3 -B tools/maya_ready169.py || fail=1
 python3 tools/maya_ne143.py || fail=1
 python3 tools/maya_lane145.py || fail=1
 python3 tools/maya_stream144_audit.py || fail=1
@@ -168,6 +170,7 @@ if [ "${1:-}" = "--patches" ]; then
       git -C "$w" fetch -q --depth=1 https://github.com/mw00/project-maya.git "$sha" &&
       python3 tools/maya_anchor135.py --maya "$w" &&
       python3 tools/maya_cpu_offline.py --maya "$w" &&
+      python3 -B tools/maya_queue169.py --maya "$w" &&
       python3 tools/maya_vote138.py --maya "$w" &&
       python3 -B tools/maya_even161.py --maya "$w" &&
       python3 -B tools/maya_bonus166.py --maya "$w" &&
@@ -194,7 +197,8 @@ if [ "${1:-}" = "--patches" ]; then
       git init -q "$w/llama" &&
       git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&
       python3 tools/maya_prepare.py --check --maya "$w" --llama "$w/llama" &&
-      python3 tools/maya_cpu_offline.py --maya "$w" --native "$w/llama"
+      python3 tools/maya_cpu_offline.py --maya "$w" --native "$w/llama" &&
+      python3 -B tools/maya_queue169.py --maya "$w" --native "$w/llama"
   )
   maya_check || bad "Maya patch or host checks failed"
   root=$PWD
