@@ -646,6 +646,35 @@ def ne143_chart():
                 "gfx906 · Wave64 · Persistent IQ1_S · Paired down projections · Hardware timing pending", out)
 
 
+def maya_slots_chart():
+    with open(os.path.join(DATA, "maya-slots.csv"), encoding="utf-8") as f:
+        rows = [{k: int(v) for k, v in r.items()} for r in csv.DictReader(f) if int(r["width"]) <= 6]
+    out = [text(20, 84, "Width", 13, weight="600"), text(85, 84, "Windows", 13, weight="600"),
+           text(170, 84, "Activation rows · 40 layers", 14, weight="600"),
+           text(542, 84, "Expert groups · 12 IQ2_XXS layers", 14, weight="600")]
+    out += legend([("GPU", BLUE), ("CPU", "#bf7404"), ("Padding", GRID)], 170, 106)
+    out += legend([("Active", BLUE), ("Unused capacity", GRID)], 542, 106)
+    for i, r in enumerate(rows):
+        y = 142 + i * 49
+        out += [f'<path d="M20 {y-23}H876" stroke="{GRID}"/>', text(35, y+5, str(r["width"]), 14, weight="600"),
+                text(114, y+5, str(r["windows"]), 14, anchor="middle")]
+        for x, total, parts in ((170, "allocated_rows", (("gpu_rows", BLUE), ("cpu_rows", "#bf7404"))),
+                                (542, "mixed_group_limit", (("mixed_live_groups", BLUE),))):
+            out.append(f'<rect x="{x}" y="{y-8}" width="204" height="16" fill="{GRID}"/>')
+            pos = x
+            for key, color in parts:
+                w = 204 * r[key] / r[total]
+                out.append(f'<rect x="{pos:.3f}" y="{y-8}" width="{w:.3f}" height="16" fill="{color}"/>')
+                pos += w
+            denom = r["layer_windows" if x == 170 else "mixed_layer_windows"]
+            val = r[parts[0][0]] / denom
+            out.append(text(x+216, y+5, f"{val:.2f} of {r[total] // denom}", 14, weight="600"))
+    out += [text(20, 387, "Blue shows the mean per layer and window. Each position has eight slots and six selected experts.", 13, MUTED),
+            text(20, 408, "Repeated selections can share one group. An unused group already exits early. Speed and energy remain unmeasured.", 13, MUTED)]
+    return page(896, 428, "DeepSeek V4.1 Flash 1214 · Which expert work reaches the GPU?",
+                "Modeled rank131 placement · Mixed prompt and decode windows · Width counts positions in one session", out)
+
+
 def lane145_chart():
     with open(os.path.join(DATA, "maya-lane145.csv"), encoding="utf-8") as f:
         counts = {(int(r["capacity"]), r["mode"]): r for r in csv.DictReader(f)}
@@ -862,6 +891,7 @@ def charts():
     yield "maya-rounds142.svg", rounds142_chart()
     yield "maya-ne143.svg", ne143_chart()
     yield "maya-lane145.svg", lane145_chart()
+    yield "maya-slots.svg", maya_slots_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

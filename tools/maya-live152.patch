@@ -1,0 +1,86 @@
+--- a/src/ds4/ds4_gguf.cu
++++ b/src/ds4/ds4_gguf.cu
+@@ -474,11 +474,27 @@
+     return (i & 0x007fffff) - 0x00400000;
+ }
++#if defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS) && \
++    defined(DS4_TEST_LIVE152) && DS4_TEST_LIVE152 == 1
++#define DS4_LIVE152
++// The HIP host sees Maya's target list. Require a single gfx906 image.
++constexpr bool kLive152 = __builtin_strcmp(MAYA_HIP_ARCHS, "gfx906") == 0;
++#if defined(__HIP_DEVICE_COMPILE__) && !defined(__gfx906__)
++static_assert(!kLive152, "Maya HIP target list disagrees with device target");
++#endif
++__device__ __forceinline__ void q8k_row152(const float* __restrict__ x, size_t ldx, int k,
++                                           int8_t* __restrict__ q, float* __restrict__ d, int r) {
++#else
+ __global__ void __launch_bounds__(256) q8k_quant_kernel(const float* __restrict__ x, size_t ldx, int k,
+                                                         int8_t* __restrict__ q, float* __restrict__ d) {
+     pdl_wait();
+     pdl_trigger();
++#endif
+     __shared__ float s_am[8];
+     __shared__ int s_at[8];
++#ifdef DS4_LIVE152
++    const int j = (int) threadIdx.x, lane = j & 31, w = j >> 5;
++#else
+     const int r = blockIdx.y, j = (int) threadIdx.x, lane = j & 31, w = j >> 5;
++#endif
+     const size_t at = (size_t) blockIdx.x * 256 + (size_t) j;
+     const float v = x[(size_t) r * ldx + at];
+@@ -510,4 +526,22 @@
+     if (lane == 0) d[(size_t) r * (k / 32) + at / 32] = dv;
+ }
++#ifdef DS4_LIVE152
++__global__ void __launch_bounds__(256) q8k_quant_kernel(const float* __restrict__ x, size_t ldx, int k,
++                                                        int8_t* __restrict__ q, float* __restrict__ d) {
++    pdl_wait();
++    pdl_trigger();
++    q8k_row152(x, ldx, k, q, d, blockIdx.y);
++}
++template <int K>
++__global__ void __launch_bounds__(256) q8k_live152(const float* __restrict__ x, int8_t* __restrict__ q,
++                                                 float* __restrict__ d, const unsigned long long* __restrict__ plan) {
++    pdl_wait();
++    pdl_trigger();
++    // Same device plan as moe_win_group. All threads in the block agree before either barrier.
++    const int r = (int) blockIdx.z * 8 + (int) blockIdx.y;
++    if (plan[r] == 0ull) return;
++    q8k_row152(x, K, K, q, d, r);
++}
++#endif
+ void q8k_quant(const float* x, size_t ldx, int rows, int k, int8_t* q, float* d, cudaStream_t s) {
+     pdl_launch(q8k_quant_kernel, dim3((unsigned) (k / 256), (unsigned) rows), 256, 0, s, x, ldx, k, q, d);
+@@ -541,4 +575,19 @@
+ }
+
++#ifdef DS4_LIVE152
++static bool launch_live152(const x3::WinArgs& a, int8_t* q, float* d, cudaStream_t s) {
++    if constexpr (kLive152) {
++        const int down = expert_type(a.lay, 2);
++        if (a.T >= 2 && a.T <= kMaxEnt && a.k == 6 && a.n_embd == 5120 && a.n_ff == 2304 &&
++            a.lay.fmt == kFmtMXFP4 && a.mix.n == 0 && expert_type(a.lay, 0) == iq::kIQ1_S &&
++            expert_type(a.lay, 1) == iq::kIQ1_S && (down == iq::kIQ1_S || down == iq::kIQ2_XXS) &&
++            a.grp_ptr && a.grp_start && a.grp_ent && a.n_groups && a.plan_ptr && !a.cpu_pmask && iq_q8k()) {
++            pdl_launch(q8k_live152<2304>, dim3(9, 6, (unsigned) a.T), 256, 0, s, a.h, q, d, a.plan_ptr);
++            return true;
++        }
++    }
++    return false;
++}
++#endif
+ // 8 E2M1 codes (a word of 4 code bytes) -> their values as int8: .x the low nibbles' (values 0..3 of the word's bytes),
+ // .y the high nibbles' - llama.cpp's get_int_from_table_16 (MIT), the table kvalues_mxfp4
+@@ -2275,4 +2324,11 @@
+     // (rows of picks not on the device: unused)
+-    (mx_d ? q8_quant : iq_act_quant)(a.h, (size_t) a.n_ff, a.T * 8, a.n_ff, sc->hq, sc->hd, s);
++#ifdef DS4_LIVE152
++    if (!launch_live152(a, sc->hq, sc->hd, s)) {
++#endif
++        (mx_d ? q8_quant : iq_act_quant)(a.h, (size_t) a.n_ff, a.T * 8, a.n_ff, sc->hq, sc->hd, s);
++#ifdef DS4_LIVE152
++    }
++#undef DS4_LIVE152
++#endif
+     if (mx_d) launch_groups<DownK>(m, a.n_embd, groups, a.T, s);
+     else iq::down(ia, groups, a.T, s);

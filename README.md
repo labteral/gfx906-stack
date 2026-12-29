@@ -79,7 +79,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 
 **Testing after migration.** The [Radeon VII pilot guide](docs/maya-pilot.md) pairs each DeepSeek experiment with a control and explains rollback. The [Linux link check](docs/maya-linux.md) covers three complete executables. The [stage observer](docs/maya-sample150.md) will help separate expert fetch and exposed CPU waits. Hardware validation is pending.
 
-**29 Dec · Expert synchronization.** [Sharing input indices within each wave](docs/maya-lane145.md) removes one barrier site in the four-entry IQ1_S gate/up kernel. [Compiler counts](docs/img/maya-lane145.svg) show fewer shared reads and more scalar registers. All 8,669,184 CPU comparisons matched before reduction. GPU timing is pending.
+**29 Dec · Expert work.** [Skipping unused activation rows](docs/maya-live152.md) removes two padded slots per position and skips CPU assignments. [The work breakdown](docs/img/maya-slots.svg) uses a replay that mixes prompt and decode. [Sharing input indices within each wave](docs/maya-lane145.md) separately removes one barrier site from the four-entry IQ1_S gate/up kernel. Both experiments await hardware timing.
 
 **29 Dec · Short expert windows.** Two or three positions account for 59% of logged A1 rounds and 57% of B1. [Matching the kernel capacity](docs/maya-ne143.md) cuts vector register use in one projection but raises it in another. The [compiler chart](docs/img/maya-ne143.svg) explains why they have separate switches. Hardware timing is pending.
 

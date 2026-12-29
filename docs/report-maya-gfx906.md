@@ -706,6 +706,14 @@ The older [stage breakdown](img/maya-stages.svg) predates the rank131 policy. Th
 
 The control, the wave index experiment and the stage observer each link with 33 gfx906 images and 4,172 kernel descriptors. One wave kernel changed. The observer leaves device images unchanged. The check does not execute the CLI or validate native runtime dependencies.
 
+#### Experiment 152 · Skip unused intermediate rows
+
+[Checks and rollback](maya-live152.md) · [Modeled rows and groups](data/maya-slots.csv)
+
+The grouped Q8_K conversion launches six rows per position and skips assignments left on the CPU. Padding accounts for a quarter of the original blocks. In a model of 1,684 held windows, the GPU needed 1,059,088 of 1,959,680 allocated rows. This count covers one conversion step and mixes prompt and decode. The paired CPU comparison matched all active values and scales. Hardware timing is pending.
+
+![Activation rows and active expert groups by window width](img/maya-slots.svg)
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.

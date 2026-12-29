@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 896 428" width="896" height="428" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · Which expert work reaches the GPU?</title>
+<rect x="0.5" y="0.5" width="895" height="427" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Which expert work reaches the GPU?</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Modeled rank131 placement · Mixed prompt and decode windows · Width counts positions in one session</text>
+<text x="20.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Width</text>
+<text x="85.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Windows</text>
+<text x="170.0" y="84.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Activation rows · 40 layers</text>
+<text x="542.0" y="84.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Expert groups · 12 IQ2_XXS layers</text>
+<rect x="170" y="96" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="187.0" y="106.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">GPU</text>
+<rect x="224.1" y="96" width="12" height="12" rx="2" fill="#bf7404"/>
+<text x="241.1" y="106.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">CPU</text>
+<rect x="278.2" y="96" width="12" height="12" rx="2" fill="#d8dee4"/>
+<text x="295.2" y="106.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Padding</text>
+<rect x="542" y="96" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="559.0" y="106.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Active</text>
+<rect x="616.2" y="96" width="12" height="12" rx="2" fill="#d8dee4"/>
+<text x="633.2" y="106.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Unused capacity</text>
+<path d="M20 119H876" stroke="#d8dee4"/>
+<text x="35.0" y="147.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">2</text>
+<text x="114.0" y="147.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">605</text>
+<rect x="170" y="134" width="204" height="16" fill="#d8dee4"/>
+<rect x="170.000" y="134" width="109.792" height="16" fill="#0969da"/>
+<rect x="279.792" y="134" width="43.208" height="16" fill="#bf7404"/>
+<text x="386.0" y="147.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">8.61 of 16</text>
+<rect x="542" y="134" width="204" height="16" fill="#d8dee4"/>
+<rect x="542.000" y="134" width="108.863" height="16" fill="#0969da"/>
+<text x="758.0" y="147.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">6.40 of 12</text>
+<path d="M20 168H876" stroke="#d8dee4"/>
+<text x="35.0" y="196.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">3</text>
+<text x="114.0" y="196.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">470</text>
+<rect x="170" y="183" width="204" height="16" fill="#d8dee4"/>
+<rect x="170.000" y="183" width="109.551" height="16" fill="#0969da"/>
+<rect x="279.551" y="183" width="43.449" height="16" fill="#bf7404"/>
+<text x="386.0" y="196.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">12.89 of 24</text>
+<rect x="542" y="183" width="204" height="16" fill="#d8dee4"/>
+<rect x="542.000" y="183" width="94.866" height="16" fill="#0969da"/>
+<text x="758.0" y="196.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">8.37 of 18</text>
+<path d="M20 217H876" stroke="#d8dee4"/>
+<text x="35.0" y="245.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">4</text>
+<text x="114.0" y="245.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">220</text>
+<rect x="170" y="232" width="204" height="16" fill="#d8dee4"/>
+<rect x="170.000" y="232" width="108.329" height="16" fill="#0969da"/>
+<rect x="278.329" y="232" width="44.671" height="16" fill="#bf7404"/>
+<text x="386.0" y="245.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">16.99 of 32</text>
+<rect x="542" y="232" width="204" height="16" fill="#d8dee4"/>
+<rect x="542.000" y="232" width="86.034" height="16" fill="#0969da"/>
+<text x="758.0" y="245.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">10.12 of 24</text>
+<path d="M20 266H876" stroke="#d8dee4"/>
+<text x="35.0" y="294.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">5</text>
+<text x="114.0" y="294.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">112</text>
+<rect x="170" y="281" width="204" height="16" fill="#d8dee4"/>
+<rect x="170.000" y="281" width="107.678" height="16" fill="#0969da"/>
+<rect x="277.678" y="281" width="45.322" height="16" fill="#bf7404"/>
+<text x="386.0" y="294.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">21.11 of 40</text>
+<rect x="542" y="281" width="204" height="16" fill="#d8dee4"/>
+<rect x="542.000" y="281" width="80.927" height="16" fill="#0969da"/>
+<text x="758.0" y="294.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">11.90 of 30</text>
+<path d="M20 315H876" stroke="#d8dee4"/>
+<text x="35.0" y="343.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">6</text>
+<text x="114.0" y="343.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">235</text>
+<rect x="170" y="330" width="204" height="16" fill="#d8dee4"/>
+<rect x="170.000" y="330" width="109.490" height="16" fill="#0969da"/>
+<rect x="279.490" y="330" width="43.510" height="16" fill="#bf7404"/>
+<text x="386.0" y="343.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">25.76 of 48</text>
+<rect x="542" y="330" width="204" height="16" fill="#d8dee4"/>
+<rect x="542.000" y="330" width="77.195" height="16" fill="#0969da"/>
+<text x="758.0" y="343.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">13.62 of 36</text>
+<text x="20.0" y="387.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Blue shows the mean per layer and window. Each position has eight slots and six selected experts.</text>
+<text x="20.0" y="408.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Repeated selections can share one group. An unused group already exits early. Speed and energy remain unmeasured.</text>
+</svg>
