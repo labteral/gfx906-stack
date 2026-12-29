@@ -124,6 +124,7 @@ TRIALS = {
     'point167': Trial('maya-point167.patch', 'DS4_TEST_POINT167', 'HIP',
                       extra=(('DS4_TEST_POINT167_AUDIT', '0'),)),
     'pack206': Trial('maya-pack206.patch', 'DS4_TEST_PACK206', extra=(('DS4_TEST_PACK206_AUDIT', '0'),)),
+    'mask208': Trial('maya-mask208.patch', 'DS4_TEST_MASK208', extra=(('DS4_TEST_MASK208_AUDIT', '0'),)),
 }
 
 

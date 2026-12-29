@@ -986,6 +986,36 @@ def maya_halves_chart():
                 "Experiment 114 · One session per task · Widths 1–6 · A1 agent, 846 samples · B1 coding, 1,319 samples", out)
 
 
+def maya_mask_chart():
+    with open(os.path.join(DATA, "maya-mask208-host.csv"), encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    pairs = [sorted(rows[i:i+2], key=lambda r:r["position"]) for i in range(0,len(rows),2)]
+    changes = []
+    for pair in pairs:
+        us = {r["policy"]: int(r["wall_ns"])/1000/int(r["windows"]) for r in pair}
+        changes.append(us["mask208"]-us["rank131"])
+    step = max(1, int(max(abs(v) for v in changes)/3)+1)
+    span = 3*step
+    out = [text(20,88,"First in pair",13,weight="600"),text(463,88,"Change in time per window (µs)",13,INK,"middle","600"),
+           text(839,88,"µs",13,INK,"end","600")]
+    for n in range(-3,4):
+        x = 463+95*n
+        out += [text(x,108,str(n*step),12,MUTED,"middle"),
+                f'<path d="M{x} 115V410" stroke="{MUTED if not n else GRID}"/>']
+    for i, (pair,delta) in enumerate(zip(pairs,changes)):
+        y = 121+i*24
+        x = 463+285*delta/span
+        c = BLUE if delta<0 else ORANGE
+        first = "Scan" if pair[0]["policy"]=="rank131" else "Reuse"
+        out += [text(20,y+12,f"{i+1:02d}   {first}",13),
+                f'<path d="M463 {y+7}H{x:.2f}" stroke="{c}" stroke-width="10"/>',
+                text(839,y+12,f"{delta:+.2f}",13,INK,"end","600")]
+    out += [text(20,438,f"Median paired change {statistics.median(changes):+.2f} µs per window. Negative values favor reuse.",14,INK,"start","600"),
+            text(20,463,"Each pass replays 1,815 windows with the same 175,811 scheduled transfers. No GPU or PCIe timing.",13,MUTED)]
+    return page(860,482,"DeepSeek 1214 Maya-XS · Reusing the current expert set",
+                "Apple M1 Max · Single-thread CPU replay · Wall time for reuse minus the original slot scan",out)
+
+
 def maya_second_chart():
     with open(os.path.join(DATA,"maya-second207.csv"), encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -1717,6 +1747,7 @@ def charts():
     yield "maya-slots.svg", maya_slots_chart()
     yield "maya-calibration157.svg", maya_calibration_chart()
     yield "maya-second207.svg", maya_second_chart()
+    yield "maya-mask208.svg", maya_mask_chart()
     yield "maya-halves159.svg", maya_halves_chart()
     yield "maya-row162.svg", maya_row_chart()
     yield "maya-row165.svg", maya_query_chart()

@@ -1,0 +1,109 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -22172,13 +22172,18 @@
+                 const int lc = T == 1 ? lane_class(li) : (ln_win && T <= kWin) ? lane_win_class(li) : -1;
+                 LaneTake lt;
+                 if (lc >= 0) {
++                    // The rank pass already builds an exact membership table.
++                    // Keep it alive only through synchronous destination selection.
++                    Mask208 mask208;
++                    const Mask208* current208 = nullptr;
+                     // Score next-window reuse from this layer's current unique picks.
+                     // Bounded 32-bit sum. No speculative copies and no change to pull count.
+                     if (cache123 && !rank131.empty() && l.rc_n && li >= 0 && li < 40 && l.n_exp == 384) {
+                         if (l.scores131.empty()) std::fprintf(stderr, "ds4: rank131 layer %d\n", (int) li);
+                         const int16_t* weights = rank131.data() + (size_t) li * 385 * 384;
+                         l.scores131.assign(weights, weights + 384);
+-                        bool used[384] = {};
++                        bool* used = mask208.hit;
++                        std::fill_n(used, 384, false);
+                         for (int t = 0; t < T; ++t) {
+                             for (int i = 0; i < l.k_exp; ++i) {
+                                 const int e = r.ids[t][i];
+@@ -22188,13 +22193,26 @@
+                                 for (int j = 0; j < 384; ++j) l.scores131[j] += row[j];
+                             }
+                         }
++                        if (T > 1 && T <= kWin && l.k_exp == 6 && !l.mtp && o.seqs == 1 && devs.size() == 1) {
++                            static const auto flag208 = [](const char* name) {
++                                const char* v = std::getenv(name);
++                                return v && v[0] == '1' && !v[1];
++                            };
++                            static const bool enabled208 = flag208("DS4_TEST_MASK208");
++                            static const bool audit208 = flag208("DS4_TEST_MASK208_AUDIT");
++                            if (enabled208 || audit208) {
++                                mask208.on = enabled208;
++                                mask208.audit = audit208;
++                                current208 = &mask208;
++                            }
++                        }
+                     }
+                     if (cache123 && l.rc_n && T == 1)
+                         std::stable_sort(picks.begin(), picks.end(), [&](const auto& a, const auto& b) {
+                             return l.hits123(a.first) > l.hits123(b.first);
+                         });
+                     if (T == 1) lane_take(l, ln_cls[(size_t) lc], picks, lt, next, r.ids);
+-                    else lane_take_win(l, ln_cls[(size_t) lc], picks, lt, next, r.ids, T);
++                    else lane_take_win(l, ln_cls[(size_t) lc], picks, lt, next, r.ids, T, current208);
+                     if (cache123 && l.rc_n) {
+                         if (l.seen123.empty()) l.seen123.resize((size_t) l.n_exp);
+                         for (auto& mask : l.seen123) mask <<= 1;
+@@ -22809,7 +22827,11 @@
+     // its layer's recent slots that this request does not route to (its expert's table entry still points there until
+     // the window ends) and no fill or other landing holds - the device pulls the expert there instead of a staging slot,
+     // and the tick after the window maps it: the bytes the link carried stay in VRAM, no second copy (rc_tick).  0: none
+-    unsigned long long land_dst(Layer& l, int e, int q, unsigned seq, const int (*ids)[kPicks], int T) {
++    struct Mask208 {
++        bool hit[384], on, audit;
++    };
++    unsigned long long land_dst(Layer& l, int e, int q, unsigned seq, const int (*ids)[kPicks], int T,
++                                const Mask208* mask208 = nullptr) {
+         // A pending swap already owns this expert's destination. Landing it too would leave two owners and
+         // publish two different vram_tab[e] values in one unordered tab_set batch.
+         // A direct-reading (integrated) device runs stream_fetch_kernel with copy=0 and never copies into the
+@@ -22823,8 +22845,25 @@
+             if (l.rc_fill[(size_t) i] >= 0 || l.rc_land[(size_t) i] >= 0) continue;
+             const int old = l.rc_exp[(size_t) i];
+             bool used = false;
+-            for (int t = 0; t < T && !used && old >= 0; ++t)
+-                for (int j = 0; j < l.k_exp && !used; ++j) used = ids[t][j] == old;
++            const bool known = mask208 && old >= 0 && old < 384;
++            if (!known || !mask208->on || mask208->audit) {
++                for (int t = 0; t < T && !used && old >= 0; ++t)
++                    for (int j = 0; j < l.k_exp && !used; ++j) used = ids[t][j] == old;
++            }
++            if (known) {
++                if (mask208->audit) {
++                    if (mask208->hit[old] != used) {
++                        std::fprintf(stderr, "ds4: mask208 protection mismatch\n");
++                        std::abort();
++                    }
++                    static std::atomic<unsigned long long> checks{0}, protected_slots{0};
++                    const auto h = protected_slots.fetch_add(used) + used;
++                    const auto n = ++checks;
++                    if (n == 1 || n % 65536 == 0)
++                        std::fprintf(stderr, "ds4: mask208 on=%d checks=%llu protected=%llu\n", (int) mask208->on, n, h);
++                }
++                if (mask208->on) used = mask208->hit[old];
++            }
+             if (used) continue;
+             if (old < 0) {
+                 v = i;
+@@ -22857,7 +22896,7 @@
+     // tokens), at most the slots - out of `picks`; the pull published with each entry's slot (always: the device's fetch
+     // waits for it), their reads started.  Not timed (decode's timing and its check stay the token's)
+     void lane_take_win(Layer& l, LaneCls& C, std::vector<std::pair<int, int>>& picks, LaneTake& lt, unsigned seq,
+-                       const int (*ids)[kPicks], int T) {
++                       const int (*ids)[kPicks], int T, const Mask208* current208) {
+         pcie::Pull* P = ln_pull + seq % kRing;
+         if (ln_job.n > 0) {
+             const int jn = ln_job.n;
+@@ -22940,7 +22979,7 @@
+                 slot[q] = q;
+                 se[q] = exq[q] = ex[(size_t) q].second;
+                 lt.mask |= 1u << q;
+-                dst[q] = land_dst(l, se[q], q, seq, ids, T);
++                dst[q] = land_dst(l, se[q], q, seq, ids, T, current208);
+             }
+         }
+         lane_publish(P, seq, D, lt.mask, &l, se, went, dst);

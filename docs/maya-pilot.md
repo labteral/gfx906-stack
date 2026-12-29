@@ -31,6 +31,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [split193](maya-split193.md) | Transfer mapped down weights while computing gate/up | 1 | Four to six positions, completed matrix receipts, exact landings and correct stream order |
 | [flags178](maya-flags178.md) | Give success and failure separate sequence fields | 2 | Check both channel boundaries in the isolated fetch fixture before timing |
 | [vote138](maya-policy.md) | Expert retention and transfer ties | 1 | No extra capacity or future route data |
+| [mask208](maya-mask208.md) | Reuse current expert membership during slot selection | 1 | Audit against the complete six-pick rows, check every transfer destination |
 | [even161](maya-even161.md) | Redistribute 56 recent slots within their original formats | 1 | Audit all three allocations, pinned RAM and borrowed prompt space |
 | [iq1](maya-iq1-single.md) | Single-token AVX2 IQ1_S dot product | 2 | AVX2 dispatch and exact row output |
 | [scope158-wo_b](maya-scope158.md) | Q6_K layout in the second output projection only | 1 | Exactly 40 output matrices packed |

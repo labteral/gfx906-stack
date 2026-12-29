@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 482" width="860" height="482" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek 1214 Maya-XS · Reusing the current expert set</title>
+<rect x="0.5" y="0.5" width="859" height="481" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek 1214 Maya-XS · Reusing the current expert set</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Apple M1 Max · Single-thread CPU replay · Wall time for reuse minus the original slot scan</text>
+<text x="20.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">First in pair</text>
+<text x="463.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">Change in time per window (µs)</text>
+<text x="839.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">µs</text>
+<text x="178.0" y="108.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">-21</text>
+<path d="M178 115V410" stroke="#d8dee4"/>
+<text x="273.0" y="108.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">-14</text>
+<path d="M273 115V410" stroke="#d8dee4"/>
+<text x="368.0" y="108.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">-7</text>
+<path d="M368 115V410" stroke="#d8dee4"/>
+<text x="463.0" y="108.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>
+<path d="M463 115V410" stroke="#59636e"/>
+<text x="558.0" y="108.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">7</text>
+<path d="M558 115V410" stroke="#d8dee4"/>
+<text x="653.0" y="108.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">14</text>
+<path d="M653 115V410" stroke="#d8dee4"/>
+<text x="748.0" y="108.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">21</text>
+<path d="M748 115V410" stroke="#d8dee4"/>
+<text x="20.0" y="133.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">01   Scan</text>
+<path d="M463 128H289.97" stroke="#0969da" stroke-width="10"/>
+<text x="839.0" y="133.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-12.75</text>
+<text x="20.0" y="157.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">02   Reuse</text>
+<path d="M463 152H275.71" stroke="#0969da" stroke-width="10"/>
+<text x="839.0" y="157.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-13.80</text>
+<text x="20.0" y="181.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">03   Scan</text>
+<path d="M463 176H217.43" stroke="#0969da" stroke-width="10"/>
+<text x="839.0" y="181.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-18.09</text>
+<text x="20.0" y="205.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">04   Reuse</text>
+<path d="M463 200H358.62" stroke="#0969da" stroke-width="10"/>
+<text x="839.0" y="205.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-7.69</text>
+<text x="20.0" y="229.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">05   Scan</text>
+<path d="M463 224H253.49" stroke="#0969da" stroke-width="10"/>
+<text x="839.0" y="229.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-15.44</text>
+<text x="20.0" y="253.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">06   Reuse</text>
+<path d="M463 248H388.56" stroke="#0969da" stroke-width="10"/>
+<text x="839.0" y="253.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-5.48</text>
+<text x="20.0" y="277.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">07   Scan</text>
+<path d="M463 272H303.50" stroke="#0969da" stroke-width="10"/>
+<text x="839.0" y="277.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-11.75</text>
+<text x="20.0" y="301.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">08   Reuse</text>
+<path d="M463 296H281.45" stroke="#0969da" stroke-width="10"/>
+<text x="839.0" y="301.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-13.38</text>
+<text x="20.0" y="325.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">09   Scan</text>
+<path d="M463 320H254.68" stroke="#0969da" stroke-width="10"/>
+<text x="839.0" y="325.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-15.35</text>
+<text x="20.0" y="349.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">10   Reuse</text>
+<path d="M463 344H406.10" stroke="#0969da" stroke-width="10"/>
+<text x="839.0" y="349.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-4.19</text>
+<text x="20.0" y="373.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">11   Scan</text>
+<path d="M463 368H184.30" stroke="#0969da" stroke-width="10"/>
+<text x="839.0" y="373.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-20.54</text>
+<text x="20.0" y="397.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">12   Reuse</text>
+<path d="M463 392H233.18" stroke="#0969da" stroke-width="10"/>
+<text x="839.0" y="397.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-16.93</text>
+<text x="20.0" y="438.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Median paired change -13.59 µs per window. Negative values favor reuse.</text>
+<text x="20.0" y="463.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Each pass replays 1,815 windows with the same 175,811 scheduled transfers. No GPU or PCIe timing.</text>
+</svg>
