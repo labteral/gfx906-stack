@@ -1,0 +1,184 @@
+diff --git a/engine/include/strata/core/mtp.hpp b/engine/include/strata/core/mtp.hpp
+index a6c0607d318bf5a02556c97014a647bc3174c987..64d10f969ea172a776195b7bc25b56c9922b3cee 100644
+--- a/engine/include/strata/core/mtp.hpp
++++ b/engine/include/strata/core/mtp.hpp
+@@ -275,6 +275,8 @@
+     /// The layer's front for T rows at step rows [row0, +T): the embedding, the fc projections, the attention
+     /// hyper-connection read (R_, inj_, mixed_) and the K/V appended.
+     bool record_front(int T, int row0, cudaStream_t cs, std::string& err);
++    // Private overload for the optional FC210 graph. No extra per-drafter state.
++    bool record_front(int T, int row0, cudaStream_t cs, std::string& err, const void* fc210);
+     /// The rest for row 0 at step row `step_row`: the attention from the q projection, the MLP, the final mixer,
+     /// the head, the draft and its probability.  Needs row 0's R_, inj_ and mixed_ (its q8_1 rows in xq_).
+     bool record_rest(int step_row, cudaStream_t cs, std::string& err);
+diff --git a/engine/include/strata/kernels/gfx906_wide.hpp b/engine/include/strata/kernels/gfx906_wide.hpp
+index 52bcf032778b48a153c865664f3e85b7600894df..57dcc84ddf84d2ac1aceea048ce76de7cd5f3c70 100644
+--- a/engine/include/strata/kernels/gfx906_wide.hpp
++++ b/engine/include/strata/kernels/gfx906_wide.hpp
+@@ -7,6 +7,9 @@
+ struct FusedGrArgs;
+ /// Once per process, before the first window (Verifier::init): the 1 MiB buffer of the wide hyper-connection read.
+ void gfx906_wide_init();
++#if defined(STRATA_TEST_FC210) && STRATA_TEST_FC210 == 1
++int gfx906_fc210_dense_min_t();
++#endif
+ /// y[j * n_out + row] for `ncols` q8_1 columns, as native_mmvq (Q8_0, Q4_K, Q5_K, Q6_K, IQ4_XS; n_in a multiple of 256).  false: not
+ /// taken (another format or shape, fewer than STRATA_GFX906_WIDE_DENSE_MIN_T columns, or switched off) - nothing was launched.
+ bool gfx906_wide_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float* y, int n_in, int n_out, int ncols, void* stream);
+diff --git a/engine/include/strata/kernels/native_mmvq.hpp b/engine/include/strata/kernels/native_mmvq.hpp
+index 5d2b1e9310a7e49c196c3bc695934507793b76f1..1cf53e837837d6eb5d0fad2b2d268f61a0b0138c 100644
+--- a/engine/include/strata/kernels/native_mmvq.hpp
++++ b/engine/include/strata/kernels/native_mmvq.hpp
+@@ -105,6 +105,10 @@
+ /// native_q8_0_mmvq calls (keyed by its GGUF-layout device pointer, which stays valid for the prompt path) read the
+ /// packed copy instead; every output is bitwise equal to the GGUF-layout kernels.
+ bool native_q8_0_packed_enabled();
++#if defined(STRATA_TEST_FC210) && STRATA_TEST_FC210 == 1
++// Is the original 8-column, 2048 x 2048 Q8_0 projection using the wave kernel?
++bool native_fc210_wave_ready(const void* weights);
++#endif
+ bool native_q8_0_packed_eligible(int n_in, int n_out);
+ void native_q8_0_pack_host(const void* gguf_blocks, void* out, int n_in, int n_out);
+ void native_q8_0_packed_register(const void* gguf_weights, const void* packed, int n_in, int n_out);
+diff --git a/engine/src/core/mtp.cpp b/engine/src/core/mtp.cpp
+index 6f737a581944cd8da623762cb444852c1aee463b..c86c13c7334d398436b56650fa93c3f4afa00a15 100644
+--- a/engine/src/core/mtp.cpp
++++ b/engine/src/core/mtp.cpp
+@@ -47,6 +47,10 @@
+ #include "strata/kernels/verify_kernels.hpp"
+ #include "strata/kernels/ngram.hpp"
+ #include "strata/kernels/gfx_arch.hpp"
++#if defined(STRATA_TEST_FC210) && STRATA_TEST_FC210 == 1 && defined(STRATA_HIP_GFX906) && STRATA_VERIFY_MAX_T >= 16
++#define STRATA_MTP_FC210 1
++#include "strata/core/dispatch_stats.hpp"
++#endif
+
+ #include <algorithm>
+ #include <atomic>
+@@ -1481,7 +1485,15 @@
+     return !full || record_rest(step_row0, cs, err);
+ }
+
++#if defined(STRATA_MTP_FC210)
+ bool MtpDrafter::record_front(int T, int row0, cudaStream_t cs, std::string& err) {
++    return record_front(T, row0, cs, err, nullptr);   // prefill and individual steps
++}
++
++bool MtpDrafter::record_front(int T, int row0, cudaStream_t cs, std::string& err, const void* fc210) {
++#else
++bool MtpDrafter::record_front(int T, int row0, cudaStream_t cs, std::string& err) {
++#endif
+     using namespace strata::kernels;
+     const ModelGeometry& g = *g_;
+     const int64_t N = g.n_embd, HC = g.hc, NH = g.n_head, HD = g.head_dim, NKV = g.n_head_kv;
+@@ -1516,6 +1528,16 @@
+             native_qsa_rms_norm_grouped(Rin_, f32("pre_fc_norm_hidden.weight"), hn_, (int) N, (int) HC, (int) (T * HC), EPS, cs);
+         else
+             native_qsa_rms_norm_weighted(Rin_, f32("pre_fc_norm_hidden.weight"), hn_, (int) (HC * N), T, EPS, cs);
++#if defined(STRATA_MTP_FC210)
++        if (fc210 && T == 4 && row0 == 0 && max_t_ >= 4 && max_t_ <= 8 && N == 2048 && HC == 4 &&
++            fc210 == wp_fc_hidden && wt_fc_hidden == GGML_Q8_0) {
++            // xq_ has 8 * (16 * 256) elements, exactly 16 * 2048. The generic
++            // 16-column dispatcher would take the differently ordered wide tile.
++            native_quantize_q8_1(hn_, xq_, 2048, 16, cs);
++            strata::dispatch::kernel(strata::dispatch::kDense, 0, GGML_Q8_0, 2048, 2048, 16);
++            native_q8_0_mmvq(wp_fc_hidden, xq_, h2_, 2048, 2048, 16, cs);
++        } else
++#endif
+         for (int c0 = 0; c0 < T * HC; c0 += 8) {
+             const int nc = (int) std::min<int64_t>(8, T * HC - c0);
+             native_quantize_q8_1(hn_ + (size_t) c0 * N, xq_, (int) N, nc, cs);
+@@ -1931,6 +1953,37 @@
+     if (exec) return true;
+     using namespace strata::kernels;
+     const int64_t HCN = g_->hc * g_->n_embd;
++#if defined(STRATA_MTP_FC210)
++    const void* const fc210 = [&]() -> const void* {
++        if (T != 4 || max_t_ < 4 || max_t_ > 8 || max_drafts_ < 3 || coupled || force_on_ || !owns_weights_ || bm_max_t_ ||
++            q4_ || dense4_ || !dense_) return nullptr;
++        const char* enable = std::getenv("STRATA_GFX906_FC210");
++        if (!enable || std::strcmp(enable, "1") != 0) return nullptr;
++        const char* tree = std::getenv("STRATA_UBTREE");
++        if ((tree && std::strcmp(tree, "0") != 0) || top2_env() || mtp_catchup_all() ||
++            std::getenv("STRATA_GFX906_MMVQ_LAYOUT") || std::getenv("STRATA_GFX906_MMVQ_R") ||
++            std::getenv("STRATA_GFX906_MMVQ_WPB")) return nullptr;
++        const ModelGeometry& g = *g_;
++        if (std::strcmp(kGeometryName, "q4_lite") != 0 || g.family != ModelFamily::Qwen4Exp ||
++            g.n_embd != 2048 || g.hc != 4 || g.hc_lr != 256 || g.n_head != 16 || g.head_dim != 256 ||
++            g.n_head_kv != 2 || g.n_layers != 40 || g.n_expert != 256 || g.n_expert_used != 8 ||
++            g.n_ff != 512 || g.n_ff_shexp != 512) return nullptr;
++        int current = -1;
++        cudaDeviceProp p{};
++        if (cudaGetDevice(&current) != cudaSuccess || cudaGetDeviceProperties(&p, current) != cudaSuccess) {
++            (void) cudaGetLastError();
++            return nullptr;
++        }
++        if (current != device_ || !gfx_arch_is(p.gcnArchName, "gfx906") || p.warpSize != 64) return nullptr;
++        for (const auto& t : tensors_) {
++            if (t.name != "fc_hidden.weight" || t.kind != "q8_0") continue;
++            if (t.rows != 2048 || t.cols != 2048 || t.bytes != 2048u * 64 * 34 || t.off % 4) return nullptr;
++            const void* w = dense_ + t.off;
++            return native_fc210_wave_ready(w) ? w : nullptr;
++        }
++        return nullptr;
++    }();
++#endif
+     g_mp.init();   // (its allocation before the capture)
+     if (cudaStreamBeginCapture(cs_, cudaStreamCaptureModeThreadLocal) != cudaSuccess) { err = "mtp: begin capture"; return false; }
+     g_mp.base = 0;
+@@ -1947,7 +2000,11 @@
+                               {row_, m_row_, 2}, {Rin_, window_R_, T * HCN}, {step_ + ra * 4, m_step_ + ra * 4, 4},
+                               {pos_ + ra * NH, m_pos_ + ra * NH, NH}};
+     copy_from_mapped_multi(in, 7, cs_);
++#if defined(STRATA_MTP_FC210)
++    ok = record_front(T, 0, cs_, err, fc210);
++#else
+     ok = record_front(T, 0, cs_, err);
++#endif
+     if (ok) {
+         if (T > 1) {
+             copy_row_to_first(row_, R_, HCN, inj_, g_->hc, mixed_, N, cs_);
+diff --git a/engine/src/kernels/cuda/gfx906_wide.cu b/engine/src/kernels/cuda/gfx906_wide.cu
+index 6c9c7f153eba7b3987f80cad7b7da0290cd80f88..689961f9b50b0fee0a24d3aab54afab000c18e86 100644
+--- a/engine/src/kernels/cuda/gfx906_wide.cu
++++ b/engine/src/kernels/cuda/gfx906_wide.cu
+@@ -545,8 +545,20 @@
+ }
+ }  // namespace
+
++#if defined(STRATA_TEST_FC210) && STRATA_TEST_FC210 == 1 && STRATA_VERIFY_MAX_T >= 16
++// Share the actual cached threshold with FC210, including overrides set at startup.
++int gfx906_fc210_dense_min_t() {
++    static const int mn = env_min_t("STRATA_GFX906_WIDE_DENSE", "STRATA_GFX906_WIDE_DENSE_MIN_T");
++    return mn;
++}
++#endif
++
+ bool gfx906_wide_mmvq(int type, const void* w, const void* x, float* y, int n_in, int n_out, int ncols, void* stream) {
++#if defined(STRATA_TEST_FC210) && STRATA_TEST_FC210 == 1 && STRATA_VERIFY_MAX_T >= 16
++    const int mn = gfx906_fc210_dense_min_t();
++#else
+     static const int mn = env_min_t("STRATA_GFX906_WIDE_DENSE", "STRATA_GFX906_WIDE_DENSE_MIN_T");
++#endif
+     if (ncols < mn || ncols > 64 || n_in < 256 || n_in % 256 != 0 || n_out < 64 || n_out % 8 != 0) return false;
+     const auto st = static_cast<cudaStream_t>(stream);
+     switch (type) {
+diff --git a/engine/src/kernels/cuda/native_mmvq.cu b/engine/src/kernels/cuda/native_mmvq.cu
+index 213cc578dd69e7c7b8f6789f23b2ffad80344781..de670fe4e2d2c47854fe560af0a91e8aa7d8dd44 100644
+--- a/engine/src/kernels/cuda/native_mmvq.cu
++++ b/engine/src/kernels/cuda/native_mmvq.cu
+@@ -3391,6 +3391,14 @@
+ }
+ } // namespace
+
++#if defined(STRATA_TEST_FC210) && STRATA_TEST_FC210 == 1 && defined(STRATA_HIP_GFX906) && STRATA_VERIFY_MAX_T >= 16
++bool native_fc210_wave_ready(const void* weights) {
++    // At 8 columns narrow declines, and on gfx906 both TC and RDNA decline.
++    return MAX_NCOLS == 16 && !g_wave_off && weights && !q8_packed_registry().count(weights) &&
++           gfx906_fc210_dense_min_t() > 8;
++}
++#endif
++
+ bool native_q8_0_packed_enabled() {
+     static const bool enabled = [] {
+         const char* v = std::getenv("STRATA_Q8_PACKED");

@@ -1,0 +1,3 @@
+columns,calls,launches,weight_bytes,peak_xq_bytes,text_bytes,vgpr,sgpr,isa_sha256
+8,2,4,8912896,18432,3652,63,23,56f2e143decc9be6ec6b308adf9076a9067ea5d2ef36f460436de553e2b88e4a
+16,1,2,4456448,36864,6744,127,23,27c0b6474e0954c29e660887e57967733d0dbe38dcd3ffb63cabb1cb3288c0df
