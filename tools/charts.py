@@ -499,6 +499,31 @@ def retention_chart():
                 f"6,255 held-out rows · Same 767 slots · Reference: 32-window frequency at {data['lfu32']:.3f} MB/row", out)
 
 
+def qwen4_narrow_chart():
+    with open(os.path.join(DATA, "qwen4-isa.csv"), encoding="utf-8") as f:
+        cells = {(r["format"], r["n_in"], r["variant"]): r for r in csv.DictReader(f) if r["case"] == "three"}
+    out = [text(x, 82, name, 13, weight="600", anchor=anchor) for x, name, anchor in (
+        (20, "Format", "start"), (156, "Inputs", "end"), (200, "Vector registers", "start"),
+        (618, "VGPRs", "end"), (725, "Dot sites", "end"), (834, "Spills", "end"))]
+    out += legend([("0066", GREY), ("Three columns", BLUE)], 348, 82)
+    for i, (fmt, n) in enumerate([(k, w) for k in ("Q8_0", "Q4_K", "Q5_K", "IQ4_XS")
+                                  for w in ("2048", "4096")]):
+        y = 110 + 35*i
+        a, b = [cells[fmt, n, v] for v in ("base", "trial")]
+        out += [text(20, y, fmt, 14), text(156, y, n, 14, anchor="end")]
+        for j, (r, color) in enumerate(((a, GREY), (b, BLUE))):
+            out.append(f'<rect x="200" y="{y - 14 + 10*j}" width="{int(r["vgpr_count"])*1.5}" '
+                       f'height="8" fill="{color}" rx="2"/>')
+        for x, col in ((618, "vgpr_count"), (725, "v_dot4_i32_i8"), (834, "vgpr_spill_count")):
+            out += [text(x - 39, y, a[col], 14, MUTED, "end"),
+                    text(x - 32, y, "/", 14, MUTED, "middle"),
+                    text(x, y, b[col], 14, BLUE, "end", "600")]
+    out += [text(20, 391, "Each comparison keeps the same weight rows per pass. Compare within a row only.", 13, MUTED),
+            text(20, 411, "Dot sites count static signed four-byte dot instructions. Runtime, output quality and energy require device tests.", 13, MUTED)]
+    return page(860, 430, "Qwen4 · Removing the duplicate column from three-row verification",
+                "Device-only compiler probe · gfx906 wave64 · Clang 23.1.8 · -O3 · Common output widths", out)
+
+
 def anchor_chart():
     with open(os.path.join(DATA, "maya-anchor135.csv"), encoding="utf-8") as f:
         rows135 = {(r["group"], r["mode"]): r for r in csv.DictReader(f)
@@ -526,6 +551,7 @@ def anchor_chart():
 
 
 def charts():
+    yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
     yield "maya-predict.svg", predicted_pulls()

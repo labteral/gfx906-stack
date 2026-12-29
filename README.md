@@ -143,7 +143,9 @@ When an answer copies text from the prompt, the engine now checks up to 64 token
 | Letter in Spanish | 98 | 108 | +10 % |
 | **All eight** | 127.1 | **145.3** | **+14 %** |
 
-Qwen4 IQ2_S on the Radeon VII, tokens per second, medians of three rounds. Method and output checks: `docs/report-phase13-gfx906.md`. A test of whether the changed answers are as good, not only close, is still running.
+Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of three rounds. [Method, model correction and output differences](docs/report-phase13-gfx906.md). These timings do not establish equal answer quality.
+
+**29 Dec · Qwen4 offline tests.** [The three-row candidate](docs/qwen4-offline.md) cut dot products by 25% on matching shapes and addressed a Q5_K barrier hazard in the emulator. [The compiler probe](docs/qwen4-offline.md#device-only-compiler-probe) also found a way to avoid spills for one four-row Q4_K layout. Both changes are experimental. The hardware table uses 0065–0066 only.
 
 ### Several agents at once (patch 0067, off by default)
 

@@ -288,3 +288,11 @@ From the patched Strata root, set `CHECK` to the absolute path of the test sourc
 | 3 | 1 | 0.526 | 9.460 |
 
 With three streams the event reduced enqueue time in all six warm pairs. The completion median moved by just 0.112 ms. The single-stream control takes the same path for both flag values. Keep the event opt-in until a live Qwen4 comparison measures first-token latency, prompt throughput, generation quality and energy. The Qwen4 service remained stopped.
+
+## Narrow dense verification on gfx906 (29 Dec)
+
+[Offline checks, compiler chart and opt-in switches](qwen4-offline.md) · [CPU comparisons](data/qwen4-offline.csv) · [Compiler output](data/qwen4-isa.csv)
+
+Three-row verification currently computes a duplicate fourth column in patch 0066. Removing that work cut signed dot products by 25% on matching shapes. A separate Q5_K tail case reached the block barriers unevenly in the emulator. The candidate kept participation equal throughout the shape sweep. The output check compared 253,304 FP32 values across 50 cases with no bit differences.
+
+A separate four-row Q4_K variant removed two register spills in a gfx906 compiler probe. It issues fewer loads in advance and may expose more latency. Neither variant has live single-session, concurrent, energy or first-token results. Both remain disabled in the standalone experiment. The published hardware measurements above are unchanged.

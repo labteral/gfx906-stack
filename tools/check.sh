@@ -79,6 +79,8 @@ python3 tools/maya_anchor135.py || fail=1
 python3 tools/maya_pair133.py || fail=1
 python3 tools/maya_fetch_isa.py >/dev/null || fail=1
 python3 tools/maya_xq134.py > /dev/null || fail=1
+python3 tools/qwen4_isa.py >/dev/null || fail=1
+python3 tools/qwen4_offline.py || fail=1
 
 # 4. patch series apply on their pinned upstream commits
 if [ "${1:-}" = "--patches" ]; then

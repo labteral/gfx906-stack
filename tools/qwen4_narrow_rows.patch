@@ -1,0 +1,95 @@
+diff --git a/engine/src/kernels/cuda/gfx906_narrow.cu b/engine/src/kernels/cuda/gfx906_narrow.cu
+index cf18c29..5679af0 100644
+--- a/engine/src/kernels/cuda/gfx906_narrow.cu
++++ b/engine/src/kernels/cuda/gfx906_narrow.cu
+@@ -87,11 +87,34 @@ bool gfx906_narrow_mmvq(int type, const void* w, const void* x, float* y, int n_
+     if (!use || T < 1 || T > 4 || (n_in != 2048 && n_in != 4096) || n_out < 1024 || n_out % 8 != 0) return false;
+     if (only != nullptr) { bool hit = false; for (const char* p = only; *p != 0;) { if (std::atoi(p) == type) hit = true; while (*p != 0 && *p != ',') ++p; if (*p == ',') ++p; } if (!hit) return false; }
+     const auto* W = static_cast<const uint8_t*>(w); const auto* X = static_cast<const nd::Q81*>(x); const auto st = static_cast<cudaStream_t>(stream);
+-#define GO(D, PR, DP, LB, B) (T == 1 ? dense<D, 1, PR, DP, LB>(W, X, y, n_in, n_out, T, B, st) : T == 2 ? dense<D, 2, PR, DP, LB>(W, X, y, n_in, n_out, T, B, st) : dense<D, 4, PR, DP, LB>(W, X, y, n_in, n_out, T, B, st))
++    // Experimental. Only the exact value 1 changes the launch layout.
++    const auto exact = [](const char* key) {
++        const char* v = std::getenv(key);
++        return v && v[0] == '1' && v[1] == 0;
++    };
++    static const bool rows = exact("STRATA_GFX906_NARROW_ROWS");
++    static const bool depth = exact("STRATA_GFX906_NARROW_DEPTH");
++#define GO(D, PR, DP, LB, B) do { \
++    if (T == 1) dense<D, 1, PR, DP, LB>(W, X, y, n_in, n_out, T, B, st); \
++    else if (T == 2) dense<D, 2, PR, DP, LB>(W, X, y, n_in, n_out, T, B, st); \
++    else if (rows && T == 3) dense<D, 3, PR, DP, LB>(W, X, y, n_in, n_out, T, B, st); \
++    else dense<D, 4, PR, DP, LB>(W, X, y, n_in, n_out, T, B, st); \
++} while (false)
+     switch (type) {   // the best of the measured layouts at 4 rows (Radeon VII)
+         case 8: GO(nd::Q80, 4, 2, 2, 120); break;
+-        case 12: GO(nd::Kq<false>, 4, 4, 2, 120); break;
+-        case 13: if (T == 1) GO(nd::Kq<true>, 4, 4, 2, 120); else GO(nd::Kq<true>, 8, 4, 1, 60); break;
++        case 12:
++            // Isolate the four-column Q4_K layout that spills in the device-only probe.
++            if (depth && T == 4 && n_in == 4096) {
++                dense<nd::Kq<false>, 4, 4, 2, 2>(W, X, y, n_in, n_out, T, 120, st);
++            } else GO(nd::Kq<false>, 4, 4, 2, 120);
++            break;
++        case 13:
++            // WK=2 has two teams sharing block barriers. An odd number of PR=8 passes
++            // strands one team in the last iteration. PR=4 gives an even pass count.
++            if (T == 1) GO(nd::Kq<true>, 4, 4, 2, 120);
++            else if (rows && n_in == 4096 && n_out % 16 != 0) GO(nd::Kq<true>, 4, 1, 2, 120);
++            else GO(nd::Kq<true>, 8, 4, 1, 60);
++            break;
+         case 23: GO(nd::Iq4xs, 4, 2, 2, 120); break;
+         default: return false;
+     }
+diff --git a/engine/src/kernels/cuda/gfx906_narrow_dense.cuh b/engine/src/kernels/cuda/gfx906_narrow_dense.cuh
+index 3be2f00..187cb31 100644
+--- a/engine/src/kernels/cuda/gfx906_narrow_dense.cuh
++++ b/engine/src/kernels/cuda/gfx906_narrow_dense.cuh
+@@ -71,6 +71,18 @@ template <int V, int BIT> __device__ __forceinline__ float reduce(float* q, int&
+     else if constexpr (V > 1) { fold<V / 2, BIT>(q); idx += (__lane_id() & BIT) ? V / 2 : 0; return reduce<V / 2, BIT * 2>(q, idx); }
+     else { q[0] += xperm<BIT>(q[0]); return reduce<1, BIT * 2>(q, idx); }
+ }
++// Fold complete triples until one row remains. Only then pad to four slots,
++// keeping the TP=4 lane owners and the same sequence of XOR partners.
++template <int R, int BIT = 1> __device__ __forceinline__ float reduce_three(float* q, int& idx) {
++    if constexpr (R == 1) {
++        float tail[4] = {q[0], q[1], q[2], 0.0f};
++        return reduce<4, BIT>(tail, idx);
++    } else {
++        fold<3 * (R / 2), BIT>(q);
++        if (__lane_id() & BIT) idx += 4 * (R / 2);
++        return reduce_three<R / 2, BIT * 2>(q, idx);
++    }
++}
+ // PR: weight rows a pass; DP: rows in flight a wavefront; LB: blocks a CU the registers must allow (2: 128 registers, 1: 256)
+ template <class D, int TP, int WK, int PR, int DP, int LB>
+ __launch_bounds__(256, LB)
+@@ -103,10 +115,11 @@ __global__ void kernel(const uint8_t* __restrict__ w, const Q81* __restrict__ x,
+ #pragma unroll
+         for (int i = 0; i < DP; ++i) fetch(i, PR * ps + i);
+     }
+-    constexpr int V = PR * TP;
++    constexpr int slots = TP == 3 ? 4 : TP, V = PR * slots;
++    static_assert(PR % DP == 0 && V <= 32 && (PR == 4 || PR == 8), "wave reduction layout");
+ #pragma unroll 1
+     for (; ps < passes; ps += teams) {
+-        float q[V]; const int nx = ps + teams;
++        float q[PR * TP]; const int nx = ps + teams;
+ #pragma unroll
+         for (int i = 0; i < PR; ++i) {
+             uint32_t c[8]; float s[NS], m[NS]; D::dec(r[i % DP], u, c, s, m);
+@@ -123,10 +136,12 @@ __global__ void kernel(const uint8_t* __restrict__ w, const Q81* __restrict__ x,
+             if (i + DP < PR) fetch(i % DP, PR * ps + i + DP); else if (nx < passes) fetch(i % DP, PR * nx + i + DP - PR);
+         }
+         int idx = 0;
+-        const float s = reduce<V, 1>(q, idx);
+-        const int row = PR * ps + idx / TP, t = idx % TP;
++        float s;
++        if constexpr (TP == 3) s = reduce_three<PR>(q, idx);
++        else s = reduce<V, 1>(q, idx);
++        const int row = PR * ps + idx / slots, t = idx % slots;
+         if constexpr (WK == 2) {   // the row's two halves meet in LDS; both wavefronts of the team wait there
+-            if (l < V) part[wv >> 1][kw * 32 + idx] = s;
++            if (l < V && (TP != 3 || t < T)) part[wv >> 1][kw * 32 + idx] = s;
+             __syncthreads();
+             if (kw == 0 && l < V && t < T) y[(size_t) t * n_out + row] = part[wv >> 1][idx] + part[wv >> 1][32 + idx];
+             __syncthreads();

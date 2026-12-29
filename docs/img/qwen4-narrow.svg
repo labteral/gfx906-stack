@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 430" width="860" height="430" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4 · Removing the duplicate column from three-row verification</title>
+<rect x="0.5" y="0.5" width="859" height="429" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4 · Removing the duplicate column from three-row verification</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Device-only compiler probe · gfx906 wave64 · Clang 23.1.8 · -O3 · Common output widths</text>
+<text x="20.0" y="82.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Format</text>
+<text x="156.0" y="82.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Inputs</text>
+<text x="200.0" y="82.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Vector registers</text>
+<text x="618.0" y="82.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">VGPRs</text>
+<text x="725.0" y="82.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Dot sites</text>
+<text x="834.0" y="82.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Spills</text>
+<rect x="348" y="72" width="12" height="12" rx="2" fill="#9aa4af"/>
+<text x="365.0" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">0066</text>
+<rect x="408.8" y="72" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="425.8" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Three columns</text>
+<text x="20.0" y="110.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Q8_0</text>
+<text x="156.0" y="110.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">2048</text>
+<rect x="200" y="96" width="153.0" height="8" fill="#9aa4af" rx="2"/>
+<rect x="200" y="106" width="138.0" height="8" fill="#0969da" rx="2"/>
+<text x="579.0" y="110.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">102</text>
+<text x="586.0" y="110.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="618.0" y="110.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">92</text>
+<text x="686.0" y="110.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">128</text>
+<text x="693.0" y="110.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="725.0" y="110.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">96</text>
+<text x="795.0" y="110.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">0</text>
+<text x="802.0" y="110.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="834.0" y="110.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0</text>
+<text x="20.0" y="145.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Q8_0</text>
+<text x="156.0" y="145.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">4096</text>
+<rect x="200" y="131" width="156.0" height="8" fill="#9aa4af" rx="2"/>
+<rect x="200" y="141" width="141.0" height="8" fill="#0969da" rx="2"/>
+<text x="579.0" y="145.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">104</text>
+<text x="586.0" y="145.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="618.0" y="145.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">94</text>
+<text x="686.0" y="145.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">128</text>
+<text x="693.0" y="145.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="725.0" y="145.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">96</text>
+<text x="795.0" y="145.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">0</text>
+<text x="802.0" y="145.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="834.0" y="145.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0</text>
+<text x="20.0" y="180.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Q4_K</text>
+<text x="156.0" y="180.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">2048</text>
+<rect x="200" y="166" width="192.0" height="8" fill="#9aa4af" rx="2"/>
+<rect x="200" y="176" width="172.5" height="8" fill="#0969da" rx="2"/>
+<text x="579.0" y="180.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">128</text>
+<text x="586.0" y="180.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="618.0" y="180.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">115</text>
+<text x="686.0" y="180.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">160</text>
+<text x="693.0" y="180.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="725.0" y="180.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">120</text>
+<text x="795.0" y="180.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">0</text>
+<text x="802.0" y="180.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="834.0" y="180.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0</text>
+<text x="20.0" y="215.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Q4_K</text>
+<text x="156.0" y="215.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">4096</text>
+<rect x="200" y="201" width="192.0" height="8" fill="#9aa4af" rx="2"/>
+<rect x="200" y="211" width="175.5" height="8" fill="#0969da" rx="2"/>
+<text x="579.0" y="215.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">128</text>
+<text x="586.0" y="215.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="618.0" y="215.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">117</text>
+<text x="686.0" y="215.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">160</text>
+<text x="693.0" y="215.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="725.0" y="215.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">120</text>
+<text x="795.0" y="215.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">2</text>
+<text x="802.0" y="215.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="834.0" y="215.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0</text>
+<text x="20.0" y="250.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Q5_K</text>
+<text x="156.0" y="250.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">2048</text>
+<rect x="200" y="236" width="310.5" height="8" fill="#9aa4af" rx="2"/>
+<rect x="200" y="246" width="289.5" height="8" fill="#0969da" rx="2"/>
+<text x="579.0" y="250.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">207</text>
+<text x="586.0" y="250.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="618.0" y="250.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">193</text>
+<text x="686.0" y="250.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">288</text>
+<text x="693.0" y="250.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="725.0" y="250.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">216</text>
+<text x="795.0" y="250.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">0</text>
+<text x="802.0" y="250.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="834.0" y="250.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0</text>
+<text x="20.0" y="285.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Q5_K</text>
+<text x="156.0" y="285.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">4096</text>
+<rect x="200" y="271" width="313.5" height="8" fill="#9aa4af" rx="2"/>
+<rect x="200" y="281" width="292.5" height="8" fill="#0969da" rx="2"/>
+<text x="579.0" y="285.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">209</text>
+<text x="586.0" y="285.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="618.0" y="285.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">195</text>
+<text x="686.0" y="285.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">288</text>
+<text x="693.0" y="285.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="725.0" y="285.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">216</text>
+<text x="795.0" y="285.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">0</text>
+<text x="802.0" y="285.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="834.0" y="285.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0</text>
+<text x="20.0" y="320.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">IQ4_XS</text>
+<text x="156.0" y="320.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">2048</text>
+<rect x="200" y="306" width="139.5" height="8" fill="#9aa4af" rx="2"/>
+<rect x="200" y="316" width="126.0" height="8" fill="#0969da" rx="2"/>
+<text x="579.0" y="320.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">93</text>
+<text x="586.0" y="320.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="618.0" y="320.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">84</text>
+<text x="686.0" y="320.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">128</text>
+<text x="693.0" y="320.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="725.0" y="320.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">96</text>
+<text x="795.0" y="320.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">0</text>
+<text x="802.0" y="320.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="834.0" y="320.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0</text>
+<text x="20.0" y="355.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">IQ4_XS</text>
+<text x="156.0" y="355.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">4096</text>
+<rect x="200" y="341" width="142.5" height="8" fill="#9aa4af" rx="2"/>
+<rect x="200" y="351" width="129.0" height="8" fill="#0969da" rx="2"/>
+<text x="579.0" y="355.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">95</text>
+<text x="586.0" y="355.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="618.0" y="355.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">86</text>
+<text x="686.0" y="355.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">128</text>
+<text x="693.0" y="355.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="725.0" y="355.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">96</text>
+<text x="795.0" y="355.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">0</text>
+<text x="802.0" y="355.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">/</text>
+<text x="834.0" y="355.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0</text>
+<text x="20.0" y="391.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Each comparison keeps the same weight rows per pass. Compare within a row only.</text>
+<text x="20.0" y="411.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Dot sites count static signed four-byte dot instructions. Runtime, output quality and energy require device tests.</text>
+</svg>
