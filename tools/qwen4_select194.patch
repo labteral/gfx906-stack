@@ -1,0 +1,135 @@
+--- a/engine/src/kernels/cuda/router_top10.cu
++++ b/engine/src/kernels/cuda/router_top10.cu
+@@ -281,5 +281,71 @@
+ // checks it on 65,536 rows with ties, near-ties, NaN rows and the forced serial path). STRATA_HIP_ROUTER_OLD=1: the
+ // kernel above.
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_SELECT194 == 1
++// Exact 256 x 8 only. Keep the S6 bracket, exponentials and serial fallback.
++int width194(int n, int k) {
++    if (n != 256 || k != 8) return 0;
++    static const int width = [] {
++        const char* v = std::getenv("STRATA_GFX906_SELECT194");
++        if (v && v[0] == '3' && v[1] == '2' && !v[2]) return 32;
++        if (v && v[0] == '6' && v[1] == '4' && !v[2]) return 64;
++        return 0;
++    }();
++    return width;
++}
++template <int W>
++__device__ __forceinline__ void select194(const double* s_ex, float inv, int t, int* ids, float* weights) {
++    static_assert(W == 32 || W == 64);
++    const int me = threadIdx.x;
++    float pv[256 / W];
++#pragma unroll
++    for (int j = 0; j < 256 / W; ++j) pv[j] = (float) (s_ex[me + W*j] * inv);
++    float mine = 0.0f;
++    int id = 0, selected = 0;
++    double sum = 0.0;
++#pragma clang loop unroll(disable)
++    for (int r = 0; r < 8; ++r) {
++        float bv = -INFINITY;
++        int bi = 256;
++#pragma unroll
++        for (int j = 0; j < 256 / W; ++j) {
++            if (pv[j] > bv) bv = pv[j], bi = me + W*j;
++        }
++#pragma unroll
++        for (int off = W / 2; off > 0; off >>= 1) {
++            const float ov = __shfl_xor(bv, off, W);
++            const int oi = __shfl_xor(bi, off, W);
++            if (ov > bv || (ov == bv && oi < bi)) bv = ov, bi = oi;
++        }
++        if (bi == 256) break;
++        // Every participating lane already has the winner. Accumulate it once in rank order.
++        sum += (double) bv;
++        if (me == r) mine = bv, id = bi;
++        ++selected;
++#pragma unroll
++        for (int j = 0; j < 256 / W; ++j)
++            if (bi == me + W*j) pv[j] = -INFINITY;
++    }
++    const size_t base = (size_t) t * 8;
++    if (selected == 8) {
++        if (me < 8) {
++            ids[base+me] = id;
++            weights[base+me] = (float) ((double) mine / fmax(sum, 6.103515625e-05));
++        }
++    } else {
++        // Preserve the reference handling of unwritten slots for exceptional rows.
++        if (me < selected) { ids[base+me] = id; weights[base+me] = mine; }
++        __threadfence();
++        if (me == 0) {
++            double total = 0.0;
++            for (int i = 0; i < 8; ++i) total += (double) weights[base+i];
++            const double sc = fmax(total, 6.103515625e-05);
++            for (int i = 0; i < 8; ++i) weights[base+i] = (float) ((double) weights[base+i] / sc);
++        }
++    }
++}
++template <bool FORCE_SERIAL, int WIDTH194 = 0>
++#else
+ template <bool FORCE_SERIAL>
++#endif
+ __global__ void router_top10_fast_kernel(const float* __restrict__ logits, int n_tokens, int n_expert, int k,
+                                          int* __restrict__ ids, float* __restrict__ weights) {
+@@ -334,4 +400,10 @@
+         inv = s_inv;
+     }
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_SELECT194 == 1
++    if constexpr (WIDTH194 != 0) {
++        if (tid < WIDTH194) select194<WIDTH194>(s_ex, inv, t, ids, weights);
++        return;
++    }
++#endif
+     if (warp != 0) return;
+     // wave 0: lane holds experts lane + 32 j; p is router_top10_kernel's expression
+@@ -394,4 +466,14 @@
+     const size_t smem = taken_bytes + (size_t) n_expert * sizeof(double) + (size_t) n_expert * sizeof(float);
+     if (mode == 1) {
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_SELECT194 == 1
++        const int w194 = width194(n_expert, k);
++        if (w194 == 32) {
++            router_top10_fast_kernel<false, 32><<<(unsigned) n_tokens, threads, smem, (cudaStream_t) stream>>>(
++                logits, n_tokens, n_expert, k, ids, weights);
++        } else if (w194 == 64) {
++            router_top10_fast_kernel<false, 64><<<(unsigned) n_tokens, threads, smem, (cudaStream_t) stream>>>(
++                logits, n_tokens, n_expert, k, ids, weights);
++        } else
++#endif
+         router_top10_fast_kernel<false><<<(unsigned) n_tokens, threads, smem, (cudaStream_t) stream>>>(
+             logits, n_tokens, n_expert, k, ids, weights);
+@@ -412,4 +494,7 @@
+ // with its early return of waves 1.. turned into a branch, so every thread reaches the counter.
+ constexpr int RTP_NT = 256;
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_SELECT194 == 1
++template <int WIDTH194 = 0>
++#endif
+ __global__ void __launch_bounds__(RTP_NT) router_top10_plan_kernel(
+     const float* __restrict__ logits, int n_tokens, int n_expert, int k, int* __restrict__ ids, float* __restrict__ weights,
+@@ -465,4 +550,9 @@
+         inv = s_inv;
+     }
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_SELECT194 == 1
++    if constexpr (WIDTH194 != 0) {
++        if (tid < WIDTH194) select194<WIDTH194>(s_ex, inv, t, ids, weights);
++    } else
++#endif
+     if (warp == 0) {
+         constexpr int PER = 16;
+@@ -650,4 +740,16 @@
+     const size_t taken_bytes = ((size_t) n_expert + 15u) & ~(size_t) 15u;
+     const size_t smem = taken_bytes + (size_t) n_expert * sizeof(double) + (size_t) n_expert * sizeof(float);
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_SELECT194 == 1
++    const int w194 = width194(n_expert, k);
++    if (w194 == 32) {
++        router_top10_plan_kernel<32><<<(unsigned) n_tokens, RTP_NT, smem, (cudaStream_t) stream>>>(
++            logits, n_tokens, n_expert, k, ids, weights, res_layer, cache_base, slot_off, blob, plan, capx,
++            (volatile uint32_t*) plan_err, counter);
++    } else if (w194 == 64) {
++        router_top10_plan_kernel<64><<<(unsigned) n_tokens, RTP_NT, smem, (cudaStream_t) stream>>>(
++            logits, n_tokens, n_expert, k, ids, weights, res_layer, cache_base, slot_off, blob, plan, capx,
++            (volatile uint32_t*) plan_err, counter);
++    } else
++#endif
+     router_top10_plan_kernel<<<(unsigned) n_tokens, RTP_NT, smem, (cudaStream_t) stream>>>(
+         logits, n_tokens, n_expert, k, ids, weights, res_layer, cache_base, slot_off, blob, plan, capx,

@@ -191,8 +191,6 @@ The [Qwen4 lookup comparison](docs/qwen4-suffix181.md) replays 95 public files o
 
 ### New text in one conversation (patches 0065-0066)
 
-[Single-row routing pilot](docs/qwen4-single189.md) · In all-resident Qwen4 verification, an existing kernel can choose eight experts and prepare the plan in one launch. The two paths matched in 1,024 CPU simulations. Hardware eligibility, speed and energy are pending.
-
 | New text | Before | Now | |
 |---|---:|---:|---:|
 | Python code | 168 | 192 | +14 % |
@@ -206,6 +204,10 @@ The [Qwen4 lookup comparison](docs/qwen4-suffix181.md) replays 95 public files o
 | **All eight** | 127.1 | **145.3** | **+14 %** |
 
 Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of three rounds. [Method, model correction and output differences](docs/report-phase13-gfx906.md). These timings do not establish equal answer quality.
+
+### Qwen4 experiments awaiting hardware tests
+
+**29 Dec · Expert selection.** [Combining routing and planning for one position](docs/qwen4-single189.md) removes one launch per eligible layer. In a separate [32 vs 64 lane comparison](docs/qwen4-select194.md), the compiler used 34 or 31 vector registers per lane, down from 50 for selection alone. With planning included the count fell from 53 to 51. Both variants matched all 2,304 positions in CPU simulations. Timing and energy are pending.
 
 **29 Dec · Qwen4 experts.** The [staged expert test](docs/qwen4-staged154.md) reduces the launch grid from 1,536 to 768 blocks across two kernels at four positions for the partially resident UD-IQ4_XS model. All 9,071 CPU plans preserved the active work. The compiled device code was identical. Hardware timing is pending.
 

@@ -4,6 +4,8 @@
 
 ## Why this case was skipped
 
+For a separate change inside the selector, see [experiment 194](qwen4-select194.md). Test the two patches independently.
+
 On Strata 0067, `verify.cpp` can supply an all-resident plan for a single position. The gfx906 routing helper in `layer.cpp` previously returned before consulting that plan for fewer than two rows. The [existing fused kernel](../engines/strata/patches/0022-gfx906-router-top-k-and-the-all-resident-expert-plan.patch) accepts one row. The new path uses the original one-column BF16 projection, leaves the shared expert's gate separate, and asks the combined router to perform the selection and plan. If it declines, the regular selector runs on those logits and the caller still makes its plan.
 
 | Per eligible layer | Prior path | Pilot |
