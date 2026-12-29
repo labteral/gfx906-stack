@@ -79,7 +79,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
-**29 Dec · Repeated edits.** After [learning a rename from two examples](docs/maya-rewrite185.md), the [Maya pilot](docs/maya-rewrite186.md) found the B1 file in a synthetic conversation without a supplied offset. Simulated rounds fell from 179 to 167. [Escaping only the output as JSON](docs/img/maya-rewrite186.svg) left 811 rounds unchanged. Partial edits could cost extra work.
+**29 Dec · Coding replay.** Across three passing B1 sessions the [reconstructed lookup](docs/maya-session188.md) matched the original accepted lengths at all 880 measured lookup positions. [Simulating all five turns](docs/img/maya-schedule188.svg) with a three-token alternative lowered estimated work by 0.85–1.44%. The [edit pilot](docs/maya-rewrite186.md) learns [repeated changes](docs/maya-rewrite185.md) but can overpredict partial edits. GPU timing is pending.
 
 **29 Dec · Predicting the next layer.** The [RAM lookahead diagnostic](docs/maya-next184.md) checks whether an expert predicted by the next router would already be among the planned PCIe transfers. The Linux executable links with all 33 original GPU images. The hit rate and cost on Radeon VII are pending.
 

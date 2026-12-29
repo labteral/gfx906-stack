@@ -4,6 +4,8 @@
 
 ![Simulated verification rounds and positions for edits in messages or JSON](img/maya-rewrite186.svg)
 
+The [full B1 replay](maya-session188.md) subsequently checked the original DSML format and all five turns across three passing sessions.
+
 ## What the pilot sees
 
 [Experiment 185](maya-rewrite185.md) supplied the start and end of a file. The [new patch](../tools/maya-rewrite186.patch) gets the full prompt and the tokens already committed by the verifier. Maya's suffix search locates a matching stretch in the prompt. After eight identical ordinary tokens the [rule table](../tools/maya_rewrite186.hpp) can follow that source. It learns a change only between matching stretches of at least eight tokens each. The right stretch has to align at a unique local offset. The rule must occur twice before it can modify a draft.

@@ -84,7 +84,7 @@ def corpus(repo, work, tokenizer, session=None, frame=None):
                              pattern.sub(word+'_edited', text, count=2))
 
 
-def build(repo, work, sanitize, pilot=False):
+def build(repo, work, sanitize, pilot=False, session=False):
     paths = ('include/maya/spec/suffix_drafter.hpp', 'include/maya/spec/draft_policy.hpp',
              'src/spec/suffix_drafter.cpp', 'src/spec/draft_policy.cpp', 'src/ds4/ds4_main.cpp')
     for path in paths:
@@ -101,8 +101,13 @@ def build(repo, work, sanitize, pilot=False):
     if pilot:
         flags.extend(['-DDS4_TEST_REWRITE186=1', '-I'+str(base.HERE)])
     cxx = os.environ.get('CXX', 'c++')
-    sp.run([cxx, '-std=c++17', '-O2', '-Iinclude', '-I.', *flags,
-            base.HERE/'maya_rewrite185.cpp', *paths[2:4], '-o', 'replay'], cwd=work, check=True)
+    units = [('maya_rewrite185.cpp', 'replay')]
+    if session:
+        require(pilot, 'session replay needs the automatic lookup')
+        units.append(('maya_session188.cpp', 'positions'))
+    for source, target in units:
+        sp.run([cxx, '-std=c++17', '-O2', '-Iinclude', '-I.', *flags,
+                base.HERE/source, *paths[2:4], '-o', target], cwd=work, check=True)
 
 
 def aggregate(cases, output, pilot_groups=None):

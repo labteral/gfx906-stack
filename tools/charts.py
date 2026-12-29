@@ -1338,6 +1338,32 @@ def qwen4_suffix_chart():
                 "CPU simulation on 95 files per task · Fixed output text · No model, timing or energy measurement", out)
 
 
+def maya_schedule_chart():
+    with open(os.path.join(DATA, "maya-schedule188.csv"), encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["turn"] != "0" and r["fallback"] == "3"]
+    out = legend([("Reduction", BLUE), ("Increase", RED)], 20, 84)
+    out.append(text(840, 84, "Original to remembered offset + edit rule", 12, MUTED, "end"))
+    out.append(f'<path d="M296 100V399 M20 197H840 M20 300H840" stroke="{GRID}"/>')
+    for i, run in enumerate(("105", "123", "131")):
+        y = 122 + i*103
+        out.append(text(20, y+31, "B1 · "+run, 15, INK))
+        for j, (field, label) in enumerate((("rounds", "Rounds"), ("rows", "Positions"), ("units20", "Cost estimate"))):
+            before, after = [sum(int(r[field]) for r in rows if r["run"] == run and r["mode"] == mode)
+                             for mode in ("original", "rewrite")]
+            delta = 100*(1-after/before)
+            if not -1 < delta < 6.3:
+                raise ValueError("update schedule chart scale")
+            yy = y+j*27
+            shade = RED if delta < 0 else BLUE
+            out += [text(115, yy+4, label, 13),
+                    f'<rect x="{296+min(0,delta*41):.2f}" y="{yy-6}" width="{abs(delta)*41:.2f}" height="12" rx="1" fill="{shade}"/>',
+                    text(623, yy+4, f"{-delta:+.2f}%", 13, shade, "end"),
+                    text(840, yy+4, f"{before:,} to {after:,}", 13, MUTED, "end")]
+    out.append(text(20, 424, "Three-token fallback · Model cost in relative units · No measurement of speed, energy or new answers", 12, MUTED))
+    return page(860, 444, "DeepSeek · Replaying five coding turns changes the estimate",
+                "CPU simulation · Three separate B1 sessions · 61 requests with at least 32 generated tokens", out)
+
+
 def maya_rewrite_chart(automatic=False):
     source = "maya-rewrite186.csv" if automatic else "maya-rewrite185.csv"
     with open(os.path.join(DATA, source), encoding="utf-8") as f:
@@ -1422,6 +1448,7 @@ def charts():
     yield "maya-reserve183.svg", maya_reserve_chart()
     yield "maya-rewrite185.svg", maya_rewrite_chart()
     yield "maya-rewrite186.svg", maya_rewrite_chart(automatic=True)
+    yield "maya-schedule188.svg", maya_schedule_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

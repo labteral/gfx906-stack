@@ -119,11 +119,14 @@ struct Trial {
     const int initial;
 #if DS4_TEST_REWRITE186 == 1
     const int step;
-    Trial(const Ids& prompt, int budget, int fallback, bool on)
-        : d(3, 16, prompt.size()+budget+32), initial(int(prompt.size())), step(fallback) {
+    const bool original;
+    Trial(const Ids& prompt, int budget, int fallback, int mode, int first = -1)
+        : d(3, 16, prompt.size()+budget+32), initial(int(prompt.size()) + (first >= 0)),
+          step(fallback), original(mode == 0) {
         d.start(prompt);
-        if (on) d.arm186(129280, 1);
-        assert(d.anchor135() && d.use186 == on);
+        if (mode == 2) d.arm186(129280, 1);
+        assert(d.anchor135() && d.use186 == (mode == 2));
+        if (first >= 0) d.sfx.append(first);
     }
 #else
     Rewrite edit;
@@ -141,7 +144,8 @@ struct Trial {
     void propose(int room) {
         if (j) return;  // Still verifying the previous window.
 #if DS4_TEST_REWRITE186 == 1
-        int made = d.propose(std::min(15,room-1));
+        const int cap = std::min(15, room-1);
+        int made = original ? d.sfx.propose(cap, d.buf.data()) : d.propose(cap);
         int match = d.sfx.last_match();
         at = d.edit186.at;
 #else
@@ -212,7 +216,8 @@ struct Trial {
 #include "maya_rewrite186_test.hpp"
 int main(int argc, char** argv) {
     if (argc == 2 && !std::strcmp(argv[1], "--test")) return test_lookup186();
-    assert(argc == 1);
+    const bool prefilled = argc == 2 && !std::strcmp(argv[1], "--prefilled");
+    assert(argc == 1 || prefilled);
 #else
 int main() {
 #endif
@@ -223,11 +228,20 @@ int main() {
         assert(0 < s && s <= m && n > 0);
         Ids prompt(m);
         for (auto& i : prompt) std::cin >> i;
+#if DS4_TEST_REWRITE186 == 1
+        int first = -1;
+        if (prefilled) {
+            std::cin >> first;
+            assert(first >= 0 && first < 129280 && n > 1);
+            --n;
+        }
+#endif
         std::vector<Trial> arms;
         arms.reserve(18);
         for (int step : {1,3,5})
 #if DS4_TEST_REWRITE186 == 1
-            for (bool on : {false,true}) arms.emplace_back(prompt, n, step, on);
+            for (int mode = prefilled ? 0 : 1; mode < 3; ++mode)
+                arms.emplace_back(prompt, n, step, mode, first);
 #else
             for (bool anchor : {false,true})
                 for (int threshold : {0,2,3})
