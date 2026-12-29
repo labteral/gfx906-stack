@@ -1456,6 +1456,31 @@ def qwen4_odd_chart():
                 "gfx906 · One session · Blocks in a single launch · Numbers inside bars count blocks", out)
 
 
+def qwen4_mapped_chart():
+    with open(os.path.join(DATA, "qwen4-mapped205.csv"), encoding="utf-8") as f:
+        cases = [r for r in csv.DictReader(f) if int(r["capacity"])==4]
+    out = [text(20,86,"Rows",13,weight="600"),text(110,86,"Blocks in one launch",13,weight="600"),
+           text(668,86,"Original",13,INK,"end","600"),text(753,86,"Trial",13,INK,"end","600"),
+           text(838,86,"Fewer",13,INK,"end","600")]
+    for v in range(0,225,56):
+        x = 110+2*v
+        out.extend([text(x,108,str(v),11,MUTED,"middle"),
+                    f'<path d="M{x} 116V304" stroke="{GRID}" stroke-dasharray="3 4"/>'])
+    for i,r in enumerate(cases):
+        y = 124+47*i
+        a,b = int(r["control_blocks"]),int(r["trial_blocks"])
+        out.extend([text(20,y+18,r["width"],14),
+                    f'<rect x="110" y="{y}" width="{2*a}" height="12" rx="2" fill="{GREY}"/>',
+                    f'<rect x="110" y="{y+15}" width="{2*b}" height="12" rx="2" fill="{BLUE}"/>',
+                    text(668,y+18,str(a),14,INK,"end"),
+                    text(753,y+18,str(b),14,BLUE,"end","600"),
+                    text(838,y+18,f"{100*(1-b/a):.1f}%",14,INK,"end")])
+    out.extend([text(20,327,"The residual keeps its original blocks. The full window also avoids 20 duplicate word stores.",13),
+                text(20,349,"Q4 Lite · Static counts checked on CPU · Timing on a Radeon VII is pending",12,MUTED)])
+    return page(860,367,"Qwen4-35B-A3B · Copying inputs to the draft model",
+                "Four-row capacity · Original grid in gray, compact grid in blue · 256 threads per block",out)
+
+
 def qwen4_narrow_chart():
     with open(os.path.join(DATA, "qwen4-isa.csv"), encoding="utf-8") as f:
         cells = {(r["format"], r["n_in"], r["variant"]): r for r in csv.DictReader(f) if r["case"] == "three"}
@@ -1691,6 +1716,7 @@ def charts():
     yield "qwen4-reset182.svg", qwen4_reset_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "qwen4-odd201.svg", qwen4_odd_chart()
+    yield "qwen4-mapped205.svg", qwen4_mapped_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
     yield "maya-policy.svg", policy_chart()

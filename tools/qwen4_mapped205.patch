@@ -1,0 +1,67 @@
+--- a/engine/src/kernels/cuda/elementwise.cu
++++ b/engine/src/kernels/cuda/elementwise.cu
+@@ -619,6 +619,44 @@
+     }
+ }
+
++#if defined(STRATA_HIP_GFX906) && defined(STRATA_TEST_MAPPED205) && STRATA_TEST_MAPPED205 == 1
++// MtpDrafter::capture_round, Q4 Lite only. The last two records alias
++// the last complete step/position row at full width. Check both ends of
++// both copies before removing these redundant writers from the launch.
++static int mapped205_small(const MappedCopies& a, int n) {
++    if (n != 7) return 0;
++    const auto& c = a.c;
++    const int64_t t = c[0].words;
++    if (t < 1 || t > 8 || c[1].words != 8*t || c[2].words != 32*t || c[3].words != 2 ||
++        c[4].words != 8192*t || c[5].words != 4 || c[6].words != 16) return 0;
++    for (int i = 0; i < 7; ++i)
++        if (!c[i].src || !c[i].dst || (((uintptr_t)c[i].src | (uintptr_t)c[i].dst) & 3)) return 0;
++    const uintptr_t d = (uintptr_t)c[5].dst - (uintptr_t)c[1].dst;
++    if (d < 16 || d > 15*16 || d % 32 != 16 || d < (uintptr_t)(2*t-1)*16 ||
++        (uintptr_t)c[5].src - (uintptr_t)c[1].src != d ||
++        (uintptr_t)c[6].dst - (uintptr_t)c[2].dst != 4*d ||
++        (uintptr_t)c[6].src - (uintptr_t)c[2].src != 4*d) return 0;
++    return d == (uintptr_t)(2*t-1)*16 ? 4 : 6;
++}
++
++// Keep the residual's original grid stride even when the 32-block cap
++// or a scalar fallback requires more than one pass through the buffer.
++__global__ void copy_mapped205_kernel(MappedCopies a, unsigned bx) {
++    const unsigned b = blockIdx.x;
++    const unsigned j = b < bx ? 4u : b - bx + (b - bx >= 4 ? 1u : 0u);
++    const MappedCopy c = a.c[j];
++    const int64_t i0 = (int64_t) (b < bx ? b : 0u) * blockDim.x + threadIdx.x;
++    const int64_t st = (int64_t) bx * blockDim.x;
++    if ((c.words & 3) == 0 && ((uintptr_t) c.dst & 15) == 0 && ((uintptr_t) c.src & 15) == 0) {
++        const volatile float4* s = (const volatile float4*) c.src;
++        for (int64_t i = i0; i < c.words / 4; i += st) ((float4*) c.dst)[i] = const_cast<const float4*>(s)[i];
++    } else {
++        const volatile int32_t* s = (const volatile int32_t*) c.src;
++        for (int64_t i = i0; i < c.words; i += st) ((int32_t*) c.dst)[i] = s[i];
++    }
++}
++#endif
++
+ void copy_i32_from_mapped(int32_t* dst, const int32_t* src, int64_t n, void* stream) {
+     if (n <= 0) return;
+     const unsigned bx = (unsigned) ((n + 127) / 128 < 64 ? (n + 127) / 128 : 64);
+@@ -650,6 +688,19 @@
+     }
+     const int64_t units = (most + 3) / 4;
+     const unsigned bx = (unsigned) ((units + 255) / 256 < 32 ? (units + 255) / 256 : 32);
++#if defined(STRATA_HIP_GFX906) && defined(STRATA_TEST_MAPPED205) && STRATA_TEST_MAPPED205 == 1
++    if (n == 7) {
++        const char* enable = std::getenv("STRATA_GFX906_MAPPED205");
++        if (enable && enable[0] == '1' && !enable[1]) {
++            const int small = mapped205_small(a, n);
++            if (small) {
++                copy_mapped205_kernel<<<bx + small, 256, 0, (cudaStream_t) stream>>>(a, bx);
++                check_launch("copy_mapped205");
++                return;
++            }
++        }
++    }
++#endif
+     copy_from_mapped_multi_kernel<<<dim3(bx < 1 ? 1 : bx, (unsigned) n), 256, 0, (cudaStream_t) stream>>>(a);
+     check_launch("copy_from_mapped_multi");
+ }

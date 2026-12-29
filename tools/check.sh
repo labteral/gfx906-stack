@@ -144,6 +144,7 @@ python3 -B tools/qwen4_pair163.py || fail=1
 python3 -B tools/qwen4_suffix181.py || fail=1
 python3 -B tools/qwen4_reset182.py || fail=1
 python3 -B tools/qwen4_select194.py || fail=1
+python3 -B tools/qwen4_mapped205.py || fail=1
 python3 -B tools/gfx906_dpp195.py || fail=1
 python3 -B tools/maya_attn199.py || fail=1
 python3 -B tools/qwen4_safe173.py || fail=1
@@ -185,6 +186,7 @@ if [ "${1:-}" = "--patches" ]; then
         python3 -B tools/qwen4_select194.py --strata "$w" --dpp || bad "Qwen4 DPP selector or plan mismatch"
         python3 -B tools/qwen4_finite196.py --strata "$w" || bad "Qwen4 malformed router row check failed"
         python3 -B tools/qwen4_odd201.py --strata "$w" || bad "Qwen4 odd projection or launch mismatch"
+        python3 -B tools/qwen4_mapped205.py --strata "$w" || bad "Qwen4 mapped MTP input copy mismatch"
         python3 -B tools/qwen4_suffix181.py --strata "$w" || bad "Qwen4 suffix checks failed"
         python3 -B tools/qwen4_reset182.py --strata "$w" || bad "Qwen4 reset checks failed"
       fi
