@@ -120,6 +120,7 @@ python3 tools/maya_reuse.py > /dev/null || fail=1
 python3 tools/maya_admission.py > /dev/null || fail=1
 python3 tools/maya_draft_trim.py > /dev/null || fail=1
 python3 tools/maya_anchor135.py || fail=1
+python3 -B tools/maya_ramp180_test.py || fail=1
 python3 tools/maya_pair133.py || fail=1
 python3 tools/maya_fetch_hip.py || fail=1
 python3 tools/maya_fetch_isa.py >/dev/null || fail=1

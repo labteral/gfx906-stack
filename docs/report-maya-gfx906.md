@@ -602,6 +602,8 @@ The host test compiles the selector in isolation, checks both call sites and exe
 
 #### Experiment 135 · Recover a code match after repeated lines
 
+[Experiment 180](maya-ramp180.md) compares this source offset and the original index under fixed and progressive limits. It includes a separate run through Maya’s lookup policy and synthetic round costs.
+
 [Opt-in patch](../tools/maya-anchor135.patch) · [CPU tests](../tools/maya_anchor135.cpp) · [Replay](../tools/maya_anchor135.py) · [Results](data/maya-anchor135.csv) · [Observed lookup counts](data/maya-lookup135.csv)
 
 A common three-token sequence can displace an earlier source from Maya's four-entry index while a file is being copied. The candidate remembers the previous source distance when eight or more tokens match. For the next window it checks one extra location against the actual history. It must match every newly appended token, at least eight tokens in all, and beat the best normal match. It keeps the original result on ties. The state resets with the request. The model still verifies every proposal it selects.

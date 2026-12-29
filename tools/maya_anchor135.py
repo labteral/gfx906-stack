@@ -125,8 +125,12 @@ def corpus(repo, work, tokenizer, session):
         yield 'continuation', original[:half], original[half:]
 
 
-def build(repo, tokenizer=None, session=None, sanitize=False):
+def build(repo, tokenizer=None, session=None, sanitize=False, ramp=False):
     cxx = [os.environ.get('CXX', 'c++'), '-std=c++17', '-O2', '-Iinclude', '-I.']
+    sizes = SIZES
+    if ramp:
+        cxx.append('-DCHECK_RAMP180')
+        sizes = [(s,c,p) for s in (1,3,5) for p in ('match','policy') for c in (7,15,11,0)]
     if sanitize:
         cxx += ['-g', '-fsanitize=address,undefined', '-fno-sanitize-recover=all']
     with tempfile.TemporaryDirectory() as tmp:
@@ -175,12 +179,15 @@ def build(repo, tokenizer=None, session=None, sanitize=False):
             result = run(exe, input=raw, env=dict(env, DS4_TEST_ANCHOR135=flag),
                          stdout=sp.PIPE, text=True)
             rows = [tuple(map(int, line.split())) for line in result.stdout.splitlines()]
-            require(len(rows) == len(cases)*len(SIZES), 'missing replay')
+            require(len(rows) == len(cases)*len(sizes), 'missing replay')
             return rows
 
         ref = simulate('./original', '0')
         require(simulate('./patched', '0') == ref, 'off switch differs')
         alt = simulate('./patched', '1')
+        if ramp:
+            return [(cases[i//len(sizes)][0],*sizes[i%len(sizes)],m,*row)
+                    for m,results in zip(MODES,(ref,alt)) for i,row in enumerate(results)]
         groups = {}
         for i, (control, candidate) in enumerate(zip(ref, alt)):
             group, _, target = cases[i//len(SIZES)]

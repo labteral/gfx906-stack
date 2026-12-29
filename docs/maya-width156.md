@@ -1,5 +1,7 @@
 # Which speculative verification windows pay for themselves?
 
+The [8 → 12 → 16 lookup replay](maya-ramp180.md) illustrates the tradeoff. Fewer rows sometimes come with more serial rounds. The direction of the estimated change depends on the alternative draft. Use the timer below for actual costs.
+
 A round runs the target model on one current token and up to 15 proposed tokens. A longer window can accept more tokens and still take more time per token. We can check confidence against the two valid [rank131 sessions](maya-rounds142.md). The old logs cannot tell us the elapsed time of each round.
 
 ## Experiment 157 · Historical acceptance
