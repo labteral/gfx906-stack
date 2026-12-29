@@ -85,6 +85,11 @@ python3 tools/maya_fetch_isa.py >/dev/null || fail=1
 python3 tools/maya_xq134.py > /dev/null || fail=1
 python3 tools/qwen4_isa.py >/dev/null || fail=1
 python3 tools/qwen4_offline.py || fail=1
+if command -v clang++ >/dev/null; then
+  python3 tools/qwen4_alignment.py || fail=1
+else
+  note "Qwen4 vector alignment checks skipped (require Clang++)"
+fi
 
 # 4. patch series apply on their pinned upstream commits
 if [ "${1:-}" = "--patches" ]; then

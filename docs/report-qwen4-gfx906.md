@@ -296,3 +296,9 @@ With three streams the event reduced enqueue time in all six warm pairs. The com
 Three-row verification currently computes a duplicate fourth column in patch 0066. Removing that work cut signed dot products by 25% on matching shapes. A separate Q5_K tail case reached the block barriers unevenly in the emulator. The candidate kept participation equal throughout the shape sweep. The output check compared 253,304 FP32 values across 50 cases with no bit differences.
 
 A separate four-row Q4_K variant removed two register spills in a gfx906 compiler probe. It issues fewer loads in advance and may expose more latency. Neither variant has live single-session, concurrent, energy or first-token results. Both remain disabled in the standalone experiment. The published hardware measurements above are unchanged.
+
+### Packed weight alignment
+
+[Alignment analysis and standalone fix](qwen4-alignment.md) · [Raw counts](data/qwen4-alignment.csv)
+
+Even with aligned buffers, seven out of eight Q8_0 and half of IQ4_XS 16-byte weight accesses can fall off a 16-byte boundary. Host UBSan confirmed both invalid aligned dereferences. The candidate copies each field into an aligned value. It preserved all 2,454,528 checked bytes and all 24 assembly bodies in the Clang 23.1.8 device-only probe. The evidence identifies a C++ source issue. There is no demonstrated GPU fault or performance improvement.

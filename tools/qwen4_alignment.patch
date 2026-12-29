@@ -1,0 +1,78 @@
+diff --git a/engine/src/kernels/cuda/gfx906_narrow_dense.cuh b/engine/src/kernels/cuda/gfx906_narrow_dense.cuh
+index 3be2f00e22469b06b6a78b904bc2751f50f1048e..9c9943d6ecc9ec41aeb80e7d2f29db9bb70bfbf7 100644
+--- a/engine/src/kernels/cuda/gfx906_narrow_dense.cuh
++++ b/engine/src/kernels/cuda/gfx906_narrow_dense.cuh
+@@ -11,11 +11,26 @@ using nhc::fold; using nhc::xperm;
+
+ __device__ __forceinline__ uint32_t perm(uint32_t hi, uint32_t lo, uint32_t sel) { return __builtin_amdgcn_perm(hi, lo, sel); }
+ __device__ __forceinline__ float h2f(uint32_t u) { return __half2float(__ushort_as_half((unsigned short) (u & 0xffffu))); }
++
++// Packed blocks do not guarantee vector alignment, even with aligned row bases.
++// Keep the source's own alignment (byte weights, word-aligned Q8_1 payloads).
++static_assert(sizeof(uint4) == 16 && sizeof(uint2) == 8 && sizeof(unsigned short) == 2);
++template <class V, class Src> __device__ __forceinline__ V load_bytes(const Src* src) {
++    static_assert(__is_trivially_copyable(V));
++    V v;
++    __builtin_memcpy(&v, src, sizeof v);
++    return v;
++}
++
+ // every format: load(row pointer, unit) and decode to 8 dwords in activation order, scale s, minimum m
+ struct Iq4xs {
+     static constexpr int ID = 23, SB = 136, NS = 1; static constexpr bool KM = false;
+     struct Raw { uint4 a; uint2 h; };
+-    __device__ __forceinline__ static void load(const uint8_t* p, int u, Raw& r) { const uint8_t* b = p + (u >> 3) * SB; r.a = *(const uint4*) (b + 8 + 16 * (u & 7)); r.h = *(const uint2*) b; }
++    __device__ __forceinline__ static void load(const uint8_t* p, int u, Raw& r) {
++        const uint8_t* b = p + (u >> 3) * SB;
++        r.a = load_bytes<uint4>(b + 8 + 16 * (u & 7));
++        r.h = load_bytes<uint2>(b);
++    }
+     __device__ __forceinline__ static void dec(const Raw& r, int u, uint32_t (&w)[8], float (&s)[1], float (&)[1]) {
+         // codebook -127 -104 -83 -65 -49 -35 -22 -10 | 1 13 25 38 53 69 89 113
+         constexpr uint32_t T0 = 0xbfad9881u, T1 = 0xf6eaddcfu, T2 = 0x26190d01u, T3 = 0x71594535u;
+@@ -37,8 +52,10 @@ template <bool Q5> struct Kq {
+     static constexpr int ID = Q5 ? 13 : 12, SB = Q5 ? 176 : 144, NS = 2; static constexpr bool KM = true;
+     struct R4 { uint4 a, h; }; struct R5 { uint4 a, h, b; }; using Raw = std::conditional_t<Q5, R5, R4>;
+     __device__ __forceinline__ static void load(const uint8_t* p, int u, Raw& r) {
+-        const uint8_t* b = p + (u >> 3) * SB; r.h = *(const uint4*) b; r.a = *(const uint4*) (b + (Q5 ? 48 : 16) + 16 * (u & 7));
+-        if constexpr (Q5) r.b = *(const uint4*) (b + 16 + 16 * (u & 1));
++        const uint8_t* b = p + (u >> 3) * SB;
++        r.h = load_bytes<uint4>(b);
++        r.a = load_bytes<uint4>(b + (Q5 ? 48 : 16) + 16 * (u & 7));
++        if constexpr (Q5) r.b = load_bytes<uint4>(b + 16 + 16 * (u & 1));
+     }
+     __device__ __forceinline__ static void dec(const Raw& r, int u, uint32_t (&w)[8], float (&s)[2], float (&m)[2]) {
+         const int pr = (u >> 1) & 3; const uint32_t v[4] = {r.a.x, r.a.y, r.a.z, r.a.w};
+@@ -58,7 +75,12 @@ template <bool Q5> struct Kq {
+ struct Q80 {
+     static constexpr int ID = 8, SB = 272, NS = 1; static constexpr bool KM = false;
+     struct Raw { uint4 a, b; uint32_t h; };
+-    __device__ __forceinline__ static void load(const uint8_t* p, int u, Raw& r) { const uint8_t* b = p + u * 34; r.h = *(const unsigned short*) b; r.a = *(const uint4*) (b + 2); r.b = *(const uint4*) (b + 18); }
++    __device__ __forceinline__ static void load(const uint8_t* p, int u, Raw& r) {
++        const uint8_t* b = p + u * 34;
++        r.h = load_bytes<unsigned short>(b);
++        r.a = load_bytes<uint4>(b + 2);
++        r.b = load_bytes<uint4>(b + 18);
++    }
+     __device__ __forceinline__ static void dec(const Raw& r, int, uint32_t (&w)[8], float (&s)[1], float (&)[1]) { w[0] = r.a.x; w[1] = r.a.y; w[2] = r.a.z; w[3] = r.a.w; w[4] = r.b.x; w[5] = r.b.y; w[6] = r.b.z; w[7] = r.b.w; s[0] = h2f(r.h); }
+ };
+ struct Q81 { uint32_t ds; uint32_t q[8]; };
+@@ -85,8 +107,16 @@ __global__ void kernel(const uint8_t* __restrict__ w, const Q81* __restrict__ x,
+     for (int t = 0; t < TP; ++t) {
+         const Q81* q = x + (size_t) (t < T ? t : T - 1) * xb;
+         uint4 p0, p1;
+-        if constexpr (NS == 2) { const Q81* q0 = q + (u & ~1); p0 = *(const uint4*) (q0->q + 4 * (u & 1)); p1 = *(const uint4*) (q0[1].q + 4 * (u & 1)); d[t][0] = h2f(q0->ds); d[t][1] = h2f(q0[1].ds); }
+-        else { p0 = *(const uint4*) q[u].q; p1 = *(const uint4*) (q[u].q + 4); d[t][0] = h2f(q[u].ds); }
++        if constexpr (NS == 2) {
++            const Q81* q0 = q + (u & ~1);
++            p0 = load_bytes<uint4>(q0->q + 4 * (u & 1));
++            p1 = load_bytes<uint4>(q0[1].q + 4 * (u & 1));
++            d[t][0] = h2f(q0->ds); d[t][1] = h2f(q0[1].ds);
++        } else {
++            p0 = load_bytes<uint4>(q[u].q);
++            p1 = load_bytes<uint4>(q[u].q + 4);
++            d[t][0] = h2f(q[u].ds);
++        }
+         a[t][0] = p0.x; a[t][1] = p0.y; a[t][2] = p0.z; a[t][3] = p0.w; a[t][4] = p1.x; a[t][5] = p1.y; a[t][6] = p1.z; a[t][7] = p1.w;
+         if constexpr (D::KM)
+ #pragma unroll

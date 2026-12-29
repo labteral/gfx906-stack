@@ -78,6 +78,8 @@ The runner uses Strata's actual dispatcher, weight decoders, inner loop, fold an
 
 The reference is 0066, including its rounded activation sum. The [phase 13 correction](report-phase13-gfx906.md#correction-2026-12-25) about the formula and 0065 clamp still applies. These tests establish neither model quality nor parity with earlier formulas. The tests omit the full ROCm build, GPU execution, physical memory traffic and throughput.
 
+[A separate alignment check](qwen4-alignment.md) found misaligned weight reads in two formats. The proposed byte-copy patch composes with the narrow dispatch patch in both orders. Check it independently before measuring different layouts.
+
 ## Next hardware measurement
 
 First count eligible dense calls by actual window width and shape. An older [Qwen4 report](report-qwen4-gfx906.md) gives a mean width of 3.97 in one four-token setup. If four is the maximum, every three-row window adds one to the deficit from four, so that rounded mean would allow only about 3% three-row windows at most. The [phase 7 comparison](report-phase7-gfx906.md) also tested a three-token draft limit. Neither result gives the current width distribution.
