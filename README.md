@@ -56,6 +56,8 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 ### DeepSeek V4.1 Flash 1214 with live tools
 
+**29 Dec · Offline HIP build.** The [packed Q6_K experiment](docs/maya-q6.md) preserves the 210-byte block size. In [34 matched kernels](docs/img/maya-q6.svg) compiled for gfx906, 33 had fewer global load sites, 32 had fewer memory wait sites and seven needed more vector registers. The [single-token AVX2 variant](docs/maya-iq1-single.md) also passed native x86 checks. The latest measured A1 and B1 rates remain unchanged.
+
 **29 Dec · Expert cache replay.** [Voting on which experts to keep](docs/maya-policy.md) reduced planned PCIe transfers in all 40 layers with the same capacity per layer. Modeled traffic fell 1.39% overall. The [breakdown](docs/img/maya-policy.svg) separates this result from changing the number of slots per layer.
 
 **29 Dec · CPU experiments.** [Recovering code matches](docs/report-maya-gfx906.md#experiment-135--recover-a-code-match-after-repeated-lines) reduced simulated verification rounds in 95 file edits. In the B1 rename alone, verified rows fell by 0.51%. [Cross-compiling the expert copy kernel](docs/report-maya-gfx906.md#experiment-136--pair-pcie-reads-with-a-uniform-loop-bound) cut the paired variant from 42 to 28 vector registers in a compiler probe. [Grouping CPU work](docs/maya-cpu-offline.md) reduced jobs per eligible expert entry from 117 to 89 with byte-identical results in 36 native CPU cases. The latest single-session Radeon results still come from the live trials on 28 Dec.

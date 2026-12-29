@@ -1,0 +1,12 @@
+tensor,k,n,matrices,blocks,bytes,consumer
+blk.*.attn_kv.weight,5120,512,40,409600,86016000,dense
+blk.*.attn_output_a.weight,4096,8192,40,5242880,1101004800,dense
+blk.*.attn_output_b.weight,8192,5120,40,6553600,1376256000,dense
+blk.*.attn_q_a.weight,5120,1280,40,1024000,215040000,dense
+blk.*.attn_q_b.weight,1280,32768,40,6553600,1376256000,dense
+blk.*.ffn_down_shexp.weight,2304,5120,40,1843200,387072000,dense
+blk.*.ffn_gate_shexp.weight,5120,2304,40,1843200,387072000,dense
+blk.*.ffn_up_shexp.weight,5120,2304,40,1843200,387072000,dense
+blk.*.indexer.attn_q_b.weight,1280,4096,8,163840,34406400,dense
+output.weight,5120,129280,1,2585600,542976000,dense
+token_embd.weight,5120,129280,1,2585600,542976000,embedding

@@ -75,6 +75,9 @@ python3 tools/maya_predict.py > /dev/null || fail=1
 python3 tools/maya_retention.py > /dev/null || fail=1
 python3 tools/maya_policy_test.py || fail=1
 python3 tools/maya_vote138.py || fail=1
+python3 tools/maya_q6_inventory.py || fail=1
+python3 tools/maya_q6_isa.py || fail=1
+python3 tools/maya_hip_build.py || fail=1
 python3 tools/maya_policy_replay.py > /dev/null || fail=1
 python3 tools/maya_reuse_test.py || fail=1
 python3 tools/maya_reuse.py > /dev/null || fail=1
@@ -128,6 +131,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_anchor135.py --maya "$w" &&
       python3 tools/maya_cpu_offline.py --maya "$w" &&
       python3 tools/maya_vote138.py --maya "$w" &&
+      python3 tools/maya_q6.py --maya "$w" &&
       python3 tools/maya_iq1_single.py --maya "$w" > "$w/iq1-single.csv" &&
       git init -q "$w/llama" &&
       git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&

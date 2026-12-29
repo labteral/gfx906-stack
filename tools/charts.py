@@ -538,6 +538,38 @@ def policy_chart():
                 "6,255 held-out rows · Prompt and verification mixed · 767 dynamic slots · Same 5.45 GB · CPU replay", out)
 
 
+def q6_chart():
+    with open(os.path.join(DATA, "maya-q6-isa.csv"), encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    pairs = list(zip(rows[::2], rows[1::2]))
+    colors = [BLUE, "#d3dce6", ORANGE]
+    out = [text(20, 86, "Compiler metric", 13, weight="600"),
+           text(204, 86, "34 matched kernel pairs", 13, weight="600")]
+    for x, label, color in zip((667, 748, 834), ("Lower", "Same", "Higher"), (BLUE, MUTED, "#ad5000")):
+        out.append(text(x, 86, label, 13, color, "end", "600"))
+    for i, (label, key) in enumerate((
+        ("Global load sites", "loads"), ("Memory wait sites", "vm_waits"),
+        ("Vector registers", "vgpr_count"), ("Scalar registers", "sgpr_count"),
+        ("Vector register spills", "vgpr_spill_count"), ("Code size", "code_bytes"),
+        ("Integer dot sites", "dot4"))):
+        y = 116 + 34*i
+        changes = [int(b[key])-int(a[key]) for a, b in pairs]
+        counts = [sum(v < 0 for v in changes), changes.count(0), sum(v > 0 for v in changes)]
+        out.append(text(20, y, label, 14))
+        left = 204
+        for color, count in zip(colors, counts):
+            width = count*11.5
+            if count:
+                out.append(f'<rect x="{left}" y="{y-13}" width="{width-1}" height="16" rx="2" fill="{color}"/>')
+            left += width
+        for x, color, count in zip((667, 748, 834), (BLUE, MUTED, "#ad5000"), counts):
+            out.append(text(x, y, str(count), 14, color, "end", "600"))
+    out += [text(20, 356, "Each kernel counts once. The graph gives equal weight to all column counts and dispatch modes.", 13, MUTED),
+            text(20, 376, "Static counts only. Measuring decode speed, first-token latency and energy requires the card.", 13, MUTED)]
+    return page(860, 396, "DeepSeek V4.1 Flash 1214 · Q6_K layout in Maya",
+                "Packed vs original · Full HIP compilation for gfx906 · ROCm 7.2.4 device libraries · Clang 23.1.8", out)
+
+
 def qwen4_narrow_chart():
     with open(os.path.join(DATA, "qwen4-isa.csv"), encoding="utf-8") as f:
         cells = {(r["format"], r["n_in"], r["variant"]): r for r in csv.DictReader(f) if r["case"] == "three"}
@@ -590,6 +622,7 @@ def anchor_chart():
 
 
 def charts():
+    yield "maya-q6.svg", q6_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()

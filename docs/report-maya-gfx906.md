@@ -642,6 +642,14 @@ A rolling history of similar routing windows supplies votes for transfer ties an
 
 For an IQ1_S expert serving one row, the candidate applies each scale while multiplying byte pairs. The eight partial sums fit in signed 16-bit lanes. This cuts the block's widening multiply-adds from eight to one but adds two memory operands in the GCC loop. All 79,832 single-token outputs and 3,980 fallback outputs matched in the portable and [native x86 tests](https://github.com/labteral/gfx906-stack/actions/runs/52437405231). This changes neither the requested experts nor the weight traffic. Leave the switch off until the Xeon tests establish a benefit.
 
+#### Experiment 140 · Reorder dense Q6_K blocks during upload
+
+[Reproduction, limits and rollback](maya-q6.md) · [Tensor inventory](data/maya-q6-inventory.csv) · [Compiler output](data/maya-q6-isa.csv)
+
+Each 32-weight group receives its own low and high bit planes inside a 210-byte block. Conversion takes place in the host staging buffer. On generated data 1,486,848 prompt values and 2,167,440 pre-shuffle lane sums matched. The first six-column version spilled eight registers in the eight-lane kernel. Processing each accumulator's sequence separately took this back to zero. The [full build check](../tools/maya_hip_build.py) also exercises patch composition for experiments 135–140. Timing, energy and task correctness need a fresh hardware comparison.
+
+![Q6_K kernel resource changes](img/maya-q6.svg)
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.

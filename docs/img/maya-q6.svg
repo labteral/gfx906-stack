@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 396" width="860" height="396" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · Q6_K layout in Maya</title>
+<rect x="0.5" y="0.5" width="859" height="395" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Q6_K layout in Maya</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Packed vs original · Full HIP compilation for gfx906 · ROCm 7.2.4 device libraries · Clang 23.1.8</text>
+<text x="20.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Compiler metric</text>
+<text x="204.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">34 matched kernel pairs</text>
+<text x="667.0" y="86.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">Lower</text>
+<text x="748.0" y="86.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Same</text>
+<text x="834.0" y="86.0" font-size="13" fill="#ad5000" text-anchor="end" font-weight="600">Higher</text>
+<text x="20.0" y="116.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Global load sites</text>
+<rect x="204" y="103" width="378.5" height="16" rx="2" fill="#0969da"/>
+<rect x="583.5" y="103" width="10.5" height="16" rx="2" fill="#d3dce6"/>
+<text x="667.0" y="116.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">33</text>
+<text x="748.0" y="116.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">1</text>
+<text x="834.0" y="116.0" font-size="14" fill="#ad5000" text-anchor="end" font-weight="600">0</text>
+<text x="20.0" y="150.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Memory wait sites</text>
+<rect x="204" y="137" width="367.0" height="16" rx="2" fill="#0969da"/>
+<rect x="572.0" y="137" width="22.0" height="16" rx="2" fill="#d3dce6"/>
+<text x="667.0" y="150.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">32</text>
+<text x="748.0" y="150.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">2</text>
+<text x="834.0" y="150.0" font-size="14" fill="#ad5000" text-anchor="end" font-weight="600">0</text>
+<text x="20.0" y="184.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Vector registers</text>
+<rect x="204" y="171" width="263.5" height="16" rx="2" fill="#0969da"/>
+<rect x="468.5" y="171" width="45.0" height="16" rx="2" fill="#d3dce6"/>
+<rect x="514.5" y="171" width="79.5" height="16" rx="2" fill="#f0883e"/>
+<text x="667.0" y="184.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">23</text>
+<text x="748.0" y="184.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">4</text>
+<text x="834.0" y="184.0" font-size="14" fill="#ad5000" text-anchor="end" font-weight="600">7</text>
+<text x="20.0" y="218.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Scalar registers</text>
+<rect x="204" y="205" width="160.0" height="16" rx="2" fill="#0969da"/>
+<rect x="365.0" y="205" width="183.0" height="16" rx="2" fill="#d3dce6"/>
+<rect x="549.0" y="205" width="45.0" height="16" rx="2" fill="#f0883e"/>
+<text x="667.0" y="218.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">14</text>
+<text x="748.0" y="218.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">16</text>
+<text x="834.0" y="218.0" font-size="14" fill="#ad5000" text-anchor="end" font-weight="600">4</text>
+<text x="20.0" y="252.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Vector register spills</text>
+<rect x="204" y="239" width="22.0" height="16" rx="2" fill="#0969da"/>
+<rect x="227.0" y="239" width="367.0" height="16" rx="2" fill="#d3dce6"/>
+<text x="667.0" y="252.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">2</text>
+<text x="748.0" y="252.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">32</text>
+<text x="834.0" y="252.0" font-size="14" fill="#ad5000" text-anchor="end" font-weight="600">0</text>
+<text x="20.0" y="286.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Code size</text>
+<rect x="204" y="273" width="390.0" height="16" rx="2" fill="#0969da"/>
+<text x="667.0" y="286.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">34</text>
+<text x="748.0" y="286.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">0</text>
+<text x="834.0" y="286.0" font-size="14" fill="#ad5000" text-anchor="end" font-weight="600">0</text>
+<text x="20.0" y="320.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Integer dot sites</text>
+<rect x="204.0" y="307" width="390.0" height="16" rx="2" fill="#d3dce6"/>
+<text x="667.0" y="320.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0</text>
+<text x="748.0" y="320.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">34</text>
+<text x="834.0" y="320.0" font-size="14" fill="#ad5000" text-anchor="end" font-weight="600">0</text>
+<text x="20.0" y="356.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Each kernel counts once. The graph gives equal weight to all column counts and dispatch modes.</text>
+<text x="20.0" y="376.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Static counts only. Measuring decode speed, first-token latency and energy requires the card.</text>
+</svg>

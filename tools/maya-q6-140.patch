@@ -1,0 +1,339 @@
+--- a/src/ds4/ds4_iq.cuh
++++ b/src/ds4/ds4_iq.cuh
+@@ -25,6 +25,8 @@
+ // the dense matrices' types (a GGUF's attention, shared experts, output head - maya-mm3's MiniMax quants): the GEMVs
+ // (mv), the FP16 rows (f16_rows) and decode_values only - not the routed experts' kernels
+ constexpr int kQ8_0 = 8, kQ6_K = 14;
++// Private dense GPU layout. Never serialize this tag or pass it to ggml.
++constexpr int kQ6Packed140 = 0x140006;
+
+ /// The routed experts' activation between gate / up and down (Args::act, SetArgs::act):
+ ///   kActSwiglu  DeepSeek's clamped SwiGLU: g = min(g, limit), u = clamp(u, -limit, limit), silu(g) u (limit 0: none)
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -4015,6 +4015,35 @@
+         CK(cudaMemcpy(dst, tmp.data(), t.bytes, cudaMemcpyHostToDevice));
+         return true;
+     }
++#if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140
++    // Input is a private host staging buffer. Keep the 210-byte stride and place
++    // d first or last so all low/high planes begin on device dword boundaries.
++    static void pack_q6_140(uint8_t* data, size_t bytes, uintptr_t dest) {
++        for (size_t off = 0; off < bytes; off += 210) {
++            uint8_t tmp[210];
++            std::memcpy(tmp, data + off, sizeof(tmp));
++            const int lead = (int) ((dest + off) & 2u);
++            uint8_t* b = data + off;
++            uint8_t* plane = b + lead;
++            std::memcpy(b + (lead ? 0 : 208), tmp + 208, 2);
++            std::memcpy(plane + 192, tmp + 192, 16);
++            for (int ib = 0; ib < 8; ++ib) {
++                const int qt = ib & 3;
++                const uint8_t* l = tmp + 64 * (ib >> 2) + 32 * (qt & 1);
++                const uint8_t* h = tmp + 128 + 32 * (ib >> 2);
++                for (int j = 0; j < 16; ++j) {
++                    const int x = l[j] >> (4 * (qt >> 1)), y = l[j + 16] >> (4 * (qt >> 1));
++                    plane[16 * ib + j] = (uint8_t) ((x & 15) | (y << 4));
++                }
++                for (int j = 0; j < 8; ++j) {
++                    int hi = 0;
++                    for (int i = 0; i < 4; ++i) hi |= ((h[j + 8 * i] >> (2 * qt)) & 3) << (2 * i);
++                    plane[128 + 8 * ib + j] = (uint8_t) hi;
++                }
++            }
++        }
++    }
++#endif
+     // a GGUF's BF16 or Q8_0 matrix ([out][in]) onto the device, as mat() takes an EXL3 one: whole, or part `part` of its
+     // columns (outputs: a range of its rows) or of its rows (inputs: a range of each row, whole Q8_0 blocks) - a
+     // standalone [n][k] matrix; r0 >= 0: the range [r0, r0 + rn) instead of an even part (DS4_TP_GGUF_UNEVEN's shared
+@@ -4214,10 +4243,21 @@
+         uint8_t* dp = nullptr;
+         if (!dalloc(d, dp, w.size(), err, acct)) return false;
+         cudaSetDevice(d.id);
++        bool packed140 = false;
++#if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140
++        if (!req && !is_q8 && lb == gg::iq::kQ6_K && k > 0 && n > 0 && k % 256 == 0 &&
++            w.size() == (size_t) n * (size_t) (k / 256) * 210 && ((uintptr_t) dp & 1u) == 0) {
++            const char* setting = std::getenv("DS4_TEST_Q6140");
++            if (setting && std::strcmp(setting, "1") == 0) {
++                pack_q6_140(w.data(), w.size(), (uintptr_t) dp);
++                packed140 = true;
++            }
++        }
++#endif
+         CK(cudaMemcpy(dp, w.data(), w.size(), cudaMemcpyHostToDevice));
+         m = x3::Mat{};
+         m.fmt = req ? gg::kFmtGG : is_q8 ? gg::kFmtQ8_0 : lb > 0 ? gg::kFmtGG : gg::kFmtBF16;
+-        m.gg_type = req ? rq : lb > 0 ? lb : 0;
++        m.gg_type = packed140 ? gg::iq::kQ6Packed140 : req ? rq : lb > 0 ? lb : 0;
+         m.raw = dp;
+         m.k = k;
+         m.n = n;
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -85,6 +85,8 @@
+ // the dense matrices' Q6_K (ql[128] the low nibbles, qh[64] the high 2 bits, scales[16] int8 a 16 values, d) and Q8_0
+ // (d, then 32 int8: a block of 32 values) - the GEMVs, the FP16 rows and decode_values (maya-mm3's MiniMax quants)
+ template <> struct Ty<kQ6_K> { static constexpr int B = 210, TAB = 0, MIN = 0; };
++template <> struct Ty<kQ6Packed140> : Ty<kQ6_K> {};
++template <int T> constexpr bool is_q6_140 = T == kQ6_K || T == kQ6Packed140;
+ template <> struct Ty<kQ8_0> { static constexpr int B = 34, TAB = 0, MIN = 0; };
+ // MXFP4 (ds4_gguf.cu's own kernels everywhere else): a block of 32 values, an E8M0 scale then 16 code bytes; the light
+ // sets take it too
+@@ -188,6 +190,30 @@
+     float d, m0, m1;
+     int s0, s1;
+ };
++// 16 low bytes, 8 high bytes and two scales per lane. Only d is shared.
++template <bool Signed>
++__device__ __forceinline__ void unpack_q6_140(const uint8_t* b, int ib, Sub& s) {
++    const int lead = (int) ((uintptr_t) b & 2u);
++    const uint8_t* plane = b + lead;
++    uint32_t l[4], h[2];
++    __builtin_memcpy(l, __builtin_assume_aligned(plane + 16 * ib, 4), 16);
++    __builtin_memcpy(h, __builtin_assume_aligned(plane + 128 + 8 * ib, 4), 8);
++#pragma unroll
++    for (int t = 0; t < 8; ++t) {
++        const uint32_t lo = (l[t & 3] >> (4 * (t >> 2))) & 0x0f0f0f0fu;
++        const uint32_t hi = (h[t & 1] >> (2 * (t >> 1))) & 0x03030303u;
++        uint32_t v = lo | (hi << 4);
++        if constexpr (Signed) {
++            const uint32_t sign = ~v & 0x20202020u;
++            v = (v ^ 0x20202020u) | (sign << 1) | (sign << 2);
++        }
++        s.q[t] = (int) v;
++    }
++    const int8_t* sc = (const int8_t*) (plane + 192 + 2 * ib);
++    s.s0 = sc[0];
++    s.s1 = sc[1];
++    s.d = h2f(b + (lead ? 0 : 208));
++}
+ // IQ1_S / IQ1_M: a sub-block's bytes as 4 words, apart from their decode (the token kernels load the next sub-block's
+ // while they decode this one's: a step of these small blocks is mostly the loads' latency) - IQ1_S: its qs word, its
+ // qh, d's F16 bits; IQ1_M: its qs word, its two qh bytes, the 4 scale words (d's nibbles in their tops)
+@@ -400,6 +426,8 @@
+         iq1_load<T>(row, kb, r);
+         iq1_decode<T, CT>(r, kb, tab, s);
+         (void) b;
++    } else if constexpr (T == kQ6Packed140) {
++        unpack_q6_140<true>(b, ib, s);
+     } else if constexpr (T == kQ6_K) {   // quarter ib & 3 of half ib >> 2: ggml's dequantize_row_q6_K's loop
+         const int hf = ib >> 2, qt = ib & 3;
+         const uint8_t* ql = b + 64 * hf + 32 * (qt & 1);
+@@ -653,6 +681,14 @@
+     s.d = h2f(b + 208);
+ }
+
++template <int T>
++__device__ __forceinline__ void decode_q6_u140(const uint8_t* row, int kb, Sub& s) {
++    if constexpr (T == kQ6Packed140)
++        unpack_q6_140<false>(row + (size_t) (kb >> 3) * Ty<T>::B, kb & 7, s);
++    else
++        decode_q6k_u6(row, kb, s);
++}
++
+ __device__ __forceinline__ int q6k_neg32_sum16(const int4& x) {
+     int s = __dp4a(0x01010101, x.x, 0);
+     s = __dp4a(0x01010101, x.y, s);
+@@ -788,6 +824,18 @@
+         }
+ #pragma unroll
+         for (int j = 0; j < 8; ++j) w[j] = dl * ((float) ((int) ((g >> (8 * (j & 3) + 4 * (j >> 2))) & 15u) - 1) + dt);
++    } else if constexpr (T == kQ6Packed140) {
++        const int lead = (int) ((uintptr_t) b & 2u);
++        const uint8_t* plane = b + lead;
++        const uint8_t* l = plane + 16 * ib + 8 * (p & 1);
++        const uint8_t* h = plane + 128 + 8 * ib;
++        const int8_t scale = (int8_t) plane[192 + 2 * ib + (p >> 1)];
++        const float dl = __fmul_rn(h2f(b + (lead ? 0 : 208)), (float) scale);
++#pragma unroll
++        for (int j = 0; j < 8; ++j) {
++            const int code = ((l[j] >> (4 * (p >> 1))) & 15) | (((h[j] >> (2 * p)) & 3) << 4);
++            w[j] = __fmul_rn(dl, (float) (code - 32));
++        }
+     } else if constexpr (T == kQ6_K) {   // d * scale * q, ggml's order (ds4_q6k.cuh's q6k_value)
+         const int hf = ib >> 2, qt = ib & 3;
+         const uint8_t* ql = b + 64 * hf + 32 * (qt & 1) + 8 * p;
+@@ -1568,7 +1616,7 @@
+ //  the columns' at once - Q6_K 3 blocks an SM with it (attn_output 16384 -> 3072, 5 columns 110 -> 94 us; attn_q_b
+ //  1024 -> 16384 51 -> 43 us; Q8_0 8192 -> 3072, 8 columns 83 -> 72 us).  3072-wide rows of 5-6 columns: as before)
+ template <int T, int NC, int R, bool WIDE = false, bool HOLD = (NC >= 8)>
+-__global__ void __launch_bounds__(kThreads, T == kQ6_K && (NC <= 4 || HOLD) ? 3 : 1) mv_rows_kernel(const Jobs J) {
++__global__ void __launch_bounds__(kThreads, is_q6_140<T> && (NC <= 4 || HOLD) ? 3 : 1) mv_rows_kernel(const Jobs J) {
+     pdl_wait();
+     pdl_trigger();
+     const MvJob& b = J.j[blockIdx.y];
+@@ -1591,7 +1639,7 @@
+             if (r < nr) {
+                 const uint8_t* w = b.w + (size_t) (row0 + r) * b.ld;
+                 if constexpr (WIDE) decode_q8_wide(w, kb, sr[r]);
+-                else if constexpr (T == kQ6_K) decode_q6k_u6(w, kb, sr[r]);
++                else if constexpr (is_q6_140<T>) decode_q6_u140<T>(w, kb, sr[r]);
+                 else decode<T>(w, kb, nullptr, sr[r]);
+             }
+ #pragma unroll
+@@ -1600,7 +1648,7 @@
+                 const int4* xp = (const int4*) (b.xq + (size_t) c * b.k + (size_t) kb * 32);
+                 const int4 xa = xp[0], xb = xp[1];
+                 const float xd = b.xd[(size_t) c * nsb + kb];
+-                if constexpr (T == kQ6_K) {
++                if constexpr (is_q6_140<T>) {
+                     const int nlo = q6k_neg32_sum16(xa), nhi = q6k_neg32_sum16(xb);
+ #pragma unroll
+                     for (int r = 0; r < R; ++r)
+@@ -1649,7 +1697,7 @@
+ // 8 lanes/row (4 rows/warp) for Q6_K matrices where nsb = k/32 is divisible by 8 but not 32 (e.g., 40 or 72 sub-blocks,
+ // where 32 lanes/row leaves 75% of lanes idle on the final pass). Keeps 4 static phase accumulators so
+ // lanes_sum<4>((a0 + a2) + (a1 + a3)) reproduces the exact 32-lane warp_sum reduction tree bit for bit.
+-template <int NC>
++template <int NC, int T>
+ __global__ void __launch_bounds__(kThreads, 3) mv_q6k_lpr8_kernel(const Jobs J) {
+     pdl_wait();
+     pdl_trigger();
+@@ -1664,7 +1712,7 @@
+     for (int c = 0; c < NC; ++c) a0[c] = a1[c] = a2[c] = a3[c] = 0.0f;
+     auto step = [&](int kb, float acc[NC]) {
+         Sub s;
+-        decode_q6k_u6(w, kb, s);
++        decode_q6_u140<T>(w, kb, s);
+ #pragma unroll
+         for (int c = 0; c < NC; ++c)
+             if (c < b.ncol) {
+@@ -1674,7 +1722,14 @@
+                               sub_dot_q6k_u6(s, xa, xb, q6k_neg32_sum16(xa), q6k_neg32_sum16(xb)), acc[c]);
+             }
+     };
+-    for (int kb0 = lane; kb0 < nsb; kb0 += 32) {
++    if constexpr (T == kQ6Packed140) {
++        // Keep each accumulator's exact sequence but shorten the live ranges
++        // of its decoded words. Interleaving all four spills at six columns.
++        for (int kb = lane;      kb < nsb; kb += 32) step(kb, a0);
++        for (int kb = lane + 8;  kb < nsb; kb += 32) step(kb, a1);
++        for (int kb = lane + 16; kb < nsb; kb += 32) step(kb, a2);
++        for (int kb = lane + 24; kb < nsb; kb += 32) step(kb, a3);
++    } else for (int kb0 = lane; kb0 < nsb; kb0 += 32) {
+         step(kb0, a0);
+         if (kb0 + 8 < nsb) step(kb0 + 8, a1);
+         if (kb0 + 16 < nsb) step(kb0 + 16, a2);
+@@ -1896,7 +1951,7 @@
+ // only add the idle lanes' +0.0f (the sums never hold -0.0f: an fmaf onto +0.0f and adds of such values can't make
+ // one): every output the same bits.  Only Q6_K and Q8_0 (the types Hy4's heads take), n % RW == 0.
+ template <int T>
+-constexpr bool kMvRows = T == kQ6_K || T == kQ8_0;
++constexpr bool kMvRows = is_q6_140<T> || T == kQ8_0;
+ template <int T, int NC, int RW>
+ __global__ void __launch_bounds__(kThreads) mv_heads_rows_kernel(const MvJob b0, size_t w_st, size_t xq_st,
+                                                                  size_t xd_st, size_t y_st) {
+@@ -2133,8 +2188,14 @@
+         default: return false;       \
+     }
+ // ... and the dense matrices' types beside them (the GEMVs, the FP16 rows, decode_values)
++#if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140
++#define DS4_IQ_PACKED140(F) case kQ6Packed140: F(kQ6Packed140); break;
++#else
++#define DS4_IQ_PACKED140(F)
++#endif
+ #define DS4_IQ_SWITCH_MV(t, F)             \
+     switch (t) {                           \
++        DS4_IQ_PACKED140(F)               \
+         case kQ6_K: F(kQ6_K); break;       \
+         case kQ8_0: F(kQ8_0); break;       \
+         default: DS4_IQ_SWITCH(t, F)       \
+@@ -2760,7 +2821,7 @@
+             if (max_k > 2048 && max_k <= 3072 && mv_reg_launch<3>(J, nj, max_c, s)) return;
+         }
+ #endif
+-    if constexpr (T == kQ6_K) {
++    if constexpr (is_q6_140<T>) {
+         static const bool lpr8_on = [] {
+             const char* v = std::getenv("MAYA_IQ_Q6_LPR8");
+ #if defined(MAYA_USE_HIP)
+@@ -2776,17 +2837,17 @@
+             }
+             if (ok) {
+                 const dim3 g8((unsigned) ((max_n + kWarps * 4 - 1) / (kWarps * 4)), (unsigned) nj);
+-                if (max_c <= 1) pdl_launch(mv_q6k_lpr8_kernel<1>, g8, kThreads, 0, s, J);
+-                else if (max_c <= 2) pdl_launch(mv_q6k_lpr8_kernel<2>, g8, kThreads, 0, s, J);
+-                else if (max_c <= 3) pdl_launch(mv_q6k_lpr8_kernel<3>, g8, kThreads, 0, s, J);
+-                else if (max_c <= 4) pdl_launch(mv_q6k_lpr8_kernel<4>, g8, kThreads, 0, s, J);
+-                else pdl_launch(mv_q6k_lpr8_kernel<6>, g8, kThreads, 0, s, J);
++                if (max_c <= 1) pdl_launch(mv_q6k_lpr8_kernel<1, T>, g8, kThreads, 0, s, J);
++                else if (max_c <= 2) pdl_launch(mv_q6k_lpr8_kernel<2, T>, g8, kThreads, 0, s, J);
++                else if (max_c <= 3) pdl_launch(mv_q6k_lpr8_kernel<3, T>, g8, kThreads, 0, s, J);
++                else if (max_c <= 4) pdl_launch(mv_q6k_lpr8_kernel<4, T>, g8, kThreads, 0, s, J);
++                else pdl_launch(mv_q6k_lpr8_kernel<6, T>, g8, kThreads, 0, s, J);
+                 return;
+             }
+         }
+     }
+-    if constexpr (T == kQ6_K || T == kQ8_0) {   // (R rows a warp: mv_rows_kernel - mv_kernel's columns, sums and order)
+-        const int R = rows_a_warp(max_n, max_c, T == kQ6_K);
++    if constexpr (is_q6_140<T> || T == kQ8_0) {   // (R rows a warp: mv_rows_kernel - mv_kernel's columns, sums and order)
++        const int R = rows_a_warp(max_n, max_c, is_q6_140<T>);
+         const bool wd = T == kQ8_0 && wide;
+         static const int hold_mode_env = [] {
+             const char* v = std::getenv("MAYA_IQ_MV_HOLD");
+@@ -2839,14 +2900,14 @@
+ #define MR_(NC)                                                                                                         \
+     {                                                                                                                   \
+         const dim3 g2((unsigned) ((max_n + kWarps * R - 1) / (kWarps * R)), (unsigned) nj);                             \
+-        if constexpr (T == kQ6_K && NC >= 1 && NC <= 6) {                                                               \
++        if constexpr (is_q6_140<T> && NC >= 1 && NC <= 6) {                                                               \
+             if (hold_mode == 4) {                                                                                       \
+                 const dim3 g1((unsigned) ((max_n + kWarps - 1) / kWarps), (unsigned) nj);                               \
+                 pdl_launch(mv_rows_kernel<T, NC, 1, false, true>, g1, kThreads, 0, s, J);                               \
+                 return;                                                                                                 \
+             }                                                                                                           \
+         }                                                                                                               \
+-        if constexpr (T == kQ6_K && NC >= 1 && NC <= 6) {                                                               \
++        if constexpr (is_q6_140<T> && NC >= 1 && NC <= 6) {                                                               \
+             static std::atomic<signed char> occ_cache[64];                                                              \
+             const bool use_hold = R == 2 &&                                                                             \
+                                   (hold_mode == 2 ||                                                                    \
+@@ -2875,7 +2936,7 @@
+             if (max_c <= 4) MR_(4)
+             if (max_c <= 6 && mv56()) MR_(6)
+             if (max_c <= 8 && mv8()) MR_(8)
+-        } else if constexpr (T == kQ6_K) {
++        } else if constexpr (is_q6_140<T>) {
+             // Even when a single-job or small-N Q6_K matrix keeps R=1 (e.g., wo_a[0..15], wq_a, wkv),
+             // HOLD=true with decode_q6k_u6 cuts VGPRs from ~110 -> ~49 (higher occupancy) and eliminates
+             // per-weight -32 sign extension with bit-identical results.
+@@ -2962,7 +3023,7 @@
+ template <int T>
+ void mv_heads_nc(const MvJob& b, int H, size_t ws, size_t xs, size_t ds, size_t ys, cudaStream_t s, bool wide = false) {
+ #if !defined(MAYA_USE_HIP)
+-    if constexpr (T == kQ8_0 || T == kQ6_K)
++    if constexpr (T == kQ8_0 || is_q6_140<T>)
+         if (b.ncol > 8 && b.ncol <= 16 && mv_reg_on() && mv_split16()) {   // (mv_nc's two launches: the same bits)
+             MvJob a = b, c = b;
+             a.ncol = 8;
+@@ -3009,13 +3070,16 @@
+
+ }  // namespace
+
+-bool supported(int t) { return t != kQ6_K && t != kQ8_0 && block_bytes(t) > 0; }
++bool supported(int t) { return t != kQ6Packed140 && t != kQ6_K && t != kQ8_0 && block_bytes(t) > 0; }
+ bool down_supported(int t) { return expert_supported(t); }
+ bool expert_supported(int t) { return t == kQ6_K || t == kQ8_0 || supported(t); }
+ bool mv_supported(int t) { return block_bytes(t) > 0; }
+
+ int block_bytes(int t) {
+     switch (t) {
++#if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140
++        case kQ6Packed140: return Ty<kQ6_K>::B;
++#endif
+         case kQ6_K: return Ty<kQ6_K>::B;
+         case kQ8_0: return Ty<kQ8_0>::B;
+         case kIQ2_XXS: return Ty<kIQ2_XXS>::B;
+@@ -3037,6 +3101,9 @@
+
+ const char* name(int t) {
+     switch (t) {
++#if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140
++        case kQ6Packed140: return "Q6_K_140";
++#endif
+         case kQ6_K: return "Q6_K";
+         case kQ8_0: return "Q8_0";
+         case kIQ2_XXS: return "IQ2_XXS";

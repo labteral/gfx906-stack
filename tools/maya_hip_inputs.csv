@@ -1,0 +1,10 @@
+file,bytes,sha256,url
+libc.deb,1903668,0218fc2befcd784c1b0c6292c0a137ce89fad054efaa579ad083bee0f2c01aae,https://deb.debian.org/debian/pool/main/g/glibc/libc6-dev_2.36-9+deb12u14_amd64.deb
+cxx.deb,2047292,d28def6c23630432b57cb38a4c2fd67a79d4e0484027386ca6e8d6005c3d7a73,https://deb.debian.org/debian/pool/main/g/gcc-12/libstdc++-12-dev_12.2.0-14+deb12u1_amd64.deb
+linux.deb,2303828,8bb258735b9dffbb111da778ebdd024750878e435ffd9dfcadcb6762ede6b4cf,https://deb.debian.org/debian/pool/main/l/linux/linux-libc-dev_6.1.176-1_amd64.deb
+hip724.deb,372772,1fd68b7e90c17d201563f9cd4eae536bd2cf089fad026181770be2750d552376,https://repo.radeon.com/rocm/apt/7.2.4/pool/main/h/hip-dev/hip-dev_7.2.53211.70204-93~24.04_amd64.deb
+__clang_hip_libdevice_declares.h,19875,9c57be31880d81de4ac89a9ffad8a682f480eaf7399fcb521caeb6c014c15c47,https://raw.githubusercontent.com/ROCm/llvm-project/rocm-7.2.4/clang/lib/Headers/__clang_hip_libdevice_declares.h
+rocm-device-libs.deb,728302,78ed94b0732bfc3c0c6db7863eec777bb5d88c901d46c9f37ec925a2393dff89,https://repo.radeon.com/rocm/apt/7.2.4/pool/main/r/rocm-device-libs/rocm-device-libs_1.0.0.70204-93~24.04_amd64.deb
+hipblas-common-dev_1.4.0.70204-93~24.04_amd64.deb,5774,35c5c313e70a71240f207d253a682616dd0c8a6fe5413f1330f309ca755b6e35,https://repo.radeon.com/rocm/apt/7.2.4/pool/main/h/hipblas-common-dev/hipblas-common-dev_1.4.0.70204-93~24.04_amd64.deb
+hipblas-dev_3.2.0.70204-93~24.04_amd64.deb,75442,4dee2a558a63581927fbdb94ed39dd989f06c9e5bfb95c3ba857e29abd3afe90,https://repo.radeon.com/rocm/apt/7.2.4/pool/main/h/hipblas-dev/hipblas-dev_3.2.0.70204-93~24.04_amd64.deb
+hipblaslt-dev_1.2.2.70204-93~24.04_amd64.deb,234262,5c776866a56528e633b6d80611f0a34c3732bb821a1144dab5184fdaa895422a,https://repo.radeon.com/rocm/apt/7.2.4/pool/main/h/hipblaslt-dev/hipblaslt-dev_1.2.2.70204-93~24.04_amd64.deb
