@@ -27,7 +27,7 @@ TARGET = 'gfx906:sramecc+:xnack-'
 OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
 PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
 FETCH = ('ack177', 'flags178', 'split193')
-KERNELS = ('route190', 'finite191', 'dpp195', 'attn199', 'shape200')
+KERNELS = ('route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202')
 ISOLATED = ('bonus166', 'point167', 'queue169', 'inline174', 'pair179', 'next184', 'rewrite186', *KERNELS, *FETCH)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
@@ -315,7 +315,7 @@ def inspect(root, env, cc, path, scoped=None, point=False):
                 if not scoped:
                     (root / (path.name + '.co')).write_bytes(part)
             digests.append(hashlib.sha256(part).hexdigest())
-    shape = path.name == 'maya-ds4-shape200'
+    shape = path.name in ('maya-ds4-shape200', 'maya-ds4-hot202')
     require(len(digests) == 33 and iq is not None and kernels == 4172 + extra + point + shape, 'incomplete HIP payload')
     print(f'PASS  {path.name} {len(data):,} bytes, {len(digests)} HIP images, {kernels:,} descriptors',
           file=sys.stderr, flush=True)

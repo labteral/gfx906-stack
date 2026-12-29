@@ -55,6 +55,42 @@ static void dispatch(Finish f) {
 #undef REJECT
 }
 
+#if TEST_HOT
+static void check_pairs(Finish f) {
+    constexpr float inf = INFINITY;
+    constexpr float edge[] = {
+        0.f, -0.f, FLT_TRUE_MIN, -FLT_TRUE_MIN, FLT_MIN, -FLT_MIN, 1.e-4f,
+        0x1p-10f, 3*0x1p-10f, 0.9375f, 1.0625f, 1.1875f, 400.f, 432.f, 448.f,
+        0x1p+100f, -0x1p+100f, FLT_MAX, -FLT_MAX, inf, -inf, NAN
+    };
+    std::mt19937 rng(202);
+    float src[512], ref[512], result[512];
+    unsigned n=0;
+    for (f.rd=0;f.rd<=512;f.rd+=2) for (int kind=0;kind<5;++kind) {
+        const int t=f.rd%7;
+        const float den=kind==4 ? 1.125f : 1.f;
+        f.pos=kind==0 ? 0 : 999999;
+        for (int j=0;j<512;++j) {
+            // Same scale within one group, sharp transitions between adjacent groups.
+            const int group=j/32;
+            float value=edge[(j+f.rd)%std::size(edge)];
+            if (kind==0) value=std::ldexp(j%32==31 ? 448.f : edge[j%15],group*6-48);
+            if (kind==1) value=std::ldexp((group%2 ? 1.f : -1.f)*float(j%32),group%2 ? -25 : 17);
+            if (kind==2) value=group%3 ? std::nextafter(value,j%2 ? inf : -inf) : NAN;
+            if (kind==4) value=__uint_as_float((rng()&0x807fffffu)|((rng()%244u)<<23));
+            src[j]=value;
+            ref[j]=value/den;
+            result[j]=123.5f;
+        }
+        assert(run_block(256,[&]() {return original_finish<false>(ref,512,f,f.pos+t,nullptr,0);})==0);
+        assert(run_block(256,[&]() {return pair_finish(result,src,f,t,den);})==0);
+        assert(!std::memcmp(ref,result,sizeof(ref)));
+        n+=512;
+    }
+    std::printf("PASS  %u register finish values across 257 rotary widths and 5 input families\n",n);
+}
+#endif
+
 int main() {
     std::mt19937 rng(200);
     auto sample = [&]() { return (int(rng()%2049u)-1024)*0x1p-10f; };
@@ -64,6 +100,9 @@ int main() {
     Finish f{};
     f.vpp=64; f.freqs=freqs; f.rd=64; f.inverse=1; f.quant=1;
     dispatch(f);
+#if TEST_HOT
+    check_pairs(f);
+#endif
     constexpr int counts[]{0,1,2,31,32,63,64,65,127,128,129,255,511,1024};
     constexpr int windows[]{1,31,32,63,64,65,127,128};
     constexpr int rotations[]{0,2,32,64,128,256,510,512};
@@ -100,7 +139,7 @@ int main() {
                 return candidate<true,0,true,false>(q.data(),win.data(),kv.data(),nullptr,cap,a,
                                                      sink,H,D,scale,fallback.data(),f);
             });
-            assert(stages==2+4*((nsel+nwin+63)/64));
+            assert(stages==2-(TEST_HOT && mode==1)+4*((nsel+nwin+63)/64));
         };
         run(0); run(1); run(2);
         assert(!std::memcmp(ref.data(),trial.data(),ref.size()*sizeof(float)));

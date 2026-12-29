@@ -79,7 +79,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
-**29 Dec · Sparse attention.** In three compiled DeepSeek kernels, [two 16-byte reads](docs/maya-attn199.md) replace three overlapping loads per lane. The [byte diagram](docs/img/maya-attn199.svg) shows the change. A separate [output specialization](docs/maya-shape200.md) reduced vector register use from 101 to 53 and matched 114,688 reference values on CPU. The effect on live sessions is unmeasured.
+**29 Dec · Sparse attention.** In three compiled DeepSeek kernels, [two 16-byte reads](docs/maya-attn199.md) replace three overlapping loads per lane. The [byte diagram](docs/img/maya-attn199.svg) shows the change. A separate [output specialization](docs/maya-shape200.md) cut vector register use from 101 to 53. [Keeping pairs in registers](docs/img/maya-hot202.svg) also removed an intermediate 2 KiB write and read per eligible head. Both matched all 114,688 reference outputs on CPU. The effect on live sessions is unmeasured.
 
 **29 Dec · Overlapping PCIe copies with expert work.** The [two-stream pilot](docs/maya-split193.md) passed 253 CPU simulations. A [calculation on 2,220 layer samples](docs/maya-overlap192.md) favors a first test at four to six positions per window. [The sensitivity chart](docs/img/maya-overlap192.svg) shows how a 5% transfer penalty can erase the modeled saving in A1 and B1. Radeon timing is pending.
 

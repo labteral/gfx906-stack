@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 393" width="860" height="393" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · Finishing sparse attention in registers</title>
+<rect x="0.5" y="0.5" width="859" height="392" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Finishing sparse attention in registers</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · LLVM 23.1.8 · Three kernel builds for a single session · No reported spills</text>
+<text x="20.0" y="91.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Attention output</text>
+<text x="206.0" y="91.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Vector registers</text>
+<text x="521.0" y="91.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Machine code bytes</text>
+<text x="20.0" y="127.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Generic</text>
+<rect x="206" y="110" width="202.0" height="23" rx="3" fill="#59636e"/>
+<text x="461.0" y="127.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">101</text>
+<rect x="521" y="110" width="237.0" height="23" rx="3" fill="#59636e"/>
+<text x="836.0" y="127.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">13,720</text>
+<text x="20.0" y="169.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Fixed shape (200)</text>
+<rect x="206" y="152" width="106.0" height="23" rx="3" fill="#337fb8"/>
+<text x="461.0" y="169.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">53</text>
+<rect x="521" y="152" width="150.1" height="23" rx="3" fill="#337fb8"/>
+<text x="836.0" y="169.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">8,688</text>
+<text x="20.0" y="211.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Register pairs (202)</text>
+<rect x="206" y="194" width="106.0" height="23" rx="3" fill="#0550ae"/>
+<text x="461.0" y="211.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">53</text>
+<rect x="521" y="194" width="110.4" height="23" rx="3" fill="#0550ae"/>
+<text x="836.0" y="211.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">6,392</text>
+<path d="M20 237H840" stroke="#d8dee4"/>
+<text x="20.0" y="262.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Output memory operations per 512-value head</text>
+<text x="20.0" y="296.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Fixed shape (200)</text>
+<rect x="206" y="278" width="151" height="27" rx="4" fill="#eaeef2"/>
+<text x="281.0" y="296.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">Write 2 KiB</text>
+<rect x="365" y="278" width="151" height="27" rx="4" fill="#eaeef2"/>
+<text x="440.0" y="296.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">Block barrier</text>
+<rect x="524" y="278" width="151" height="27" rx="4" fill="#eaeef2"/>
+<text x="599.0" y="296.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">Read 2 KiB</text>
+<rect x="683" y="278" width="151" height="27" rx="4" fill="#ddf4ff"/>
+<text x="758.0" y="296.0" font-size="13" fill="#0550ae" text-anchor="middle" font-weight="normal">Final write 2 KiB</text>
+<text x="20.0" y="334.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Register pairs (202)</text>
+<rect x="206" y="316" width="151" height="27" rx="4" fill="#f6f8fa"/>
+<text x="281.0" y="334.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">Removed</text>
+<rect x="365" y="316" width="151" height="27" rx="4" fill="#f6f8fa"/>
+<text x="440.0" y="334.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">Removed</text>
+<rect x="524" y="316" width="151" height="27" rx="4" fill="#f6f8fa"/>
+<text x="599.0" y="334.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">Removed</text>
+<rect x="683" y="316" width="151" height="27" rx="4" fill="#ddf4ff"/>
+<text x="758.0" y="334.0" font-size="13" fill="#0550ae" text-anchor="middle" font-weight="normal">Final write 2 KiB</text>
+<text x="20.0" y="372.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Counts describe instructions and requested bytes. Device traffic and decode speed remain unmeasured.</text>
+</svg>

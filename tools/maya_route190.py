@@ -126,9 +126,9 @@ def verify_images(root, cc, env, original, candidate, left, right, mode='route19
     require(len(left) == 33 and pairs == [tuple(hashlib.sha256(p.read_bytes()).hexdigest() for p in paths)],
             'changed a device image outside ds4_kernels.cu')
     a, b = [fetch_records(tool, path) for path in paths]
-    if mode == 'shape200':
+    if mode in ('shape200', 'hot202'):
         from maya_shape200 import verify_shape
-        b = verify_shape(tool, paths, a, b)
+        b = verify_shape(tool, paths, a, b, hot=mode=='hot202')
         verify_others(tool, paths, a, b, set(), extra=1)
         return
     require(len(a) == 202 and a.keys() == b.keys(), 'unexpected symbol inventory')

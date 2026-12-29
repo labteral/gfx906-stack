@@ -1253,6 +1253,37 @@ def maya_attn_chart():
                 "gfx906 · One lane of the 512-element dot product · LLVM 23.1.8 · Numbers inside bars are bytes", out)
 
 
+def maya_hot_chart():
+    from maya_shape200 import RESOURCES
+    labels = ("Generic", "Fixed shape (200)", "Register pairs (202)")
+    out = [text(20, 91, "Attention output", 14, weight="600"),
+           text(206, 91, "Vector registers", 14, weight="600"),
+           text(521, 91, "Machine code bytes", 14, weight="600")]
+    for i, (name, row) in enumerate(zip(labels, RESOURCES)):
+        y = 110 + 42*i
+        out.append(text(20, y+17, name, 14, weight="600"))
+        for x, col, width, end in ((206, 1, 202, 461), (521, 0, 237, 836)):
+            color = (MUTED, "#337fb8", "#0550ae")[i]
+            w = width*row[col]/RESOURCES[0][col]
+            out += [f'<rect x="{x}" y="{y}" width="{w:.1f}" height="23" rx="3" fill="{color}"/>',
+                    text(end, y+17, f"{row[col]:,}", 15, anchor="end", weight="600")]
+    out += [f'<path d="M20 237H840" stroke="{GRID}"/>',
+            text(20, 262, "Output memory operations per 512-value head", 14, weight="600")]
+    for i, name in enumerate(labels[1:]):
+        y = 278+38*i
+        out.append(text(20, y+18, name, 14))
+        for j, action in enumerate(("Write 2 KiB", "Block barrier", "Read 2 KiB", "Final write 2 KiB")):
+            x = 206 + 159*j
+            active = not i or j==3
+            shade = ("#ddf4ff" if j==3 else "#eaeef2") if active else "#f6f8fa"
+            out += [f'<rect x="{x}" y="{y}" width="151" height="27" rx="4" fill="{shade}"/>',
+                    text(x+75, y+18, action if active else "Removed", 13,
+                         "#0550ae" if j==3 else MUTED, "middle")]
+    out.append(text(20, 372, "Counts describe instructions and requested bytes. Device traffic and decode speed remain unmeasured.", 13, MUTED))
+    return page(860, 393, "DeepSeek V4.1 Flash 1214 · Finishing sparse attention in registers",
+                "gfx906 · LLVM 23.1.8 · Three kernel builds for a single session · No reported spills", out)
+
+
 def dpp195_chart():
     with open(os.path.join(DATA, "gfx906-dpp195.csv"), encoding="utf-8") as f:
         rows = {(r["route"], r["variant"]): (int(r["waits"]), int(r["vgpr"])) for r in csv.DictReader(f)}
@@ -1552,6 +1583,7 @@ def charts():
     yield "qwen4-pair163.svg", qwen4_pair_chart()
     yield "gfx906-dpp195.svg", dpp195_chart()
     yield "maya-attn199.svg", maya_attn_chart()
+    yield "maya-hot202.svg", maya_hot_chart()
     yield "qwen4-suffix181.svg", qwen4_suffix_chart()
     yield "qwen4-reset182.svg", qwen4_reset_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()

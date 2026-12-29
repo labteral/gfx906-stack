@@ -1,0 +1,72 @@
+--- a/src/ds4/ds4_kernels.cu
++++ b/src/ds4/ds4_kernels.cu
+@@ -2791,7 +2791,7 @@
+ // without sel, a warp's rows of a tile loaded kPre at a time before their dots (0: as the BF16 kernel); the
+ // arithmetic the same.  kFin (DS4_FIN_FOLD): the block then applies finish_kernel<false>'s code to its own output
+ // vector (fin)
+-#if DS4_TEST_SHAPE200 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++#if (DS4_TEST_SHAPE200 == 1 || DS4_TEST_HOT202 == 1) && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
+ // The selected decode mode always finishes a complete 512-element vector in place.
+ static bool use_shape200(const AttnRows& a, const Finish* f, int heads, int d, int T) {
+     return std::strcmp(MAYA_HIP_ARCHS, "gfx906") == 0 && !a.gen && !a.tree &&
+@@ -2813,7 +2813,7 @@
+                                                                Finish fin = Finish()) {
+     pdl_wait();
+     pdl_trigger();
+-#if DS4_TEST_SHAPE200 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++#if (DS4_TEST_SHAPE200 == 1 || DS4_TEST_HOT202 == 1) && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
+     if constexpr (kShape200) {
+         static_assert(kContig && kPre == 0 && kFin);
+         d = 512;
+@@ -2840,7 +2840,7 @@
+         n_win = ar.nwin[t], n_sel = ar.nsel[t], w0 = ar.win0[t];
+     }
+     const uint16_t* wbase = win + (size_t) w0 * d;
+-#if DS4_TEST_SHAPE200 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++#if (DS4_TEST_SHAPE200 == 1 || DS4_TEST_HOT202 == 1) && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
+     const int* sl = kContig ? nullptr : sel + (size_t) t * sel_stride;
+ #else
+     const int* sl = sel + (size_t) t * sel_stride;
+@@ -3000,6 +3000,33 @@
+     const float den = den_s + expf(sink[h] - m_run_s);
+     const int c = threadIdx.x * 2;
+     float* ov = out + ((size_t) t * heads + h) * d;
++#if DS4_TEST_HOT202 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++    if constexpr (kShape200) {
++        // Adjacent output values form one rotary pair. Keep them together through FP8 rounding.
++        float x = o0 / den, y = o1 / den;
++        if (c >= d - fin.rd) {
++            const int pos = fin.pos + t;
++            const float ang = (float) pos * fin.freqs[(c - (d - fin.rd)) / 2];
++            const float cs = cosf(ang), sn = -sinf(ang);
++            const float u = fmaf(-y, sn, x * cs);
++            const float v = fmaf(x, sn, y * cs);
++            x = u;
++            y = v;
++        }
++        // Sixteen adjacent threads cover one original group of 32 values.
++        float peak = fmaxf(fabsf(x), fabsf(y));
++#pragma unroll
++        for (int step = 8; step > 0; step >>= 1)
++            peak = fmaxf(peak, __shfl_xor_sync(0xffffffffu, peak, step));
++        const float sc202 = pow2_ceil(fmaxf(peak, 1e-4f) * (1.0f / 448.0f));
++        const float pair202[] = {
++            fp8_rt(fminf(fmaxf(x / sc202, -448.0f), 448.0f)) * sc202,
++            fp8_rt(fminf(fmaxf(y / sc202, -448.0f), 448.0f)) * sc202
++        };
++        __builtin_memcpy(ov + c, pair202, sizeof(pair202));
++        return;
++    }
++#endif
+     ov[c] = o0 / den;
+     ov[c + 1] = o1 / den;
+     if (kFin) {   // (DS4_FIN_FOLD) the output vector's finish here: finish_kernel<false>'s vector v = t heads + h
+@@ -8355,7 +8382,7 @@
+ #endif
+         pdl_launch(unpack_sel_kernel, dim3(cdiv(sel_stride, kStage), T), kThreads, 0, s, (const uint8_t*) ckv, sel, sel_stride, a,
+                    scr->cap, scr->rows);
+-#if DS4_TEST_SHAPE200 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++#if (DS4_TEST_SHAPE200 == 1 || DS4_TEST_HOT202 == 1) && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
+         if (use_shape200(a, fin, heads, d, T)) {
+             pdl_launch(sparse_attn_kernel<true, 0, true, true>, dim3(heads, T), kThreads, 0, s, q, win, scr->rows, nullptr,
+                        scr->cap, a, sink, heads, d, scale, out, *fin);
