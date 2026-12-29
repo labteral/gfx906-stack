@@ -23,6 +23,8 @@ Maya compares four experts per class on one normalized input with 5,120 outputs 
 
 Matching these summaries is a comparability check. Many individual FP32 values differ across lanes. Compare exact outputs separately and keep the full agent and coding acceptance tests.
 
+The [fixed profile check](maya-static171.md) adds an optional `--fixed "$fixed"` argument. It verifies both files in the local snapshot and requires each log to name the same initial profile. The historical records predate this control.
+
 ## Reproduce the check privately
 
 Use complete engine stderr logs, each from a fresh process. Keep the logs local. The [checker](../tools/maya_startup155.py) prints only aggregate values and predefined messages.

@@ -6,6 +6,8 @@ lang: en
 
 # Summary
 
+**29 Dec · Expert placement.** [Changing the initial fixed expert](maya-static171.md) moved planned PCIe traffic from 201.265 to 198.377 MB/row at the same rank131 settings. Compare voting against its own matched control. [The width breakdown](img/maya-static171.svg) shows the wider windows regressed under all three starting profiles. No hardware throughput or energy estimate follows from the replay.
+
 **29 Dec · CPU scheduling.** The [ready queue](maya-queue169.md) lets a worker start the next expert whose hidden vector is complete. The [batch chart](img/maya-ready169.svg) separates replayed sizes from a synthetic delay. With the first of six entries deliberately held back, 400 down bands completed before release compared with zero in the control. Live stall frequency and timing remain open.
 
 **29 Dec · Sampling.** The [single-readback experiment](maya-bonus166.md) samples the next token alongside five decisions. The [by-value version](maya-point167.md) sends five IDs in the launch arguments and removes 3,900 bytes of explicit input copies per eligible window. The [window counts](img/maya-bonus166.svg) show how often the next draw was needed. CPU sampling checks and Linux linking passed. Hardware timing and device parity remain open.

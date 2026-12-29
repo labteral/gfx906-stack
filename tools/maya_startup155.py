@@ -51,14 +51,18 @@ class Startup:
                 f'last_vote_marker={self.vote} selected_capacities={caps}')
 
 
-def inspect(lines, trial=None):
+def inspect(lines, trial=None, profile=None):
     """One complete process log. Accept a reported timing fallback only for inspection."""
     require(trial in (None, *TRIALS), 'unsupported trial')
     pinned, table, stream, timeout = None, False, False, False
-    caches, vote = 0, 0
+    caches, vote, profile_seen = 0, 0, False
     planners, layers, capacities, checks = set(), set(), set(), {}
     for raw in lines:
         line = raw.rstrip('\r\n')
+        if profile is not None and line.startswith(('ds4: expert profile', 'ds4: no expert profile')):
+            require(not profile_seen and not pinned and not table and not stream
+                    and line == 'ds4: expert profile ' + str(profile), 'wrong or repeated initial profile')
+            profile_seen = True
         if line.startswith(("ds4: PCIe lane: reading a streamed expert failed",
                             "ds4: WARNING: pinning the CPU lane's experts in RAM failed",
                             "ds4: PCIe lane: the copied experts pinned", "ds4: PCIe lane: DS4_STREAM_")):
@@ -110,12 +114,13 @@ def inspect(lines, trial=None):
                 require(0 < int(m[2]) < int(m[3]) and int(m[3]) in range(1920, 7681, 960),
                         'invalid paired launch dimensions')
             capacities.add(int(m[1]))
+    require(profile is None or profile_seen, 'no fixed initial profile')
     require(stream and (vote > 0 if trial == 'vote138' else len(layers) == 40), 'incomplete setup or routing markers')
     require(trial not in ('gate143', 'groups153') or capacities, 'no selected capacity')
     return Startup(pinned, tuple(checks[f] for f in FORMATS), timeout, vote, tuple(sorted(capacities)))
 
 
-def audit(paths, trial=None):
+def audit(paths, trial=None, profile=None):
     require(len(paths) in (1, 3), 'expected one log or three logs')
     results, seen = [], set()
     for i, path in enumerate(paths):
@@ -125,7 +130,7 @@ def audit(paths, trial=None):
                 for raw in f:
                     digest.update(raw)
                     yield raw.decode('utf-8', 'replace')
-            result = inspect(decoded(), trial if len(paths) == 1 or i == 1 else None)
+            result = inspect(decoded(), trial if len(paths) == 1 or i == 1 else None, profile)
         require(digest.digest() not in seen, 'reused process log')
         seen.add(digest.digest())
         results.append(result)
@@ -142,9 +147,17 @@ def main():
     modes.add_argument('--log', type=Path)
     modes.add_argument('--compare', type=Path, nargs=3, metavar=('BEFORE', 'TRIAL', 'AFTER'))
     parser.add_argument('--trial', choices=TRIALS, help='require an additional dispatch marker for this trial')
+    parser.add_argument('--fixed', type=Path, help='verify the 171 snapshot and exact profile marker')
     args = parser.parse_args()
     try:
-        results = audit(args.compare or [args.log], args.trial)
+        profile = None
+        if args.fixed:
+            from maya_fixed171 import verify
+            try:
+                profile = verify(args.fixed)
+            except (OSError, RuntimeError, ValueError):
+                raise Invalid('fixed input verification failed') from None
+        results = audit(args.compare or [args.log], args.trial, profile)
     except Invalid as exc:
         sys.exit('FAIL  ' + str(exc))
     except OSError:

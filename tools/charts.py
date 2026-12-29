@@ -664,6 +664,40 @@ def maya_row_chart():
                 "Address model · Two adjacent rows · Count each region once per weight instruction and loop iteration", out)
 
 
+def maya_static_chart():
+    with open(os.path.join(DATA, "maya-static171.csv"), encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    out = [text(20, 85, "Fixed expert chosen by", 13, weight="600"),
+           text(252, 85, "Planned PCIe MB per row", 13, weight="600"),
+           text(626, 85, "Change with voting", 13, INK, "middle", "600")]
+    for x, label in ((275, "Rank 131"), (392, "Voting"), (507, "All rows"), (634, "Width 1–6"), (766, "Width 7–16")):
+        out.append(text(x, 109, label, 12, MUTED, "middle"))
+    out.append(f'<path d="M20 121H840 M447 71V252" stroke="{GRID}"/>')
+    for i, (name, label) in enumerate((("header", "Lowest initial index"),
+                                       ("shipped", "Shipped profile"),
+                                       ("prefix", "Earlier 1,815 windows"))):
+        y = 148 + 42*i
+        out.append(text(20, y, label, 14))
+        for j, width in enumerate((None, "1-6", "7-16")):
+            values = []
+            for mode in ("rank131", "votes"):
+                subset = [r for r in rows if r["profile"] == name and r["policy"] == mode
+                          and (width is None or r["widths"] == width)]
+                n = sum(int(r["rows"]) for r in subset if r["blob"] == "6912000")
+                values.append(sum(int(r["pulls"])*int(r["blob"]) for r in subset) / (1e6*n))
+            if j == 0:
+                for x, v in zip((275, 392), values):
+                    out.append(text(x, y, f"{v:.3f}", 14, INK, "middle"))
+            pct = 100*(values[1]/values[0]-1)
+            x = (507, 634, 766)[j]
+            out.append(text(x, y, f"{pct:+.2f}%".replace("-", "−"), 14, BLUE if pct < 0 else RED, "middle", "600"))
+    out.extend([f'<path d="M20 252H840" stroke="{GRID}"/>',
+                text(20, 279, "Voting reduced planned traffic for widths 1–6 (5,601 rows) and increased it for widths 7–16 (654 rows).", 13),
+                text(20, 301, "One fixed expert per layer · 767 dynamic slots · Prompt and decode combined · No hardware timing", 12, MUTED)])
+    return page(860, 321, "DeepSeek V4.1 Flash 1214 · How the starting profile affects expert transfers",
+                "Maya-XS · The same 6,255 rows in all six replays · Each percentage compares two policies within a profile", out)
+
+
 def maya_ready_chart():
     with open(os.path.join(DATA, "maya-ready169.csv"), encoding="utf-8") as f:
         sums = collections.Counter()
@@ -1151,6 +1185,7 @@ def charts():
     yield "maya-row162.svg", maya_row_chart()
     yield "maya-row165.svg", maya_query_chart()
     yield "maya-ready169.svg", maya_ready_chart()
+    yield "maya-static171.svg", maya_static_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

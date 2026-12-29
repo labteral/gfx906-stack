@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 321" width="860" height="321" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · How the starting profile affects expert transfers</title>
+<rect x="0.5" y="0.5" width="859" height="320" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · How the starting profile affects expert transfers</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya-XS · The same 6,255 rows in all six replays · Each percentage compares two policies within a profile</text>
+<text x="20.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Fixed expert chosen by</text>
+<text x="252.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Planned PCIe MB per row</text>
+<text x="626.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">Change with voting</text>
+<text x="275.0" y="109.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">Rank 131</text>
+<text x="392.0" y="109.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">Voting</text>
+<text x="507.0" y="109.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">All rows</text>
+<text x="634.0" y="109.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">Width 1–6</text>
+<text x="766.0" y="109.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">Width 7–16</text>
+<path d="M20 121H840 M447 71V252" stroke="#d8dee4"/>
+<text x="20.0" y="148.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Lowest initial index</text>
+<text x="275.0" y="148.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">201.265</text>
+<text x="392.0" y="148.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">198.473</text>
+<text x="507.0" y="148.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="600">−1.39%</text>
+<text x="634.0" y="148.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="600">−1.54%</text>
+<text x="766.0" y="148.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">+0.34%</text>
+<text x="20.0" y="190.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Shipped profile</text>
+<text x="275.0" y="190.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">199.187</text>
+<text x="392.0" y="190.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">196.450</text>
+<text x="507.0" y="190.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="600">−1.37%</text>
+<text x="634.0" y="190.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="600">−1.54%</text>
+<text x="766.0" y="190.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">+0.46%</text>
+<text x="20.0" y="232.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Earlier 1,815 windows</text>
+<text x="275.0" y="232.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">198.377</text>
+<text x="392.0" y="232.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">195.567</text>
+<text x="507.0" y="232.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="600">−1.42%</text>
+<text x="634.0" y="232.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="600">−1.57%</text>
+<text x="766.0" y="232.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">+0.29%</text>
+<path d="M20 252H840" stroke="#d8dee4"/>
+<text x="20.0" y="279.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Voting reduced planned traffic for widths 1–6 (5,601 rows) and increased it for widths 7–16 (654 rows).</text>
+<text x="20.0" y="301.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">One fixed expert per layer · 767 dynamic slots · Prompt and decode combined · No hardware timing</text>
+</svg>

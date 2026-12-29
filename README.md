@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**29 Dec · Starting profiles.** [Six fixed-budget replays](docs/maya-static171.md) show that the starting profile alone can move predicted transfer volume by about as much as voting. [By width](docs/img/maya-static171.svg), voting saved 1.54–1.57% at 1–6 positions and added 0.29–0.46% at 7–16. The pilot can now freeze both planning inputs before comparing runs.
+
 **29 Dec · CPU scheduling.** In the [rank 131 replay](docs/maya-queue169.md), 91% of layer and window pairs had at least two CPU entries. [Delaying a producer deliberately](docs/img/maya-ready169.svg) shows when free workers can finish other experts first. The revised queue matched 880,640 FP32 outputs in the active native CPU cases. Live frequency, speed and energy remain open.
 
 **29 Dec · Sampling.** [Passing five proposals by value](docs/maya-point167.md) removes two input copies in eligible windows. It passed 12,480 synthetic cases. The [window counts](docs/img/maya-bonus166.svg) explain why this change alone is unlikely to close the gap to 30 tok/s.
