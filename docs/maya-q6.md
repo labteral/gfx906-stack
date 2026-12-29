@@ -73,6 +73,8 @@ python3 -B tools/maya_hip_build.py --maya "$MAYA" --llama "$LLAMA" \
 
 The check reconstructs the public rank 131 tree. It applies the six independent experiments 135–140, syntax-checks the model, quantization and GGUF HIP sources on host and device, checks the main program and suffix drafter, and compiles the AVX2 CPU object with the test defines off and on. It then reverses the six patches. With `--codegen` it also builds both full device assemblies at `-O3` for gfx906 wave64, assembles relocatable ELF objects, checks for undefined symbols, compares the original entries to a separate baseline and verifies the 68 records. The ROCm device bitcode matters. Omitting it left unresolved workgroup ID calls and changed register allocation in the exploratory build. These checks do not link or execute the serving application.
 
+For the first device trial, [experiment 158](maya-scope158.md) limits packing to 40 output or 40 query matrices. Each role represents 23.35% of the eligible dense bytes. This makes the two effects separable. The procedure below remains available for the full layout.
+
 ## Device test and rollback
 
 1. Use a disposable rank 131 build. Apply only `tools/maya-q6-140.patch` and compile the model and IQ translation units with `-DDS4_TEST_Q6140=1`. Rebuild both together.

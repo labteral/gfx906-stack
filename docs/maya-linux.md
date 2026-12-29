@@ -27,6 +27,8 @@ cmp linux-check.csv docs/data/maya-linux.csv
 
 Omit `--observer` to build just the first two rows. Hashes depend on the exact compiler, linker and inputs. Two earlier builds in different directories agreed on 95 of 96 control objects. The remaining object, `ds4_model.cu`, embedded the local compilation time twice in the lane calibration key. The check now sets `SOURCE_DATE_EPOCH` to the upstream Maya commit time in the temporary build environment. The two recompilations of that object matched. The native pilot keeps its own calibration key.
 
+The separate [single-projection build](maya-scope158.md) uses `--scope158` in place of `--observer`. It produces one shared executable for both projection tests and their controls. Its [digest](data/maya-scope158.csv) includes 33 images and 4,237 descriptors. The check matches the original and packed IQ entry points and verifies local decode handles in the host object.
+
 ## What the check covers
 
 - The control compiles 16 CLI units and 80 dependencies from pinned Maya and ggml sources. The wave variant recompiles only `ds4_iq.cu`. The observer independently recompiles both HIP sources and the C++ command that include the changed GGUF header.

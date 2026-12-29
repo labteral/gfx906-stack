@@ -1,0 +1,55 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -4254,14 +4254,35 @@
+         if (!dalloc(d, dp, w.size(), err, acct)) return false;
+         cudaSetDevice(d.id);
+         bool packed140 = false;
+-#if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140
+-        if (!req && !is_q8 && lb == gg::iq::kQ6_K && k > 0 && n > 0 && k % 256 == 0 &&
+-            w.size() == (size_t) n * (size_t) (k / 256) * 210 && ((uintptr_t) dp & 1u) == 0) {
++#if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140 == 1
++        int layer158 = -1;
++#if defined(MAYA_USE_HIP) && MAYA_USE_HIP && defined(MAYA_HIP_WAVE64) && MAYA_HIP_WAVE64 && defined(MAYA_HIP_ARCHS)
++        // Single-device 1214 trunk only. Check both the pack key and the actual destination in load_dense.
++        if (std::strcmp(MAYA_HIP_ARCHS, "gfx906") == 0 && pk.gguf && devs.size() == 1 &&
++            g.nl == 40 && L.size() >= 40 && g.dim == 5120 && g.heads == 64 && g.hd == 512 &&
++            g.q_lora == 1280 && g.o_groups == 8 && g.o_lora == 1024 && g.ff == 2304 &&
++            g.n_exp == 384 && g.k_exp == 6 && np == 1 && part == 0 && r0 == -1 && rn == 0 &&
++            !req && !is_q8 && lb == gg::iq::kQ6_K && t.dtype == "Q6_K" && t.shape[0] == n && t.shape[1] == k &&
++            w.size() == (size_t) n * (size_t) (k / 256) * 210 && dp && ((uintptr_t) dp & 1u) == 0) {
+             const char* setting = std::getenv("DS4_TEST_Q6140");
+-            if (setting && std::strcmp(setting, "1") == 0) {
+-                pack_q6_140(w.data(), w.size(), (uintptr_t) dp);
+-                packed140 = true;
+-            }
++            const char* scope = std::getenv("DS4_TEST_Q6140_SCOPE");
++            const bool wo = !cols && k == 8192 && n == 5120 && scope && std::strcmp(scope, "wo_b") == 0;
++            const bool wq = cols && k == 1280 && n == 32768 && scope && std::strcmp(scope, "wq_b") == 0;
++            if (setting && std::strcmp(setting, "1") == 0 && (wo || wq)) {
++                for (int il = 0; il < g.nl; ++il) {
++                    const Layer& l = L[(size_t) il];
++                    if (&m != (wo ? &l.wo_b : &l.wq_b)) continue;
++                    if (l.il == il && !l.mtp && l.nm == 1 && l.k_exp == 6 &&
++                        pre == "layers." + std::to_string(il) + ".attn." + scope && pk.get(pre + ".weight") == &t)
++                        layer158 = il;
++                    break;
++                }
++            }
++        }
++#endif
++        if (layer158 >= 0) {
++            pack_q6_140(w.data(), w.size(), (uintptr_t) dp);
++            packed140 = true;
+         }
+ #endif
+         CK(cudaMemcpy(dp, w.data(), w.size(), cudaMemcpyHostToDevice));
+@@ -4273,6 +4294,9 @@
+         m.n = n;
+         m.ld = req ? (int) ((size_t) gg::iq::block_bytes(rq) * (size_t) (k / 256))
+                    : is_q8 || lb > 0 ? (int) bytes_out((size_t) k) : k;
++#if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140 == 1
++        if (packed140) std::fprintf(stderr, "scope158 %d %d %d %zu\n", layer158, m.k, m.n, w.size());
++#endif
+         return true;
+     }
+     // (MAYA_DS4_DENSE_REQ) the ggml type a dense matrix `pre` is re-quantized to, -1: kept as it is

@@ -49,6 +49,7 @@ class Trial:
     runtime: bool = True
     extra: tuple = ()
     include: str = ''
+    prerequisites: tuple = ()
 
     def flags(self, arm, lang):
         if lang not in self.language.split('+') or (arm == 'control' and not self.runtime):
@@ -71,6 +72,9 @@ TRIALS = {
     'iq1': Trial('maya_iq1_single.patch', 'DS4_TEST_IQ1_SINGLE', 'CXX', False,
                  (('DS4_IQ_OWN', '1'), ('DS4_IQ_AVX2', '1'), ('DS4_FAST_IQ1S', '0'))),
     'q6140': Trial('maya-q6-140.patch', 'DS4_TEST_Q6140', 'HIP'),
+    **{f'scope158-{scope}': Trial('maya-scope158.patch', 'DS4_TEST_Q6140', 'HIP',
+                                 extra=(('DS4_TEST_Q6140_SCOPE', scope),),
+                                 prerequisites=('maya-q6-140.patch',)) for scope in ('wo_b', 'wq_b')},
     'triple141': Trial('maya-triple141.patch', 'DS4_TEST_TRIPLE141', 'HIP', False),
     'gate143': Trial('maya-ne143.patch', 'DS4_TEST_NE143', 'HIP', extra=(('DS4_TEST_NE143_DOWN', '0'),)),
     'lane145': Trial('maya-lane145.patch', 'DS4_TEST_LANE145', 'HIP', False),
@@ -128,12 +132,14 @@ def overlay(root, trial, reverse=False):
         else:
             require(not dest.exists(), 'vote header already present')
             shutil.copyfile(HERE / trial.include, dest)
-    patch(root, trial.patch, reverse)
+    series = (*trial.prerequisites, trial.patch)
+    for name in (reversed(series) if reverse else series):
+        patch(root, name, reverse)
 
 
 def plan(root, name):
     trial = TRIALS[name]
-    files = ['maya_prepare.py', *BASE, trial.patch, *([trial.include] if trial.include else [])]
+    files = ['maya_prepare.py', *BASE, *trial.prerequisites, trial.patch, *([trial.include] if trial.include else [])]
     builds, arms = {}, {}
     for arm in ('control', 'trial'):
         flavor = 'shared' if trial.runtime else arm

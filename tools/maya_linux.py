@@ -143,6 +143,8 @@ def compile_one(root, env, cc, r, index, mode):
     elif mode == 'observer':
         require(path.name in OBS_UNITS, 'unexpected observer unit')
         args += ['-DDS4_TEST_SAMPLE150=1', '-Werror=format']
+    elif mode == 'scope158':
+        args += TRIALS['scope158-wo_b'].flags('trial', 'HIP' if hip else 'CXX')
     else:
         require(mode == 'block', 'unknown build')
     print(f'{index+1:02d} {mode} {src}', file=sys.stderr, flush=True)
@@ -165,7 +167,7 @@ def seed(root, opt):
     stamp = sp.check_output(['git', '-C', opt.maya, 'show', '-s', '--format=%ct', PIN],
                             env=env, text=True).strip()
     require(stamp == env['SOURCE_DATE_EPOCH'], 'Maya time mismatch')
-    overlay(root, TRIALS['lane145'])
+    overlay(root, TRIALS['scope158-wo_b' if opt.scope158 else 'lane145'])
     require((root / 'maya/VERSION').read_text().strip() == '1.2.35' and
             'project(maya VERSION 0.1.27 LANGUAGES CXX)' in (root / 'maya/CMakeLists.txt').read_text(), 'Maya version')
     generated = root / 'generated'
@@ -231,7 +233,25 @@ def outside_iq(data, note, iq):
     return h.hexdigest()
 
 
-def inspect(root, env, cc, path):
+def packed_entries(syms, tool, obj):
+    """Verify all 34 pairs of dense prompt/decode entry points in the final IQ image."""
+    from maya_q6_isa import OUT, check, shape
+    from maya_ne143 import host_check
+    with OUT.open() as f:
+        rows = list(csv.DictReader(f))
+    check(rows)
+    expected = Counter((r['kernel'], int(r['columns']), r['variant']) for r in rows)
+    require(Counter(filter(None, map(shape, syms))) == expected, 'missing Q6_K entry or control')
+    extra = sum(f'Li{0x140006}E' in sym for sym in syms)
+    require(extra == 65, 'unexpected number of packed descriptors')
+    # Prompt handles have external linkage. The decode handles have local linkage.
+    decode = {sym for sym in syms if (key := shape(sym)) and key[0] != 'prompt'}
+    require(len(decode) == 66, 'incomplete Q6_K decode set')
+    host_check(tool, obj, decode, True, ())
+    return extra
+
+
+def inspect(root, env, cc, path, scoped=False):
     def tool(name, *args):
         return sp.check_output([cc.with_name(name), *args], env=env, text=True, cwd=root)
     data = path.read_bytes()
@@ -246,11 +266,15 @@ def inspect(root, env, cc, path):
     for marker in (b'fixed planner 105', b'cache123 enabled', b'rank131 table', b'rounds142 calls',
                    (PIN[:12] + '-pilot-link-check').encode()):
         require(marker in data, 'missing feature marker')
+    if scoped:
+        for marker in (b'DS4_TEST_Q6140\0', b'DS4_TEST_Q6140_SCOPE\0', b'scope158 %d %d %d %zu'):
+            require(marker in data, 'missing scoped upload path')
     off, length = (int(x, 16) for x in re.search(
         r'\] \.hip_fatbin\s+PROGBITS\s+\w+ (\w+) (\w+)', info).groups())
     note = tuple(int(x, 16) for x in re.search(
         r'\] \.note\.gnu\.build-id\s+NOTE\s+\w+ (\w+) (\w+)', info).groups())
     digests, kernels, iq = [], 0, None
+    extra = 0
     with tempfile.TemporaryDirectory(dir=root) as folder:
         co = Path(folder) / 'device.co'
         for part in bundles(data[off:off+length]):
@@ -262,12 +286,16 @@ def inspect(root, env, cc, path):
             syms = re.findall(r'^[a-f0-9]+ R (\S+)\.kd$', tool('llvm-nm', co), re.M)
             kernels += len(syms)
             if any('14gate_up_kernelILi19ELi4' in sym for sym in syms):
-                require(iq is None and len(syms) == 1445, 'unexpected IQ image')
+                if scoped:
+                    idx, = [j for j, r in enumerate(units()) if r['source'].endswith('/ds4_iq.cu')]
+                    extra = packed_entries(syms, tool, root / f'unit-{idx:02d}-scope158.o')
+                require(iq is None and len(syms) == 1445 + extra, 'unexpected IQ image')
                 iq = len(digests)
                 other = outside_iq(data, note, part)
-                (root / (path.name + '.co')).write_bytes(part)
+                if not scoped:
+                    (root / (path.name + '.co')).write_bytes(part)
             digests.append(hashlib.sha256(part).hexdigest())
-    require(len(digests) == 33 and iq is not None and kernels == 4172, 'incomplete HIP payload')
+    require(len(digests) == 33 and iq is not None and kernels == 4172 + extra, 'incomplete HIP payload')
     print(f'PASS  {path.name} {len(data):,} bytes, {len(digests)} HIP images, {kernels:,} descriptors',
           file=sys.stderr, flush=True)
     return dict(binary_sha256=digest(path), binary_bytes=len(data), hip_bytes=length,
@@ -299,6 +327,11 @@ def compare(root, cc, env, observer=False):
 def build(root, opt):
     cc, env = seed(root, opt)
     rows = units()
+    if opt.scope158:
+        objects = [compile_one(root, env, cc, r, i, 'scope158') for i, r in enumerate(rows)]
+        cli = link(root, env, objects, 'scope158')
+        summary, _ = inspect(root, env, cc, cli, scoped=True)
+        return [summary]
     objects = [compile_one(root, env, cc, r, i, 'block') for i, r in enumerate(rows)]
     link(root, env, objects, 'block')
     # Only the IQ implementation reads the wave switch. Reuse 95 objects to isolate it.
@@ -321,7 +354,9 @@ def main():
     parser.add_argument('--maya', type=Path)
     parser.add_argument('--llama', type=Path)
     parser.add_argument('--clang', default='clang++')
-    parser.add_argument('--observer', action='store_true', help='also link sample150 and compare all device images')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--observer', action='store_true', help='also link sample150 and compare all device images')
+    mode.add_argument('--scope158', action='store_true', help='only build the shared Q6_K projection executable')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--inputs', type=Path)
     group.add_argument('--fetch', action='store_true')
@@ -329,7 +364,7 @@ def main():
     opt = parser.parse_args()
     inputs()
     units()
-    if not any((opt.maya, opt.llama, opt.inputs, opt.fetch, opt.link_inputs, opt.observer)):
+    if not any((opt.maya, opt.llama, opt.inputs, opt.fetch, opt.link_inputs, opt.observer, opt.scope158)):
         print('PASS  Maya Linux link manifests, 96 units and six additional inputs')
         return
     if not (opt.maya and opt.llama and (opt.inputs or opt.fetch)) or (opt.link_inputs and not opt.inputs):
@@ -338,7 +373,8 @@ def main():
         result = build(Path(tmp).resolve(), opt)
     writer = csv.DictWriter(sys.stdout, fieldnames=['arm', *result[0]], lineterminator='\n')
     writer.writeheader()
-    for arm, row in zip(('block', 'wave', 'observer'), result):
+    arms = ('scope158',) if opt.scope158 else ('block', 'wave', 'observer')
+    for arm, row in zip(arms, result):
         writer.writerow(dict(arm=arm, **row))
 
 

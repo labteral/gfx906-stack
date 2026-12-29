@@ -732,6 +732,12 @@ The three archived rank131 processes reported the same pin coverage, planner cla
 
 The first DSpark proposal fell 6.38 percentage points below mean confidence on A1 and 6.90 points below on B1. At the fifth position, 518 of 557 reached proposals held on A1 and 548 of 579 on B1. Reaching that position requires four earlier matches. A blanket cap would also remove successful long windows. Measure the actual cost of each window size and source before changing the draft policy.
 
+#### Experiment 158 · Separate output and query weights
+
+[Coverage and device procedure](maya-scope158.md) · [Linked Linux build](data/maya-scope158.csv) · [Static kernel counts](data/maya-q6-isa.csv)
+
+Each pilot changes the layout of 40 matrices, 1,376,256,000 bytes in total. The likely two-column output kernel uses 12 global loads instead of 16 and one fewer vector register. The corresponding query kernel uses 42 loads instead of 58 but needs six more vector registers. Both routes compile into the same executable. Live dispatch, speed, energy and correctness still require separate A1 and B1 trials.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.

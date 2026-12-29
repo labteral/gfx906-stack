@@ -158,6 +158,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_cpu_offline.py --maya "$w" &&
       python3 tools/maya_vote138.py --maya "$w" &&
       python3 tools/maya_q6.py --maya "$w" &&
+      python3 tools/maya_scope158.py --maya "$w" &&
       python3 tools/maya_rounds142.py --maya "$w" &&
       python3 tools/maya_origin147.py --maya "$w" &&
       python3 tools/maya_width156.py --maya "$w" &&

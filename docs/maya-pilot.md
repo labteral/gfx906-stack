@@ -25,7 +25,9 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [triple141](maya-fetch-hip.md) | Three mapped reads per group | 2 | Same fetched matrix bytes and first landing |
 | [vote138](maya-policy.md) | Expert retention and transfer ties | 1 | No extra capacity or future route data |
 | [iq1](maya-iq1-single.md) | Single-token AVX2 IQ1_S dot product | 2 | AVX2 dispatch and exact row output |
-| [q6140](maya-q6.md) | Dense Q6_K layout | 1 | Same allocations and exact prefix scores |
+| [scope158-wo_b](maya-scope158.md) | Q6_K layout in the second output projection only | 1 | Exactly 40 output matrices packed |
+| [scope158-wq_b](maya-scope158.md) | Q6_K layout in the second query projection only | 1 | Exactly 40 query matrices packed |
+| [q6140](maya-q6.md) | All eligible dense Q6_K matrices | 1 | Same allocations and exact prefix scores |
 | [gate143](maya-ne143.md) | Two or three entries for gate/up | 1 | Gate selected, down switch off |
 | [lane145](maya-lane145.md) | Wave64 exchange of input indices | 2 | Persistent IQ1_S gate/up launch |
 | [live152](maya-live152.md) | Quantize only active GPU rows | 2 | Compare Q8_K bytes and scales on every assigned GPU slot |
