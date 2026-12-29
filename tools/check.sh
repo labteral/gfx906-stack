@@ -77,6 +77,7 @@ python3 -B tools/maya_bonus166_counts_test.py || fail=1
 python3 -B tools/maya_queue169_test.py || fail=1
 python3 -B tools/maya_ready169.py || fail=1
 python3 -B tools/maya_inline174_test.py || fail=1
+python3 -B tools/maya_ack177_test.py || fail=1
 python3 tools/maya_ne143.py || fail=1
 python3 tools/maya_lane145.py || fail=1
 python3 tools/maya_stream144_audit.py || fail=1
@@ -179,6 +180,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_cpu_offline.py --maya "$w" &&
       python3 -B tools/maya_queue169.py --maya "$w" &&
       python3 -B tools/maya_inline174.py --maya "$w" &&
+      python3 -B tools/maya_ack177.py --maya "$w" &&
       python3 tools/maya_vote138.py --maya "$w" &&
       python3 -B tools/maya_admit172.py --maya "$w" &&
       python3 -B tools/maya_even161.py --maya "$w" &&

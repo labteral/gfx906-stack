@@ -1,0 +1,154 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -3546,4 +3546,7 @@
+         quit.store(true);
+         if (service.joinable()) service.join();
++#if DS4_TEST_ACK177 == 1 && defined(__HIP_PLATFORM_AMD__)
++        if (armed177 && ln_pool && ln_job.n > 0) lane_wait();
++#endif
+         rh_lead_end();
+         {
+@@ -22363,4 +22366,7 @@
+         int dev = 0, il = -1;      // its device; the layer of it with the most CPU-lane experts (the calibration's)
+         bool stream = false;       // its split streams for some request
++#if DS4_TEST_ACK177 == 1 && defined(__HIP_PLATFORM_AMD__)
++        bool ack177 = false;
++#endif
+         bool win = false;          // the unforced split's original verify-window eligibility
+         bool cold = false;         // a pick of it can be cold: some expert of its layers in neither VRAM nor the RAM tier
+@@ -22429,4 +22435,32 @@
+         const char* v = lane_env();
+         return v != nullptr && std::atoi(v) == 0;
++    }
++#if DS4_TEST_ACK177 == 1 && defined(__HIP_PLATFORM_AMD__)
++    bool armed177 = false, audit177 = false;
++    unsigned long long launched177 = 0, selected177 = 0;
++    static bool switch177(const char* key, char value) {
++        const auto* v = std::getenv(key);
++        return v && v[0] == value && !v[1];
++    }
++#endif
++    // copy mode 2 is restricted to regular mapped pulls. Calibration keeps its original mode.
++    int copy177(const Layer& l, const LaneDev& D, int lc, bool normal) {
++        if (D.direct) return 0;
++#if DS4_TEST_ACK177 == 1 && defined(__HIP_PLATFORM_AMD__)
++        const bool ok = armed177 && normal && !graphs_on && !D.integrated && !store && ln_zc && !ln_zc_all_live &&
++                        !ln_no_done.load() && lc >= 0 && (size_t) lc < ln_cls.size() && ln_cls[(size_t) lc].ack177 &&
++                        !l.mtp && l.nm == 1 && l.k_exp == 6 && l.n_exp == 384 && !l.helper_tab;
++        if (audit177) {
++            ++launched177;
++            selected177 += ok;
++            if (launched177 == 1 || !(launched177 % 256))
++                std::fprintf(stderr, "ds4: ack177 on=%d launches=%llu selected=%llu\n",
++                             (int) armed177, launched177, selected177);
++        }
++        if (ok) return 2;
++#else
++        (void) l; (void) lc; (void) normal;
++#endif
++        return 1;
+     }
+     int lane_class(int li) const { return li >= 0 && li < (int) ln_layer.size() ? ln_layer[(size_t) li] : -1; }
+@@ -23494,4 +23528,10 @@
+                     C.rc.changes = C.rs.changes = 4;
+                     C.ab[0].verdict = 1;
++#if DS4_TEST_ACK177 == 1 && defined(__HIP_PLATFORM_AMD__)
++                    C.ack177 = cache123 && !rank131.empty() && ln_readers == 1 && o.seqs == 1 &&
++                               g.nl == 40 && g.n_mtp == 3 && switch177("DS4_STREAM_TOKEN_AB", '0');
++                    armed177 = switch177("DS4_TEST_ACK177", '1');
++                    audit177 = switch177("DS4_TEST_ACK177_AUDIT", '1');
++#endif
+                     std::fprintf(stderr, "ds4: fixed planner 105: %s\n", C.fmt.c_str());
+                 }
+@@ -35289,5 +35329,6 @@
+                 if (lc >= 0) {
+                     const LaneDev& LD = ln_dev[(size_t) l.dev];
+-                    pcie::stream_fetch(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,
++                    pcie::stream_fetch(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l),
++                                       copy177(l, LD, lc, &wp == &wplan && wp.async),
+                                        d.plan_ptr, LD.plan2, l.k_exp, LD.blocks, s);
+                     x3::MoeArgs m2 = ma;
+@@ -35338,5 +35379,6 @@
+                 if (lc >= 0) {
+                     const LaneDev& LD = ln_dev[(size_t) l.dev];
+-                    pcie::stream_fetch_win(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,
++                    pcie::stream_fetch_win(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l),
++                                           copy177(l, LD, lc, &wp == &wplan && wp.async),
+                                            d.plan_ptr, T, LD.blocks, s);
+                 }
+--- a/src/ds4/ds4_pcie.cuh
++++ b/src/ds4/ds4_pcie.cuh
+@@ -98,19 +98,26 @@
+         if (s_src[i] == 0ull) continue;
+         for (int r = 0; r < 3; ++r) {
+-            const int f = 1 + 3 * i + r;
+-            if (tid == 0) {
+-                if (blockIdx.x == 0) {
+-                    while (vp->ready[i][r] != seq) pull_nap();
+-                    __threadfence_system();
+-                    df[f] = vp->bad[i] != 0u ? ~seq : seq;   // (a failed read: ~seq - no other request's seq soon)
+-                    __threadfence();
+-                } else {
+-                    while (df[f] != seq && df[f] != ~seq) pull_nap();
+-                    __threadfence();
++#if DS4_TEST_ACK177 == 1 && defined(__HIP_PLATFORM_AMD__) && defined(__gfx906__)
++            // The producer installs the complete address triple before publishing seq.
++            // Every lane and block makes the same choice for this slot.
++            if (!(copy == 2 && s_mat[i][0] && s_mat[i][1] && s_mat[i][2]))
++#endif
++            {
++                const int f = 1 + 3 * i + r;
++                if (tid == 0) {
++                    if (blockIdx.x == 0) {
++                        while (vp->ready[i][r] != seq) pull_nap();
++                        __threadfence_system();
++                        df[f] = vp->bad[i] != 0u ? ~seq : seq;   // (a failed read: ~seq - no other request's seq soon)
++                        __threadfence();
++                    } else {
++                        while (df[f] != seq && df[f] != ~seq) pull_nap();
++                        __threadfence();
++                    }
++                    if (df[f] != seq) s_bad[i] = 1u;
+                 }
+-                if (df[f] != seq) s_bad[i] = 1u;
++                __syncthreads();
++                if (s_bad[i] || !copy) continue;
+             }
+-            __syncthreads();
+-            if (s_bad[i] || !copy) continue;
+             const uint4* src = (const uint4*) (s_mat[i][r] != 0ull ? s_mat[i][r] : s_src[i] + m.off[r]);
+             uint4* dst = (uint4*) (s_dst[i] + m.off[r]);
+@@ -120,4 +127,14 @@
+         }
+     }
++#if DS4_TEST_ACK177 == 1 && defined(__HIP_PLATFORM_AMD__) && defined(__gfx906__)
++    // Acknowledge every mapped slot before block zero can contribute to done.
++    // The host reader publishes matrix 2 last for that slot, including on failure.
++    if (copy == 2 && blockIdx.x == 0 && tid < k && s_src[tid] &&
++        s_mat[tid][0] && s_mat[tid][1] && s_mat[tid][2]) {
++        while (vp->ready[tid][2] != seq) pull_nap();
++        __threadfence_system();
++        if (vp->bad[tid] != 0u) s_bad[tid] = 1u;
++    }
++#endif
+     __syncthreads();
+     if (tid == 0) {
+@@ -149,14 +166,14 @@
+ inline void stream_fetch(Pull* p, unsigned seq, unsigned* dflag, uint8_t* vram, size_t stride, const Mats& m,
+-                         bool copy, unsigned long long* plan, unsigned long long* plan2, int k, int blocks,
++                         int copy, unsigned long long* plan, unsigned long long* plan2, int k, int blocks,
+                          cudaStream_t s) {
+     graphs::Dyn dyn;   // (MAYA_DS4_GRAPHS: p - the pull's ring slot - and its seq)
+-    raw_launch(stream_fetch_kernel, blocks, 256, 0, s, p, seq, dflag, vram, stride, m, copy ? 1 : 0, plan, plan2, k,
++    raw_launch(stream_fetch_kernel, blocks, 256, 0, s, p, seq, dflag, vram, stride, m, copy, plan, plan2, k,
+                (unsigned long long*) nullptr, 0);
+ }
+ // (a verify window of T tokens) the streamed experts pulled as above, then their entries' slots into its plan
+ inline void stream_fetch_win(Pull* p, unsigned seq, unsigned* dflag, uint8_t* vram, size_t stride, const Mats& m,
+-                             bool copy, unsigned long long* wplan, int T, int blocks, cudaStream_t s) {
++                             int copy, unsigned long long* wplan, int T, int blocks, cudaStream_t s) {
+     graphs::Dyn dyn;   // (MAYA_DS4_GRAPHS: p - the pull's ring slot - and its seq)
+-    raw_launch(stream_fetch_kernel, blocks, 256, 0, s, p, seq, dflag, vram, stride, m, copy ? 1 : 0,
++    raw_launch(stream_fetch_kernel, blocks, 256, 0, s, p, seq, dflag, vram, stride, m, copy,
+                (unsigned long long*) nullptr, (unsigned long long*) nullptr, kSlots, wplan, T * 8);
+ }

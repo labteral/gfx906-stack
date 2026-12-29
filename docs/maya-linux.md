@@ -41,6 +41,8 @@ The [ready queue](maya-queue169.md) uses `--queue169`. Its [Linux build](data/ma
 
 The [mapped reader bypass](maya-inline174.md) uses `--inline174`. Its [Linux build](data/maya-inline174-linux.csv) changes only the host side of the model object. The trial and runtime control use one executable.
 
+The independent [deferred acknowledgment test](maya-ack177.md) uses `--ack177`. Its [Linux build](data/maya-ack177-linux.csv) changes the host selector and one device kernel. All other device code images and four neighboring functions match the original.
+
 ## What the check covers
 
 - The control compiles 16 CLI units and 80 dependencies from pinned Maya and ggml sources. The wave variant recompiles only `ds4_iq.cu`. The observer independently recompiles both HIP sources and the C++ command that include the changed GGUF header.

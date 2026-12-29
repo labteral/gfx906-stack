@@ -72,6 +72,8 @@ TRIALS = {
                       extra=(('DS4_CPU_FLOW', '1'), ('DS4_TEST_QUEUE169_AUDIT', '0'))),
     'inline174': Trial('maya-inline174.patch', 'DS4_TEST_INLINE174',
                        extra=(('DS4_TEST_INLINE174_AUDIT', '0'),)),
+    'ack177': Trial('maya-ack177.patch', 'DS4_TEST_ACK177', 'HIP',
+                    extra=(('DS4_TEST_ACK177_AUDIT', '0'),)),
     'vote138': Trial('maya-vote138.patch', 'DS4_TEST_VOTE138', include=HEADER),
     'even161': Trial('maya-even161.patch', 'DS4_TEST_EVEN161', extra=(('DS4_TEST_EVEN161_AUDIT', '1'),)),
     'iq1': Trial('maya_iq1_single.patch', 'DS4_TEST_IQ1_SINGLE', 'CXX', False,

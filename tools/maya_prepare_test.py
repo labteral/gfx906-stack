@@ -95,6 +95,13 @@ class TrialTests(unittest.TestCase):
                         settings = spec['arms'][arm]['environment']
                         self.assertEqual(settings['DS4_TEST_WIDTH156'], value)
                         self.assertEqual(settings['MAYA_DS4_DRAFT_COST'], '0')
+                if label == 'ack177':
+                    self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': ['-DDS4_TEST_ACK177=1']})
+                    for arm, value in (('control', '0'), ('trial', '1')):
+                        settings = spec['arms'][arm]['environment']
+                        self.assertEqual(settings['DS4_TEST_ACK177'], value)
+                        self.assertEqual(settings['DS4_TEST_ACK177_AUDIT'], '0')
+                        self.assertEqual(settings['DS4_STREAM_TOKEN_AB'], '0')
                 if label == 'sample150':
                     self.assertEqual(spec['builds']['shared'],
                                      {lang: ['-DDS4_TEST_SAMPLE150=1'] for lang in ('CXX', 'HIP')})
