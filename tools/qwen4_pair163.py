@@ -35,6 +35,7 @@ SCHEDULE = REPORT.with_name("qwen4-pair163-schedule.csv")
 FIRST_PATCH = "b0d79b26154e7142b2ec0f9e65d03409cd1be97b24a9c4105762ca2d8776cf56"
 FIRST_T3 = "46efe2f00c17361ef8ec30e87ac64d2c85b5b0ad3a04b38fc988bddbe11033f7"
 EARLY_PATCH = "95aa4743d83a43a8d93b2cd4fd2343065509ef2c68576fa57a634f6c79542a02"
+STRIDE_PATCH = "c5cb6d65f2d3d0095347b48bf8041bfcd566caa8a0f47b4d6740ea18acbb74d8"
 FLAG = "STRATA_GFX906_Q6K_PAIR163"
 PAIR = "q6k_pair163_kernel"
 WIDE = "q6k_wide_kernel"
@@ -128,20 +129,27 @@ def kernels(before, after):
     # Pin the two guarded activation read sequences, then compare the rest
     # of the uncompressed loop byte for byte with 0012.
     common = replace(body, extra, "")
-    require(hashlib.sha256(trial.encode()).hexdigest() == "5c9be222eb93d7e804d409abee7918951070ad6e9524ea7cf3fb356015244905",
+    require(hashlib.sha256(trial.encode()).hexdigest() == "3dccdba11439c9bc3752a03b48df04e5b99f64b5ff7fe8585bd67f79f4d4ebad",
             "review paired kernel and fixed input specialization")
     require("if (verify_head && n_in == 2048 && n_out == 248320 && ncols >= 1 && ncols <= 6" in after[head.MM]
             and after[head.MM].count("q6k_pair163_kernel<") == 6, "paired shape gate")
     # Restore the two gated address expressions for byte comparison with 0012.
     common = replace(common, between(common, "    const int bpr =", "    const int iqs0 ="),
                      between(old, "    const int bpr =", "    const int iqs0 ="))
-    common = replace(common, between(common, "                // The selected 248320", "                const int4 ql ="),
-                     between(old, "                const Q6KBlock* b =", "                const int4 ql ="))
+    # Both specializations copy bytes into aligned locals, using the
+    # original 0012 addresses. Check both activation schedules explicitly.
+    require("reinterpret_cast<const int4*>" not in common, "typed vector load")
+    copies = re.findall(r"__builtin_memcpy\(&([a-z0-9]+), (.*?), sizeof \1\);", common)
+    require([name for name, _ in copies] == ["ql", "qh", "u1", "u0", "u0", "u1"], "copy order")
+    for name, address in copies:
+        require(f"const int4 {name} = *reinterpret_cast<const int4*>({address});" in old, "0012 address")
+    common = replace(common, between(common, "                // The selected 248320", "                sc0[r] ="),
+                     between(old, "                const Q6KBlock* b =", "                sc0[r] ="))
     early = between(common, "            float early[NCOLS][2];", "            int vi[RR][4][2]")
     require(hashlib.sha256(early.encode()).hexdigest() == "18903c63e82668d1487081091ae4c262581a73c88e68ea9f44c62028c5e79828", "early scale loads")
     common = replace(common, early, "")
     schedule = between(common, "                int4 u0, u1;", "                const int ua[4]")
-    require(hashlib.sha256(schedule.encode()).hexdigest() == "5a39cec59a2cbf1cf5b0bb93541c4332139a4e21aaf9356582396eafd18ac305", "Q8 loads")
+    require(hashlib.sha256(schedule.encode()).hexdigest() == "632b5a624ae9db759775662217ddfeb6455dc815011bbf2a91459ab8a68a606d", "Q8 loads")
     original = between(old, "                const int4 u0 =", "                const int ua[4]")
     require(replace(common, schedule, original) == old, "0012 arithmetic or addressing changed")
     require(trial.count("q6k_rows163<NCOLS, RR, false>(w, x, y, n_in, n_out);") == 1
@@ -162,9 +170,11 @@ def lanes(work, env, cc, control, trial, sanitize):
     runner = between(src, "template<int T, int RR, class F, class W>", "template<int T, int RR> static void compare")
     (work / "reference.inc").write_text(prefix + runner)
     for name, body in (("control", control), ("pair", trial)):
-        # Same CPU-only byte copies and unsigned wrapping as qwen4_q6.sources.
-        # Neither the Strata patch nor the device probes change these loads.
-        body = replace(body, "*reinterpret_cast<const int4*>(", "load4(", 4 if name == "control" else 6)
+        # Only the original 0012 reference needs an adapter on CPU.
+        if name == "control":
+            body = replace(body, "*reinterpret_cast<const int4*>(", "load4(", 4)
+        else:
+            require(body.count("__builtin_memcpy(") == 6 and "load4(" not in body, "CPU copy coverage")
         body = replace(body, "((vh[k] >> (4 * i)) << 4)", "(unsigned(vh[k] >> (4 * i)) << 4)")
         body = replace(body, "int(0x80808080)", "0x80808080u", 2)
         store = "y[std::size_t(j) * n_out + row0 + r]"
@@ -446,15 +456,19 @@ def builds(tmp, work, env, cc, inputs, before, after, previous):
             path = tmp / "previous.patch"
             path.write_bytes(prev.read_bytes())
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            require(digest in (FIRST_PATCH, EARLY_PATCH), "wrong previous patch")
+            require(digest in (FIRST_PATCH, EARLY_PATCH, STRIDE_PATCH), "wrong previous patch")
             with scoped.object(head, "PATCH", path):
                 head.patch(work)
-                old, _ = head.build(work, env, cc, root, "trial")
+                old, old_rows = head.build(work, env, cc, root, "trial")
                 head.patch(work, True)
             require(head.snapshot(work) == before, "initial build round trip")
             current, _ = trial
             require(old.keys() == current.keys(), "different symbol sets")
             changed = {name for name in old if old[name] != current[name]}
+            if digest == STRIDE_PATCH:
+                require(not changed and old_rows == trial[1], "byte copies changed device code or resources")
+                report("PASS  byte copies preserve 2158 device bodies and all 54 Q6_K records")
+                continue
             expected = {name for name in old if PAIR in name and
                         (digest == FIRST_PATCH or PAIR + "ILi3" not in name)}
             require(changed == expected and len(changed) == (6 if digest == FIRST_PATCH else 5),
@@ -470,7 +484,7 @@ def main():
     parser.add_argument("--sanitize", action="store_true", help="use ASan and UBSan for the CPU kernel test")
     parser.add_argument("--probe", action="store_true", help="also compile isolated gfx906 kernels")
     parser.add_argument("--inputs", type=Path, help="run full HIP checks using nine cached build inputs")
-    parser.add_argument("--previous", type=Path, nargs="+", help="also rebuild earlier 8d6b4aa or a9985e6 patches")
+    parser.add_argument("--previous", type=Path, nargs="+", help="also rebuild 8d6b4aa, a9985e6 or 7f6a553 patches")
     parser.add_argument("--csv", action="store_true", help="emit full HIP kernel records to standard output")
     opt = parser.parse_args()
     require(not opt.csv or opt.inputs, "--csv requires --inputs")

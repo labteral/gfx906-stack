@@ -42,25 +42,38 @@ The [two schedules](data/qwen4-pair163-schedule.csv) below both use paired reduc
 
 For four columns, 6 × 4 + 6 gives 30 waits on a complete group. All 16 instructions that require the vector memory counter to reach zero remain. At two columns, register use rises by one. Test both widths separately. The changes preserve the number of loaded values, dot products, reduction additions and swizzles within the paired kernels.
 
+## Experiment 173 · Read packed records as bytes
+
+The HIP `int4` type requires 16-byte alignment. Q6_K weights have a 210-byte stride and Q8_1 activations have a 36-byte stride with a four-byte header. Even when both arrays start on a 16-byte boundary, seven of every eight weight reads and three of every four activation reads here start between such boundaries. The [address table](data/qwen4-safe173.csv) counts the four fields separately for one through six columns. These are counts of source addresses, not measured transactions.
+
+The standalone patch now copies 16 bytes into each local vector using `__builtin_memcpy`. This removes an alignment assumption in the source for both the original wide kernels and the paired kernels. The control and trial still take the same addresses as 0012. A flag change selects the reduction. To restore the original source expressions, reverse the patch and rebuild.
+
+The [host check](../tools/qwen4_safe173.py) extracts the new expressions and the lane indices from the patched source. With the ROCm 7.2.4 vector type, it compares 135,168 copies against independent offsets and bytes over all legal base alignments. ASan and UBSan passed. Clang 23.1.8 also issued no sanitizer diagnostic for the original HIP expressions in the isolated probes. This test establishes an alignment hazard in the source, without evidence of a wrong result or a driver bug.
+
+The complete HIP build preserved every one of the 2,158 device text symbols and all 54 Q6_K records from [experiment 170](https://github.com/labteral/gfx906-stack/commit/7f6a5534d0bd541ac386fdb448c8838bcab4b0b6). The wait counts and chart above still apply. No speed gain is attributed to the byte copies.
+
 ## Reproduce the checks
 
 Use a local Git repository with [Strata v0.2.31](../engines/strata/UPSTREAM) and the [cached inputs](maya-q6.md) for LLVM and LLD 23.1.8. The [runner](../tools/qwen4_pair163.py) exports pinned sources and applies the public patches through 0067 in a temporary directory. It verifies the standalone change and its byte-exact reversal. The first command checks the published numbers against the [independent head build](data/qwen4-head.csv). The last command builds and compares both complete HIP translation units and verifier objects. Use `--csv` to print the full kernel records.
 
 ```sh
 python3 -B tools/qwen4_pair163.py
+python3 -B tools/qwen4_safe173.py --strata "$strata" --inputs "$inputs" --clang clang++ --csv \
+    | cmp - docs/data/qwen4-safe173.csv
 python3 -B tools/qwen4_pair163.py --strata "$strata" --clang clang++
 python3 -B tools/qwen4_pair163.py --strata "$strata" --clang clang++ \
     --inputs "$inputs" --sanitize --probe
 ```
 
-To check both earlier versions, supply their standalone patches. The runner verifies the patch digests and rebuilds each with the same flags. Among the 2,158 device symbols it expects five changed kernels relative to experiment 168 and six relative to the first paired build. It checks the loop branch, store count, wait placement and register usage in the disassembly and metadata.
+To check the three earlier versions, supply their standalone patches. The runner verifies the patch digests and rebuilds each with the same flags. Among the 2,158 device symbols it expects zero changed kernels relative to experiment 170, five relative to experiment 168 and six relative to the first paired build. It checks the loop branch, store count, wait placement and register usage in the disassembly and metadata.
 
 ```sh
 prior=$(mktemp -d)
 git show 8d6b4aaf28dd9b8c0d1e2c2316e533e6a03b4654:tools/qwen4_pair163.patch > "$prior/first.patch"
 git show a9985e6b4528aee7a694ea6e2f75c4c0040b6127:tools/qwen4_pair163.patch > "$prior/early.patch"
+git show 7f6a5534d0bd541ac386fdb448c8838bcab4b0b6:tools/qwen4_pair163.patch > "$prior/stride.patch"
 python3 -B tools/qwen4_pair163.py --strata "$strata" --clang clang++ \
-    --inputs "$inputs" --previous "$prior/early.patch" "$prior/first.patch"
+    --inputs "$inputs" --previous "$prior/stride.patch" "$prior/early.patch" "$prior/first.patch"
 ```
 
 * The dispatch recorder found 64 eligible selections in 14,168 comparisons. It covers conflicting settings, unrelated callers, other shapes, packed readers and invalid inputs.

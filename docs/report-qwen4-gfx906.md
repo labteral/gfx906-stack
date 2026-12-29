@@ -6,7 +6,7 @@ lang: en
 
 # Executive summary
 
-[29 Dec · Q6_K verifier head across six widths, with the wait counts for two paired schedules](qwen4-pair163.md)
+[29 Dec · Q6_K verifier head across six widths, two paired schedules and the alignment check on 135,168 reads](qwen4-pair163.md)
 
 [29 Dec · Bound the two staged expert launches by the available transfer slots](qwen4-staged154.md)
 

@@ -123,6 +123,7 @@ python3 tools/qwen4_offline.py || fail=1
 python3 tools/qwen4_hip_build.py || fail=1
 python3 tools/qwen4_head.py || fail=1
 python3 -B tools/qwen4_pair163.py || fail=1
+python3 -B tools/qwen4_safe173.py || fail=1
 python3 tools/qwen4_diag.py || fail=1
 if command -v clang++ >/dev/null; then
   python3 tools/qwen4_alignment.py || fail=1
