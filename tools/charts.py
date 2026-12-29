@@ -1257,6 +1257,34 @@ def qwen4_narrow_chart():
                 "Device-only compiler probe · gfx906 wave64 · Clang 23.1.8 · -O3 · Common output widths", out)
 
 
+def qwen4_suffix_chart():
+    with open(os.path.join(DATA, "qwen4-suffix181.csv"), encoding="utf-8") as f:
+        rows = {(r["kind"], int(r["version"]), int(r["shadow"])): r
+                for r in csv.DictReader(f) if r["width"] == "8"}
+    out = legend([("Fewer rounds", BLUE), ("Fewer positions checked", GREEN)], 20, 84)
+    out.append(text(840, 84, "Change vs. the HIP default index", 12, MUTED, "end"))
+    for i, (kind, label) in enumerate((("copy", "Copy"), ("edit", "Rename"), ("json", "JSON"),
+                                       ("diff", "Patch"), ("continuation", "Continue"))):
+        y = 116 + 64 * i
+        out.append(text(20, y+14, label, 14, weight="600"))
+        for j, (v, s, name) in enumerate(((2, 0, "V2"), (1, 1, "Shadow"))):
+            by = y + 24*j
+            out.append(text(132, by+3, name, 13))
+            for x, key, color in ((221, "rounds", BLUE), (546, "rows", GREEN)):
+                a, b = (int(r[key]) for r in (rows[kind, 1, 0], rows[kind, v, s]))
+                delta = 100 * (1 - b/a)
+                if not -1 < delta < 70:
+                    raise ValueError("update suffix chart scale")
+                length = abs(delta)*3.1
+                shade = color if delta >= 0 else RED
+                out += [f'<rect x="{x if delta >= 0 else x-length:.2f}" y="{by-9}" width="{length:.2f}" height="13" rx="2" fill="{shade}"/>',
+                        text(x+281, by+3, f"{delta:.2f}%", 13, shade, "end")]
+        out.append(f'<path d="M20 {y+44}H840" stroke="{GRID}"/>')
+    out.append(text(20, 450, "One file per replay · Up to 7 guesses plus one reference token · Negative values mean extra work", 13, MUTED))
+    return page(860, 469, "Qwen4 · Copying code from a prompt",
+                "CPU simulation on 95 files per task · Fixed output text · No model, timing or energy measurement", out)
+
+
 def anchor_chart():
     with open(os.path.join(DATA, "maya-anchor135.csv"), encoding="utf-8") as f:
         rows135 = {(r["group"], r["mode"]): r for r in csv.DictReader(f)
@@ -1305,6 +1333,7 @@ def charts():
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()
     yield "qwen4-pair163.svg", qwen4_pair_chart()
+    yield "qwen4-suffix181.svg", qwen4_suffix_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()

@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 469" width="860" height="469" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4 · Copying code from a prompt</title>
+<rect x="0.5" y="0.5" width="859" height="468" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4 · Copying code from a prompt</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">CPU simulation on 95 files per task · Fixed output text · No model, timing or energy measurement</text>
+<rect x="20" y="74" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="37.0" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Fewer rounds</text>
+<rect x="134.4" y="74" width="12" height="12" rx="2" fill="#1a7f37"/>
+<text x="151.4" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Fewer positions checked</text>
+<text x="840.0" y="84.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">Change vs. the HIP default index</text>
+<text x="20.0" y="130.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Copy</text>
+<text x="132.0" y="119.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">V2</text>
+<rect x="221.00" y="107" width="44.46" height="13" rx="2" fill="#0969da"/>
+<text x="502.0" y="119.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">14.34%</text>
+<rect x="546.00" y="107" width="44.27" height="13" rx="2" fill="#1a7f37"/>
+<text x="827.0" y="119.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">14.28%</text>
+<text x="132.0" y="143.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Shadow</text>
+<rect x="221.00" y="131" width="1.96" height="13" rx="2" fill="#0969da"/>
+<text x="502.0" y="143.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.63%</text>
+<rect x="546.00" y="131" width="1.74" height="13" rx="2" fill="#1a7f37"/>
+<text x="827.0" y="143.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">0.56%</text>
+<path d="M20 160H840" stroke="#d8dee4"/>
+<text x="20.0" y="194.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Rename</text>
+<text x="132.0" y="183.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">V2</text>
+<rect x="221.00" y="171" width="32.08" height="13" rx="2" fill="#0969da"/>
+<text x="502.0" y="183.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">10.35%</text>
+<rect x="546.00" y="171" width="33.48" height="13" rx="2" fill="#1a7f37"/>
+<text x="827.0" y="183.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">10.80%</text>
+<text x="132.0" y="207.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Shadow</text>
+<rect x="221.00" y="195" width="1.56" height="13" rx="2" fill="#0969da"/>
+<text x="502.0" y="207.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.50%</text>
+<rect x="546.00" y="195" width="1.43" height="13" rx="2" fill="#1a7f37"/>
+<text x="827.0" y="207.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">0.46%</text>
+<path d="M20 224H840" stroke="#d8dee4"/>
+<text x="20.0" y="258.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">JSON</text>
+<text x="132.0" y="247.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">V2</text>
+<rect x="221.00" y="235" width="2.72" height="13" rx="2" fill="#0969da"/>
+<text x="502.0" y="247.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.88%</text>
+<rect x="546.00" y="235" width="5.08" height="13" rx="2" fill="#1a7f37"/>
+<text x="827.0" y="247.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">1.64%</text>
+<text x="132.0" y="271.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Shadow</text>
+<rect x="221.00" y="259" width="204.53" height="13" rx="2" fill="#0969da"/>
+<text x="502.0" y="271.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">65.98%</text>
+<rect x="546.00" y="259" width="116.87" height="13" rx="2" fill="#1a7f37"/>
+<text x="827.0" y="271.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">37.70%</text>
+<path d="M20 288H840" stroke="#d8dee4"/>
+<text x="20.0" y="322.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Patch</text>
+<text x="132.0" y="311.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">V2</text>
+<rect x="221.00" y="299" width="7.82" height="13" rx="2" fill="#0969da"/>
+<text x="502.0" y="311.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">2.52%</text>
+<rect x="546.00" y="299" width="11.82" height="13" rx="2" fill="#1a7f37"/>
+<text x="827.0" y="311.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">3.81%</text>
+<text x="132.0" y="335.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Shadow</text>
+<rect x="221.00" y="323" width="87.25" height="13" rx="2" fill="#0969da"/>
+<text x="502.0" y="335.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">28.14%</text>
+<rect x="546.00" y="323" width="38.02" height="13" rx="2" fill="#1a7f37"/>
+<text x="827.0" y="335.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">12.26%</text>
+<path d="M20 352H840" stroke="#d8dee4"/>
+<text x="20.0" y="386.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Continue</text>
+<text x="132.0" y="375.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">V2</text>
+<rect x="221.00" y="363" width="0.31" height="13" rx="2" fill="#0969da"/>
+<text x="502.0" y="375.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.10%</text>
+<rect x="546.00" y="363" width="0.95" height="13" rx="2" fill="#1a7f37"/>
+<text x="827.0" y="375.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">0.31%</text>
+<text x="132.0" y="399.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Shadow</text>
+<rect x="221.00" y="387" width="0.01" height="13" rx="2" fill="#0969da"/>
+<text x="502.0" y="399.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.00%</text>
+<rect x="545.94" y="387" width="0.06" height="13" rx="2" fill="#cf222e"/>
+<text x="827.0" y="399.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="normal">-0.02%</text>
+<path d="M20 416H840" stroke="#d8dee4"/>
+<text x="20.0" y="450.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">One file per replay · Up to 7 guesses plus one reference token · Negative values mean extra work</text>
+</svg>

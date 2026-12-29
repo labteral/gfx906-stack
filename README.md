@@ -175,6 +175,8 @@ UD-IQ4_XS after a 4K prompt is bimodal with the series (63.5 or 84 tok/s; the ta
 
 When an answer copies text from the prompt, the engine now checks up to 64 tokens in one pass with kernels written for gfx906. On Qwen4 IQ2_S, 20 whole-file edits run at **440 tok/s instead of 222** and 19 of the 20 files are identical (the other differs in one place and neither engine made that edit exactly). Python, C++ and JSON edits and quotations gain 2.2-2.3x with identical text; new text keeps its output and speed. On UD-IQ4_XS, with part of the experts on the CPU, the same 20 files go from 200 to **367 tok/s** (16 to 18 of 20 identical to three runs of the previous engine, which matches itself in 15 to 17). Patch 0051 then makes short edits on UD-IQ4_XS 8-30 % faster (JSON 245 -> 319, C++ 288 -> 348 tok/s) with identical text. Details: `docs/report-phase10-gfx906.md`.
 
+The [Qwen4 lookup comparison](docs/qwen4-suffix181.md) replays 95 public files on CPU. With up to seven guesses per round, a longer index cut verification rounds by 10.35% on plain renames. Searching escaped text cut rounds by 65.98% on renames returned as JSON. These are counts with fixed answers. Live speed and answer quality remain unmeasured.
+
 ### New text in one conversation (patches 0065-0066)
 
 | New text | Before | Now | |
