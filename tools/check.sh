@@ -199,6 +199,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_inline174.py --maya "$w" &&
       python3 -B tools/maya_ack177.py --maya "$w" &&
       python3 -B tools/maya_flags178.py --maya "$w" &&
+      python3 -B tools/maya_route190.py --maya "$w" &&
       python3 tools/maya_vote138.py --maya "$w" &&
       python3 -B tools/maya_admit172.py --maya "$w" &&
       python3 -B tools/maya_even161.py --maya "$w" &&

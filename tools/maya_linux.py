@@ -27,7 +27,7 @@ TARGET = 'gfx906:sramecc+:xnack-'
 OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
 PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
 FETCH = ('ack177', 'flags178')
-ISOLATED = ('bonus166', 'point167', 'queue169', 'inline174', 'pair179', 'next184', 'rewrite186', *FETCH)
+ISOLATED = ('bonus166', 'point167', 'queue169', 'inline174', 'pair179', 'next184', 'rewrite186', 'route190', *FETCH)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -292,6 +292,9 @@ def inspect(root, env, cc, path, scoped=None, point=False):
                     'inconsistent device header')
             syms = re.findall(r'^[a-f0-9]+ R (\S+)\.kd$', tool('llvm-nm', co), re.M)
             kernels += len(syms)
+            if any('route_publish_kernel' in s for s in syms) and path.name in {
+                    'maya-ds4-block', 'maya-ds4-route190'}:
+                (root / (path.name + '.route.co')).write_bytes(part)
             if any('stream_fetch_kernel' in s for s in syms) and path.name in {
                     'maya-ds4-' + label for label in ('block', *FETCH)}:
                 (root / (path.name + '.fetch.co')).write_bytes(part)
@@ -359,6 +362,8 @@ def build(root, opt):
         selected = {'ds4_model.cu', 'sampler.cu'} if point else {'ds4_model.cu'}
         if mode == 'rewrite186':
             selected = {'ds4_main.cpp', 'suffix_drafter.cpp'}
+        elif mode == 'route190':
+            selected = {'ds4_kernels.cu'}
         targets = {Path(r['source']).name: i for i, r in enumerate(rows) if Path(r['source']).name in selected}
         require(targets.keys() == selected, 'isolated unit coverage')
         for i in targets.values():
@@ -369,6 +374,10 @@ def build(root, opt):
         if point:
             from maya_point167 import verify_images
             verify_images(root, cc, env, original, candidate, left, right, objects[targets['sampler.cu']])
+        elif mode == 'route190':
+            from maya_route190 import verify_images
+            verify_images(root, cc, env, original, candidate, left, right)
+            return [base, trial]
         elif mode in FETCH:
             from maya_ack177 import verify_images
             verify_images(root, cc, env, original, candidate, left, right)

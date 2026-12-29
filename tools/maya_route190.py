@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Exercise and inspect the optional gfx906 wave64 route publisher without hardware."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess as sp
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+from maya_anchor135 import blob
+from maya_cache_replay import require
+from maya_cpu_offline import TOOLS
+
+PATCH = TOOLS / 'maya-route190.patch'
+SOURCE = 'src/ds4/ds4_kernels.cu'
+SWITCH = 'DS4_TEST_ROUTE190'
+PREFIX = '__global__ void __launch_bounds__(512) route_publish_kernel('
+
+
+def function(text, prefix):
+    start = text.index(prefix)
+    return text[start:text.index('\n}', start) + 2]
+
+
+def simulate(tmp, maya, sanitize):
+    src = tmp / SOURCE
+    src.parent.mkdir(parents=True)
+    before = blob(maya, SOURCE)
+    src.write_bytes(before)
+    apply = ['git', 'apply', '--no-index', '--whitespace=error-all']
+    sp.run([*apply, PATCH], cwd=tmp, check=True)
+    after = src.read_bytes()
+    sp.run([*apply, '-R', PATCH], cwd=tmp, check=True)
+    require(before != after and src.read_bytes() == before, 'failed to reverse the overlay')
+    header = blob(maya, SOURCE + 'h').decode()
+    request = [re.search(r'^constexpr int ' + name + r' = [^;]+;', header, re.M)[0]
+               for name in ('kWin', 'kPicks', 'kMaxDim', 'kAhead1')]
+    request.append(function(header, 'struct Req {')+';')
+    (tmp/'request.inc').write_text('\n'.join(request)+'\n')
+    cxx = shlex.split(os.environ.get('CXX', 'clang++'))
+    start = '__device__ __forceinline__ unsigned route_keep('
+
+    def fragment(code, flags):
+        code = code.decode()
+        require('pdl_launch(route_publish_kernel, T, 512, 0, s,' in code, 'unexpected launch')
+        source = function(code, start) + '\n' + function(code, PREFIX)
+        return sp.check_output([*cxx, '-std=c++20', '-E', '-P', '-x', 'c++', *flags, '-'],
+                               input=source, cwd=tmp, text=True).strip()
+
+    hip, gpu, switch = '-DMAYA_USE_HIP=1', '-D__gfx906__=1', '-D'+SWITCH+'=1'
+    baseline = fragment(before, [hip, gpu])
+    for flags in ([hip, gpu], [hip, gpu, '-D'+SWITCH+'=0'], [hip, switch], [gpu, switch]):
+        require(fragment(after, flags) == baseline, 'disabled kernel source changed')
+    trial = fragment(after, [hip, gpu, switch])
+    marker = 'if (threadIdx.x < 64) {'
+    require(marker not in baseline and trial.count(marker) == 1, 'wrong active path')
+    for filename, code in [('control', baseline), ('trial', trial)]:
+        code = code.replace(marker, marker+' ++active;')
+        code = code.replace(PREFIX, 'Lane route_publish_kernel(')
+        require(code.count('Lane route_publish_kernel(') == 1, 'kernel extraction')
+        (tmp/(filename + '.inc')).write_text(code+'\n')
+    options = ['-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-g'] if sanitize else []
+    sp.run([*cxx, '-std=c++20', '-O2', '-ffp-contract=off', '-fno-strict-aliasing', '-I.', *options,
+            TOOLS/'maya_route190.cpp', '-o', 'check'], cwd=tmp, check=True)
+    print('PASS  pinned source, reversal and four compile guard controls', flush=True)
+    sp.run([tmp/'check'], cwd=tmp, check=True)
+
+
+def relocated(tool, co, name, size):
+    """Match the four PC-relative users by instruction bytes and by exact target."""
+    raw = co.read_bytes()
+    secs = tool('llvm-readelf', '-WS', co)
+    syms = tool('llvm-nm', '-S', co)
+
+    def section(label):
+        addr, start, n = (int(x, 16) for x in re.search(
+            r'\] \.' + label + r'\s+PROGBITS\s+(\w+) (\w+) (\w+)', secs).groups())
+        return addr, raw[start:start+n]
+
+    addr, code = section('text')
+    ro, data = section('rodata')
+    loc = int(re.search(r'^(\w+) \w+ T ' + re.escape(name) + '$', syms, re.M)[1], 16)
+    body = bytearray(code[loc-addr:loc-addr+size])
+    flag = int(re.search(r'^(\w+) 0*8 B _ZN4maya3ds411g_widen_badE$', syms, re.M)[1], 16)
+    asm = tool('llvm-objdump', '-d', '--disassemble-symbols='+name, co)
+    entries = re.findall(r'^\s*s_getpc_b64\s+s\[(\d+):\d+\]\s+// [\dA-Fa-f]+: [\dA-Fa-f]+\n'
+                         r'\s*s_add_u32 s\1, s\1, 0x([a-f0-9]+)\s+// ([\dA-Fa-f]+):', asm, re.M)
+    require(len(entries) == asm.count('s_getpc_b64') > 0, 'unrecognized address computation')
+    refs = []
+    for _, literal, pc in entries:
+        pc, delta = int(pc, 16), int(literal, 16)
+        dest, pos = (pc + delta) % 2**32, pc+4-loc
+        require(0 < pos < len(body)-4 and body[pos:pos+4] == delta.to_bytes(4, 'little'),
+                'unexpected relocation')
+        if 'widen_rows_f16_kernel' in name:
+            require(dest == flag, 'widen flag target')
+            refs.append((pos, 'g_widen_bad'))
+        else:
+            # The last 64 bytes follow the 202 kernel descriptors.
+            require(len(data) == 203*64 and 202*64 <= dest-ro < len(data), 'table target')
+            refs.append((pos, dest-ro, data[-64:]))
+        body[pos:pos+4] = bytes(4)
+    return bytes(body), refs
+
+
+def verify_images(root, cc, env, original, candidate, left, right):
+    from maya_ack177 import fetch_records
+
+    def tool(name, *args):
+        return sp.check_output([cc.with_name(name), *args], env=env, text=True, cwd=root)
+
+    pairs = [(a, b) for a, b in zip(left, right, strict=True) if a != b]
+    paths = [root / (p.name + '.route.co') for p in (original, candidate)]
+    require(len(left) == 33 and pairs == [tuple(hashlib.sha256(p.read_bytes()).hexdigest() for p in paths)],
+            'changed a device image outside the router unit')
+    a, b = [fetch_records(tool, path) for path in paths]
+    require(len(a) == 202 and a.keys() == b.keys(), 'unexpected symbol inventory')
+    key, = [name for name in a if 'route_publish_kernel' in name]
+    require(a[key]['sha256'] != b[key]['sha256'], 'missing activation')
+    for records, path in zip((a, b), paths):
+        r = records[key]
+        require(r['group_segment_fixed_size'] == 8644 and
+                r['kernarg_segment_size'] == 392 and
+                r['private_segment_fixed_size'] == r['vgpr_spill_count'] == r['sgpr_spill_count'] == 0,
+                'unexpected publisher workspace or ABI')
+        asm = tool('llvm-objdump', '-d', '--disassemble-symbols='+key, path)
+        require(asm.count('ds_read2st64_b32') == (0 if records is a else 3), 'check paired wave reads')
+        print(path.name, r, file=sys.stderr)
+    moved = 0
+    for name in a:
+        if name == key or a[name] == b[name]:
+            continue
+        require(any(tag in name for tag in ('widen_rows_f16_kernel', 'engram_dequant_tok', 'index_score_sdot4'))
+                and dict(a[name], sha256='') == dict(b[name], sha256=''), 'check other kernel ' + name)
+        x, y = [relocated(tool, path, name, a[name]['text_bytes']) for path in paths]
+        require(x == y, 'other instructions or targets changed')
+        moved += len(x[1])
+    print(f'PASS  32 exact images, 201 other kernels match after {moved} verified PC displacements',
+          file=sys.stderr)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument('--maya', required=True, type=Path)
+    parser.add_argument('--sanitize', action='store_true')
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as td:
+        simulate(Path(td).resolve(), args.maya.resolve(), args.sanitize)
+
+
+if __name__ == '__main__':
+    main()

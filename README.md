@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**29 Dec · Expert selection.** The [64-lane DeepSeek selector](docs/maya-route190.md) reads 384 shared scores once per position instead of six times. Both versions matched in 1,152 CPU simulations, including an edge case where one valid expert repeats. The trial also uses four more vector registers per thread. Radeon timing is pending.
+
 **29 Dec · Coding replay.** Across three passing B1 sessions the [reconstructed lookup](docs/maya-session188.md) matched the original accepted lengths at all 880 measured lookup positions. [Simulating all five turns](docs/img/maya-schedule188.svg) with a three-token alternative lowered estimated work by 0.85–1.44%. The [edit pilot](docs/maya-rewrite186.md) learns [repeated changes](docs/maya-rewrite185.md) but can overpredict partial edits. GPU timing is pending.
 
 **29 Dec · Predicting the next layer.** The [RAM lookahead diagnostic](docs/maya-next184.md) checks whether an expert predicted by the next router would already be among the planned PCIe transfers. The Linux executable links with all 33 original GPU images. The hit rate and cost on Radeon VII are pending.

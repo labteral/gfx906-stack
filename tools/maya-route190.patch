@@ -1,0 +1,43 @@
+--- a/src/ds4/ds4_kernels.cu
++++ b/src/ds4/ds4_kernels.cu
+@@ -4908,4 +4908,40 @@
+     const int lane = threadIdx.x & 31, wp = threadIdx.x >> 5;
+     unsigned nf = 0u;   // (thread 0's: the picks that found no finite score)
++#if DS4_TEST_ROUTE190 == 1 && defined(MAYA_USE_HIP) && defined(__gfx906__)
++    // One wave, six resident scores per lane. Preserve the existing sentinel and tie rule.
++    if (n == 384 && k == 6) {
++        if (threadIdx.x < 64) {
++            const int lid = int(threadIdx.x);
++            float scores[6];
++#pragma unroll
++            for (int j = 0; j < 6; ++j) scores[j] = bs[lid + 64*j];
++#pragma clang loop unroll(disable)
++            for (int r = 0; r < 6; ++r) {
++                float best = -FLT_MAX;
++                int bix = 0x7fffffff;
++#pragma unroll
++                for (int j = 0; j < 6; ++j) {
++                    const int ix = lid + 64*j;
++                    const float v = scores[j];
++                    if (v > best || (v == best && ix < bix)) best = v, bix = ix;
++                }
++#pragma unroll
++                for (int o = 32; o > 0; o >>= 1) {
++                    const float ov = __shfl_xor(best, o, 64);
++                    const int oi = __shfl_xor(bix, o, 64);
++                    if (ov > best || (ov == best && oi < bix)) best = ov, bix = oi;
++                }
++                if (lid == 0) {
++                    int ix = bix;
++                    if (ix >= n) ix = 0, nf |= 1u << r;
++                    pick[r] = ix;
++                }
++#pragma unroll
++                for (int j = 0; j < 6; ++j)
++                    if (bix == lid + 64*j) scores[j] = -FLT_MAX;
++            }
++        }
++    } else
++#endif
+     if (n <= 1024) {
+         // Warp-0 shared-memory top-k (STACK:0, no local-memory spills): avoids 2*k block barriers and serial

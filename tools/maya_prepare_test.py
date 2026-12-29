@@ -120,11 +120,12 @@ class TrialTests(unittest.TestCase):
                         self.assertEqual(settings['DS4_TEST_NEXT184_AUDIT'], '1')
                         self.assertEqual(settings['DS4_AHEAD'], '1')
                         self.assertEqual(settings['DS4_AHEAD_EXTRA'], '0')
-                if label == 'flags178':
-                    self.assertEqual(spec['builds']['trial'], {'CXX': [], 'HIP': ['-DDS4_TEST_FLAGS178=1']})
+                if label in ('flags178', 'route190'):
+                    symbol = 'DS4_TEST_' + label.upper()
+                    self.assertEqual(spec['builds']['trial'], {'CXX': [], 'HIP': ['-D' + symbol + '=1']})
                     self.assertEqual(spec['builds']['control'], {'CXX': [], 'HIP': []})
                     self.assertEqual(spec['arms']['trial']['environment'], spec['arms']['control']['environment'])
-                    self.assertNotIn('DS4_TEST_FLAGS178', spec['arms']['trial']['environment'])
+                    self.assertNotIn(symbol, spec['arms']['trial']['environment'])
                 if label == 'ack177':
                     self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': ['-DDS4_TEST_ACK177=1']})
                     for arm, value in (('control', '0'), ('trial', '1')):
@@ -147,7 +148,7 @@ class TrialTests(unittest.TestCase):
                     self.assertIn('-DCMAKE_HIP_ARCHITECTURES=gfx906', cmd)
                     self.assertIn('-DMAYA_PORTABLE=ON', cmd)
                     self.assertIn('-DMAYA_ENABLE_CUDA=OFF', cmd)
-                if label in ('lane145', 'triple141', 'iq1', 'six149', 'live152', 'flags178'):
+                if label in ('lane145', 'triple141', 'iq1', 'six149', 'live152', 'flags178', 'route190'):
                     self.assertEqual(set(spec['builds']), {'control', 'trial'})
                 else:
                     self.assertEqual(set(spec['builds']), {'shared'})
