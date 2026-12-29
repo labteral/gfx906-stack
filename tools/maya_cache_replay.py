@@ -77,7 +77,7 @@ def pulls(blob, misses):
     return min(range(min(misses, 16) + 1), key=cost)
 
 
-def read_trace(data, *, ordered=False):
+def read_trace(data, *, ordered=False, development=False):
     """Read the P and R records. Optionally keep row order instead of counts."""
     pos = 0
 
@@ -129,7 +129,11 @@ def read_trace(data, *, ordered=False):
         records += 1
         unique += len(counts)
         cold += misses
+        if development and records == 1815 * LAYERS:
+            require((rows, unique) == (8642, 1320992), 'unexpected development census')
+            return headers, windows, rows
 
+    require(not development, 'short development archive')
     require((records, draft, rows, unique, cold) == (145200, 9783, ROWS, 2398631, MISSES),
             'unexpected archive census')
     return headers, windows, rows

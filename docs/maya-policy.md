@@ -58,6 +58,24 @@ The three reserved blocks share one continuous cache and history. The benefit wa
 
 The [even161 pilot](maya-even161.md) isolates the effect of capacity alone. It leaves rank131 in charge of all retention decisions and checks the original and modified allocations on every launch.
 
+## Experiment 175 · Should earlier rows win transfer ties?
+
+**Keep the original voting rule.** Two variations changed which tied experts were transferred while preserving the number of transfers for the observed miss set. Both lost to voting on the two development intervals. The [screen](../tools/maya_ties175.py) stopped after window 1,814. Neither proposal was evaluated on the reserved interval.
+
+| Policy on the 5,298 development rows | Missed groups | Pulls | CPU assignments | Planned MB/row |
+|---|---:|---:|---:|---:|
+| Rank 131 | 481,034 | 144,188 | 345,961 | 194.774 |
+| Voting | 475,239 | 142,437 | 341,686 | 192.420 |
+| Earlier rows first on ties | 475,328 | 142,469 | 341,756 | 192.462 |
+| Only the first reuse per match | 475,407 | 142,537 | 341,845 | 192.557 |
+
+Both variations kept all 1,271,520 assignments, multiplicity ordering, cache sizes and the original eviction scores. They changed only the transfer tie break. CPU counts include repeated assignments. The [interval totals](data/maya-ties175.csv) retain the separate decisions.
+
+* **Row position.** Give position `r` a prior `round(32 × 0.8ʳ)` starting at zero. Multiply the original score by 32 and add `U × round(7 × mean prior)` over the expert's positions. Both rounds use half up. This is a fixed hypothesis. The archive has no draft survival or phase labels.
+* **First reuse.** For each historical match and expert, credit only its earliest appearance among the three completed successors. Keep that successor's original weight and the original normalizer. Different matches can still vote for the same expert.
+
+A candidate had to beat both controls in pulls, bytes and CPU assignments with no more misses in **each** interval. In the first interval the position rule saved three pulls but added 40 CPU assignments and 31 misses relative to voting. The second interval added 35 pulls. First reuse increased pulls in both intervals. No changes were made to hardware settings or agent behavior.
+
 ## Native integration and decision checks
 
 [Opt-in Maya patch](../tools/maya-vote138.patch) · [Scoring header](../tools/maya_policy_cpu.hpp) · [Decision harness](../tools/maya_vote138.cpp) · [Reproduction](../tools/maya_vote138.py)
@@ -94,6 +112,7 @@ From the repository root, Python 3.10+ suffices for public arithmetic and synthe
 
 ```sh
 python3 -B tools/maya_policy_test.py -v
+python3 -B tools/maya_ties175.py
 python3 -B tools/maya_policy_replay.py | cmp - docs/data/maya-policy.csv
 python3 -B tools/maya_policy_replay.py --blocks | cmp - docs/data/maya-policy-blocks.csv
 python3 -B tools/maya_policy_cpu_test.py
@@ -109,6 +128,7 @@ python3 -B tools/maya_policy_cpu_test.py "$ROUTE71"
 python3 -B tools/maya_vote138.py --maya "$maya" --trace "$ROUTE71"
 CXX="$clang" python3 -B tools/maya_vote138.py --maya "$maya" --trace "$ROUTE71" --sanitize
 python3 -B tools/maya_vote138.py --maya "$maya" --trace "$ROUTE71" --timing > comparison.csv
+python3 -B tools/maya_ties175.py --trace "$ROUTE71"
 ```
 
 The replay compares both tables and checks the published [rank131](data/maya-retention.csv) and [half-weight](data/maya-admission.csv) counts in every layer. Public tables alone cannot reproduce private routing decisions.
