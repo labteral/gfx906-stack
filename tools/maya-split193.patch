@@ -1,0 +1,281 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -738,4 +738,7 @@
+     // (st -> st2), q's norm done (st -> st2, before the indexer's i_wq_b) and the chain's end (st2 -> st)
+     cudaEvent_t ol_go = nullptr, ol_q = nullptr, ol_done = nullptr;
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    cudaEvent_t gate193 = nullptr, down193 = nullptr;
++#endif
+     unsigned* hc_cnt = nullptr;   // (DS4_HC_MIX_SPLIT) hc_mix_split's counters: kWin for st, then kWin for st2
+     // (DS4_ATTN_PF) wait_seq_pf's stop word and sink (2 words), its launches' count (each launch's token) and its read
+@@ -3546,4 +3549,10 @@
+         quit.store(true);
+         if (service.joinable()) service.join();
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++        if ((armed193 || audit193) && ln_pool && ln_job.n > 0) lane_wait();
++        if (audit193 && launched193)
++            std::fprintf(stderr, "ds4: split193 end on=%d visits=%llu eligible=%llu split=%llu copied=%llu matrices=%llu\n",
++                         (int) armed193, launched193, eligible193, split193, copied193, matrices193);
++#endif
+         rh_lead_end();
+         {
+@@ -3610,4 +3619,8 @@
+             for (void* p : d.allocs) cudaFree(p);
+             if (d.st) cudaStreamDestroy(d.st);
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++            if (d.gate193) cudaEventDestroy(d.gate193);
++            if (d.down193) cudaEventDestroy(d.down193);
++#endif
+             if (d.ev) cudaEventDestroy(d.ev);
+         }
+@@ -5587,4 +5600,8 @@
+             CK(cudaEventCreateWithFlags(&d.ol_q, cudaEventDisableTiming));
+             CK(cudaEventCreateWithFlags(&d.ol_done, cudaEventDisableTiming));
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++            CK(cudaEventCreateWithFlags(&d.gate193, cudaEventDisableTiming));
++            CK(cudaEventCreateWithFlags(&d.down193, cudaEventDisableTiming));
++#endif
+             {   // what other programs hold on it (this process: its context only, so far) - the plan below works around
+                 // it, so the experts it would have held go to the CPU lane: said loudly, not only in the placement lines
+@@ -22363,4 +22380,7 @@
+         int dev = 0, il = -1;      // its device; the layer of it with the most CPU-lane experts (the calibration's)
+         bool stream = false;       // its split streams for some request
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++        bool fixed193 = false;
++#endif
+         bool win = false;          // the unforced split's original verify-window eligibility
+         bool cold = false;         // a pick of it can be cold: some expert of its layers in neither VRAM nor the RAM tier
+@@ -22430,4 +22450,42 @@
+         return v != nullptr && std::atoi(v) == 0;
+     }
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    bool armed193 = false, audit193 = false;
++    unsigned long long launched193 = 0, eligible193 = 0, split193 = 0;
++    unsigned long long copied193 = 0, matrices193 = 0;
++    struct Drain193 {
++        cudaStream_t main = nullptr, side = nullptr;
++        ~Drain193() {
++            if (!side) return;
++            // An error left the two queues unjoined. Never recycle live buffers.
++            std::fprintf(stderr, "ds4: split193 incomplete launch, draining streams\n");
++            const auto one = cudaStreamSynchronize(side);
++            const auto two = cudaStreamSynchronize(main);
++            if ((one != cudaSuccess || two != cudaSuccess) && cudaDeviceSynchronize() != cudaSuccess) {
++                std::fprintf(stderr, "ds4: split193 stream drain failed, stopping pilot\n");
++                std::abort();
++            }
++        }
++    };
++    static bool switch193(const char* key, char value) {
++        const auto* v = std::getenv(key);
++        return v && v[0] == value && !v[1];
++    }
++    bool use193(const Layer& l, const LaneDev& D, int lc, int width, unsigned seq,
++                cudaStream_t main, bool ordinary) {
++        const bool ok = width >= 4 && width <= 6 && seq && seq < 0x7fffffffu &&
++                        ordinary && D.slots > 0 && ln_win_max > 0 && !graphs_on && !D.integrated && !D.direct && !store && ln_zc &&
++                        !ln_zc_all_live && !ln_zc_nowait && !ln_no_done.load() &&
++                        lc >= 0 && (size_t) lc < ln_cls.size() && ln_cls[(size_t) lc].fixed193 &&
++                        D.vram && D.cs && D.cs != main && main && D.dflag && D.blocks > 0 &&
++                        !l.mtp && l.nm == 1 && l.k_exp == 6 && l.n_exp == 384 && !l.helper_tab;
++        if (audit193) {
++            ++launched193;
++            eligible193 += ok;
++            split193 += ok && armed193;
++        }
++        return ok && armed193;
++    }
++#endif
+     int lane_class(int li) const { return li >= 0 && li < (int) ln_layer.size() ? ln_layer[(size_t) li] : -1; }
+     int lane_win_class(int li) const {
+@@ -22580,4 +22638,14 @@
+         J.t_done = now_ms();
+         const volatile pcie::Pull* vp = J.pull;
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++        if (audit193 && armed193 && J.seq) {
++            std::atomic_thread_fence(std::memory_order_acquire);
++            if (vp->pad[1] == J.seq) {
++                const unsigned n193 = vp->pad[0];
++                copied193 += n193 > 0;
++                matrices193 += n193;
++            }
++        }
++#endif
+         const unsigned long long tb = vp->t_beg, te = vp->t_end;
+         J.t_dev = te > tb ? (double) (te - tb) / 1e6 : 0.0;
+@@ -22660,4 +22728,7 @@
+             P->bad[i] = 0u;
+         }
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++        if (audit193) P->pad[0] = P->pad[1] = 0u;
++#endif
+         for (int e = 0; e < pcie::kPullEnt; ++e) P->ent[e] = went != nullptr ? went[e] : (signed char) -1;
+         std::atomic_thread_fence(std::memory_order_release);
+@@ -23494,4 +23565,10 @@
+                     C.rc.changes = C.rs.changes = 4;
+                     C.ab[0].verdict = 1;
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++                    C.fixed193 = cache123 && !rank131.empty() && ln_readers == 1 && o.seqs == 1 &&
++                                 g.nl == 40 && g.n_mtp == 3 && switch193("DS4_STREAM_TOKEN_AB", '0');
++                    armed193 = switch193("DS4_TEST_SPLIT193", '1');
++                    audit193 = switch193("DS4_TEST_SPLIT193_AUDIT", '1');
++#endif
+                     std::fprintf(stderr, "ds4: fixed planner 105: %s\n", C.fmt.c_str());
+                 }
+@@ -35335,7 +35412,32 @@
+                 // the PCIe lane (a layer that streams, ln_win): the window's experts the host streams pulled into this
+                 // GPU's slots, their entries into the plan - the grouping below takes them as VRAM ones
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++                cudaEvent_t ready193 = nullptr;
++                Drain193 drain193;
++#endif
+                 const int lc = ln_win && T <= kWin && lead && nm == 1 && lay.fmt == gg::kFmtMXFP4 ? lane_win_class(l.il) : -1;
+                 if (lc >= 0) {
+                     const LaneDev& LD = ln_dev[(size_t) l.dev];
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++                    // The lane's separate nonblocking stream is idle after calibration.
++                    if (use193(l, LD, lc, T, sq, s, &wp == &wplan && wp.async &&
++                               !rh_mir() && !hd_tok && !late &&
++                               d.gate193 && d.down193 && D == 5120 && FF == 2304)) {
++                        const auto mats193 = lane_mats(l);
++                        CK(cudaGetLastError());
++                        drain193.main = s;
++                        drain193.side = LD.cs;
++                        pcie::stream_phase193(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, mats193,
++                                              d.plan_ptr, T, LD.blocks, s, false, audit193);
++                        CK(cudaGetLastError());
++                        CK(cudaEventRecord(d.gate193, s));
++                        CK(cudaStreamWaitEvent(LD.cs, d.gate193, 0));
++                        pcie::stream_phase193(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, mats193,
++                                              d.plan_ptr, T, LD.blocks, LD.cs, true, audit193);
++                        CK(cudaGetLastError());
++                        CK(cudaEventRecord(d.down193, LD.cs));
++                        ready193 = d.down193;
++                    } else
++#endif
+                     pcie::stream_fetch_win(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,
+                                            d.plan_ptr, T, LD.blocks, s);
+@@ -35455,4 +35557,10 @@
+                 } else {
+                     bool ok_win = false;
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++                    if (ready193) {
++                        ok_win = gg::win_experts193(wa, s, false, ready193);
++                        if (ok_win) drain193.side = nullptr;
++                    } else
++#endif
+                     if (lay.fmt == gg::kFmtMXFP4) ok_win = gg::win_experts(wa, s);
+                     else {
+--- a/src/ds4/ds4_gguf.cuh
++++ b/src/ds4/ds4_gguf.cuh
+@@ -98,4 +98,7 @@
+ void moe_down(const x3::MoeArgs& a, const float* h, const float* sh_out, float* out, cudaStream_t s);
+ bool win_experts(const x3::WinArgs& a, cudaStream_t s, bool skip_combine = false);
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++bool win_experts193(const x3::WinArgs& a, cudaStream_t s, bool skip_combine, cudaEvent_t down193);
++#endif
+ bool win_experts_combine(const x3::WinArgs& a, cudaStream_t s);
+ void set_gate_up(const x3::SetArgs& a, const float* x, int ldx, const int* row_idx, uint16_t* h16, int ldh,
+--- a/src/ds4/ds4_gguf.cu
++++ b/src/ds4/ds4_gguf.cu
+@@ -2231,4 +2231,9 @@
+
+ bool win_experts(const x3::WinArgs& a, cudaStream_t s, bool skip_combine) {
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    return win_experts193(a, s, skip_combine, nullptr);
++}
++bool win_experts193(const x3::WinArgs& a, cudaStream_t s, bool skip_combine, cudaEvent_t down193) {
++#endif
+     graphs::Dyn dyn;   // (MAYA_DS4_GRAPHS: the wait / the answer's ring slot, both inside a)
+     if (a.T < 1 || a.T > kMaxEnt || !mx_geometry("win_experts", a.k, a.n_embd, a.n_ff) || a.h == nullptr ||
+@@ -2275,4 +2280,8 @@
+     // (rows of picks not on the device: unused)
+     (mx_d ? q8_quant : iq_act_quant)(a.h, (size_t) a.n_ff, a.T * 8, a.n_ff, sc->hq, sc->hd, s);
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    // The first consumer of matrix 2 is the down launch on this stream.
++    if (down193 && cudaStreamWaitEvent(s, down193, 0) != cudaSuccess) return false;
++#endif
+     if (mx_d) launch_groups<DownK>(m, a.n_embd, groups, a.T, s);
+     else iq::down(ia, groups, a.T, s);
+--- a/src/ds4/ds4_pcie.cuh
++++ b/src/ds4/ds4_pcie.cuh
+@@ -75,4 +75,9 @@
+     volatile const Pull* vp = (volatile const Pull*) p;
+     volatile unsigned* df = dflag;
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    // Mode 2 precedes 3 (or 4 with audit). A stream event orders its two phases.
++    const bool head193 = copy == 2, tail193 = copy == 3 || copy == 4;
++    if (!tail193)
++#endif
+     if (tid == 0) {
+         if (blockIdx.x == 0) {
+@@ -93,6 +98,21 @@
+         s_dst[tid] = tid < k && vp->dst[tid] != 0ull ? vp->dst[tid] : (unsigned long long) (vram + (size_t) tid * stride);
+         s_bad[tid] = 0u;
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++        if (tail193 && tid < k) s_bad[tid] = vp->bad[tid] != 0u;
++#endif
+     }
+     __syncthreads();
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    if (tail193) {
++        for (int i = 0; i < k; ++i) {
++            if (!s_src[i] || !s_mat[i][2] || s_bad[i]) continue;
++            const uint4* src = (const uint4*) s_mat[i][2];
++            uint4* dst = (uint4*) (s_dst[i] + m.off[2]);
++            const size_t n16 = (m.bytes[2] + 15) / 16;
++            for (size_t j = (size_t) blockIdx.x * blockDim.x + tid; j < n16; j += (size_t) gridDim.x * blockDim.x)
++                dst[j] = src[j];
++        }
++    } else
++#endif
+     for (int i = 0; i < k; ++i) {
+         if (s_src[i] == 0ull) continue;
+@@ -113,4 +133,8 @@
+             __syncthreads();
+             if (s_bad[i] || !copy) continue;
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++            // Keep the original three ready checks, including staged and failed reads.
++            if (head193 && r == 2 && s_mat[i][2]) continue;
++#endif
+             const uint4* src = (const uint4*) (s_mat[i][r] != 0ull ? s_mat[i][r] : s_src[i] + m.off[r]);
+             uint4* dst = (uint4*) (s_dst[i] + m.off[r]);
+@@ -121,8 +145,19 @@
+     }
+     __syncthreads();
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    if (!head193)
++#endif
+     if (tid == 0) {
+         __threadfence();
+         if (atomicAdd(&dflag[kPullCnt], 1u) == gridDim.x - 1) {
+             dflag[kPullCnt] = 0u;
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++            if (copy == 4) {
++                unsigned n193 = 0;
++                for (int i = 0; i < k; ++i) n193 += s_src[i] && s_mat[i][2] && !s_bad[i];
++                ((volatile Pull*) p)->pad[0] = n193;
++                ((volatile Pull*) p)->pad[1] = seq;
++            }
++#endif
+             ((volatile Pull*) p)->t_end = pull_clock();
+             __threadfence_system();
+@@ -131,4 +166,7 @@
+         }
+     }
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    if (tail193) return;
++#endif
+     if (blockIdx.x == 0 && tid < k && wplan == nullptr) {
+         const unsigned long long d = s_src[tid] == 0ull || s_bad[tid] ? 0ull : copy ? s_dst[tid] : s_src[tid];
+@@ -162,3 +200,10 @@
+ }
+
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++inline void stream_phase193(Pull* p, unsigned seq, unsigned* dflag, uint8_t* vram, size_t stride, const Mats& m,
++                            unsigned long long* wplan, int T, int blocks, cudaStream_t s, bool tail, bool audit) {
++    raw_launch(stream_fetch_kernel, blocks, 256, 0, s, p, seq, dflag, vram, stride, m, tail ? (audit ? 4 : 3) : 2,
++               (unsigned long long*) nullptr, (unsigned long long*) nullptr, kSlots, wplan, T * 8);
++}
++#endif
+ }  // namespace maya::ds4::pcie

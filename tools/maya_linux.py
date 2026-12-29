@@ -26,7 +26,7 @@ FILES = HERE / 'maya_linux_units.csv'
 TARGET = 'gfx906:sramecc+:xnack-'
 OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
 PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
-FETCH = ('ack177', 'flags178')
+FETCH = ('ack177', 'flags178', 'split193')
 ROUTERS = ('route190', 'finite191')
 ISOLATED = ('bonus166', 'point167', 'queue169', 'inline174', 'pair179', 'next184', 'rewrite186', *ROUTERS, *FETCH)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
@@ -365,6 +365,8 @@ def build(root, opt):
             selected = {'ds4_main.cpp', 'suffix_drafter.cpp'}
         elif mode in ROUTERS:
             selected = {'ds4_kernels.cu'}
+        elif mode == 'split193':
+            selected = {'ds4_model.cu', 'ds4_gguf.cu'}
         targets = {Path(r['source']).name: i for i, r in enumerate(rows) if Path(r['source']).name in selected}
         require(targets.keys() == selected, 'isolated unit coverage')
         for i in targets.values():
@@ -391,6 +393,7 @@ def build(root, opt):
         switch = TRIALS[mode].switch
         message = {
             'ack177': 'ds4: ack177 on=%d launches=%llu selected=%llu',
+            'split193': 'ds4: split193 end on=%d visits=%llu eligible=%llu split=%llu copied=%llu matrices=%llu',
             'queue169': 'ds4: queue169 on=%d batches=%llu entries=%llu changed=%llu moved=%llu first=%llu',
             'pair179': 'ds4: pair179 on=%d batches=%llu entries=%llu saved=%llu',
             'next184': 'ds4: next184 on=%d samples=%llu dropped=%llu',

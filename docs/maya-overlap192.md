@@ -34,6 +34,8 @@ The last column assumes one third of the expert work can start early, 50% overla
 
 ## Hardware decision
 
+The [optional two-stream implementation](maya-split193.md) tests the four-to-six-position case and counts completed mapped transfers.
+
 Keep the original single-position path. For a first four-to-six-position pilot, retain the exact expert IDs, CPU assignment, bytes and destination of each transfer. Verify that every gate and up read sees complete data and that the down projection waits for the entire transfer. The host must keep the original buffers until the last reader finishes. Reject a timeout, stale landing, changed result or increased joint time including the final CPU wait. Separately test A1 and B1 with the observer removed, including first token, elapsed task time and energy. Keep the original build available for rollback.
 
 ```sh

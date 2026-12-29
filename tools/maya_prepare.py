@@ -77,6 +77,8 @@ TRIALS = {
                        extra=(('DS4_TEST_INLINE174_AUDIT', '0'),)),
     'ack177': Trial('maya-ack177.patch', 'DS4_TEST_ACK177', 'HIP',
                     extra=(('DS4_TEST_ACK177_AUDIT', '0'),)),
+    'split193': Trial('maya-split193.patch', 'DS4_TEST_SPLIT193', 'HIP',
+                      extra=(('DS4_TEST_SPLIT193_AUDIT', '0'),)),
     'flags178': Trial('maya-flags178.patch', 'DS4_TEST_FLAGS178', 'HIP', False),
     'pair179': Trial('maya-pair179.patch', 'DS4_TEST_PAIR179',
                      extra=(('DS4_CPU_FLOW', '1'), ('DS4_TEST_PAIR179_AUDIT', '0'))),

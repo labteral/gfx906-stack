@@ -79,7 +79,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
-**29 Dec · Overlapping PCIe copies with expert work.** A [simulation on 2,220 layer samples](docs/maya-overlap192.md) favors a first test at four to six positions per window. [The sensitivity chart](docs/img/maya-overlap192.svg) shows how a 5% transfer penalty can erase the modeled saving in A1 and B1.
+**29 Dec · Overlapping PCIe copies with expert work.** The [two-stream pilot](docs/maya-split193.md) passed 253 CPU simulations. A [calculation on 2,220 layer samples](docs/maya-overlap192.md) favors a first test at four to six positions per window. [The sensitivity chart](docs/img/maya-overlap192.svg) shows how a 5% transfer penalty can erase the modeled saving in A1 and B1. Radeon timing is pending.
 
 **29 Dec · Expert selection.** The [64-lane DeepSeek selector](docs/maya-route190.md) reads 384 shared scores once per position instead of six times. Both versions matched in 1,152 CPU simulations, including an edge case where one valid expert repeats. A [separate fix for four router paths](docs/maya-finite191.md) passed 192 controls and 192 directed edge cases. Radeon timing is pending.
 

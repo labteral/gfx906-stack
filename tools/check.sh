@@ -81,6 +81,7 @@ python3 -B tools/maya_reserve183_test.py || fail=1
 python3 -B tools/maya_ready169.py || fail=1
 python3 -B tools/maya_inline174_test.py || fail=1
 python3 -B tools/maya_ack177_test.py || fail=1
+python3 -B tools/maya_split193_test.py || fail=1
 python3 -B tools/maya_flags178_test.py || fail=1
 python3 tools/maya_ne143.py || fail=1
 python3 tools/maya_lane145.py || fail=1
@@ -199,6 +200,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_pair179.py --maya "$w" &&
       python3 -B tools/maya_inline174.py --maya "$w" &&
       python3 -B tools/maya_ack177.py --maya "$w" &&
+      python3 -B tools/maya_split193.py --maya "$w" &&
       python3 -B tools/maya_flags178.py --maya "$w" &&
       python3 -B tools/maya_route190.py --maya "$w" &&
       python3 -B tools/maya_finite191.py --maya "$w" &&
