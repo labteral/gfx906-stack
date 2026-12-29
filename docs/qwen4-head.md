@@ -55,6 +55,24 @@ Static sites below include activation reads. Pairs show 0012 RR 2 → sharing. B
 
 Each candidate substitutes two eight-byte loads for two 16-byte loads and adds four `ds_swizzle_b32` sites with `SWAP,2`. Signed dot, mixed FMA and reduction permute counts match. A wait site may test both counters. LGKM also covers scalar loads. Instruction counts alone cannot determine memory traffic or throughput.
 
+## Two independent verifier diagnostics
+
+The full x86-64 verifier build exposed two issues in Strata after 0067. The invalid-layer warning passed a 64-bit layer count to the 32-bit `%d` format. A separate `reads()` method already overrides the expert source interface but lacked the explicit `override` check. The [two-line fix](../tools/qwen4_diag.patch) prints the count with a matching `long long` argument and marks the method. It leaves the sampling path and HIP kernels unchanged.
+
+| Linux x86-64 verifier, Clang 23.1.8 | Before | With diagnostic patch |
+|---|---|---|
+| Series through 0067 | Both errors | Clean |
+| Series and optional head reader | Both errors | Clean |
+
+The [regression test](../tools/qwen4_diag.py) promotes only the two warning classes under test to errors and checks their exact locations on the unmodified sources. It keeps the head build's existing exclusions for unused values and deprecated declarations. Both application orders produce identical files and both reverse exactly. The fix is optional, outside the numbered series. There is no measured effect on performance, quality or power.
+
+```sh
+python3 -B tools/qwen4_diag.py --strata "$strata"
+python3 -B tools/qwen4_diag.py --strata "$strata" --inputs "$inputs" --clang "$clang"
+```
+
+In a disposable checkout after 0067, use `git apply` with the absolute path to `tools/qwen4_diag.patch`. Reverse it with `git apply -R` and rebuild. The two commands above use temporary exports only.
+
 ## Reproduce offline
 
 From the stack root, set `strata` to the local Git repository containing the pinned commit and `inputs` to the directory of nine [cached files](../tools/maya_hip_inputs.csv). Use Python 3, Git, `ar` and LLVM/LLD 23.1.8 on the Mac. With no arguments `python3 -B tools/qwen4_head.py` validates the public 52-row table. The first command runs just the CPU checks. The second runs the sanitized lane test and both complete builds, then compares the generated CSV byte for byte. Omit `--csv` and the pipe to check the table fields internally.

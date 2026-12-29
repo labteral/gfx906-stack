@@ -1,0 +1,24 @@
+diff --git a/engine/include/strata/core/expert_source.hpp b/engine/include/strata/core/expert_source.hpp
+--- a/engine/include/strata/core/expert_source.hpp
++++ b/engine/include/strata/core/expert_source.hpp
+@@ -1374,7 +1374,7 @@
+     /// `blob` without the read counter: a pure pointer into the arena, safe from another thread (the async adaptive
+     /// tier's job thread)
+     const uint8_t* blob_at(int64_t layer, int64_t expert) const;
+-    int64_t reads() const { return reads_.load(std::memory_order_relaxed); }
++    int64_t reads() const override { return reads_.load(std::memory_order_relaxed); }
+     bool pinned(int64_t layer, int64_t expert) const override;
+     const uint8_t* device_alias(int64_t layer, int64_t expert) const override;
+     /// Prefix pinning: the old rule (device_alias(layer, 0)); pin by need: at least one pinned range in the layer.
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -1300,7 +1300,7 @@
+             tap_req_.erase(std::unique(tap_req_.begin(), tap_req_.end()), tap_req_.end());
+             if (lb_ == 0 && !tap_req_.empty()) tap_split_path = tap_path;
+             if (lb_ == 0 && tap_req_.empty())
+-                std::fprintf(stderr, "strata: STRATA_TAP_FILE ignored: STRATA_TAP_LAYERS names no layer in 0..%d\n", g.n_layers - 2);
++                std::fprintf(stderr, "strata: STRATA_TAP_FILE ignored: STRATA_TAP_LAYERS names no layer in 0..%lld\n", (long long) (g.n_layers - 2));
+         } else if (tap_path != nullptr && lb_ == 0) {
+             std::fprintf(stderr, "strata: STRATA_TAP_FILE ignored: the drafter owns this layer split's taps\n");
+         }

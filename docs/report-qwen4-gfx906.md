@@ -8,6 +8,8 @@ lang: en
 
 [29 Dec · Read-only vocabulary head with independent CPU and HIP checks](qwen4-head.md)
 
+[29 Dec · Two verifier diagnostics corrected and checked in both builds](qwen4-head.md#two-independent-verifier-diagnostics)
+
 [29 Dec · Full HIP compilation and host launch checks for the optional narrow kernels](qwen4-hip.md)
 
 [28 Dec · Experimental Strata refill synchronization on Radeon VII](#experimental-queued-refills-on-radeon-vii-28-dec)
