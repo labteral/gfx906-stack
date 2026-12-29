@@ -40,6 +40,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [gate143](maya-ne143.md) | Two or three entries for gate/up | 1 | Gate selected, down switch off |
 | [lane145](maya-lane145.md) | Wave64 exchange of input indices | 2 | Persistent IQ1_S gate/up launch |
 | [route190](maya-route190.md) | Select six experts in one 64-lane wave | 2 | Publisher coverage and exact distinct picks, weights, plans and CPU requests |
+| [dpp195](gfx906-dpp195.md) | Exchange router scores and IDs inside 16-lane rows | 2 | Compare with the original and route190, check the same picks, plans and CPU requests |
 | [finite191](maya-finite191.md) | Exclude removed and nonfinite router scores | 2 | Exceptional rows in isolation, exact ordinary winners in all four paths |
 | [live152](maya-live152.md) | Quantize only active GPU rows | 2 | Compare Q8_K bytes and scales on every assigned GPU slot |
 | [groups153](maya-groups153.md) | Reuse blocks for active IQ2_XXS groups | 1 | Paired down marker, original entry order and output bytes |

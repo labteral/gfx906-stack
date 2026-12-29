@@ -81,7 +81,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 
 **29 Dec · Overlapping PCIe copies with expert work.** The [two-stream pilot](docs/maya-split193.md) passed 253 CPU simulations. A [calculation on 2,220 layer samples](docs/maya-overlap192.md) favors a first test at four to six positions per window. [The sensitivity chart](docs/img/maya-overlap192.svg) shows how a 5% transfer penalty can erase the modeled saving in A1 and B1. Radeon timing is pending.
 
-**29 Dec · Expert selection.** The [64-lane DeepSeek selector](docs/maya-route190.md) reads 384 shared scores once per position instead of six times. Both versions matched in 1,152 CPU simulations, including an edge case where one valid expert repeats. A [separate fix for four router paths](docs/maya-finite191.md) passed 192 controls and 192 directed edge cases. Radeon timing is pending.
+**29 Dec · Expert selection.** The [64-lane DeepSeek selector](docs/maya-route190.md) reads 384 shared scores once per position instead of six times. The [DPP follow-up](docs/gfx906-dpp195.md) restores the original register count but still has 116 wait sites versus 104 in the original kernel. All 1,152 CPU simulations agreed. A [separate fix for four router paths](docs/maya-finite191.md) passed 192 controls and 192 directed edge cases. Radeon timing is pending.
 
 **29 Dec · Coding replay.** Across three passing B1 sessions the [reconstructed lookup](docs/maya-session188.md) matched the original accepted lengths at all 880 measured lookup positions. [Simulating all five turns](docs/img/maya-schedule188.svg) with a three-token alternative lowered estimated work by 0.85–1.44%. The [edit pilot](docs/maya-rewrite186.md) learns [repeated changes](docs/maya-rewrite185.md) but can overpredict partial edits. GPU timing is pending.
 
@@ -207,7 +207,7 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
-**29 Dec · Expert selection.** [Combining routing and planning for one position](docs/qwen4-single189.md) removes one launch per eligible layer. In a separate [32 vs 64 lane comparison](docs/qwen4-select194.md), the compiler used 34 or 31 vector registers per lane, down from 50 for selection alone. With planning included the count fell from 53 to 51. Both variants matched all 2,304 positions in CPU simulations. Timing and energy are pending.
+**29 Dec · Expert selection.** [Combining routing and planning for one position](docs/qwen4-single189.md) removes one launch per eligible layer. The [32 and 64 lane selectors](docs/qwen4-select194.md) and [DPP variants](docs/gfx906-dpp195.md) matched the original in 2,304 simulated positions. With DPP and 32 lanes, [compiler counts](docs/img/gfx906-dpp195.svg) fell from 81 to 45 wait sites for selection and from 102 to 63 with planning. Timing and energy are pending.
 
 **29 Dec · Qwen4 experts.** The [staged expert test](docs/qwen4-staged154.md) reduces the launch grid from 1,536 to 768 blocks across two kernels at four positions for the partially resident UD-IQ4_XS model. All 9,071 CPU plans preserved the active work. The compiled device code was identical. Hardware timing is pending.
 

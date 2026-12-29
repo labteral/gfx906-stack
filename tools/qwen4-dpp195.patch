@@ -1,0 +1,33 @@
+--- a/engine/src/kernels/cuda/router_top10.cu
++++ b/engine/src/kernels/cuda/router_top10.cu
+@@ -311,4 +311,24 @@
+             if (pv[j] > bv) bv = pv[j], bi = me + W*j;
+         }
++#if STRATA_TEST_DPP195 == 1 && defined(__gfx906__)
++#pragma unroll
++        for (int off = W / 2; off >= 16; off >>= 1) {
++            const float ov = __shfl_xor(bv, off, W);
++            const int oi = __shfl_xor(bi, off, W);
++            if (ov > bv || (ov == bv && oi < bi)) bv = ov, bi = oi;
++        }
++        // XOR 15, 7, 2 and 1 visit every member of each 16-lane row exactly once.
++#define STRATA_DPP195(ctrl) do { \
++    const int bits = __builtin_amdgcn_mov_dpp(__float_as_int(bv), ctrl, 15, 15, false); \
++    const float ov = __int_as_float(bits); \
++    const int oi = __builtin_amdgcn_mov_dpp(bi, ctrl, 15, 15, false); \
++    if (ov > bv || (ov == bv && oi < bi)) bv = ov, bi = oi; \
++} while (0)
++        STRATA_DPP195(0x140);
++        STRATA_DPP195(0x141);
++        STRATA_DPP195(0x4e);
++        STRATA_DPP195(0xb1);
++#undef STRATA_DPP195
++#else
+ #pragma unroll
+         for (int off = W / 2; off > 0; off >>= 1) {
+@@ -317,4 +337,5 @@
+             if (ov > bv || (ov == bv && oi < bi)) bv = ov, bi = oi;
+         }
++#endif
+         if (bi == 256) break;
+         // Every participating lane already has the winner. Accumulate it once in rank order.

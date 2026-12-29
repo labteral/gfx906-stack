@@ -4,6 +4,8 @@
 
 ## Work per position
 
+The [DPP follow-up](gfx906-dpp195.md) changes the last four exchange stages and brings register use back to 22 per lane.
+
 The original selector uses 32 lanes of the first 64-lane wave. It reads a shared score for every expert on each pass and clears the previous winner in shared memory. The trial reads six scores into each of the 64 lanes once. Each lane keeps its own six values across the six selections. The exact same ordering selects larger scores first, then lower expert IDs. The rest of the block publishes the result as before.
 
 | Selector work for 384 experts | Control | Trial |

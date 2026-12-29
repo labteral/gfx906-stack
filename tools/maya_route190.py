@@ -23,18 +23,21 @@ PREFIX = '__global__ void __launch_bounds__(512) route_publish_kernel('
 
 def function(text, prefix):
     start = text.index(prefix)
-    return text[start:text.index('\n}', start) + 2]
+    return text[start:re.compile(r'^}(?=;|$)', re.M).search(text, start).end()]
 
 
-def simulate(tmp, maya, sanitize):
+def simulate(tmp, maya, sanitize, dpp=False):
     src = tmp / SOURCE
     src.parent.mkdir(parents=True)
     before = blob(maya, SOURCE)
     src.write_bytes(before)
     apply = ['git', 'apply', '--no-index', '--whitespace=error-all']
-    sp.run([*apply, PATCH], cwd=tmp, check=True)
+    series = [PATCH, TOOLS/'maya-dpp195.patch'] if dpp else [PATCH]
+    for path in series:
+        sp.run([*apply, path], cwd=tmp, check=True)
     after = src.read_bytes()
-    sp.run([*apply, '-R', PATCH], cwd=tmp, check=True)
+    for path in reversed(series):
+        sp.run([*apply, '-R', path], cwd=tmp, check=True)
     require(before != after and src.read_bytes() == before, 'failed to reverse the overlay')
     header = blob(maya, SOURCE + 'h').decode()
     request = [re.search(r'^constexpr int ' + name + r' = [^;]+;', header, re.M)[0]
@@ -51,11 +54,13 @@ def simulate(tmp, maya, sanitize):
         return sp.check_output([*cxx, '-std=c++20', '-E', '-P', '-x', 'c++', *flags, '-'],
                                input=source, cwd=tmp, text=True).strip()
 
-    hip, gpu, switch = '-DMAYA_USE_HIP=1', '-D__gfx906__=1', '-D'+SWITCH+'=1'
+    name = 'DS4_TEST_DPP195' if dpp else SWITCH
+    hip, gpu, switch = '-DMAYA_USE_HIP=1', '-D__gfx906__=1', '-D'+name+'=1'
     baseline = fragment(before, [hip, gpu])
-    for flags in ([hip, gpu], [hip, gpu, '-D'+SWITCH+'=0'], [hip, switch], [gpu, switch]):
+    for flags in ([hip, gpu], [hip, gpu, '-D'+name+'=0'], [hip, switch], [gpu, switch]):
         require(fragment(after, flags) == baseline, 'disabled kernel source changed')
     trial = fragment(after, [hip, gpu, switch])
+    require(trial.count('__builtin_amdgcn_mov_dpp') == (8 if dpp else 0), 'DPP activation')
     marker = 'if (threadIdx.x < 64) {'
     require(marker not in baseline and trial.count(marker) == 1, 'wrong active path')
     for filename, code in [('control', baseline), ('trial', trial)]:
@@ -64,6 +69,8 @@ def simulate(tmp, maya, sanitize):
         require(code.count('Lane route_publish_kernel(') == 1, 'kernel extraction')
         (tmp/(filename + '.inc')).write_text(code+'\n')
     options = ['-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-g'] if sanitize else []
+    if dpp:
+        options.extend(['-include', TOOLS/'gfx906_dpp195.hpp'])
     sp.run([*cxx, '-std=c++20', '-O2', '-ffp-contract=off', '-fno-strict-aliasing', '-I.', *options,
             TOOLS/'maya_route190.cpp', '-o', 'check'], cwd=tmp, check=True)
     print('PASS  pinned source, reversal and four compile guard controls', flush=True)
@@ -119,7 +126,7 @@ def verify_images(root, cc, env, original, candidate, left, right, mode='route19
             'changed a device image outside the router unit')
     a, b = [fetch_records(tool, path) for path in paths]
     require(len(a) == 202 and a.keys() == b.keys(), 'unexpected symbol inventory')
-    require(mode in ('route190', 'finite191'), 'unknown routing variant')
+    require(mode in ('route190', 'finite191', 'dpp195'), 'unknown routing variant')
     labels = ['route_publish_kernel']
     if mode == 'finite191':
         labels.extend(['route_kernel', 'route_ahead_kernel', 'route_pair_kernel'])
@@ -141,8 +148,11 @@ def verify_images(root, cc, env, original, candidate, left, right, mode='route19
                 r['private_segment_fixed_size'] == r['vgpr_spill_count'] == r['sgpr_spill_count'] == 0,
                 'unexpected publisher workspace or ABI')
         asm = tool('llvm-objdump', '-d', '--disassemble-symbols='+key, path)
-        require(asm.count('ds_read2st64_b32') == (3 if mode == 'route190' and records is b else 0),
+        require(asm.count('ds_read2st64_b32') == (3 if mode in ('route190','dpp195') and records is b else 0),
                 'check paired wave reads')
+        if mode in ('route190', 'dpp195'):
+            from gfx906_dpp195 import verify_maya
+            verify_maya(tool, path, key, r, 'block' if records is a else mode)
         print(path.name, r, file=sys.stderr)
     moved = 0
     for name in a:
@@ -161,9 +171,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--maya', required=True, type=Path)
     parser.add_argument('--sanitize', action='store_true')
+    parser.add_argument('--dpp', action='store_true', help='apply the gfx906 DPP overlay after route190')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as td:
-        simulate(Path(td).resolve(), args.maya.resolve(), args.sanitize)
+        simulate(Path(td).resolve(), args.maya.resolve(), args.sanitize, args.dpp)
 
 
 if __name__ == '__main__':

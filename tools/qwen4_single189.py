@@ -57,7 +57,7 @@ def restore(src, work, env):
 
 def function(text, start):
     i = text.index(start)
-    return text[i:text.index('\n}', i)+2]
+    return text[i:re.compile(r'^}(?=;|$)', re.M).search(text, i).end()]
 
 
 def device(source):

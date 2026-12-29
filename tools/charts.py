@@ -1223,6 +1223,39 @@ def qwen4_head_chart():
                 "Verifier head · Native GGUF layout · Two rows per group · Complete HIP translation units", out)
 
 
+def dpp195_chart():
+    with open(os.path.join(DATA, "gfx906-dpp195.csv"), encoding="utf-8") as f:
+        rows = {(r["route"], r["variant"]): (int(r["waits"]), int(r["vgpr"])) for r in csv.DictReader(f)}
+    with open(os.path.join(DATA, "qwen4-select194.csv"), encoding="utf-8") as f:
+        common = {r["path"]: (int(r["lgkm_waits"]), int(r["vgpr_count"])) for r in csv.DictReader(f)
+                  if r["variant"] == "control"}
+    colors = (MUTED, "#8250df", BLUE)
+    out = legend(list(zip(("Original", "Specialized", "Specialized with DPP"), colors)), 20, 84)
+    out += [text(842, 84, "LLVM 23.1.8 · Complete kernel bodies", 12, MUTED, "end"),
+            text(20, 118, "Router", 13, weight="600"),
+            text(227, 118, "Wait instructions with an LGKM counter", 13, weight="600"),
+            text(771, 118, "Vector registers", 13, anchor="middle", weight="600")]
+    cases = (("publish64", "DeepSeek", "Select and publish"),
+             ("fast32", "Qwen4 · 32 lanes", "Select"), ("fast64", "Qwen4 · 64 lanes", "Select"),
+             ("plan32", "Qwen4 · 32 lanes", "Select and plan"), ("plan64", "Qwen4 · 64 lanes", "Select and plan"))
+    for j, (route, model, stage) in enumerate(cases):
+        top = 140 + j*71
+        orig = rows[route, "block"] if j == 0 else common[route[:-2]]
+        trial = rows[route, "route190" if j == 0 else "select194"]
+        out += [f'<path d="M20 {top-12}H840" stroke="{GRID}"/>',
+                text(20, top+15, model, 14, weight="600"), text(20, top+34, stage, 13, MUTED)]
+        for i, ((waits, regs), color) in enumerate(zip((orig, trial, rows[route,"dpp195"]), colors)):
+            y = top + i*18
+            out += [f'<rect x="227" y="{y-4}" width="{waits*3}" height="11" rx="2" fill="{color}"/>',
+                    text(236+waits*3, y+6, str(waits), 13, color, weight="600"),
+                    text(771, y+6, str(regs), 13, color, "middle", "600")]
+    out += [f'<path d="M20 483H840" stroke="{GRID}"/>',
+            text(20, 508, "The original Qwen4 selector is shared by the two lane counts. DPP exchanges values within a 16-lane row.", 13, MUTED),
+            text(20, 530, "DeepSeek still has more wait sites than the original. Counts include fallback paths. GPU timing is pending.", 13, MUTED)]
+    return page(860, 552, "Expert selection on gfx906 · How many waits remain in the compiled code?",
+                "DeepSeek V4.1 Flash 1214 and Qwen4-35B-A3B · Static instruction counts · Lower counts can still run slower", out)
+
+
 def qwen4_pair_chart():
     with open(os.path.join(DATA, "qwen4-pair163.csv"), encoding="utf-8") as f:
         rows = {(r["kernel"], int(r["columns"])): r for r in csv.DictReader(f) if r["rr"] == "2"}
@@ -1487,6 +1520,7 @@ def charts():
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()
     yield "qwen4-pair163.svg", qwen4_pair_chart()
+    yield "gfx906-dpp195.svg", dpp195_chart()
     yield "qwen4-suffix181.svg", qwen4_suffix_chart()
     yield "qwen4-reset182.svg", qwen4_reset_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()

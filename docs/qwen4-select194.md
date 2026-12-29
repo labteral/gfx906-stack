@@ -4,6 +4,8 @@
 
 ## What changed in the gfx906 code
 
+The [DPP follow-up](gfx906-dpp195.md) uses the same fixed shapes and changes how lanes exchange candidates.
+
 | Kernel | Selector | Text bytes | Vector registers | Scalar registers | Lane permutations | Wait sites |
 |---|---|---:|---:|---:|---:|---:|
 | Select | Original | 6,916 | 50 | 57 | 37 | 81 |

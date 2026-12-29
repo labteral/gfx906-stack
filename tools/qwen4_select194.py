@@ -21,21 +21,27 @@ TABLE = PATCH.parents[1]/'docs/data/qwen4-select194.csv'
 BLOB = 'e42ab0651411726b76323472ebccb06e09dcc99e'
 FLAG = 'STRATA_TEST_SELECT194'
 SWITCH = 'STRATA_GFX906_SELECT194'
+DPP = PATCH.with_name('qwen4-dpp195.patch')
+DPP_BLOB = 'c7582283fc2c82556dd89d0120c54cc88f23a1f3'
 
 
-def restore(src, work, env):
+def restore(src, work, env, dpp=False):
     with scoped.dict(q.head.BLOBS, q.EXTRA):
         q.head.restore(src, work, env)
-    data = PATCH.read_bytes()
+    series = [(PATCH.read_bytes(), q.EXTRA[q.ROUTER], BLOB)]
+    if dpp:
+        series.append((DPP.read_bytes(), BLOB, DPP_BLOB))
     target = work/q.ROUTER
     before = target.read_bytes()
-    require(run(work, ['git','apply','--no-index','--numstat','-'], data=data, stage='scope').split()[2:] ==
-            [str(q.ROUTER).encode()], 'unexpected files')
+    for data, _, _ in series:
+        require(run(work, ['git','apply','--no-index','--numstat','-'], data=data, stage='scope').split()[2:] ==
+                [str(q.ROUTER).encode()], 'unexpected files')
 
     def apply(reverse=False):
-        run(work, ['git','apply','--no-index','--whitespace=error', *(['-R'] if reverse else []), '-'],
-            data=data, stage='reverse' if reverse else 'apply')
-        require(q.h.blob(target) == (q.EXTRA[q.ROUTER] if reverse else BLOB), 'unexpected router digest')
+        for data, old, new in (reversed(series) if reverse else series):
+            run(work, ['git','apply','--no-index','--whitespace=error', *(['-R'] if reverse else []), '-'],
+                data=data, stage='reverse' if reverse else 'apply')
+            require(q.h.blob(target) == (old if reverse else new), 'unexpected router digest')
 
     apply()
     after = target.read_text()
@@ -67,9 +73,11 @@ def extract(work, before, after):
     (work/'dispatch.inc').write_text(host+'\n')
 
 
-def simulate(work, sanitize):
+def simulate(work, sanitize, dpp=False):
     flags = ['-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-g'] if sanitize else []
     cxx = os.environ.get('CXX', 'clang++')
+    if dpp:
+        flags.extend(['-D__gfx906__=1', '-DSTRATA_TEST_DPP195=1', '-include', PATCH.with_name('gfx906_dpp195.hpp')])
     sp.run([cxx,'-std=c++20','-O2','-ffp-contract=off','-fno-strict-aliasing','-I.',*flags,
             PATCH.with_suffix('.cpp'),'-o','check'], cwd=work, check=True)
     env = {k:v for k,v in os.environ.items() if not k.startswith('STRATA_')}
@@ -97,7 +105,7 @@ def measurements(tool, co):
     return records
 
 
-def build(tmp, work, env, cc, inputs, apply):
+def build(tmp, work, env, cc, inputs, apply, dpp=False):
     def tool(name, *args):
         return sp.check_output([cc.with_name(name), *args], env=env, cwd=work, text=True)
 
@@ -105,10 +113,11 @@ def build(tmp, work, env, cc, inputs, apply):
     root = q.hip.headers(tmp, inputs, env)
     device, _ = q.head.flags(root)
 
-    def image(name, enable=False):
+    def image(name, enable=False, permutations=False):
         obj = work/'unit.o'
         co = work/(name+'.co')
         sp.run([cc, *device, '-Wno-deprecated-declarations', '-Wno-unused-value', '-cuid=qwen4_select194',
+                *(['-DSTRATA_TEST_DPP195=1'] if permutations else []),
                 *(['-D'+FLAG+'=1'] if enable else []), '-c', q.ROUTER, '-o', obj],
                check=True, env=env, cwd=work)
         code = obj.read_bytes()
@@ -125,6 +134,10 @@ def build(tmp, work, env, cc, inputs, apply):
     apply()
     off = image('off')
     trial = image('special', True)
+    if dpp:
+        from gfx906_dpp195 import verify_qwen
+        permuted = image('dpp', True, True)
+        verify_qwen(tool, work/'special.co', work/'dpp.co', trial[-1], permuted[-1])
     apply(True)
     require(base == off and base != trial, 'compiled-out router drift')
     control, enabled = base[-1], trial[-1]
@@ -168,6 +181,7 @@ def main():
     parser.add_argument('--strata', type=Path)
     parser.add_argument('--csv', type=Path, help='write a new compiler report instead of comparing it')
     parser.add_argument('--sanitize', action='store_true')
+    parser.add_argument('--dpp', action='store_true', help='also apply the gfx906 DPP selector overlay')
     parser.add_argument('--inputs', type=Path)
     parser.add_argument('--clang', type=Path)
     args = parser.parse_args()
@@ -176,7 +190,7 @@ def main():
     if not args.csv:
         check_table()
     if not args.strata:
-        require(not args.inputs and not args.sanitize, 'supply --strata to compile')
+        require(not args.inputs and not args.sanitize and not args.dpp, 'supply --strata to compile')
         return
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td).resolve()
@@ -184,12 +198,12 @@ def main():
         work.mkdir()
         cc = args.clang or Path(shutil.which('clang++') or 'clang++')
         env = q.staged.environment(tmp, cc)
-        before, after, apply = restore(args.strata.resolve(), work, env)
+        before, after, apply = restore(args.strata.resolve(), work, env, args.dpp)
         print('PASS  pinned 0067 router and byte-exact reversal', flush=True)
         extract(work, before, after)
-        simulate(work, args.sanitize)
+        simulate(work, args.sanitize, args.dpp)
         if args.inputs:
-            report = build(tmp, work, env, cc, args.inputs.resolve(), apply)
+            report = build(tmp, work, env, cc, args.inputs.resolve(), apply, args.dpp)
             if args.csv:
                 with args.csv.open('x') as out:
                     out.write(report)
