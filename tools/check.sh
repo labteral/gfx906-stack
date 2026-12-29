@@ -172,6 +172,7 @@ if [ "${1:-}" = "--patches" ]; then
         python3 -B tools/qwen4_head.py --strata "$w" || bad "Qwen4 verifier head or CPU checks failed"
         python3 -B tools/qwen4_pair163.py --strata "$w" || bad "Qwen4 verifier paired reductions failed"
         python3 -B tools/qwen4_staged154.py --strata "$w" || bad "Qwen4 staged expert grid check failed"
+        python3 -B tools/qwen4_single189.py --strata "$w" || bad "Qwen4 one-row route and plan check failed"
         python3 -B tools/qwen4_suffix181.py --strata "$w" || bad "Qwen4 suffix checks failed"
         python3 -B tools/qwen4_reset182.py --strata "$w" || bad "Qwen4 reset checks failed"
       fi

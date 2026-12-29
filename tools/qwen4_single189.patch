@@ -1,0 +1,32 @@
+--- a/engine/src/core/layer.cpp
++++ b/engine/src/core/layer.cpp
+@@ -488,4 +488,29 @@
+ #endif
+                          !std::getenv("STRATA_ROUTE_PER_TOKEN") && !std::getenv("STRATA_ROUTE_PROJ_PER_TOKEN");
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_SINGLE189 == 1
++    // Keep moe_route's one-column projection and separate shared-expert gate.
++    // Only try to combine top-8 and the resident plan for the exact trunk.
++    if (n == 1 && batched && rp != nullptr && stream != nullptr &&
++        g.n_layers == 40 && g.n_embd == 2048 && g.n_ff == 512 && g.n_expert == 256 &&
++        g.n_expert_used == 8 && k == 8 && layer >= 0 && layer < 40 &&
++        rp->res_layer && rp->cache_base && rp->plan && rp->counter && rp->capx >= k &&
++        (rp->slot_off || rp->blob > 0)) {
++        static const bool single189 = [] {
++            const char* v = std::getenv("STRATA_GFX906_SINGLE189");
++            return v && v[0] == '1' && !v[1];
++        }();
++        if (single189) {
++            const LayerView v(tables, layer);
++            const WeightRef* r = v.get("ffn_gate_inp.weight");
++            if (!r || r->kind != WeightKind::Bf16InF32 || !r->data) return false;
++            bf16_gemv_fp32_mmvf(x, (const uint16_t*) r->data, logits, g.n_embd, g.n_expert, stream);
++            plan_done = router_top10_plan_gfx906(logits, 1, 256, 8, ids, weights, rp->res_layer, rp->cache_base,
++                                                 rp->slot_off, rp->blob, rp->plan, rp->capx, rp->plan_err,
++                                                 rp->counter, stream);
++            if (!plan_done) router_top10(logits, 1, 256, 8, ids, weights, stream);
++            return true;
++        }
++    }
++#endif
+     if (!batched || n < 2) return false;
+     const LayerView v(tables, layer);

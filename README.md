@@ -187,6 +187,8 @@ The [Qwen4 lookup comparison](docs/qwen4-suffix181.md) replays 95 public files o
 
 ### New text in one conversation (patches 0065-0066)
 
+[Single-row routing pilot](docs/qwen4-single189.md) · In all-resident Qwen4 verification, an existing kernel can choose eight experts and prepare the plan in one launch. The two paths matched in 1,024 CPU simulations. Hardware eligibility, speed and energy are pending.
+
 | New text | Before | Now | |
 |---|---:|---:|---:|
 | Python code | 168 | 192 | +14 % |
