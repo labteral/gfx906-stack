@@ -1,0 +1,53 @@
+# Preparing one Radeon VII experiment
+
+The [source preparation tool](../tools/maya_prepare.py) makes an isolated directory for **one** candidate and its matched control. It never loads a model, starts a server, installs software or changes a driver. The portable [release recipe](../tools/package-maya.sh) stays on planner 105.
+
+The public control applies [105](../tools/maya-plan105.patch), [123](../tools/maya-cache123.patch), [131](../tools/maya-rank131.patch) and the [serial counter](maya-rounds142.md). It omits the private branch's optional recoded copies. The predictor also needs a private, model-specific coefficient file. Rebuild and measure a fresh control. The historical 22.610 and 23.923 tok/s apply only to the original sessions.
+
+## Prepare offline
+
+Use local repositories containing [Maya 51748ca0](https://github.com/mw00/project-maya/tree/51748ca0ee993e970e7dd15f06bbac624531e102) and [llama.cpp 3cf03257](https://github.com/ggml-org/llama.cpp/tree/3cf03257f219afbe7334045ff7c6a06ac68c627d). Working copies can have local changes. Git exports the exact revisions. Choose a new directory outside the checkouts.
+
+```sh
+python3 -B tools/maya_prepare.py --check --maya "$maya" --llama "$llama"
+python3 -B tools/maya_prepare.py --trial triple141 --maya "$maya" --llama "$llama" --out "$out"
+python3 -B tools/maya_prepare.py --verify "$out"
+```
+
+The first command applies and reverses each overlay in turn and checks the restored sources against a clean export. The second writes `maya/`, `llama.cpp/` with the required ggml sources, and `plan.json`. The plan records source and patch digests, the recipe digest, compile definitions, process overrides, the required coefficient file size and the control → trial → control order. Verification rejects a modified plan or tree. The tool refuses to overwrite an existing destination.
+
+## Choose the test
+
+| Name | What changes | Executables | First check |
+|---|---|---:|---|
+| [triple141](maya-fetch-hip.md) | Three mapped reads per group | 2 | Same fetched matrix bytes and first landing |
+| [vote138](maya-policy.md) | Expert retention and transfer ties | 1 | No extra capacity or future route data |
+| [iq1](maya-iq1-single.md) | Single-token AVX2 IQ1_S dot product | 2 | AVX2 dispatch and exact row output |
+| [q6140](maya-q6.md) | Dense Q6_K layout | 1 | Same allocations and exact prefix scores |
+| [gate143](maya-ne143.md) | Two or three entries for gate/up | 1 | Gate selected, down switch off |
+| [lane145](maya-lane145.md) | Wave64 exchange of input indices | 2 | Persistent IQ1_S gate/up launch |
+| [hblock](maya-cpu-offline.md) | CPU producer work in 256-row blocks | 1 | CPU flow parity before timing |
+| [xq134](report-maya-gfx906.md) | Queue input quantization at four or more distinct rows | 1 | Hold the queue and flow settings fixed |
+| [anchor135](report-maya-gfx906.md#experiment-135--recover-a-code-match-after-repeated-lines) | Recover a displaced code match | 1 | Exact original-file edits including the final newline |
+| [origin147](maya-origin147.md) | Count lookup positions by source | 1 | Diagnostic only, verify totals against the serial counters |
+
+Start with the three-read candidate because the [older stage sample](report-maya-gfx906.md) put about 55% of single-session layer time inside the fetch interval. That interval includes publication and readiness waits. Confirm its share again on the current system. Use the vote candidate to test fewer transfers independently. The [route replay](maya-policy.md) reduced planned bytes by only 1.39% under its fixed capacity. Neither result predicts the speedup of a hardware trial.
+
+## Build on a Linux test host
+
+The explicit build mode requires x86-64 Linux, CMake, Ninja, a compatible ROCm toolchain and `readelf`. It builds only `maya-ds4` and never runs the result. Select an isolated host and directory. Keep the environment free of extra experiment flags. The default parallelism is two.
+
+```sh
+python3 -B tools/maya_prepare.py --build "$out" --rocm "$rocm" --jobs 2
+(cd "$out/build" && sha256sum -c SHA256SUMS)
+```
+
+The build checks the compilation database for all 16 main translation units, the suffix drafter, gfx906, wave64, C++20 HIP and the requested definitions. The post-build checks cover the ELF target, the HIP image, the runtime dependency and embedded build paths. A single executable is `build/shared/maya-ds4`. Two executables use `build/control/maya-ds4` and `build/trial/maya-ds4`. Use a new directory for the next build. The native build mode still needs validation with the target ROCm installation.
+
+## Measure and roll back
+
+1. Keep the same model, drafter, prompt template, 15 CPU workers, device, memory budget and initial profile. Run one task at a time. Use the same binary for the first and last control. Start a fresh process for every arm, also when the binary is shared.
+2. The plan's environment contains overrides for an existing isolated XS harness. Clear inherited test flags and conflicting `MAYA_DS4_*` aliases. Set `DS4_TEST_RANK131` separately to the **same local file** for every arm. Check its local hash and size of 11,827,200 bytes. Never publish routing data or coefficients. A missing file can silently fall back to 123.
+3. Check both fixed planner classes, two cache activations, one accepted rank table and all 40 layer markers in the reference. For vote138, confirm the vote window counters and inspect resets and skips. Never credit a candidate that did not run. Exclude warmup and keep continuous power coverage.
+4. Compare fixed prefixes, exact tool results and output bytes. Then score A1 and B1 separately. Reject wrong dates, missing answers, incomplete tests or any unexpected file difference. Separate single-session decode from concurrent totals. Record [round costs](maya-rounds142.md), [client waits](maya-visible146.md), task time, GPU Wh and joules per token. Mark timings with changed work as descriptive. Keep diagnostic timing separate from uninstrumented confirmation.
+5. To revert, select the control executable with the control environment. For complete removal return to the original executable, profile and process environment. Keep the stable installation untouched.

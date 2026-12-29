@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""Prepare one controlled Maya HIP trial from two pinned local Git objects.
+
+No network, model access, installation, service changes or engine execution.
+--check tests all patch combinations in a temporary directory.
+--trial NAME --out NEW prepares one isolated tree and a machine-readable plan.
+--verify DIR or --build DIR rechecks the prepared files before using them.
+"""
+import argparse
+from dataclasses import dataclass
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shlex
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+from maya_anchor135 import HERE, PIN, require
+from maya_cpu_offline import LLAMA, public_tree, unpack
+from maya_hip_build import build_env
+
+BASE = ('maya-plan105.patch', 'maya-cache123.patch', 'maya-rank131.patch', 'maya-rounds142.patch')
+HEADER = 'maya_policy_cpu.hpp'
+COMMON = dict(DS4_TEST_PLAN105='1', DS4_TEST_CACHE123='1', DS4_TEST_ROUNDS142='1',
+              DS4_RECENT_FIT='1', DS4_RECENT='384', DS4_LAND='1', DS4_RECENT_PRESEED='0',
+              DS4_STREAM_WIN='1', DS4_STREAM_ZC='1', DS4_DRAFT_VRAM='32',
+              MAYA_DS4_LOAD_THREADS='1', MAYA_DS4_LOAD_INTERLEAVE='0')
+TABLE_BYTES = 40 * 385 * 384 * 2
+UNITS = {f'ds4_{name}.cu' for name in ('model', 'kernels', 'vision', 'gguf', 'iq', 'lt', 'peer_calibrate')} | {
+    f'ds4_{name}.cpp' for name in ('main', 'gguf_cpu', 'iq_cpu', 'fitq_cpu', 'lane_parity',
+                                   'host_ar', 'packinfo', 'part_net', 'fitq_stub')}
+
+
+@dataclass(frozen=True)
+class Trial:
+    patch: str
+    switch: str
+    language: str = ''
+    # A runtime switch can compare both arms with one compiled executable.
+    runtime: bool = True
+    extra: tuple = ()
+    include: str = ''
+
+    def flags(self, arm, lang):
+        if self.language != lang or (arm == 'control' and not self.runtime):
+            return []
+        return ['-D' + self.switch + '=1']
+
+    def settings(self, arm):
+        env = {**COMMON, **dict(self.extra)}
+        if self.runtime:
+            env[self.switch] = '1' if arm == 'trial' else '0'
+        return env
+
+
+TRIALS = {
+    'xq134': Trial('maya-xq134.patch', 'DS4_TEST_XQ134',
+                   extra=(('DS4_CPU_FLOW', '1'), ('MAYA_DS4_LANE_XQ', '1'), ('MAYA_DS4_LANE_PAR_QUANT', '0'))),
+    'anchor135': Trial('maya-anchor135.patch', 'DS4_TEST_ANCHOR135'),
+    'hblock': Trial('maya_cpu_hblock.patch', 'DS4_TEST_CPU_HBLOCK', extra=(('DS4_CPU_FLOW', '1'),)),
+    'vote138': Trial('maya-vote138.patch', 'DS4_TEST_VOTE138', include=HEADER),
+    'iq1': Trial('maya_iq1_single.patch', 'DS4_TEST_IQ1_SINGLE', 'CXX', False,
+                 (('DS4_IQ_OWN', '1'), ('DS4_IQ_AVX2', '1'), ('DS4_FAST_IQ1S', '0'))),
+    'q6140': Trial('maya-q6-140.patch', 'DS4_TEST_Q6140', 'HIP'),
+    'triple141': Trial('maya-triple141.patch', 'DS4_TEST_TRIPLE141', 'HIP', False),
+    'gate143': Trial('maya-ne143.patch', 'DS4_TEST_NE143', 'HIP', extra=(('DS4_TEST_NE143_DOWN', '0'),)),
+    'lane145': Trial('maya-lane145.patch', 'DS4_TEST_LANE145', 'HIP', False),
+    'origin147': Trial('maya-origin147.patch', 'DS4_TEST_ORIGIN147', 'CXX'),
+}
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def inventory(folder):
+    """Cover every regular source and relative name, ignoring mtimes and paths to the build."""
+    require(folder.is_dir() and not folder.is_symlink(), 'missing or redirected source directory')
+    result = hashlib.sha256()
+    for path in sorted(folder.rglob('*')):
+        require(not path.is_symlink(), 'unexpected source symlink')
+        if not path.is_dir():
+            require(path.is_file(), 'unexpected source type')
+            result.update(path.relative_to(folder).as_posix().encode() + b'\0' + bytes.fromhex(digest(path)))
+    return result.hexdigest()
+
+
+def patch(root, name, reverse=False):
+    env = build_env(root)
+    env.update(GIT_CEILING_DIRECTORIES=str(root), GIT_NO_REPLACE_OBJECTS='1')
+    sp.run(['git', 'apply', '--no-index', '--whitespace=error', *(['-R'] if reverse else []), HERE / name],
+           env=env, cwd=root / 'maya', check=True)
+
+
+def export(root, maya, llama):
+    env = build_env(root)
+    env.update(GIT_CEILING_DIRECTORIES=str(root), GIT_NO_REPLACE_OBJECTS='1')
+    for repo, pin in ((maya, PIN), (llama, LLAMA)):
+        ref = sp.check_output(['git', '-C', repo, 'rev-parse', '--verify', pin + '^{commit}'], env=env, text=True)
+        require(ref.strip() == pin, 'commit mismatch')
+    public_tree(root, maya, env, True)
+    version = (root / 'maya/third_party/ggml/VERSION.txt').read_text().split()[0]
+    require(version == LLAMA, 'ggml revision mismatch')
+    unpack(llama, LLAMA, root / 'llama.cpp', env, 'ggml', 'cmake', 'LICENSE')
+    patch(root, BASE[-1])
+
+
+def overlay(root, trial, reverse=False):
+    if trial.include:
+        dest = root / 'maya/src/ds4' / trial.include
+        if reverse:
+            require(digest(dest) == digest(HERE / trial.include), 'unexpected vote header')
+            dest.unlink()
+        else:
+            require(not dest.exists(), 'vote header already present')
+            shutil.copyfile(HERE / trial.include, dest)
+    patch(root, trial.patch, reverse)
+
+
+def plan(root, name):
+    trial = TRIALS[name]
+    files = ['maya_prepare.py', *BASE, trial.patch, *([trial.include] if trial.include else [])]
+    builds, arms = {}, {}
+    for arm in ('control', 'trial'):
+        flavor = 'shared' if trial.runtime else arm
+        builds[flavor] = {lang: trial.flags(arm, lang) for lang in ('CXX', 'HIP')}
+        arms[arm] = dict(build=flavor, environment=trial.settings(arm))
+    return dict(schema=1, trial=name, maya=PIN, llama_cpp=LLAMA, target='gfx906',
+                sources={p: inventory(root / p) for p in ('maya', 'llama.cpp')},
+                inputs={p: digest(HERE / p) for p in files}, builds=builds, arms=arms,
+                order=['control', 'trial', 'control'], required_local_file={'DS4_TEST_RANK131': TABLE_BYTES})
+
+
+def encoded(obj):
+    return json.dumps(obj, indent=2, sort_keys=True) + '\n'
+
+
+def verify(root):
+    raw = (root / 'plan.json').read_text()
+    spec = plan(root, json.loads(raw)['trial'])
+    require(raw == encoded(spec), 'modified sources, patch inputs or trial plan')
+    return spec
+
+
+def prepare(root, maya, llama, name):
+    # mkdir is exclusive. Never replace or clean an existing output tree.
+    require(not root.is_symlink(), 'use a fresh directory')
+    for path in (maya, llama, HERE.parent):
+        require(not root.resolve().is_relative_to(path.resolve()), 'choose a directory outside the checkouts')
+    root.mkdir(mode=0o700)
+    root = root.resolve()
+    export(root, maya, llama)
+    overlay(root, TRIALS[name])
+    spec = plan(root, name)
+    check_plan(root, spec)
+    with (root / 'plan.json').open('x') as out:
+        out.write(encoded(spec))
+    return verify(root)
+
+
+def cmake(root, folder, rocm, spec, flavor):
+    build = spec['builds'][flavor]
+    label = spec['trial'] + '-' + flavor + '-' + hashlib.sha256(encoded(spec).encode()).hexdigest()[:12]
+    # ggml assertions use __FILE__. Trim the checkout prefix in C as well as C++ and HIP.
+    mapping = '-ffile-prefix-map=' + str(root) + '=.'
+    options = dict(CMAKE_BUILD_TYPE='Release', CMAKE_SKIP_RPATH='ON', CMAKE_EXPORT_COMPILE_COMMANDS='ON',
+                   MAYA_BUILD_ID=label, MAYA_PORTABLE='ON', MAYA_BUILD_TESTS='OFF', MAYA_ENABLE_HIP='ON',
+                   MAYA_ENABLE_CUDA='OFF', MAYA_PREFILL_MMQ='ON', MAYA_NATIVE_EXPERTS='ON',
+                   MAYA_GGML_DIR=root / 'llama.cpp', CMAKE_HIP_ARCHITECTURES='gfx906', Q4_HIP_ARCHITECTURES='gfx906',
+                   CMAKE_HIP_PLATFORM='amd', CMAKE_HIP_COMPILER=rocm / 'llvm/bin/clang++',
+                   CMAKE_HIP_COMPILER_ROCM_ROOT=rocm, CMAKE_PREFIX_PATH=rocm,
+                   CMAKE_C_FLAGS=shlex.quote(mapping), CMAKE_CXX_FLAGS=shlex.join([mapping, *build['CXX']]),
+                   CMAKE_HIP_FLAGS=shlex.join([mapping, '-std=c++20', '-fno-fast-math', *build['HIP']]),
+                   FETCHCONTENT_FULLY_DISCONNECTED='ON')
+    return ['cmake', '-S', root / 'maya', '-B', folder, '-G', 'Ninja',
+            *(f'-D{k}={v}' for k, v in options.items())]
+
+
+def audit_commands(commands, flags):
+    seen = set()
+    suffix = 0
+    for record in commands:
+        path = Path(record['file'])
+        tokens = record.get('arguments') or shlex.split(record['command'])
+        test = [x for x in tokens if x.startswith(('-DDS4_TEST_', '-UDS4_TEST_'))]
+        if path.name == 'suffix_drafter.cpp' and any('CMakeFiles/maya_spec.dir/' in arg for arg in tokens):
+            require(test == flags['CXX'], 'inconsistent suffix drafter flags')
+            suffix += 1
+        if not any('CMakeFiles/maya-ds4.dir/' in arg for arg in tokens):
+            continue
+        lang = 'HIP' if path.suffix == '.cu' else 'CXX'
+        require(test == flags[lang], 'unexpected test flags on ' + path.name)
+        require('-DMAYA_USE_HIP=1' in tokens and '-DMAYA_HIP_WAVE64=1' in tokens, 'missing HIP wave64 flags')
+        require('-DMAYA_NATIVE_EXPERTS=1' in tokens, 'missing native expert support')
+        if lang == 'HIP':
+            standards = [arg for arg in tokens if arg.startswith('-std=')]
+            require(standards and standards[-1] in ('-std=c++20', '-std=gnu++20'), 'HIP requires C++20')
+            require([t for t in tokens if t.startswith('--offload-arch=')] == ['--offload-arch=gfx906'],
+                    'unexpected HIP architecture')
+            require('-fno-fast-math' in tokens and '-ffast-math' not in tokens, 'unexpected floating point flags')
+        require(path.name not in seen, 'duplicate compilation unit')
+        seen.add(path.name)
+    require(UNITS == seen and suffix == 1, 'unexpected maya-ds4 compilation units')
+
+
+def build(root, rocm, jobs):
+    spec = verify(root)
+    require(platform.system() == 'Linux' and platform.machine() == 'x86_64', 'native Linux x86-64 builds only')
+    require((rocm / 'llvm/bin/clang++').is_file(), 'missing ROCm clang++')
+    folder = root / 'build'
+    folder.mkdir(mode=0o700)
+    env = build_env(folder)
+    env.update(ROCM_PATH=str(rocm), GIT_CEILING_DIRECTORIES=str(root))
+    outputs = {}
+    for flavor, flags in spec['builds'].items():
+        dest = folder / flavor
+        sp.run(cmake(root, dest, rocm, spec, flavor), cwd=root, env=env, check=True)
+        audit_commands(json.loads((dest / 'compile_commands.json').read_text()), flags)
+        sp.run(['cmake', '--build', dest, '--target', 'maya-ds4', '--parallel', str(jobs)],
+               env=env, cwd=root, check=True)
+        binary = dest / 'maya-ds4'
+        require(binary.is_file() and not binary.is_symlink() and os.access(binary, os.X_OK), 'missing executable')
+        elf = sp.check_output(['readelf', '-W', '-h', '-S', '-d', binary], env=env, text=True)
+        require(all(k in elf for k in ('ELF64', 'X86-64', '.hip_fatbin', 'libamdhip64')), 'unexpected ELF')
+        require(os.fsencode(root) not in binary.read_bytes(), 'build path embedded in output')
+        outputs[str(binary.relative_to(folder))] = digest(binary)
+    verify(root)
+    with (folder / 'SHA256SUMS').open('x') as out:
+        for path, sha in outputs.items():
+            out.write(f'{sha}  {path}\n')
+    print('Built local candidates only. Hardware validation pending.')
+
+
+def check(maya, llama):
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work).resolve()
+        export(root, maya, llama)
+        original = inventory(root / 'maya')
+        for name, trial in TRIALS.items():
+            overlay(root, trial)
+            spec = plan(root, name)
+            require(spec['sources']['maya'] != original, 'empty overlay')
+            check_plan(root, spec)
+            overlay(root, trial, True)
+            require(inventory(root / 'maya') == original, name + ' did not reverse')
+            print('PASS ', name, 'and exact reversal', flush=True)
+        for file in reversed(BASE):
+            patch(root, file, True)
+        unpack(maya, PIN, root / 'unpatched', build_env(root))
+        require(inventory(root / 'unpatched') == inventory(root / 'maya'), 'base reversal')
+        print('PASS  all base changes reverse to pinned Maya')
+
+
+def check_plan(root, spec):
+    trial = TRIALS[spec['trial']]
+    require(trial.switch in (HERE / trial.patch).read_text(), 'missing trial switch')
+    a, b = [spec['arms'][arm] for arm in ('control', 'trial')]
+    changed = {k for k in a['environment'] if a['environment'][k] != b['environment'][k]}
+    require(changed == ({trial.switch} if trial.runtime else set()), 'runtime changes')
+    require((a['build'] == b['build']) == trial.runtime, 'unexpected control build')
+    for flavor, flags in spec['builds'].items():
+        cmd = cmake(root, root / 'build' / flavor, Path('/opt/rocm'), spec, flavor)
+        require('-DFETCHCONTENT_FULLY_DISCONNECTED=ON' in cmd, 'offline build')
+        for lang in ('CXX', 'HIP'):
+            actual = next(x for x in cmd if str(x).startswith('-DCMAKE_' + lang + '_FLAGS='))
+            expected = [] if lang != trial.language or flavor == 'control' else ['-D' + trial.switch + '=1']
+            require([v for v in shlex.split(actual.split('=', 1)[1]) if v.startswith('-D')] == expected == flags[lang],
+                    'unexpected compiler definitions')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--check', action='store_true')
+    mode.add_argument('--trial', choices=TRIALS)
+    mode.add_argument('--verify', type=Path)
+    mode.add_argument('--build', type=Path)
+    parser.add_argument('--maya', type=Path)
+    parser.add_argument('--llama', type=Path)
+    parser.add_argument('--out', type=Path)
+    parser.add_argument('--rocm', type=Path, default=Path('/opt/rocm'))
+    parser.add_argument('--jobs', type=int, default=2)
+    opts = parser.parse_args()
+    if bool(opts.trial) != bool(opts.out) or opts.jobs <= 0:
+        parser.error('specify --out only with --trial and choose positive --jobs')
+    if opts.trial or opts.check:
+        if not opts.maya or not opts.llama:
+            parser.error('--maya and --llama are required for --trial or --check')
+        if opts.check:
+            check(opts.maya, opts.llama)
+        else:
+            prepare(opts.out, opts.maya, opts.llama, opts.trial)
+            print('Prepared', opts.trial, 'in', opts.out, 'with no build or execution')
+    elif opts.build:
+        build(opts.build.resolve(), opts.rocm.resolve(), opts.jobs)
+    else:
+        verify(opts.verify.resolve())
+        print('PASS  source digests and complete plan')
+
+
+if __name__ == '__main__':
+    main()

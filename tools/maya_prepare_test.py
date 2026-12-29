@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Exercise offline trial plans, command audits and refusal to overwrite inputs."""
+import copy
+from pathlib import Path
+import shlex
+import sys
+import tempfile
+import unittest
+
+sys.dont_write_bytecode = True
+import maya_prepare as p
+
+
+def database(flags):
+    out = []
+    for name in sorted(p.UNITS):
+        hip = name.endswith('.cu')
+        arch = ['--offload-arch=gfx906', '-std=c++20', '-fno-fast-math'] if hip else []
+        args = ['clang++', '-DMAYA_USE_HIP=1', '-DMAYA_HIP_WAVE64=1', '-DMAYA_NATIVE_EXPERTS=1',
+                *flags['HIP' if hip else 'CXX'], *arch, '-o', 'CMakeFiles/maya-ds4.dir/' + name + '.o', name]
+        out.append(dict(file=name, command=shlex.join(args)))
+    out.append(dict(file='suffix_drafter.cpp', arguments=['c++', *flags['CXX'],
+                                                         '-o', 'CMakeFiles/maya_spec.dir/suffix_drafter.cpp.o']))
+    return out
+
+
+class TrialTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        for file in ('maya/CMakeLists.txt', 'llama.cpp/ggml/CMakeLists.txt'):
+            path = self.root / file
+            path.parent.mkdir(parents=True)
+            path.write_text('fixture\n')
+
+    def test_matrix(self):
+        for label in p.TRIALS:
+            with self.subTest(label=label):
+                spec = p.plan(self.root, label)
+                p.check_plan(self.root, spec)
+                self.assertEqual(spec['order'], ['control', 'trial', 'control'])
+                self.assertEqual(spec['required_local_file'], {'DS4_TEST_RANK131': 11827200})
+                for flavor, flags in spec['builds'].items():
+                    p.audit_commands(database(flags), flags)
+                    folder = self.root / 'space in name'
+                    cmd = p.cmake(folder, folder / flavor, Path('/opt/rocm'), spec, flavor)
+                    for lang in ('C', 'CXX', 'HIP'):
+                        arg = next(s for s in cmd if str(s).startswith('-DCMAKE_' + lang + '_FLAGS='))
+                        self.assertIn('-ffile-prefix-map=' + str(folder) + '=.', shlex.split(arg.split('=', 1)[1]))
+                    self.assertIn('-DCMAKE_HIP_ARCHITECTURES=gfx906', cmd)
+                    self.assertIn('-DMAYA_PORTABLE=ON', cmd)
+                    self.assertIn('-DMAYA_ENABLE_CUDA=OFF', cmd)
+                if label in ('lane145', 'triple141', 'iq1'):
+                    self.assertEqual(set(spec['builds']), {'control', 'trial'})
+                else:
+                    self.assertEqual(set(spec['builds']), {'shared'})
+                for arm, env in spec['arms'].items():
+                    self.assertEqual(env['environment']['DS4_TEST_ROUNDS142'], '1')
+                    self.assertNotIn('DS4_TEST_RANK131', env['environment'])
+
+    def test_incomplete_or_mixed_build(self):
+        flags = {'HIP': [], 'CXX': ['-DDS4_TEST_ORIGIN147=1']}
+        original = database(flags)
+        p.audit_commands(original, flags)
+        for broken in (original[1:], original[:-1], original + [original[0]]):
+            self.assertRaises(ValueError, p.audit_commands, broken, flags)
+        for old, new in (('-DMAYA_HIP_WAVE64=1', '-DMAYA_HIP_WAVE64=0'), ('gfx906', 'gfx1100'),
+                         ('-DMAYA_NATIVE_EXPERTS=1', ''), ('-fno-fast-math', '-ffast-math'),
+                         ('-std=c++20', '-std=c++17'), ('-DDS4_TEST_ORIGIN147=1', ''),
+                         ('-o ', '-DDS4_TEST_IQ1_SINGLE=1 -o ')):
+            broken = copy.deepcopy(original)
+            row = next(r for r in broken if old in r.get('command', ''))
+            row['command'] = row['command'].replace(old, new)
+            self.assertRaises(ValueError, p.audit_commands, broken, flags)
+        original[-1]['arguments'].remove('-DDS4_TEST_ORIGIN147=1')
+        self.assertRaises(ValueError, p.audit_commands, original, flags)
+
+    def test_verify(self):
+        plan = self.root / 'plan.json'
+        spec = p.plan(self.root, 'vote138')
+        self.assertIn(p.HEADER, spec['inputs'])
+        plan.write_text(p.encoded(spec))
+        self.assertEqual(p.verify(self.root), spec)
+        modified = copy.deepcopy(spec)
+        modified['arms']['control']['environment']['DS4_TEST_VOTE138'] = '1'
+        plan.write_text(p.encoded(modified))
+        self.assertRaises(ValueError, p.verify, self.root)
+        plan.write_text(p.encoded(spec))
+        link = self.root / 'maya/alias'
+        link.symlink_to(plan)
+        self.assertRaises(ValueError, p.verify, self.root)
+        link.unlink()
+        (self.root / 'maya/CMakeLists.txt').write_text('changed')
+        self.assertRaises(ValueError, p.verify, self.root)
+
+    def test_already_exists(self):
+        maya, llama = self.root / 'maya', self.root / 'llama.cpp'
+        self.assertRaises(FileExistsError, p.prepare, self.root, maya, llama, 'gate143')
+        self.assertRaises(ValueError, p.prepare, maya / 'inside', maya, llama, 'gate143')
+        self.assertFalse((maya / 'inside').exists())
+        self.assertEqual((maya / 'CMakeLists.txt').read_text(), 'fixture\n')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -76,6 +76,7 @@ python3 tools/maya_stream144_audit.py || fail=1
 python3 tools/maya_stream144_test.py || fail=1
 python3 tools/maya_visible146_test.py || fail=1
 python3 tools/maya_origin147_report.py || fail=1
+python3 tools/maya_prepare_test.py || fail=1
 python3 tools/maya_cache_replay.py > /dev/null || fail=1
 python3 tools/maya_cache_oracle.py > /dev/null || fail=1
 python3 tools/maya_layer_budget.py > /dev/null || fail=1
@@ -161,6 +162,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --simd-delta &&
       git init -q "$w/llama" &&
       git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&
+      python3 tools/maya_prepare.py --check --maya "$w" --llama "$w/llama" &&
       python3 tools/maya_cpu_offline.py --maya "$w" --native "$w/llama"
   )
   maya_check || bad "Maya patch or host checks failed"
