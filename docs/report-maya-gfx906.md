@@ -593,6 +593,31 @@ python3 tools/maya_anchor135.py --rounds "$rounds"
 
 **Next hardware check.** Rebuild the DS4 executable with the patch and leave the other 131 settings unchanged. Compare `DS4_TEST_ANCHOR135=0`, `1`, then `0` on identical prefixes, with fixed expert profiles. In single-request serve logs, `anchor135 recovered` counts proposals improved before the cost policy chooses a window. Require exact greedy output, including trailing newlines. Then check the full B1 task and A1 control separately, measuring time to first token, task time, energy and decode. The flag defaults off. Unset it and restart to disable or reverse the patch and rebuild. No live performance, quality or energy gain has been measured for this change.
 
+#### Experiment 136 · Pair PCIe reads with a uniform loop bound
+
+[Standalone patch](../tools/maya-pair136.patch) · [Host copy checks](../tools/maya_pair133.py) · [Cross-compiler probe](../tools/maya_fetch_isa.py) · [Assembly metrics](data/maya-fetch-isa.csv)
+
+Trial 133 issued two 16-byte reads before storing the results. Moving the second-read bound out of the loop gives every lane the same comparison limit. If the entire input fits in one grid stride, the paired loop runs zero times and each active lane handles its own final vector. Mode 2 also asks Clang to keep the three-matrix loop rolled.
+
+| gfx906 compiler probe, -O3 | Vector registers | Scalar registers | Code bytes | Max loads before wait or store | Compiler occupancy |
+|---|---:|---:|---:|---:|---:|
+| Original | 18 | 66 | 3,620 | 1 | 8 |
+| 133 | 42 | 72 | 4,104 | 2 | 5 |
+| 136 mode 1 | 28 | 74 | 4,012 | 2 | 8 |
+| 136 mode 2 | 26 | 51 | 2,612 | 2 | 9 |
+
+Both optimization levels produced the same register counts and load grouping, with 704 bytes of shared storage and zero reported spills. Clang's occupancy estimate describes a resource limit. A 60-block launch on 60 compute units can average only one four-wave block per unit. The table cannot establish more active waves, higher PCIe bandwidth, or a faster agent.
+
+The probe extracts the original kernel and data structures from the pinned Maya commit, applies one patch at a time and undoes it. It compiles device assembly for `gfx906:sramecc+:xnack-` using Clang 23.1.8 and [stand-ins for the HIP headers](../tools/maya_fetch_probe.hpp). These substitute dimensions, fences, atomics, vector types and attributes. They cannot establish runtime memory ordering, device safety or the register counts of a production ROCm build. The host checks audit every source and destination index in 322 cases per configuration, including incomplete grids. No device was used.
+
+```sh
+python3 tools/maya_pair133.py
+python3 tools/maya_fetch_isa.py --maya "$maya" --clang "$clang" > probe.csv
+diff -u docs/data/maya-fetch-isa.csv probe.csv
+```
+
+For the hardware test, apply the 136 patch directly to the original PCIe header on rank 131. Leave 133 unapplied. Rebuild the model with `-DDS4_TEST_PAIR136=1` for the first candidate. Omit the define and rebuild for the original. Only compare mode 2 against mode 1 once paired copies pass. Inspect the actual code object, compare fixed placements and output hashes and retain all stalls. Measure the full task, TTFT and GPU energy on A1 and B1 separately before changing any default. Reverse the patch with `git apply -R` and rebuild to remove it.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.

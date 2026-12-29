@@ -1,14 +1,18 @@
-"""Compile the two actual loop bodies as host C++ and audit every vector access."""
+"""Compile the actual loop bodies from 133 and 136 as host C++ and audit every vector access."""
 from pathlib import Path
 import os
 import subprocess
 import tempfile
 
-patch = Path(__file__).with_name('maya-pair133.patch').read_text()
-lines = patch.splitlines()
-start, = [i for i, line in enumerate(lines) if line.startswith('+#if defined(__HIP_PLATFORM_AMD__)')]
-stop = lines.index('+#endif', start)
-loop = '\n'.join(line[1:] for line in lines[start:stop+1])
+
+def body(trial):
+    lines = Path(__file__).with_name(f'maya-pair{trial}.patch').read_text().splitlines()
+    start, = [i for i, line in enumerate(lines) if line.startswith('+#if defined(__HIP_PLATFORM_AMD__)')
+              and '+#else' in lines[i:lines.index('+#endif', i)]]
+    stop = lines.index('+#endif', start)
+    return '\n'.join(line[1:] for line in lines[start:stop+1])
+
+
 source = r"""
 #include <cassert>
 #include <cstddef>
@@ -55,12 +59,12 @@ int main() {
     }
     std::printf("%u host copy cases passed\n", cases);
 }
-""".replace('BODY', loop)
+"""
 
 with tempfile.TemporaryDirectory() as tmp:
     exe = Path(tmp) / 'check'
-    for mode in (0, 1):
+    for trial, mode in ((133, 0), (133, 1), (136, 0), (136, 1), (136, 2)):
         subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++17', '-O2', '-x', 'c++',
-                        '-D__HIP_PLATFORM_AMD__=1', f'-DDS4_TEST_PAIR133={mode}',
-                        '-', '-o', str(exe)], input=source, text=True, check=True)
+                        '-D__HIP_PLATFORM_AMD__=1', f'-DDS4_TEST_PAIR{trial}={mode}',
+                        '-', '-o', str(exe)], input=source.replace("BODY", body(trial)), text=True, check=True)
         subprocess.run([str(exe)], check=True)

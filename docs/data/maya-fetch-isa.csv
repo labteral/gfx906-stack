@@ -1,0 +1,9 @@
+variant,opt,compiler,vgpr_count,sgpr_count,vgpr_spill_count,sgpr_spill_count,private_segment_fixed_size,group_segment_fixed_size,code_bytes,occupancy,load_sites,peak_loads
+control,-O2,Homebrew clang version 23.1.8,18,66,0,0,0,704,3564,8,3,1
+control,-O3,Homebrew clang version 23.1.8,18,66,0,0,0,704,3620,8,3,1
+pair133,-O2,Homebrew clang version 23.1.8,42,72,0,0,0,704,4048,5,9,2
+pair133,-O3,Homebrew clang version 23.1.8,42,72,0,0,0,704,4104,5,9,2
+bound136,-O2,Homebrew clang version 23.1.8,28,74,0,0,0,704,3956,8,9,2
+bound136,-O3,Homebrew clang version 23.1.8,28,74,0,0,0,704,4012,8,9,2
+rolled136,-O2,Homebrew clang version 23.1.8,26,51,0,0,0,704,2540,9,3,2
+rolled136,-O3,Homebrew clang version 23.1.8,26,51,0,0,0,704,2612,9,3,2

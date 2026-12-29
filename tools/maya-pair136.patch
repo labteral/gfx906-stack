@@ -1,0 +1,33 @@
+--- a/src/ds4/ds4_pcie.cuh
++++ b/src/ds4/ds4_pcie.cuh
+@@ -97,4 +97,7 @@
+     for (int i = 0; i < k; ++i) {
+         if (s_src[i] == 0ull) continue;
++#if defined(__HIP_PLATFORM_AMD__) && defined(DS4_TEST_PAIR136) && DS4_TEST_PAIR136 == 2
++#pragma clang loop unroll(disable)
++#endif
+         for (int r = 0; r < 3; ++r) {
+             const int f = 1 + 3 * i + r;
+@@ -116,6 +119,22 @@
+             uint4* dst = (uint4*) (s_dst[i] + m.off[r]);
+             const size_t n16 = (m.bytes[r] + 15) / 16;
++#if defined(__HIP_PLATFORM_AMD__) && defined(DS4_TEST_PAIR136) && (DS4_TEST_PAIR136 == 1 || DS4_TEST_PAIR136 == 2)
++            // Preserve coalescing within a wave. Issue two independent reads
++            // before the stores. A partial final grid needs at most one read.
++            const size_t step = (size_t) gridDim.x * blockDim.x;
++            size_t j = (size_t) blockIdx.x * blockDim.x + tid;
++            // Keep the paired bound uniform, including a partial first grid.
++            const size_t end = n16 > step ? n16 - step : 0;
++            for (; j < end; j += 2 * step) {
++                const uint4 a = src[j];
++                const uint4 b = src[j + step];
++                dst[j] = a;
++                dst[j + step] = b;
++            }
++            if (j < n16) dst[j] = src[j];
++#else
+             for (size_t j = (size_t) blockIdx.x * blockDim.x + tid; j < n16; j += (size_t) gridDim.x * blockDim.x)
+                 dst[j] = src[j];
++#endif
+         }
+     }
