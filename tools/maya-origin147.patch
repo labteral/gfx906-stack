@@ -1,0 +1,115 @@
+--- a/include/maya/spec/suffix_drafter.hpp
++++ b/include/maya/spec/suffix_drafter.hpp
+@@ -38,4 +38,8 @@
+     size_t size() const { return hist_.size(); }
+     size_t table_slots() const { return table_.size(); }
++#if defined(DS4_TEST_ORIGIN147) && DS4_TEST_ORIGIN147 == 1
++    // Only valid for the most recent successful proposal, before the next append.
++    size_t source147() const { return last_match_ ? source147_ : hist_.size(); }
++#endif
+
+ private:
+@@ -56,4 +60,7 @@
+     size_t used_ = 0;
+     int last_match_ = 0;
++#if defined(DS4_TEST_ORIGIN147) && DS4_TEST_ORIGIN147 == 1
++    size_t source147_ = 0;
++#endif
+ };
+
+--- a/src/spec/suffix_drafter.cpp
++++ b/src/spec/suffix_drafter.cpp
+@@ -116,4 +116,7 @@
+     last_match_ = best_len;
+     int k = 0;
++#if defined(DS4_TEST_ORIGIN147) && DS4_TEST_ORIGIN147 == 1
++    source147_ = best_end + 1;
++#endif
+     // The continuation may run into the current suffix (periodic text); reading history up to `cur` is valid.
+     for (size_t q = best_end + 1; q <= cur && k < max_k; ++q) out[k++] = hist_[q];
+--- a/src/ds4/ds4_main.cpp
++++ b/src/ds4/ds4_main.cpp
+@@ -365,4 +365,59 @@
+     }
+ };
++#if defined(DS4_TEST_ORIGIN147) && DS4_TEST_ORIGIN147 == 1
++// Serial spans only. The history starts with the entire consumed prompt, including any reused prefix.
++// Count only successful DP lookup windows. A policy can verify less than the proposed continuation.
++struct Origin147 {
++    struct Count { long long windows = 0, verified = 0, accepted = 0; };
++    size_t boundary;
++    long long seen;
++    bool active;
++    Count prompt{}, generation{}, cross{};
++    long long cross_prompt_v = 0, cross_prompt_a = 0;
++    bool valid = true;
++    static bool enabled() {
++        const char* p = std::getenv("DS4_TEST_ORIGIN147");
++        return p && p[0] == '1' && !p[1];
++    }
++    const bool emit = enabled();
++
++    void record(const Lookup& lk, const maya::ds4::Model& m, int v, int a) {
++        if (!emit || !active || !valid) return;
++        // A tree can accept an alternate branch. It has no single source interval.
++        if (v > 0 && m.last_verify_was_tree()) { valid = false; return; }
++        if (seen == lk.windows) return;
++        const size_t start = lk.sfx.source147(), end = lk.sfx.size();
++        if (lk.windows != ++seen || v <= 0 || a < 0 || a > v || m.last_verify_T() != v + 1 ||
++            boundary > end || start >= end || (size_t) v > end - start) {
++            valid = false;
++            return;
++        }
++        const int p = start < boundary ? (int) std::min(boundary - start, (size_t) v) : 0;
++        Count& c = p == v ? prompt : p == 0 ? generation : cross;
++        ++c.windows;
++        c.verified += v;
++        c.accepted += a;
++        if (p && p < v) {
++            cross_prompt_v += p;
++            cross_prompt_a += std::min(p, a);  // the accepted positions are a prefix
++        }
++    }
++
++    void report(long long w, long long v, long long a, const char* finish) const {
++        if (!emit) return;
++        if (!valid || std::strcmp(finish, "cancel") == 0 || w != prompt.windows + generation.windows + cross.windows ||
++            v != prompt.verified + generation.verified + cross.verified ||
++            a != prompt.accepted + generation.accepted + cross.accepted) {
++            std::fprintf(stderr, "maya ds4 serve: origin147 valid=0\n");
++            return;
++        }
++        std::fprintf(stderr, "maya ds4 serve: origin147 valid=1 active=%d prompt_w=%lld prompt_v=%lld prompt_a=%lld "
++                     "generation_w=%lld generation_v=%lld generation_a=%lld cross_w=%lld cross_v=%lld cross_a=%lld "
++                     "cross_prompt_v=%lld cross_prompt_a=%lld\n", (int) active,
++                     prompt.windows, prompt.verified, prompt.accepted, generation.windows, generation.verified,
++                     generation.accepted, cross.windows, cross.verified, cross.accepted, cross_prompt_v, cross_prompt_a);
++    }
++};
++#endif
+
+ // DS4_ROUND_LOG=<file>: a line a decoding round that drafted (appended) - the tag (ids: the CLI's run, p<n>: a
+@@ -2189,4 +2244,7 @@
+         if (r.logprobs >= 0) tok_lp = lp_take(m, 1).back();
+         if (lk) lk->start(m.tokens());
++#if defined(DS4_TEST_ORIGIN147) && DS4_TEST_ORIGIN147 == 1
++        Origin147 origin147{lk ? lk->sfx.size() : 0, lk ? lk->windows : 0, lk && r.lookup != 0};
++#endif
+         const long long lk_w0 = lk ? lk->windows : 0, lk_o0 = lk ? lk->offered : 0, lk_a0 = lk ? lk->accepted : 0,
+                         lk_t0 = lk ? lk->trusted : 0;
+@@ -2261,4 +2319,7 @@
+                 if (r.logprobs >= 0) got_lp = lp_take(m, got.size());
+                 dump_rows();
++#if defined(DS4_TEST_ORIGIN147) && DS4_TEST_ORIGIN147 == 1
++                if (lk) origin147.record(*lk, m, off, acc);
++#endif
+             }
+             tok = got.back();
+@@ -2325,4 +2386,7 @@
+             std::fprintf(stderr, "maya ds4 serve: draft cost (DS4_DRAFT_COST), ms a round by its rows: %s\n", dc->text().c_str());
+         prof_line(s_dec, s);   // DS4_PROF: this request's decode (the CLI's line, a request at a time)
++#if defined(DS4_TEST_ORIGIN147) && DS4_TEST_ORIGIN147 == 1
++        origin147.report(lk_w, lk_o, lk_a, finish);
++#endif
+         m.save_profile();
+     }

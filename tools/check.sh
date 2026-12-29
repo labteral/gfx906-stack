@@ -75,6 +75,7 @@ python3 tools/maya_lane145.py || fail=1
 python3 tools/maya_stream144_audit.py || fail=1
 python3 tools/maya_stream144_test.py || fail=1
 python3 tools/maya_visible146_test.py || fail=1
+python3 tools/maya_origin147_report.py || fail=1
 python3 tools/maya_cache_replay.py > /dev/null || fail=1
 python3 tools/maya_cache_oracle.py > /dev/null || fail=1
 python3 tools/maya_layer_budget.py > /dev/null || fail=1
@@ -150,6 +151,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_vote138.py --maya "$w" &&
       python3 tools/maya_q6.py --maya "$w" &&
       python3 tools/maya_rounds142.py --maya "$w" &&
+      python3 tools/maya_origin147.py --maya "$w" &&
       python3 tools/maya_ne143.py --maya "$w" &&
       python3 tools/maya_ne143_math.py --maya "$w" &&
       python3 tools/maya_lane145_math.py --maya "$w" &&

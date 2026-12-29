@@ -580,6 +580,8 @@ A common three-token sequence can displace an earlier source from Maya's four-en
 
 ![CPU replay of suffix matching with a remembered source distance](img/maya-anchor135.svg)
 
+The B1 rename accounts for 1,559 of 2,440 accepted lookup positions. The [origin counter](maya-origin147.md) can distinguish a continuation from the current input from one copied out of the ongoing response. Historical lookup counts alone cannot make that distinction.
+
 **Replay assumptions.** The original and patched C++ lookup implementations see only the input and the committed prefix. The test uses an eight-token minimum match, proposes up to 15 tokens and compares them with fixed target text. It appends the matching prefix plus one target token. When fewer than three drafts are available or the match is too short, a simulated fallback commits up to three correct tokens. This replaces DSpark and the online cost policy in the simulation. Each round charges one row per committed token plus one per rejected proposal. All counts include the last partial round.
 
 | File workload | Target tokens | Rounds, original → candidate | Rows, original → candidate | Files with fewer / same / more rounds |
