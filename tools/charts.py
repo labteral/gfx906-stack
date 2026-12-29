@@ -499,7 +499,34 @@ def retention_chart():
                 f"6,255 held-out rows · Same 767 slots · Reference: 32-window frequency at {data['lfu32']:.3f} MB/row", out)
 
 
+def anchor_chart():
+    with open(os.path.join(DATA, "maya-anchor135.csv"), encoding="utf-8") as f:
+        rows135 = {(r["group"], r["mode"]): r for r in csv.DictReader(f)
+                   if r["fallback"] == "3" and r["cap"] == "15"}
+    out = legend([("Fewer rounds", BLUE), ("Fewer verified rows", GREEN)], 20, 79)
+    for i, (key, name) in enumerate([("B1-file", "B1 rename · file only"),
+                                    ("substitution", "95 file edits"), ("continuation", "95 continuations")]):
+        y = 110 + 56*i
+        out.append(text(20, y+14, name, 14))
+        def work(mode):
+            r = rows135[key, mode]
+            return int(r["rounds"]), int(r["tokens"])+int(r["offered"])-int(r["kept"])
+        for j, (a, b) in enumerate(zip(work("control"), work("anchor"))):
+            by = y + 22*j
+            saving = 100*(1-b/a)
+            if not 0 <= saving <= 10:
+                raise ValueError("update lookup chart scale")
+            out += [f'<rect x="208" y="{by-12}" width="{saving*35:.2f}" height="15" fill="{[BLUE,GREEN][j]}"/>',
+                    text(623, by, f"{saving:.2f}%", 13, anchor="end"),
+                    text(836, by, f"{a:,} → {b:,}", 13, MUTED, "end")]
+    out += [f'<path d="M208 93V254" stroke="{GRID}"/>',
+            text(20, 278, "Fixed target text · Up to 15 proposals · Three correct tokens per fallback · No timing or energy estimate", 13, MUTED)]
+    return page(860, 296, "Recovering a code match · CPU replay of Maya suffix lookup",
+                "Reduction relative to the original lookup. Rows count all target tokens and rejected proposals.", out)
+
+
 def charts():
+    yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
     yield "maya-predict.svg", predicted_pulls()
     yield "maya-layer-waits.svg", layer_waits()

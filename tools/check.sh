@@ -75,6 +75,7 @@ python3 tools/maya_predict.py > /dev/null || fail=1
 python3 tools/maya_retention.py > /dev/null || fail=1
 python3 tools/maya_admission.py > /dev/null || fail=1
 python3 tools/maya_draft_trim.py > /dev/null || fail=1
+python3 tools/maya_anchor135.py || fail=1
 python3 tools/maya_pair133.py || fail=1
 python3 tools/maya_xq134.py > /dev/null || fail=1
 
@@ -101,6 +102,17 @@ if [ "${1:-}" = "--patches" ]; then
     fi
     rm -rf "$w"
   }
+  # Compile the suffix drafter and its real DS4 wrapper from pinned upstream blobs.
+  maya_check() (
+    local w sha
+    w=$(mktemp -d) || exit 1
+    trap 'rm -rf -- "$w"' EXIT
+    sha=$(PYTHONPATH=tools python3 -c 'from maya_anchor135 import PIN; print(PIN)') || exit 1
+    git init -q "$w" &&
+      git -C "$w" fetch -q --depth=1 https://github.com/mw00/project-maya.git "$sha" &&
+      python3 tools/maya_anchor135.py --maya "$w"
+  )
+  maya_check || bad "Maya lookup patch or host checks failed"
   root=$PWD
   series strata Niko1221/Strata "$(pin engines/strata/UPSTREAM)" "$root"/engines/strata/patches/*.patch
   series strata-dsv41 Niko1221/Strata "$(pin engines/strata-dsv41/UPSTREAM)" "$root"/engines/strata-dsv41/*.patch

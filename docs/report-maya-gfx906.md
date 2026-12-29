@@ -560,6 +560,39 @@ Apply to rank 131 alone. Hold `DS4_CPU_FLOW=1` and `MAYA_DS4_LANE_PAR_QUANT=0` f
 
 The host test compiles the selector in isolation, checks both call sites and exercises valid, disabled and malformed flag values. Patch application and reversal reproduced the source byte for byte. Run `python3 tools/maya_xq134.py` to validate the published totals or pass the private directory of live131 solo folders to regenerate the histogram. Full engine compilation, correctness on hardware and performance remain unverified.
 
+#### Experiment 135 · Recover a code match after repeated lines
+
+[Opt-in patch](../tools/maya-anchor135.patch) · [CPU tests](../tools/maya_anchor135.cpp) · [Replay](../tools/maya_anchor135.py) · [Results](data/maya-anchor135.csv) · [Observed lookup counts](data/maya-lookup135.csv)
+
+A common three-token sequence can displace an earlier source from Maya's four-entry index while a file is being copied. The candidate remembers the previous source distance when eight or more tokens match. For the next window it checks one extra location against the actual history. It must match every newly appended token, at least eight tokens in all, and beat the best normal match. It keeps the original result on ties. The state resets with the request. The model still verifies every proposal it selects.
+
+**Why keep longer windows available?** In measured requests from the two verified 131 sessions, limiting recorded lookup prefixes to seven drafts would cut 233 accepted and 73 unaccepted positions in A1, and 1,005 accepted and 193 unaccepted positions in B1. These are counts at recorded positions. Changing the window also changes where the next round starts.
+
+![CPU replay of suffix matching with a remembered source distance](img/maya-anchor135.svg)
+
+**Replay assumptions.** The original and patched C++ lookup implementations see only the input and the committed prefix. The test uses an eight-token minimum match, proposes up to 15 tokens and compares them with fixed target text. It appends the matching prefix plus one target token. When fewer than three drafts are available or the match is too short, a simulated fallback commits up to three correct tokens. This replaces DSpark and the online cost policy in the simulation. Each round charges one row per committed token plus one per rejected proposal. All counts include the last partial round.
+
+| File workload | Target tokens | Rounds, original → candidate | Rows, original → candidate | Files with fewer / same / more rounds |
+|---|---:|---:|---:|---:|
+| Verified B1 rename in isolation | 2,215 | 197 → 180 | 2,371 → 2,359 | 1 / 0 / 0 |
+| Text substitution | 257,119 | 25,184 → 22,792 | 297,578 → 286,789 | 95 / 0 / 0 |
+| Continue from the midpoint | 126,541 | 40,001 → 39,985 | 152,247 → 152,195 | 9 / 83 / 3 |
+
+The B1 file pair appeared in several successful sessions and counts once. Re-encoding the files excludes the agent's prompt, tool syntax and surrounding turns. The public cases use all 95 top-level Python files of 4,096 to 16,384 bytes under the pinned Maya tools directory. Each edit appends a suffix to the most frequent identifier-shaped word of at least six characters, including occurrences in comments. Continuations use the second half of the same files as targets. The CSV includes fallback sizes one and five and a seven-draft cap. With a five-token fallback and 15 proposals, one substitution got more rounds. The much smaller reduction in rows than in rounds limits what the result can tell us about GPU performance.
+
+**Reproduce on CPU.** Supply a local Git repository containing Maya commit `51748ca0ee993e970e7dd15f06bbac624531e102`. The test reads the commit directly, applies the patch to temporary files, compiles both implementations and the actual DS4 lookup wrapper, runs upstream unit tests and 12,800 randomized steps for each of six switch settings, and checks byte-for-byte reversal. To replay public files, supply a local DeepSeek 3-format tokenizer from the same model pack and Python `regex`. The optional private inputs are never included in the repository.
+
+```sh
+python3 tools/maya_anchor135.py
+python3 tools/maya_anchor135.py --maya "$maya"
+python3 tools/maya_anchor135.py --maya "$maya" --tokenizer "$tokenizer" --sanitize
+# Private fixture holders can also reproduce the B1 row and live histogram.
+python3 tools/maya_anchor135.py --maya "$maya" --tokenizer "$tokenizer" --session "$session"
+python3 tools/maya_anchor135.py --rounds "$rounds"
+```
+
+**Next hardware check.** Rebuild the DS4 executable with the patch and leave the other 131 settings unchanged. Compare `DS4_TEST_ANCHOR135=0`, `1`, then `0` on identical prefixes, with fixed expert profiles. In single-request serve logs, `anchor135 recovered` counts proposals improved before the cost policy chooses a window. Require exact greedy output, including trailing newlines. Then check the full B1 task and A1 control separately, measuring time to first token, task time, energy and decode. The flag defaults off. Unset it and restart to disable or reverse the patch and rebuild. No live performance, quality or energy gain has been measured for this change.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.

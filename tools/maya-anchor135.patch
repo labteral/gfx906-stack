@@ -1,0 +1,99 @@
+diff --git a/include/maya/spec/suffix_drafter.hpp b/include/maya/spec/suffix_drafter.hpp
+index f09d2d5..083b6f6 100644
+--- a/include/maya/spec/suffix_drafter.hpp
++++ b/include/maya/spec/suffix_drafter.hpp
+@@ -31,4 +31,11 @@ public:
+     /// Write up to `max_k` proposed next tokens to `out`; returns how many (0 = no match of at least min_match).
+     int propose(int max_k, int32_t* out);
++    // A previous source offset can survive eviction from a popular trigram.
++    // Owned by one DS4 request. Clear it whenever its history is replaced.
++    struct Anchor {
++        size_t size = 0, gap = 0, recovered = 0;
++    };
++    int propose_anchored(int max_k, int32_t* out, Anchor* anchor);
++
+     /// Read-only suffix lookup after virtual suffix `extra[0..n_extra-1]` appended to history (no mutation).
+     int propose_after(const int32_t* extra, int n_extra, int max_k, int32_t* out, int& match_len) const;
+diff --git a/src/ds4/ds4_main.cpp b/src/ds4/ds4_main.cpp
+index 073da5b..f8d3df1 100644
+--- a/src/ds4/ds4_main.cpp
++++ b/src/ds4/ds4_main.cpp
+@@ -360,5 +360,17 @@ struct Lookup {
+     int trust_req = -1;                                  // the request's lookup_trust key (-1: MAYA_DS4_LOOKUP_TRUST)
+     Lookup(int min_match, int max_t, size_t cap) : sfx(min_match, 64, cap), policy(max_t), buf((size_t) max_t) {}
++    maya::spec::SuffixDrafter::Anchor anchor;
++    static bool anchor135() {
++        static const bool enabled = [] {
++            const char* s = std::getenv("DS4_TEST_ANCHOR135");
++            return s && s[0] == '1' && !s[1];
++        }();
++        return enabled;
++    }
++    int propose(int cap) {
++        return sfx.propose_anchored(cap, buf.data(), anchor135() ? &anchor : nullptr);
++    }
+     void start(const std::vector<int32_t>& ctx) {   // a request's history: what the state has consumed
++        anchor = {};
+         sfx.reset();
+         sfx.append(ctx.data(), ctx.size());
+@@ -473,5 +485,5 @@ bool round(maya::ds4::Model& m, int tok, int room, bool spec, float conf_min, fl
+         // (the lookup's proposal first: with one, the drafter makes its first row even past the cut - the lazy head
+         //  would skip it at a cut first draft, leaving none to weigh the lookup against; past it, the lazy cut)
+-        const int k = lk != nullptr ? lk->sfx.propose(std::min(room, m.verify_max()) - 1, lk->buf.data()) : 0;
++        const int k = lk != nullptr ? lk->propose(std::min(room, m.verify_max()) - 1) : 0;
+         // a trusted lookup (Lookup, above): its window verified alone, no draft this round
+         static const bool trust_on = [] {
+@@ -602,5 +614,5 @@ bool round(maya::ds4::Model& m, int tok, int room, bool spec, float conf_min, fl
+     // step - each a point to verify(), as beside DSpark
+     if (lk != nullptr && !drafter && room > 1) {
+-        const int k = lk->sfx.propose(std::min(room, m.verify_max()) - 1, lk->buf.data());
++        const int k = lk->propose(std::min(room, m.verify_max()) - 1);
+         match = lk->sfx.last_match();
+         maya::spec::DraftPolicy::Pick pk;
+@@ -2318,4 +2330,6 @@ int serve(maya::ds4::Model& m, const std::string& eos_list, bool spec, float con
+                          (long long) (s.hr_evicts - s_dec.hr_evicts), (long long) (s.hr_fails - s_dec.hr_fails),
+                          (long long) (s.hr_abandoned - s_dec.hr_abandoned));
++        if (lk && lk->anchor135())
++            std::fprintf(stderr, "maya ds4 serve: anchor135 recovered=%zu\n", lk->anchor.recovered);
+         if (lk && lk->windows > lk_w0)
+             std::fprintf(stderr, "maya ds4 serve: prompt lookup: %lld rounds (%lld without a draft), %lld of its %lld "
+diff --git a/src/spec/suffix_drafter.cpp b/src/spec/suffix_drafter.cpp
+index 46d9bd6..c796371 100644
+--- a/src/spec/suffix_drafter.cpp
++++ b/src/spec/suffix_drafter.cpp
+@@ -99,5 +99,11 @@ void SuffixDrafter::append(const int32_t* tokens, size_t n) {
+ int SuffixDrafter::propose(int max_k, int32_t* out) {
++    return propose_anchored(max_k, out, nullptr);
++}
++
++int SuffixDrafter::propose_anchored(int max_k, int32_t* out, Anchor* anchor) {
+     last_match_ = 0;
+     const size_t n = hist_.size();
++    const size_t old = anchor ? anchor->size : 0, gap = anchor ? anchor->gap : 0;
++    if (anchor) anchor->size = anchor->gap = 0;
+     if (n < 4 || max_k <= 0) return 0;
+     const size_t cur = n - 1;
+@@ -113,5 +119,23 @@ int SuffixDrafter::propose(int max_k, int32_t* out) {
+         if (len > best_len) { best_len = len; best_end = p; }   // most recent first, so ties keep the newer
+     }
++    // Check at most one extra candidate after at most one verify window.
++    // Require all newly appended tokens to match. Never override a tie.
++    if (gap && gap <= cur && n > old && n - old <= 16 && best_len < max_match_) {
++        const size_t p = cur - gap;
++        if (p != best_end) {
++            int len = 0;
++            while (len < max_match_ && (size_t) len <= p && hist_[p - len] == hist_[cur - len]) ++len;
++            if (len >= std::max(8, min_match_) && (size_t) len >= n - old && len > best_len) {
++                best_len = len;
++                best_end = p;
++                ++anchor->recovered;
++            }
++        }
++    }
+     if (best_len < min_match_) return 0;
++    if (anchor && best_len >= 8) {
++        anchor->size = n;
++        anchor->gap = cur - best_end;
++    }
+     last_match_ = best_len;
+     int k = 0;

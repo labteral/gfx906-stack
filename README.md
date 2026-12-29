@@ -54,7 +54,9 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 `tools/charts.py` reads [milestones](docs/data/milestones.tsv), [client timings](docs/data/maya-a1.csv), [coding timings](docs/data/maya-b1.csv), [engine counters](docs/data/maya-resume.csv) and [task outcomes](docs/data/maya-outcomes.tsv). CI checks the generated images. The points come from several sessions: in the Flash-Next chart only the last two were measured together, and in the Qwen4 chart each step was measured against the step before it.
 
-### DeepSeek V4.1 Flash 1214 with live tools · 2026-12-28
+### DeepSeek V4.1 Flash 1214 with live tools
+
+**29 Dec · CPU experiments.** [Recovering code matches](docs/report-maya-gfx906.md#experiment-135--recover-a-code-match-after-repeated-lines) reduced simulated verification rounds in 95 file edits. In the B1 rename alone, verified rows fell by 0.51%. The single-session Radeon figures below still come from the live trials on 28 Dec.
 
 **28 Dec update.** [Next-layer prediction](docs/report-maya-gfx906.md#predicting-the-next-layer-without-sending-speculative-copies) identified more planned transfers than frequency alone in replay. [Second-stream fetch](docs/report-maya-gfx906.md#overlapping-expert-reads-with-the-shared-expert) failed the agent date check and the coding run timed out. [Qwen4 Strata refills](docs/report-qwen4-gfx906.md#results-for-trial-129) passed byte checks in isolation. [Predictive retention](docs/report-maya-gfx906.md#predicting-which-transferred-experts-to-keep) reached 22.61 tok/s on A1 and 23.92 on B1. The coding run passed all five turns and 16 tests.
 
