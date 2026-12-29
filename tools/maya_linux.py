@@ -143,8 +143,8 @@ def compile_one(root, env, cc, r, index, mode):
     elif mode == 'observer':
         require(path.name in OBS_UNITS, 'unexpected observer unit')
         args += ['-DDS4_TEST_SAMPLE150=1', '-Werror=format']
-    elif mode == 'scope158':
-        args += TRIALS['scope158-wo_b'].flags('trial', 'HIP' if hip else 'CXX')
+    elif mode in ('scope158', 'row162'):
+        args += TRIALS['scope158-wo_b' if mode == 'scope158' else mode].flags('trial', 'HIP' if hip else 'CXX')
     else:
         require(mode == 'block', 'unknown build')
     print(f'{index+1:02d} {mode} {src}', file=sys.stderr, flush=True)
@@ -167,7 +167,7 @@ def seed(root, opt):
     stamp = sp.check_output(['git', '-C', opt.maya, 'show', '-s', '--format=%ct', PIN],
                             env=env, text=True).strip()
     require(stamp == env['SOURCE_DATE_EPOCH'], 'Maya time mismatch')
-    overlay(root, TRIALS['scope158-wo_b' if opt.scope158 else 'lane145'])
+    overlay(root, TRIALS['scope158-wo_b' if opt.scope158 else 'row162' if opt.row162 else 'lane145'])
     require((root / 'maya/VERSION').read_text().strip() == '1.2.35' and
             'project(maya VERSION 0.1.27 LANGUAGES CXX)' in (root / 'maya/CMakeLists.txt').read_text(), 'Maya version')
     generated = root / 'generated'
@@ -233,7 +233,7 @@ def outside_iq(data, note, iq):
     return h.hexdigest()
 
 
-def packed_entries(syms, tool, obj):
+def packed_entries(syms, tool, obj, tag):
     """Verify all 34 pairs of dense prompt/decode entry points in the final IQ image."""
     from maya_q6_isa import OUT, check, shape
     from maya_ne143 import host_check
@@ -242,7 +242,7 @@ def packed_entries(syms, tool, obj):
     check(rows)
     expected = Counter((r['kernel'], int(r['columns']), r['variant']) for r in rows)
     require(Counter(filter(None, map(shape, syms))) == expected, 'missing Q6_K entry or control')
-    extra = sum(f'Li{0x140006}E' in sym for sym in syms)
+    extra = sum(f'Li{tag}E' in sym for sym in syms)
     require(extra == 65, 'unexpected number of packed descriptors')
     # Prompt handles have external linkage. The decode handles have local linkage.
     decode = {sym for sym in syms if (key := shape(sym)) and key[0] != 'prompt'}
@@ -251,7 +251,7 @@ def packed_entries(syms, tool, obj):
     return extra
 
 
-def inspect(root, env, cc, path, scoped=False):
+def inspect(root, env, cc, path, scoped=None):
     def tool(name, *args):
         return sp.check_output([cc.with_name(name), *args], env=env, text=True, cwd=root)
     data = path.read_bytes()
@@ -267,8 +267,10 @@ def inspect(root, env, cc, path, scoped=False):
                    (PIN[:12] + '-pilot-link-check').encode()):
         require(marker in data, 'missing feature marker')
     if scoped:
-        for marker in (b'DS4_TEST_Q6140\0', b'DS4_TEST_Q6140_SCOPE\0', b'scope158 %d %d %d %zu'):
+        require(scoped in ('scope158', 'row162'), 'unknown packed build')
+        for marker in (b'DS4_TEST_Q6140\0', b'DS4_TEST_Q6140_SCOPE\0', scoped.encode()+b' %d %d %d %zu'):
             require(marker in data, 'missing scoped upload path')
+        require((b'wo_b_row162\0' in data) == (scoped == 'row162'), 'wrong row layout selector')
     off, length = (int(x, 16) for x in re.search(
         r'\] \.hip_fatbin\s+PROGBITS\s+\w+ (\w+) (\w+)', info).groups())
     note = tuple(int(x, 16) for x in re.search(
@@ -288,7 +290,8 @@ def inspect(root, env, cc, path, scoped=False):
             if any('14gate_up_kernelILi19ELi4' in sym for sym in syms):
                 if scoped:
                     idx, = [j for j, r in enumerate(units()) if r['source'].endswith('/ds4_iq.cu')]
-                    extra = packed_entries(syms, tool, root / f'unit-{idx:02d}-scope158.o')
+                    tag = 0x162006 if scoped == 'row162' else 0x140006
+                    extra = packed_entries(syms, tool, root / f'unit-{idx:02d}-{scoped}.o', tag)
                 require(iq is None and len(syms) == 1445 + extra, 'unexpected IQ image')
                 iq = len(digests)
                 other = outside_iq(data, note, part)
@@ -327,10 +330,11 @@ def compare(root, cc, env, observer=False):
 def build(root, opt):
     cc, env = seed(root, opt)
     rows = units()
-    if opt.scope158:
-        objects = [compile_one(root, env, cc, r, i, 'scope158') for i, r in enumerate(rows)]
-        cli = link(root, env, objects, 'scope158')
-        summary, _ = inspect(root, env, cc, cli, scoped=True)
+    if opt.scope158 or opt.row162:
+        mode = 'row162' if opt.row162 else 'scope158'
+        objects = [compile_one(root, env, cc, r, i, mode) for i, r in enumerate(rows)]
+        cli = link(root, env, objects, mode)
+        summary, _ = inspect(root, env, cc, cli, scoped=mode)
         return [summary]
     objects = [compile_one(root, env, cc, r, i, 'block') for i, r in enumerate(rows)]
     link(root, env, objects, 'block')
@@ -357,6 +361,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--observer', action='store_true', help='also link sample150 and compare all device images')
     mode.add_argument('--scope158', action='store_true', help='only build the shared Q6_K projection executable')
+    mode.add_argument('--row162', action='store_true', help='only build the output projection with aligned Q6_K rows')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--inputs', type=Path)
     group.add_argument('--fetch', action='store_true')
@@ -364,7 +369,7 @@ def main():
     opt = parser.parse_args()
     inputs()
     units()
-    if not any((opt.maya, opt.llama, opt.inputs, opt.fetch, opt.link_inputs, opt.observer, opt.scope158)):
+    if not any((opt.maya, opt.llama, opt.inputs, opt.fetch, opt.link_inputs, opt.observer, opt.scope158, opt.row162)):
         print('PASS  Maya Linux link manifests, 96 units and six additional inputs')
         return
     if not (opt.maya and opt.llama and (opt.inputs or opt.fetch)) or (opt.link_inputs and not opt.inputs):
@@ -373,7 +378,7 @@ def main():
         result = build(Path(tmp).resolve(), opt)
     writer = csv.DictWriter(sys.stdout, fieldnames=['arm', *result[0]], lineterminator='\n')
     writer.writeheader()
-    arms = ('scope158',) if opt.scope158 else ('block', 'wave', 'observer')
+    arms = ('scope158',) if opt.scope158 else ('row162',) if opt.row162 else ('block', 'wave', 'observer')
     for arm, row in zip(arms, result):
         writer.writerow(dict(arm=arm, **row))
 

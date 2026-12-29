@@ -31,17 +31,17 @@ ROLES = {'wo_b': ('attn_output_b', 8192, 5120), 'wq_b': ('attn_q_b', 1280, 32768
 COUNT, TOTAL = 40, 1376256000
 
 
-def coverage(lines, scope):
+def coverage(lines, scope, marker='scope158'):
     expected = set()
     if scope != 'off':
         _, k, n = ROLES[scope]
         for layer in range(COUNT):
-            expected.add(f'scope158 {layer} {k} {n} {TOTAL//COUNT}\n'.encode())
+            expected.add(f'{marker} {layer} {k} {n} {TOTAL//COUNT}\n'.encode())
     for line in lines:
-        if b'scope158' in line:
-            require(line in expected, 'malformed, duplicate or unexpected scope158 marker')
+        if b'scope158' in line or b'row162' in line:
+            require(line in expected, 'malformed, duplicate or unexpected projection marker')
             expected.remove(line)
-    require(not expected, f'missing {len(expected)} scope158 markers')
+    require(not expected, f'missing {len(expected)} projection markers')
 
 
 def mapping(root, source, folder):

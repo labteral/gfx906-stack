@@ -57,7 +57,7 @@ inline float warp_sum(float v) { operands.push_back(bits(v)); return v; }
 template<int RW> inline float lanes_sum(float v) { static_assert(RW == 4); return warp_sum(v); }
 #define __shared__
 inline void __syncthreads() {}
-template<int T> inline void load_tab(uint32_t*) { static_assert(T == 14 || T == 0x140006); }
+template<int T> inline void load_tab(uint32_t*) { static_assert(T == 14 || T == 0x140006 || T == 0x162006); }
 #include "kernels.inc"
 
 static size_t blocks, codes, cases, lane_values, rows, protected_bits;
@@ -83,6 +83,7 @@ static void roundtrip(const uint8_t* source, const uint8_t* packed) {
     ++blocks;
 }
 
+#ifndef TEST_ROW162
 static void basis() {
     for (int offset : {0, 2}) {
         alignas(16) uint8_t raw[214], source[210];
@@ -101,16 +102,27 @@ static void basis() {
     }
 }
 
-static void compare_block(const uint8_t* original, const uint8_t* packed) {
+#endif
+
+static void compare_block(const uint8_t* original, const uint8_t* packed, int first = 0) {
+#ifdef TEST_ROW162
+    alignas(16) uint8_t block[210];
+    std::memcpy(block, packed + 16 * first, 128);
+    std::memcpy(block + 128, packed + 4096 + 8 * first, 64);
+    std::memcpy(block + 192, packed + 6144 + 2 * first, 16);
+    std::memcpy(block + 208, packed + 6656 + 2 * (first / 8), 2);
+    roundtrip(original, block);
+#else
     roundtrip(original, packed);
+#endif
     float ref[256];
     q6k_values(original, ref);
     for (int i = 0; i < 8; ++i) {
         Sub u{}, up{}, s{}, sp{};
         decode_q6_u140<kQ6_K>(original, i, u);
-        decode_q6_u140<kQ6Packed140>(packed, i, up);
+        decode_q6_u140<kQ6Packed140>(packed, first+i, up);
         decode<kQ6_K>(original, i, nullptr, s);
-        decode<kQ6Packed140>(packed, i, nullptr, sp);
+        decode<kQ6Packed140>(packed, first+i, nullptr, sp);
         for (const Sub* v : {&u, &up, &s, &sp}) {
             check(v->s0 == (int8_t)original[192+2*i] && v->s1 == (int8_t)original[193+2*i], "scales");
             check(bits(v->d) == bits(h2f(original + 208)), "block scale");
@@ -125,7 +137,7 @@ static void compare_block(const uint8_t* original, const uint8_t* packed) {
         for (int j = 0; j < 4; ++j) {
             float a[8], b[8];
             deq8<kQ6_K>(original, i, j, nullptr, a);
-            deq8<kQ6Packed140>(packed, i, j, nullptr, b);
+            deq8<kQ6Packed140>(packed, first+i, j, nullptr, b);
             check(!std::memcmp(a, b, sizeof a) && !std::memcmp(a, ref + 32*i + 8*j, sizeof a), "prompt FP32");
         }
     }
@@ -179,6 +191,7 @@ static void columns(const uint8_t* a, const uint8_t* b, MvJob job) {
     }
 }
 
+#ifndef TEST_ROW162
 static void matrix(int k, int offset) {
     constexpr int n = 33;  // tails for groups of 8, 16 and 32 rows
     const size_t stride = k / 256 * 210;
@@ -213,3 +226,4 @@ int main() {
                 "%zu decode cases, %zu row-column pairs, %zu matching pre-shuffle lane sums\n",
                 protected_bits, blocks, codes, cases, rows, lane_values);
 }
+#endif

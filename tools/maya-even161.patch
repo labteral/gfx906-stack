@@ -1,0 +1,241 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -5477,4 +5477,170 @@
+
+     // ---- loading
++    // BEGIN EVEN161: pure host planner. Each input counts physical slots before apply_slots.
++    struct Even161 {
++        struct Row { int slots; size_t unit; bool iq2; };
++        using Rows = std::array<Row, 40>;
++        int before[40], after[40];   // recent slots only
++        int k0, k1, moved, chunk, fixed, active;
++        uint64_t bytes0, bytes1, step, draft;
++
++        static bool requested(const char* v) { return v && std::strcmp(v, "1") == 0; }
++
++        // need includes the alignment allowance and any larger vision request. Zero means no loan.
++        // On rejection both the output and the engine's slot counts remain untouched.
++        static const char* plan(const Rows& rows, size_t need, Even161& out) {
++            Even161 p{};
++            int ids[2][40], n[2] = {}, sum[2] = {}, min0 = 384, min1 = 384;
++            for (int i = 0; i < 40; ++i) {
++                const Row& r = rows[i];
++                const bool iq2 = (i >= 2 && i <= 8) || (i >= 10 && i <= 12) || i == 14 || i == 15;
++                if (r.iq2 != iq2 || r.unit != (iq2 ? 7649280u : 6912000u)) return "unexpected trunk format map";
++                const auto s = place::split(r.slots, 384, true, 384, true, 1);
++                if (s.slots != r.slots || s.statics != 1 || s.spare != 1 || s.recent <= 0)
++                    return "expected one static, positive recent capacity and one spare";
++                ids[iq2][n[iq2]++] = i;
++                sum[iq2] += s.recent;
++                p.before[i] = s.recent;
++                p.bytes0 += uint64_t(s.recent) * r.unit;
++                p.step += r.unit;   // both allowed sizes are multiples of 256
++                min0 = std::min(min0, s.slots);
++            }
++            if (n[0] != 28 || n[1] != 12 || sum[0] != 561 || sum[1] != 206)
++                return "requires the rank131 replay budget (561 IQ1 and 206 IQ2 recent slots)";
++            for (int t = 0; t < 2; ++t) {
++                std::sort(ids[t], ids[t] + n[t], [&](int a, int b) {
++                    return p.before[a] != p.before[b] ? p.before[a] > p.before[b] : a < b;
++                });
++                int total = 0;
++                for (int j = 0; j < n[t]; ++j) {
++                    const int i = ids[t][j], r = sum[t] / n[t] + (j < sum[t] % n[t]);
++                    const auto s = place::split(r + 2, 384, true, 384, true, 1);
++                    if (s.statics != 1 || s.spare != 1 || s.recent != r) return "invalid proposed split";
++                    total += r;
++                    p.after[i] = r;
++                    p.moved += std::max(0, r - p.before[i]);
++                    p.bytes1 += uint64_t(r) * rows[i].unit;
++                    min1 = std::min(min1, s.slots);
++                }
++                if (total != sum[t]) return "recent slot count changed";
++            }
++            if (p.bytes0 != 5453383680ull || p.bytes1 != p.bytes0) return "unexpected recent byte budget";
++            const uint64_t want = need / p.step + (need % p.step != 0);
++            p.k0 = (int) std::min<uint64_t>(want, min0 - 1);
++            p.k1 = (int) std::min<uint64_t>(want, min1 - 1);
++            if (p.k0 != p.k1) return "redistribution would change the borrowed tail";
++            out = p;
++            return nullptr;
++        }
++    };
++    // END EVEN161
++
++    // Single-device GGUF only. The profile queue has already paid for staging, reserves and draft blocks.
++    const char* prepare_even161(Even161& p) {
++        if (devs.size() != 1 || groups.size() != 1 || groups[0].mem.size() != 1 || groups[0].mem[0] != 0 ||
++            devs[0].integrated || devs[0].grp != 0 || devs[0].mi != 0 || o.seqs != 1 || helper_id >= 0 ||
++            rh_lead || rh_serve || part_srv || front_only || !o.remote_part.empty())
++            return "requires a single local discrete GPU, one group and one session without helpers";
++#if defined(MAYA_USE_HIP) && MAYA_USE_HIP && defined(MAYA_HIP_WAVE64) && MAYA_HIP_WAVE64 && defined(MAYA_HIP_ARCHS)
++        cudaDeviceProp prop{};
++        if (std::strcmp(MAYA_HIP_ARCHS, "gfx906") != 0 || cudaGetDeviceProperties(&prop, devs[0].id) != cudaSuccess ||
++            std::strncmp(prop.gcnArchName, "gfx906", 6) != 0 || (prop.gcnArchName[6] && prop.gcnArchName[6] != ':'))
++            return "requires a gfx906 build and device";
++#else
++        return "requires HIP wave64 for gfx906";
++#endif
++        if (!pk.gguf || !file_experts || g.nl != 40 || g.n_mtp != 3 || L.size() != 43 || g.dim != 5120 || g.ff != 2304 ||
++            g.n_exp != 384 || g.k_exp != 6 || g.heads != 64 || g.hd != 512 || g.q_lora != 1280 ||
++            g.o_groups != 8 || g.o_lora != 1024) return "requires the 1214 GGUF trunk";
++        if (std::getenv("DS4_PLACE_UNIFORM") || prof.size() < 40 * 384 ||
++            std::none_of(prof.begin(), prof.begin() + 40 * 384, [](uint32_t x) { return x != 0; }))
++            return "requires the original profile queue";
++        const char* table = std::getenv("DS4_TEST_RANK131");
++        const char* pre = ds4_env("DS4_RECENT_PRESEED");
++        if (!Even161::requested(std::getenv("DS4_TEST_PLAN105")) || !Even161::requested(std::getenv("DS4_TEST_CACHE123")) ||
++            !table || !*table || !o.expert_cache || recent_fit != 1 || recent_n != 384 || !ln_land ||
++            !pre || std::strcmp(pre, "0") != 0)
++            return "requires plan105, cache123, rank131, fit 1, recent 384, landing and no preseed";
++        if (!ln_win || !Even161::requested(std::getenv("DS4_STREAM_ZC")) || ln_dev.size() != 1 || !ln_dev[0].vram ||
++            ln_dev[0].integrated || !ln_force.empty() || ln_zc_all || (lane_env() && std::atoi(lane_env()) == 2) ||
++            ln_win_max != pcie::kSlots || ln_dev[0].slots != pcie::kSlots || env_tri("DS4_STREAM_TOKEN_AB") != 0)
++            return "requires unforced zero-copy window streaming, default slot cap and DS4_STREAM_TOKEN_AB=0";
++        if (ram_tier || copy_swap || store_request() != 0 || disk_skip_w || ram_skip_w || skip_topp)
++            return "requires ordinary RAM copies without skips, copy swaps or store";
++        Even161::Rows rows{};
++        uint64_t draft = 0;
++        for (size_t i = 0; i < L.size(); ++i) {
++            const Layer& l = L[i];
++            if (l.il != (int) i || l.mtp != (i >= 40) || l.dev != 0 || l.grp != 0 || l.nm != 1 ||
++                l.mi != 0 || l.n_cls != 1 || away(l.il) || rh_skip(l.il)) return "unexpected layer ownership or layout";
++            if (l.mtp) {
++                if (l.n_exp != 128 || vram_cap(l) != 32 || l.n_vram != 32) return "requires 32 slots per draft block";
++                draft += uint64_t(l.n_vram) * unit(l);
++                continue;
++            }
++            const int down = gg::expert_type(l.lay, 2);
++            if (!lane_layer_ok(l) || l.n_exp != 384 || l.k_exp != 6 || l.ff0 != 0 || l.ffn != g.ff ||
++                gg::expert_type(l.lay, 0) != gg::iq::kIQ1_S || gg::expert_type(l.lay, 1) != gg::iq::kIQ1_S ||
++                (down != gg::iq::kIQ1_S && down != gg::iq::kIQ2_XXS)) return "unsupported trunk expert";
++            rows[i] = {l.n_vram, unit(l), down == gg::iq::kIQ2_XXS};
++        }
++        size_t need = 0;
++        if (chunk > 0 && !chunks.empty() && chunks[0] && chunks[0]->borrow) {
++            Chunk& c = *chunks[0];
++            if (c.tp_lend || c.x3_lend) return "unsupported tail lender";
++            need = lay_chunk(c, chunk, nullptr, 2) + 256;
++            if (vis_mode == kVisTail) need = std::max(need, vt.room_bytes() + 256);
++        }
++        if (const char* why = Even161::plan(rows, need, p)) return why;
++        p.chunk = chunk;
++        p.draft = draft;
++        p.active = Even161::requested(std::getenv("DS4_TEST_EVEN161")) ? 1 : 0;
++        if (p.active) {
++            for (int i = 0; i < 40; ++i) L[i].n_vram = p.after[i] + 2;
++        } else {
++            // Audit the original allocation without writing any layer state.
++            for (int i = 0; i < 40; ++i) p.after[i] = p.before[i];
++            p.moved = 0;
++        }
++        return nullptr;
++    }
++
++    // The rank table and effective stream classes exist only after lane_setup.
++    const char* attest_even161(const Even161& p) const {
++        if (p.fixed != 3 || !cache123 || rank131.size() != 40 * 385 * 384 || !copy_mode || NH != 1 || store ||
++            !ln_zc || ln_zc_all_live || !ln_dev[0].on || ln_dev[0].direct || ln_cls.size() != 2)
++            return "both fixed rank131 classes with RAM copies are required";
++        int host = 0;
++        for (const Layer& l : L) host += l.n_exp - l.n_vram;
++        if (ram_held != host || host != 15611) return "incomplete CPU expert copies";
++        const Dev& d = devs[0];
++        if (chunk != p.chunk || d.tail_k != p.k1 || d.tail_bytes != p.k1 * p.step ||
++            (p.k1 && (!d.tail || d.tail_step != p.step))) return "borrowed layout changed";
++        uint64_t recent = 0, main = 0;
++        for (int i = 0; i < 40; ++i) {
++            const Layer& l = L[i];
++            const int c = lane_class(i);
++            if (c < 0 || c >= 2 || lane_win_class(i) != c || ln_cls[c].cold) return "incomplete warm lane coverage";
++            if (l.n_vram != 1 || l.rc_base != 1 || l.rc_n != p.after[i] || l.n_slots != l.rc_n + 2 ||
++                l.spare_vram != l.n_slots - 1 || l.n_main != l.n_slots - p.k1 || l.pv_n != l.n_slots)
++                return "allocated split differs from plan";
++            recent += uint64_t(l.rc_n) * unit(l);
++            main += uint64_t(l.n_main) * unit(l);
++        }
++        const uint64_t trunk = main + d.tail_bytes;
++        if (recent != p.bytes1 || trunk != p.bytes0 + 2 * p.step || d.experts != trunk + p.draft)
++            return "expert allocation mismatch";
++        for (int i = 0; i < 40; ++i)
++            std::fprintf(stderr, "ds4: even161 layer=%d unit=%zu before=%d after=%d slots=%d main=%d\n",
++                         i, unit(L[i]), p.before[i], L[i].rc_n, L[i].n_slots, L[i].n_main);
++        std::fprintf(stderr, "ds4: even161 active=%d moved=%d k_before=%d k_after=%d tail_bytes=%zu chunk=%d "
++                     "ram_copies=%d draft_bytes=%llu recent_bytes_before=%llu recent_bytes_after=%llu "
++                     "trunk_bytes_before=%llu trunk_bytes_after=%llu\n",
++                     p.active, p.moved, p.k0, d.tail_k, d.tail_bytes, chunk, ram_held, (unsigned long long) p.draft,
++                     (unsigned long long) p.bytes0, (unsigned long long) recent,
++                     (unsigned long long) (p.bytes0 + 2 * p.step), (unsigned long long) trunk);
++        return nullptr;
++    }
++
+     bool load(const Options& opt, std::string& err) {
+         o = opt;
+@@ -7314,5 +7480,8 @@
+         // the experts: VRAM slots in what each device has left (after the PCIe lane's staging slots), the rest on the host
+         if (!lane_alloc(err)) return false;
+-        if (!place_experts(err)) return false;
++        Even161 plan161;
++        const bool audit161 = Even161::requested(std::getenv("DS4_TEST_EVEN161_AUDIT"));
++        Even161* even161 = audit161 || Even161::requested(std::getenv("DS4_TEST_EVEN161")) ? &plan161 : nullptr;
++        if (!place_experts(err, even161)) return false;
+         if (helper_id >= 0 && !helper_select(err)) return false;
+         if (file_experts) {
+@@ -7668,6 +7837,12 @@
+         else
+             calibrate_paths();
+-        lane_setup();
++        lane_setup(even161);
+         one_gpu_plan();   // (#496: the one-GPU path kept only where something streams)
++        if (even161) {
++            if (const char* why = attest_even161(*even161)) {
++                err = std::string("DS4_TEST_EVEN161 rejected: ") + why;
++                return false;
++            }
++        }
+         if (o.verbose) std::fprintf(stderr, "ds4: loaded in %.1f s\n%s", (now_ms() - t0) / 1000.0, describe().c_str());
+         reset();
+@@ -11296,5 +11471,5 @@
+     }
+
+-    bool place_experts(std::string& err) {
++    bool place_experts(std::string& err, Even161* even161) {
+         // a mixed-precision quant (layers with experts in several layouts): every expert of those layers
+         // in VRAM, in its class's arena - one GPU, no lending of the experts' room (the prompt path keeps its own)
+@@ -11680,4 +11855,10 @@
+                 std::fprintf(stderr, "ds4: %s keeps an expert of its %d off the GPU: the cache's slots to lend (DS4_EXL3_LEND)\n",
+                              l.name.c_str(), l.n_exp);
++        }
++        if (even161) {
++            if (const char* why = prepare_even161(*even161)) {
++                err = std::string("DS4_TEST_EVEN161 rejected: ") + why;
++                return false;
++            }
+         }
+         // the prompt path's borrowed room (Chunk::borrow): such a device's layers keep their last tail_k slots in one
+@@ -23279,5 +23460,5 @@
+     // after the load: the classes (each GPU's layers by their experts' format), their costs (the times file's after a
+     // cheap re-check, else timed), the split's plan; a GPU whose split never streams gives its slots back
+-    void lane_setup() {
++    void lane_setup(Even161* even161) {
+         bool any = false;
+         for (const LaneDev& D : ln_dev) any = any || D.vram != nullptr;
+@@ -23285,10 +23466,10 @@
+         int cur = 0;   // (the calling thread's device, given back at the end: the timing visits each GPU)
+         if (cudaGetDevice(&cur) != cudaSuccess) cudaGetLastError();
+-        lane_setup_gpus();
++        lane_setup_gpus(even161);
+         cudaSetDevice(cur);
+     }
+     // per GPU: its classes timed on it, alone (a GPU whose timing cannot run, or whose pinned slots it cannot address,
+     // keeps the CPU lane alone: no slots, nothing streams)
+-    void lane_setup_gpus() {
++    void lane_setup_gpus(Even161* even161) {
+         const double t0 = now_ms();
+         const bool hold = lane_env() != nullptr && std::atoi(lane_env()) == 2;
+@@ -23494,4 +23675,5 @@
+                     C.rc.changes = C.rs.changes = 4;
+                     C.ab[0].verdict = 1;
++                    if (even161 && cache123) even161->fixed |= iq2 ? 2 : 1;
+                     std::fprintf(stderr, "ds4: fixed planner 105: %s\n", C.fmt.c_str());
+                 }

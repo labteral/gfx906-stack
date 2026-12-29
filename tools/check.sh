@@ -89,12 +89,14 @@ python3 tools/maya_layer_budget.py > /dev/null || fail=1
 python3 -B tools/maya_halves159_test.py || fail=1
 python3 -B tools/maya_halves159.py | cmp - docs/data/maya-halves159.csv || fail=1
 python3 -B tools/maya_capacity160_test.py || fail=1
+python3 -B tools/maya_even161_test.py || fail=1
 python3 tools/maya_predict.py > /dev/null || fail=1
 python3 tools/maya_retention.py > /dev/null || fail=1
 python3 tools/maya_policy_test.py || fail=1
 python3 tools/maya_vote138.py || fail=1
 python3 tools/maya_q6_inventory.py || fail=1
 python3 tools/maya_q6_isa.py || fail=1
+python3 -B tools/maya_row162.py || fail=1
 python3 tools/maya_hip_build.py || fail=1
 python3 tools/maya_policy_replay.py > /dev/null || fail=1
 python3 tools/maya_reuse_test.py || fail=1
@@ -160,8 +162,10 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_anchor135.py --maya "$w" &&
       python3 tools/maya_cpu_offline.py --maya "$w" &&
       python3 tools/maya_vote138.py --maya "$w" &&
+      python3 -B tools/maya_even161.py --maya "$w" &&
       python3 tools/maya_q6.py --maya "$w" &&
       python3 tools/maya_scope158.py --maya "$w" &&
+      python3 -B tools/maya_row162.py --maya "$w" &&
       python3 tools/maya_rounds142.py --maya "$w" &&
       python3 tools/maya_origin147.py --maya "$w" &&
       python3 tools/maya_width156.py --maya "$w" &&

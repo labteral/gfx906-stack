@@ -646,6 +646,24 @@ def ne143_chart():
                 "gfx906 · Wave64 · Persistent IQ1_S · Paired down projections · Hardware timing pending", out)
 
 
+def maya_row_chart():
+    with open(os.path.join(DATA, "maya-row162-loads.csv"), encoding="utf-8") as f:
+        cells = {(int(r["region_bytes"]), r["layout"]): r for r in csv.DictReader(f)}
+    out = legend([("Packed by block · 158", MUTED), ("Packed by row · 162", BLUE)], 20, 77)
+    for i, size in enumerate((32, 64, 128)):
+        y = 104 + i * 58
+        out.append(text(20, y+14, f"{size} bytes", 13, weight="600"))
+        for j, (layout, color) in enumerate((("block158", MUTED), ("row162", BLUE))):
+            row = cells[size, layout]
+            assert int(row["distinct_bytes"]) == 13440
+            width = int(row["total"])
+            out += [f'<rect x="114" y="{y+22*j-7}" width="{width}" height="16" rx="2" fill="{color}"/>',
+                    text(122+width, y+22*j+6, str(width), 12, color, weight="600")]
+    out.append(text(20, 287, "Both layouts read the same 13,440 distinct weight bytes. Cache hits and physical transfers remain unmeasured.", 12, MUTED))
+    return page(860, 308, "DeepSeek 1214 · Address regions touched by output projection reads",
+                "Address model · Two adjacent rows · Count each region once per weight instruction and loop iteration", out)
+
+
 def maya_halves_chart():
     with open(os.path.join(DATA, "maya-halves159.csv"), encoding="utf-8") as f:
         cells = {(r["stage"], r["session"]): r for r in csv.DictReader(f)
@@ -959,6 +977,7 @@ def charts():
     yield "maya-slots.svg", maya_slots_chart()
     yield "maya-calibration157.svg", maya_calibration_chart()
     yield "maya-halves159.svg", maya_halves_chart()
+    yield "maya-row162.svg", maya_row_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

@@ -38,6 +38,8 @@ python3 -B tools/maya_linux.py --maya "$maya" --llama "$llama" \
 cmp scope158.csv docs/data/maya-scope158.csv
 ```
 
+The [whole-row experiment](maya-row162.md) keeps the output scope and changes how weights are grouped in each row. It requires its own executable. The layout tags, upload markers and runtime selectors are distinct.
+
 ## Device procedure and rollback
 
 Prepare one [pilot](maya-pilot.md) at a time. Both arms use the same executable compiled with `-DDS4_TEST_Q6140=1`. Hold `DS4_TEST_Q6140_SCOPE` fixed at `wo_b` or `wq_b`. Set `DS4_TEST_Q6140` to 0, 1, 0 in three fresh processes. Require a complete startup in every process. Check raw stderr independently.

@@ -24,8 +24,10 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [width156](maya-width156.md) | Measure serial round time by width, context band and draft source | 1 | Diagnostic only, reconcile each span with the round counters |
 | [triple141](maya-fetch-hip.md) | Three mapped reads per group | 2 | Same fetched matrix bytes and first landing |
 | [vote138](maya-policy.md) | Expert retention and transfer ties | 1 | No extra capacity or future route data |
+| [even161](maya-even161.md) | Redistribute 56 recent slots within their original formats | 1 | Audit all three allocations, pinned RAM and borrowed prompt space |
 | [iq1](maya-iq1-single.md) | Single-token AVX2 IQ1_S dot product | 2 | AVX2 dispatch and exact row output |
 | [scope158-wo_b](maya-scope158.md) | Q6_K layout in the second output projection only | 1 | Exactly 40 output matrices packed |
+| [row162](maya-row162.md) | Whole rows in the same output projection | 1 | Exact 64-byte alignment and all 40 upload markers |
 | [scope158-wq_b](maya-scope158.md) | Q6_K layout in the second query projection only | 1 | Exactly 40 query matrices packed |
 | [q6140](maya-q6.md) | All eligible dense Q6_K matrices | 1 | Same allocations and exact prefix scores |
 | [gate143](maya-ne143.md) | Two or three entries for gate/up | 1 | Gate selected, down switch off |

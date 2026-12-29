@@ -29,6 +29,8 @@ Omit `--observer` to build just the first two rows. Hashes depend on the exact c
 
 The separate [single-projection build](maya-scope158.md) uses `--scope158` in place of `--observer`. It produces one shared executable for both projection tests and their controls. Its [digest](data/maya-scope158.csv) includes 33 images and 4,237 descriptors. The check matches the original and packed IQ entry points and verifies local decode handles in the host object.
 
+For the [aligned output layout](maya-row162.md), select `--row162`. Its private tag differs from the block layout so the inspector can reject an incorrect reader even if both executables have the same number of descriptors.
+
 ## What the check covers
 
 - The control compiles 16 CLI units and 80 dependencies from pinned Maya and ggml sources. The wave variant recompiles only `ds4_iq.cu`. The observer independently recompiles both HIP sources and the C++ command that include the changed GGUF header.

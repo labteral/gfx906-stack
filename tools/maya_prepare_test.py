@@ -42,13 +42,22 @@ class TrialTests(unittest.TestCase):
                 p.check_plan(self.root, spec)
                 self.assertEqual(spec['order'], ['control', 'trial', 'control'])
                 self.assertEqual(spec['required_local_file'], {'DS4_TEST_RANK131': 11827200})
-                if label.startswith('scope158-'):
+                if label == 'even161':
+                    self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': []})
+                    for arm, value in (('control', '0'), ('trial', '1')):
+                        settings = spec['arms'][arm]['environment']
+                        self.assertEqual(settings['DS4_TEST_EVEN161'], value)
+                        self.assertEqual(settings['DS4_TEST_EVEN161_AUDIT'], '1')
+                        self.assertNotIn('DS4_TEST_VOTE138', settings)
+                if label.startswith('scope158-') or label == 'row162':
                     self.assertTrue({'maya-q6-140.patch', 'maya-scope158.patch'} <= spec['inputs'].keys())
                     self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': ['-DDS4_TEST_Q6140=1']})
                     for arm, value in (('control', '0'), ('trial', '1')):
                         settings = spec['arms'][arm]['environment']
                         self.assertEqual(settings['DS4_TEST_Q6140'], value)
-                        self.assertEqual(settings['DS4_TEST_Q6140_SCOPE'], label.split('-')[1])
+                        role = 'wo_b_row162' if label == 'row162' else label.split('-')[1]
+                        self.assertEqual(settings['DS4_TEST_Q6140_SCOPE'], role)
+                    self.assertEqual('maya-row162.patch' in spec['inputs'], label == 'row162')
                 if label == 'q6140':
                     self.assertNotIn('maya-scope158.patch', spec['inputs'])
                     self.assertNotIn('DS4_TEST_Q6140_SCOPE', spec['arms']['trial']['environment'])

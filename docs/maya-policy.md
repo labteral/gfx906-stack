@@ -52,6 +52,8 @@ The first 1,815 windows were used for development. The two chronological checks 
 
 The three reserved blocks share one continuous cache and history. The benefit was smallest in the first block. Across widths 1–6 (5,601 rows), voting saved 1.54% of planned bytes and the combined policy saved 2.05%. Across widths 7–16 (654 rows), voting **increased** planned bytes by 0.34% and the combined policy saved just 0.11%. Width is not a phase label. The first reserved block has no wide windows. The block CSV omits empty groups and repeats the row count for each format and policy. Sum bytes over both formats and divide by rows counted once.
 
+The [even161 pilot](maya-even161.md) isolates the effect of capacity alone. It leaves rank131 in charge of all retention decisions and checks the original and modified allocations on every launch.
+
 ## Native integration and decision checks
 
 [Opt-in Maya patch](../tools/maya-vote138.patch) · [Scoring header](../tools/maya_policy_cpu.hpp) · [Decision harness](../tools/maya_vote138.cpp) · [Reproduction](../tools/maya_vote138.py)

@@ -42,6 +42,8 @@ The original, even and fitted splits on the last interval have different CPU cos
 
 Under voting, fitting on the first 1,815 windows reduced planned PCIe traffic by 0.027% on the remaining windows. Both earlier fits increased traffic on their evaluation intervals. The optimizer solves the frequency model on the prefix exactly. Its objective omits execution time, overlap, swaps and prompt borrowing. These windows have appeared in earlier analyses. Independent device measurements remain necessary for any claim about tok/s, quality, first output, task time or energy.
 
+The [even161 pilot](maya-even161.md) implements the simpler allocation with the original rank131 predictor. Its controls report all 40 original capacities, reserved bytes and any space lent to the prompt path.
+
 ## Reproduce
 
 ```sh

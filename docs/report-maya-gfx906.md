@@ -454,6 +454,10 @@ The best traffic reduction was 0.43%. This does not measure changes in time spen
 
 At the same mix of widths 1–6, the early layers spent 29.5% longer in the transfer stage in A1 and 35.3% longer in B1. The corresponding differences in final CPU wait were 5.8% and 15.9%. These are single-session observations from 114. The separate route replay compared 25 capacities per layer. With voting, the fitted allocation reduced planned transfers from 197.457 to 197.404 MB/row versus an even split on the last interval, while adding 138 CPU expert-row assignments. Test the simpler even split first.
 
+#### Experiment 161 · Change expert capacity once at load time
+
+The [isolated placement trial](maya-even161.md) moves 56 dynamic slots while keeping the same 5,453,383,680 bytes, one static expert and one spare per layer. Its three startup reports must agree on prompt borrowing, draft allocations and CPU copies. With rank131 held fixed, the replay predicts 201.265 → 200.265 MB/row and 420,595 → 418,143 CPU assignments. These estimates give no device timing or quality result.
+
 #### Predicting the next layer without sending speculative copies
 
 ![Hit rate and coverage for predicting a nonresident expert](img/maya-predict.svg)
@@ -745,6 +749,12 @@ The first DSpark proposal fell 6.38 percentage points below mean confidence on A
 [Coverage and device procedure](maya-scope158.md) · [Linked Linux build](data/maya-scope158.csv) · [Static kernel counts](data/maya-q6-isa.csv)
 
 Each pilot changes the layout of 40 matrices, 1,376,256,000 bytes in total. The likely two-column output kernel uses 12 global loads instead of 16 and one fewer vector register. The corresponding query kernel uses 42 loads instead of 58 but needs six more vector registers. Both routes compile into the same executable. Live dispatch, speed, energy and correctness still require separate A1 and B1 trials.
+
+#### Experiment 162 · Read complete output rows
+
+[Layout, checks and rollback](maya-row162.md) · [Address chart](img/maya-row162.svg) · [Compiler table](data/maya-row162.csv)
+
+The second output projection has 6,720 bytes per row. Grouping fields across a whole row reduces modeled visits to 64-byte regions from 420 to 224 per pair of rows. Both layouts read the same 13,440 distinct bytes. This counts addresses before caching. The selected one-row kernels have one fewer static VM wait instruction than the block layout at each tested width. No throughput or energy result is available yet.
 
 #### Should a streamed expert always stay in VRAM?
 

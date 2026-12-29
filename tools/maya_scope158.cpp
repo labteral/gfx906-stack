@@ -44,10 +44,13 @@ struct Probe {
     std::string pre, err;
     size_t* acct = nullptr;
     x3::Mat* dest;
-    alignas(4) uint8_t address[4]{};
+    alignas(64) uint8_t address[64]{};
 
     Probe(int il, bool query) : k(query ? 1280 : 8192), n(query ? 32768 : 5120),
                                 offset(il & 1 ? 2 : 0), cols(query) {
+#ifdef TEST_ROW162
+        offset = 0;
+#endif
         pk.gguf = true;
         g.nl = 40; g.dim = 5120; g.heads = 64; g.hd = 512;
         g.q_lora = 1280; g.o_groups = 8; g.o_lora = 1024;
@@ -76,14 +79,19 @@ struct Probe {
         if (wrong_axis >= 0) ++tensor.shape[wrong_axis];
         tensor.bytes = w.size();
         const Tensor other = tensor;
-        // First and last blocks have opposite alignment. 0x31 and 0x42
-        // supply the low nibbles of the same packed byte.
-        for (size_t p : {size_t(0), w.size() - 210}) {
+        // Check the first block and the start of the final unit.
+        // 0x31 and 0x42 supply the low nibbles of the same packed byte.
+#ifdef TEST_ROW162
+        constexpr size_t step = 6720;
+#else
+        constexpr size_t step = 210;
+#endif
+        for (size_t p : {size_t(0), w.size() - step}) {
             w[p] = 0x31; w[p+16] = 0x42; w[p+208] = 0xa5;
         }
         bool ok = (this->*upload)(*dest, detached ? other : tensor);
         check(ok == !(fail_alloc || fail_copy) && copies == !fail_alloc, "failure path");
-        for (size_t p : {size_t(0), w.size() - 210})
+        for (size_t p : {size_t(0), w.size() - step})
             check(w[p] == (want && !fail_alloc ? ((offset+p)&2 ? 0xa5 : 0x21) : 0x31), "packed bytes");
         if (!ok) {
             check(!dest->raw && !dest->gg_type, "failed copy published");
@@ -131,6 +139,9 @@ static void negatives(bool q) {
     reject([](Probe& p) { p.lb = 13; });
     reject([](Probe& p) { p.lb = 13; p.wrong_dtype = true; });
     reject([](Probe& p) { p.offset = 1; });
+#ifdef TEST_ROW162
+    for (int i = 2; i < 64; ++i) reject([&](Probe& p) { p.offset = i; });
+#endif
     // Keep byte counts consistent while varying each dimension in isolation.
     for (auto field : {&Probe::k, &Probe::n}) {
         Probe p(3, q);

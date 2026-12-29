@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 308" width="860" height="308" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek 1214 · Address regions touched by output projection reads</title>
+<rect x="0.5" y="0.5" width="859" height="307" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek 1214 · Address regions touched by output projection reads</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Address model · Two adjacent rows · Count each region once per weight instruction and loop iteration</text>
+<rect x="20" y="67" width="12" height="12" rx="2" fill="#59636e"/>
+<text x="37.0" y="77.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Packed by block · 158</text>
+<rect x="194.70000000000002" y="67" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="211.7" y="77.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Packed by row · 162</text>
+<text x="20.0" y="118.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">32 bytes</text>
+<rect x="114" y="97" width="616" height="16" rx="2" fill="#59636e"/>
+<text x="738.0" y="110.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">616</text>
+<rect x="114" y="119" width="432" height="16" rx="2" fill="#0969da"/>
+<text x="554.0" y="132.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">432</text>
+<text x="20.0" y="176.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">64 bytes</text>
+<rect x="114" y="155" width="420" height="16" rx="2" fill="#59636e"/>
+<text x="542.0" y="168.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">420</text>
+<rect x="114" y="177" width="224" height="16" rx="2" fill="#0969da"/>
+<text x="346.0" y="190.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">224</text>
+<text x="20.0" y="234.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">128 bytes</text>
+<rect x="114" y="213" width="306" height="16" rx="2" fill="#59636e"/>
+<text x="428.0" y="226.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">306</text>
+<rect x="114" y="235" width="144" height="16" rx="2" fill="#0969da"/>
+<text x="266.0" y="248.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">144</text>
+<text x="20.0" y="287.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Both layouts read the same 13,440 distinct weight bytes. Cache hits and physical transfers remain unmeasured.</text>
+</svg>
