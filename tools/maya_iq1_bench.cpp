@@ -4,7 +4,36 @@
 #include <chrono>
 #include <mutex>
 #include <thread>
+#if defined(MAYA_SIMD_DELTA) && defined(MAYA_UNTIMED)
+static thread_local int delta_hits[2];
+#endif
 #include "support.inc"
+
+#ifdef MAYA_SIMD_DELTA
+#ifdef MAYA_EMULATE
+namespace emu {
+inline __m128 _mm_cvtepi32_ps(__m128i x) {
+    const auto v = as<int32_t>(x);
+    return {float(v[0]), float(v[1]), float(v[2]), float(v[3])};
+}
+#endif
+#define DS4_TEST_IQ1_SINGLE 1
+namespace simd_delta {
+#include "simd.inc"
+}
+#undef DS4_TEST_IQ1_SINGLE
+#ifdef MAYA_EMULATE
+}  // namespace emu
+namespace simd_delta = emu::simd_delta;
+#endif
+namespace baseline = enabled;
+namespace variant = simd_delta;
+constexpr auto variant_name = "simd_delta";
+#else
+namespace baseline = original;
+namespace variant = enabled;
+constexpr auto variant_name = "scaled";
+#endif
 
 namespace {
 using Kernel = decltype(&original::iq1s_rows_n);
@@ -46,10 +75,21 @@ struct Batch {
         emu::lanes.clear();
         emu::widenings = 0;
 #endif
+#if defined(MAYA_SIMD_DELTA) && defined(MAYA_UNTIMED)
+        delta_hits[0] = delta_hits[1] = 0;
+#endif
         kernel(reinterpret_cast<const uint8_t*>(&w[matrix * rows * nb]), nb * sizeof(w[0]),
                nb * QK_K, &input, 1, &output, first, first + band);
+#if defined(MAYA_SIMD_DELTA) && defined(MAYA_UNTIMED)
+        const bool simd = kernel == variant::iq1s_rows_n;
+        if (delta_hits[simd] != band * nb || delta_hits[!simd] != 0) {
+            std::fprintf(stderr, "wrong delta dispatch nb=%d simd=%d scalar_hits=%d simd_hits=%d\n",
+                         nb, simd, delta_hits[0], delta_hits[1]);
+            std::exit(1);
+        }
+#endif
 #ifdef MAYA_EMULATE
-        if (emu::widenings != size_t(band * nb * (kernel == enabled::iq1s_rows_n ? 1 : 8)))
+        if (emu::widenings != size_t(band * nb * (kernel == original::iq1s_rows_n ? 8 : 1)))
             std::abort();
 #endif
     }
@@ -61,8 +101,8 @@ struct Batch {
             if (std::memcmp(ref, got, rows * sizeof(float)) != 0) {
                 int r = 0;
                 while (r < rows && std::memcmp(ref + r, got + r, sizeof(float)) == 0) ++r;
-                std::fprintf(stderr, "mismatch nb=%d rotating=%d scaled=%d pass=%d row=%d\n",
-                             nb, rotate, kernel == enabled::iq1s_rows_n, pass, r);
+                std::fprintf(stderr, "mismatch nb=%d rotating=%d %s=%d pass=%d row=%d\n",
+                             nb, rotate, variant_name, kernel == variant::iq1s_rows_n, pass, r);
                 std::exit(1);
             }
         }
@@ -138,13 +178,13 @@ int main(int argc, char** argv) {
         return 77;
     }
 #endif
-    original::g_iq1_fma = enabled::g_iq1_fma = 3;
+    baseline::g_iq1_fma = variant::g_iq1_fma = 3;
     Team team(std::atoi(argv[2]));
     for (int nb : {9, 20}) {
         Batch data(nb);
         for (bool rotate : {false, true}) {
-            auto control = [&] { return team.leg(data, original::iq1s_rows_n, rotate); };
-            auto candidate = [&] { return team.leg(data, enabled::iq1s_rows_n, rotate); };
+            auto control = [&] { return team.leg(data, baseline::iq1s_rows_n, rotate); };
+            auto candidate = [&] { return team.leg(data, variant::iq1s_rows_n, rotate); };
             control();
             candidate();
             control();

@@ -31,7 +31,7 @@ def summary(samples):
     return verdict, wins, spread, f"{100 * gain:.3f}"
 
 
-def report(rows, workers):
+def report(rows, workers, simd_delta=False):
     # Buffer the whole report until every bracket, shape and output has passed.
     require(len(rows) == 9 * len(SHAPES), "incomplete run")
     records = []
@@ -45,8 +45,23 @@ def report(rows, workers):
             records.append((workers, nb, height, "rotating" if rotate else "hot", *row[3:],
                             f"{100 * spread:.3f}", wins, gain, verdict))
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow("workers nb rows buffers passes round before_ns scaled_ns after_ns spread_pct wins median_gain_pct verdict".split())
+    legs = "scaled_before_ns scaled_simd_delta_ns scaled_after_ns" if simd_delta else "before_ns scaled_ns after_ns"
+    writer.writerow(f"workers nb rows buffers passes round {legs} spread_pct wins median_gain_pct verdict".split())
     writer.writerows(records)
+
+
+def add_simd_delta(tmp, untimed):
+    # Both sides start with the same verified experiment 139 source.
+    control = tmp / "patched.inc"
+    src = control.read_text()
+    scalar = "(float) _mm_cvtsi128_si32(ps)"
+    vector = "_mm_cvtss_f32(_mm_cvtepi32_ps(ps))"
+    require(src.count(scalar) == 1, "unexpected IQ1_S delta conversion")
+    if untimed:
+        # Count the actual <1, 1> conversions per worker, never in the timed build.
+        control.write_text(src.replace(scalar, f"(delta_hits[0] += (PairFma == 1), {scalar})"))
+        vector = f"(delta_hits[1] += (PairFma == 1), {vector})"
+    (tmp / "simd.inc").write_text(src.replace(scalar, f"scaled ? {vector} : {scalar}"))
 
 
 def main(args, tmp):
@@ -70,6 +85,10 @@ def main(args, tmp):
     shutil.copyfile(TOOLS / src, tmp / src)
     cxx = shlex.split(args.cross or os.environ.get("CXX", "c++"))
     flags = ["-std=c++20", "-pthread", "-O3", "-fno-fast-math", "-ffp-contract=off"]
+    if args.simd_delta:
+        add_simd_delta(tmp, not args.run_native and args.cross is None)
+        flags.append("-DMAYA_SIMD_DELTA")
+        print("Control = 139 scaled pairs, candidate = 139 + SIMD delta", file=sys.stderr)
     if args.cross is not None:
         run([*cxx, *flags, "-c", src, "-o", "native.o"])
         print("Native x86 benchmark compiled only", file=sys.stderr)
@@ -82,7 +101,7 @@ def main(args, tmp):
     rows = [tuple(map(int, line.split(","))) for line in raw.splitlines()]
     if args.run_native:
         print(f"Maya {PIN}, FMA mode 3, {run([*cxx, '--version']).stdout.decode().splitlines()[0]}", file=sys.stderr)
-        report(rows, args.workers)
+        report(rows, args.workers, args.simd_delta)
     else:
         require(rows == [(*shape, 2) for shape in SHAPES], "incomplete emulation")
         if platform.machine().lower() in ("amd64", "x86_64"):
@@ -108,6 +127,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--maya", required=True, type=Path, help="local pinned Git repository or source export")
     parser.add_argument("--workers", type=int, choices=(1, 15), default=1)
+    parser.add_argument("--simd-delta", action="store_true", help="compare 139 against 139 with SIMD delta conversion")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--check", action="store_true", help="untimed emulation and native x86 check where available (default)")
     modes.add_argument("--run-native", action="store_true", help="opt in to native x86-64 timing")

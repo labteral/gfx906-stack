@@ -642,6 +642,8 @@ A rolling history of similar routing windows supplies votes for transfer ties an
 
 For an IQ1_S expert serving one row, the candidate applies each scale while multiplying byte pairs. The eight partial sums fit in signed 16-bit lanes. This cuts the block's widening multiply-adds from eight to one but adds two memory operands in the GCC loop. All 79,832 single-token outputs and 3,980 fallback outputs matched in the portable and [native x86 tests](https://github.com/labteral/gfx906-stack/actions/runs/52437405231). This changes neither the requested experts nor the weight traffic. Leave the switch off until the Xeon tests establish a benefit.
 
+A [Broadwell scheduling model](maya-iq1-mca.md) shows why the lower instruction count may not translate into shorter execution. The original scaling change leaves the busiest shuffle port close to 44 cycles per block. A [separate SIMD conversion check](maya-iq1-bench.md) now isolates one additional change while holding scaling fixed. These compiler results contain no CPU timings.
+
 #### Experiment 140 · Reorder dense Q6_K blocks during upload
 
 [Reproduction, limits and rollback](maya-q6.md) · [Tensor inventory](data/maya-q6-inventory.csv) · [Compiler output](data/maya-q6-isa.csv)

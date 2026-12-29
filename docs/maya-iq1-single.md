@@ -2,6 +2,8 @@
 
 **Keep this experiment off by default.** The [patch](../tools/maya_iq1_single.patch) reduces the number of 256-bit `vpmaddwd` instructions per 256 weights from eight to one. The emulated and [native Linux AVX2 kernels](https://github.com/labteral/gfx906-stack/actions/runs/52437405231) matched all 79,832 single-token FP32 results bit for bit. Broadwell timing and end-to-end effects remain unverified.
 
+[Modeled Broadwell loop costs](maya-iq1-mca.md) · [Isolated SIMD delta and worker checks](maya-iq1-bench.md)
+
 ## Why this path
 
 In the [reuse census](data/maya-reuse.csv), summing `n1` and `groups` for `held,rank131` on the CPU gives **404,882 / 412,649 = 98.12%**. This is a modeled split across mixed prompt and decode windows. It measures group multiplicity. It cannot establish the fraction of CPU time spent here.

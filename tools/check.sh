@@ -137,6 +137,7 @@ if [ "${1:-}" = "--patches" ]; then
       { if command -v clang++ >/dev/null; then python3 tools/maya_fetch_hip.py --host --maya "$w"; fi; } &&
       python3 tools/maya_iq1_single.py --maya "$w" > "$w/iq1-single.csv" &&
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 &&
+      python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --simd-delta &&
       git init -q "$w/llama" &&
       git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&
       python3 tools/maya_cpu_offline.py --maya "$w" --native "$w/llama"
