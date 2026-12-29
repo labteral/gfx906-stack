@@ -31,6 +31,8 @@ The separate [single-projection build](maya-scope158.md) uses `--scope158` in pl
 
 For the [aligned output layout](maya-row162.md), select `--row162`. For [aligned query rows](maya-row165.md), select `--row165`. The two row formats and block layout use three different private tags so the inspector can reject an incorrect reader even when descriptor counts match.
 
+The [by-value sampler](maya-point167.md) uses `--point167`. Its [two CLI builds](data/maya-point167-linux.csv) share 94 of 96 objects. Exactly one device image changes. All four original sampler kernels retain their code and resource counts. The new kernel takes a 20-byte argument for the five proposals.
+
 ## What the check covers
 
 The [sampler check](maya-bonus166.md) uses `--bonus166` in place of `--observer`. The [two linked files](data/maya-bonus166-linux.csv) share 95 of 96 objects. The checker compares all device image digests, including the image in the recompiled model object. The runtime control and trial will share the second executable.

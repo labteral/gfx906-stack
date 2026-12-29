@@ -93,6 +93,8 @@ TRIALS = {
     'width156': Trial('maya-width156.patch', 'DS4_TEST_WIDTH156', 'CXX'),
     'bonus166': Trial('maya-bonus166.patch', 'DS4_TEST_BONUS166', 'HIP',
                       extra=(('DS4_TEST_BONUS166_AUDIT', '0'),)),
+    'point167': Trial('maya-point167.patch', 'DS4_TEST_POINT167', 'HIP',
+                      extra=(('DS4_TEST_POINT167_AUDIT', '0'),)),
 }
 
 
@@ -208,6 +210,8 @@ def cmake(root, folder, rocm, spec, flavor):
 def audit_commands(commands, flags):
     seen = set()
     suffix = 0
+    inspect_sampler = '-DDS4_TEST_POINT167=1' in flags['HIP']
+    sampler = 0
     for record in commands:
         path = Path(record['file'])
         tokens = record.get('arguments') or shlex.split(record['command'])
@@ -215,7 +219,9 @@ def audit_commands(commands, flags):
         if path.name == 'suffix_drafter.cpp' and any('CMakeFiles/maya_spec.dir/' in arg for arg in tokens):
             require(test == flags['CXX'], 'inconsistent suffix drafter flags')
             suffix += 1
-        if not any('CMakeFiles/maya-ds4.dir/' in arg for arg in tokens):
+        aux = (inspect_sampler and path.name == 'sampler.cu' and
+               any('CMakeFiles/maya_kernels.dir/' in arg for arg in tokens))
+        if not aux and not any('CMakeFiles/maya-ds4.dir/' in arg for arg in tokens):
             continue
         lang = 'HIP' if path.suffix == '.cu' else 'CXX'
         require(test == flags[lang], 'unexpected test flags on ' + path.name)
@@ -224,16 +230,21 @@ def audit_commands(commands, flags):
         arch = [x for x in tokens if x.startswith(('-DMAYA_HIP_ARCHS', '-UMAYA_HIP_ARCHS'))]
         require(arch == ['-DMAYA_HIP_ARCHS="gfx906"'] and
                 not any(x.startswith('MAYA_HIP_ARCHS') for x in tokens), 'unexpected HIP host target')
-        require('-DMAYA_NATIVE_EXPERTS=1' in tokens, 'missing native expert support')
+        require(aux or '-DMAYA_NATIVE_EXPERTS=1' in tokens, 'missing native expert support')
         if lang == 'HIP':
             standards = [arg for arg in tokens if arg.startswith('-std=')]
             require(standards and standards[-1] in ('-std=c++20', '-std=gnu++20'), 'HIP requires C++20')
             require([t for t in tokens if t.startswith('--offload-arch=')] == ['--offload-arch=gfx906'],
                     'unexpected HIP architecture')
-            require('-fno-fast-math' in tokens and '-ffast-math' not in tokens, 'unexpected floating point flags')
+            require('-fno-fast-math' in tokens and not {'-ffast-math', '-Ofast'} & set(tokens),
+                    'unexpected floating point flags')
+        if aux:
+            sampler += 1
+            continue
         require(path.name not in seen, 'duplicate compilation unit')
         seen.add(path.name)
     require(UNITS == seen and suffix == 1, 'unexpected maya-ds4 compilation units')
+    require(sampler == int(inspect_sampler), 'missing or duplicated HIP sampler unit')
 
 
 def build(root, rocm, jobs):

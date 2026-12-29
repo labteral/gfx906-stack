@@ -6,7 +6,7 @@ lang: en
 
 # Summary
 
-**29 Dec · Sampling.** The [single-readback experiment](maya-bonus166.md) keeps the proposed sequence and moves the next draw into the same verifier launch. The [window counts](img/maya-bonus166.svg) explain the choice of five proposals. CPU sampling checks and Linux linking passed. Hardware timing and device parity remain open.
+**29 Dec · Sampling.** The [single-readback experiment](maya-bonus166.md) samples the next token alongside five decisions. The [by-value version](maya-point167.md) sends five IDs in the launch arguments and removes 3,900 bytes of explicit input copies per eligible window. The [window counts](img/maya-bonus166.svg) show how often the next draw was needed. CPU sampling checks and Linux linking passed. Hardware timing and device parity remain open.
 
 **29 Dec · Request budgets.** The [breakdown by turn](maya-requests164.md) shows where the passing sessions spend the most time below 30 tok/s. [A1 turn three and B1 turn four](img/maya-requests164.svg) have the largest deficits. These figures reuse the existing serial runs.
 

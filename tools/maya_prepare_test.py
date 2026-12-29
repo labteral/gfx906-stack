@@ -20,6 +20,10 @@ def database(flags):
                 '-DMAYA_HIP_ARCHS="gfx906"', *flags['HIP' if hip else 'CXX'], *arch,
                 '-o', 'CMakeFiles/maya-ds4.dir/' + name + '.o', name]
         out.append(dict(file=name, command=shlex.join(args)))
+    if '-DDS4_TEST_POINT167=1' in flags['HIP']:
+        out.append(dict(file='sampler.cu', arguments=['clang++', '-DMAYA_USE_HIP=1', '-DMAYA_HIP_WAVE64=1',
+                        '-DMAYA_HIP_ARCHS="gfx906"', *flags['HIP'], '--offload-arch=gfx906', '-std=c++20',
+                        '-fno-fast-math', '-o', 'CMakeFiles/maya_kernels.dir/sampler.cu.o', 'sampler.cu']))
     out.append(dict(file='suffix_drafter.cpp', arguments=['c++', *flags['CXX'],
                                                          '-o', 'CMakeFiles/maya_spec.dir/suffix_drafter.cpp.o']))
     return out
@@ -63,12 +67,13 @@ class TrialTests(unittest.TestCase):
                 if label == 'q6140':
                     self.assertNotIn('maya-scope158.patch', spec['inputs'])
                     self.assertNotIn('DS4_TEST_Q6140_SCOPE', spec['arms']['trial']['environment'])
-                if label == 'bonus166':
-                    self.assertEqual(spec['builds']['shared'], {'HIP': ['-DDS4_TEST_BONUS166=1'], 'CXX': []})
+                if label in ('bonus166', 'point167'):
+                    switch = 'DS4_TEST_' + label.upper()
+                    self.assertEqual(spec['builds']['shared'], {'HIP': ['-D' + switch + '=1'], 'CXX': []})
                     for arm, value in (('control', '0'), ('trial', '1')):
                         settings = spec['arms'][arm]['environment']
-                        self.assertEqual(settings['DS4_TEST_BONUS166'], value)
-                        self.assertEqual(settings['DS4_TEST_BONUS166_AUDIT'], '0')
+                        self.assertEqual(settings[switch], value)
+                        self.assertEqual(settings[switch + '_AUDIT'], '0')
                 if label == 'width156':
                     self.assertEqual(spec['builds']['shared'], {'CXX': ['-DDS4_TEST_WIDTH156=1'], 'HIP': []})
                     for arm, value in (('control', '0'), ('trial', '1')):
@@ -101,6 +106,21 @@ class TrialTests(unittest.TestCase):
                                            DS4_STREAM_TOKEN_AB='0', DS4_LANE_CAL='none', DS4_LANE_CHECK='1',
                                            MAYA_DS4_DRAFT_COST='0', MAYA_DS4_FLOW_COPY_DMA='0').items():
                         self.assertEqual(env['environment'][key], value)
+
+    def test_point_sampler_build(self):
+        flags = {'HIP': ['-DDS4_TEST_POINT167=1'], 'CXX': []}
+        original = database(flags)
+        p.audit_commands(original, flags)
+        for broken in (original[:-2] + original[-1:], original + [original[-2]]):
+            self.assertRaises(ValueError, p.audit_commands, broken, flags)
+        for old in (*flags['HIP'], '-DMAYA_HIP_WAVE64=1', '--offload-arch=gfx906', '-fno-fast-math'):
+            broken = copy.deepcopy(original)
+            broken[-2]['arguments'].remove(old)
+            self.assertRaises(ValueError, p.audit_commands, broken, flags)
+        for override in ('-Ofast', '-ffast-math', '-UDS4_TEST_POINT167'):
+            broken = copy.deepcopy(original)
+            broken[-2]['arguments'].append(override)
+            self.assertRaises(ValueError, p.audit_commands, broken, flags)
 
     def test_incomplete_or_mixed_build(self):
         flags = {'HIP': [], 'CXX': ['-DDS4_TEST_ORIGIN147=1']}

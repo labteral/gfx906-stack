@@ -1,6 +1,13 @@
 // Feed the original and trial host code the same synthetic windows. Substitute
 // a CPU stream recorder and a sorted list for device scheduling and radix sort.
+#if CHECK_POINT167
+#define DS4_TEST_POINT167 1
+#define MAYA_USE_HIP 1
+#define MAYA_HIP_WAVE64 1
+#include "point167.hpp"
+#else
 #include "maya/kernels/sampler.hpp"
+#endif
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -26,7 +33,7 @@ static uint32_t __umulhi(uint32_t a, uint32_t b) {
 }
 #include "draw166.inc"
 
-template<int MODE>
+template<int MODE, bool POINT = false>
 void sample(const float* logits, int V, int t, const SamplerParams& p, int* out,
             SpecList* ql, const int* draft) {
     constexpr int KMAX = 64;
@@ -41,8 +48,44 @@ void sample(const float* logits, int V, int t, const SamplerParams& p, int* out,
         [=](int a, int b) { return row[a] == row[b] ? a < b : row[a] > row[b]; });
     for (int i = 0; i < k; ++i) sel_logit[i] = row[sel_ids[i]];
     struct { int x; } threadIdx{0};
+#if CHECK_POINT167
+    // Only the serial post-selection chain runs here. It has a single writer.
+    if constexpr (POINT) {
+#define __shared__
+#include "sample167.inc"
+#undef __shared__
+    } else
+#endif
+    {
 #include "sample166.inc"
+    }
 }
+
+#if CHECK_POINT167
+static int row167;
+template<int MODE, bool POINT>
+void sampler_body167(const float* logits, int V, int n, const int* history, int h, const SamplerParams& p,
+                     int* out, SpecList* q, const int* draft) {
+    static_assert(MODE == 2 && POINT, "point kernel mode");
+    check(n == 6 && !history && !h && !q && draft && row167 < n, "point kernel inputs");
+    if (row167 < 5) check(draft[row167] >= 0 && draft[row167] < V, "bad point proposal");
+    sample<MODE, POINT>(logits, V, row167, p, out, q, draft);
+    trace.picks[row167] = out[row167];
+}
+
+void spec_check(const char*, int n, int V, const SamplerParams& p) {
+    check(n == 6 && V >= 2 && !p.greedy && p.temperature > 0 && !p.penalty_last_n && !p.logit_bias,
+          "point sampler eligibility");
+    trace.width = n;
+}
+
+void spec_launched(const char*, void*) {
+    check(row167 == 6, "incomplete point launch");
+    ++trace.launches;
+}
+#include "launch167.inc"
+#undef DS4_TEST_POINT167
+#endif
 
 void sample_tokens(const float* logits, int n, int V, const int*, int, const SamplerParams& sp,
                    int* out, void*) {
@@ -127,15 +170,22 @@ struct State {
         return true;
     }
 #define DS4_TEST_BONUS166 0
+#define DS4_TEST_POINT167 0
     bool disabled() {
+        {
 #include "trial166.inc"
+        }
         return true;
     }
 #undef DS4_TEST_BONUS166
+#undef DS4_TEST_POINT167
+#define DS4_TEST_POINT167 1
 #define DS4_TEST_BONUS166 1
 #define MAYA_USE_HIP 1
     bool candidate() {
+        {
 #include "trial166.inc"
+        }
         return true;
     }
 };
@@ -215,12 +265,21 @@ int main(int argc, char** argv) {
             check(t.width == s.n + int(on), "wrong eligibility");
             const int skipped = on && s.peer && m == s.n;
             check(t.launches + skipped == base.launches && t.waits + skipped == base.waits &&
-                  t.reads + skipped == base.reads && t.writes == base.writes, "wrong launch or wait count");
-            check(t.received == base.received + 4 * (on - skipped) &&
-                  t.sent == base.sent + on * (sizeof(State::SpecList) + 4), "wrong transfer size");
+                  t.reads + skipped == base.reads, "wrong launch or wait count");
+            check(t.received == base.received + 4 * (on - skipped), "wrong read size");
+#if CHECK_POINT167
+            check(t.writes == (on ? 0 : base.writes) && t.sent == (on ? 0 : base.sent), "point input copies");
+            if (on) {
+                check(base.writes == 2 && base.sent == 3900 && t.received == 24, "point transfer sizes");
+                check(std::all_of(s.d_ints + 32, s.d_ints + 48, [](int x) { return x == -3; }),
+                      "point wrote device proposal IDs");
+#else
+            check(t.writes == base.writes && t.sent == base.sent + on * (sizeof(State::SpecList) + 4),
+                  "wrong transfer size");
             if (on) {
                 check(s.d_ints[32 + s.n] == 1 && s.d_specq[s.n].n == 1 && s.d_specq[s.n].ids[0] == 0,
                       "last row must use the ordinary draw");
+#endif
                 auto p = maya::kernels::SamplerParams{};
                 p.counter = s.counter + s.n;
                 p.seed = s.seed;

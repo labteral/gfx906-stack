@@ -21,6 +21,14 @@ class TestBonusCounts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 coverage(rows, 1)
 
+    def test_sampler_markers_are_exclusive(self):
+        on = 'ds4: point167 on=1 full=1\n'
+        other = on.replace('point167', 'bonus166')
+        self.assertEqual(coverage([on], 1, 'point167'), (1, 1))
+        for label in ('point167', 'bonus166'):
+            with self.assertRaises(ValueError):
+                coverage([on, other], 1, label)
+
     def test_sessions(self):
         rows = bonus.audit(bonus.read())
         self.assertEqual([(r['task'], r['width']) for r in rows],

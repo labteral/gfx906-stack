@@ -4,6 +4,8 @@
 
 ![Full and rejected windows in two passing single-user tasks](img/maya-bonus166.svg)
 
+The [by-value alternative](maya-point167.md) removes both explicit input copies and adds a dedicated kernel. The two patches are independent trials on the same initial source.
+
 ## Which windows to try
 
 The [reconstructed table](data/maya-bonus166.csv) separates DSpark from lookup for each width from 2 to 16. A width-six window means five proposed tokens plus the current token. It is the strongest candidate among the widths shared by the two proposal sources when comparing the fraction of cases that need the extra draw. Width two offers more potential wait eliminations and many more discarded draws.

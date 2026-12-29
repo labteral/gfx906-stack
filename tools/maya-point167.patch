@@ -1,0 +1,233 @@
+--- a/include/maya/kernels/sampler.hpp
++++ b/include/maya/kernels/sampler.hpp
+@@ -10,6 +10,10 @@
+ #include <cstddef>
+ #include <cstdint>
+ #include <vector>
++
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++#include <type_traits>
++#endif
+
+ namespace maya::kernels {
+
+@@ -73,6 +77,14 @@
+ void sample_verify(const float* logits, int n_tokens, int n_vocab, const SamplerParams& p, const SpecList* q,
+                    const int* draft, int* out, void* stream, const int* history = nullptr, int history_len = 0);
+
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++// The five point proposals travel in the kernel arguments. The sixth row is a plain draw.
++struct Point167 { int ids[5]; };
++static_assert(sizeof(Point167) == 20 && std::is_trivially_copyable_v<Point167>);
++void sample_point167(const float* logits, int n_vocab, const SamplerParams& p, Point167 drafts,
++                     int* out, void* stream);
++#endif
++
+ // The penalty-history rows of a verify window, on the host: row t of `out` (T rows of `h` slots) is the last `h`
+ // tokens of `tail[0..n_tail)` followed by `window[0..t]`, most recent LAST, -1 in the unused front slots.
+ // `tail` is what the state consumed before the window, `window[0]` the fed-back token and `window[1..]` the
+--- a/src/kernels/cuda/sampler.cu
++++ b/src/kernels/cuda/sampler.cu
+@@ -178,10 +178,17 @@
+ // one block of 1024 threads per row (the launches below): the bound keeps every mode at 64 registers a thread, so a
+ // block fits the 64K-register file - unbounded, sm_75 (Turing) compiled the draft mode to 68 and its launch failed
+ // ("too many resources requested for launch") wherever the NextN block sat on a Turing card
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++template <int MODE, bool POINT = false>
++__device__ __forceinline__ void sampler_body167(const float* logits, int n_vocab, int n_tokens,
++                                               const int* history, int history_len, const SamplerParams& p,
++                                               int* out, SpecList* ql, const int* draft) {
++#else
+ template <int MODE>
+ __global__ void __launch_bounds__(1024) sampler_kernel(const float* __restrict__ logits, int n_vocab, int n_tokens,
+                                const int* __restrict__ history, int history_len, const SamplerParams p,
+                                int* __restrict__ out, SpecList* __restrict__ ql, const int* __restrict__ draft) {
++#endif
+     const int t = blockIdx.x;
+     if (t >= n_tokens) return;
+     const float* l = logits + (size_t) t * n_vocab;
+@@ -436,7 +443,12 @@
+     for (int i = 1; i < n_keep; ++i) smx = fmaxf(smx, scaled(i));
+     double sum = 0.0;
+     for (int i = 0; i < n_keep; ++i) sum += exp((double) scaled(i) - (double) smx);
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++    // Share selection and normalization. Only the bonus takes the plain draw.
++    if (MODE == 0 || (POINT && t == 5)) {
++#else
+     if constexpr (MODE == 0) {
++#endif
+         const float u = philox_uniform(p.seed, p.counter + (uint64_t) t);
+         double cum = 0.0;
+         int pick = sel_ids[n_keep - 1];
+@@ -446,7 +458,15 @@
+         }
+         if (threadIdx.x == 0) out[t] = pick;
+     } else {
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++        // Only thread zero reaches this point. A block needs one pair of
++        // probability tables. Keep the two original arrays for other modes.
++        __shared__ double point_weights[POINT ? 2 * KMAX : 1];
++        double kept[POINT ? 1 : KMAX];
++        double* w = POINT ? point_weights : kept;
++#else
+         double w[KMAX];   // the kept list's probabilities, as the plain draw computes them
++#endif
+         for (int i = 0; i < n_keep; ++i) w[i] = exp((double) scaled(i) - (double) smx) / sum;
+         // the plain draw over w with a given uniform (MODE 0's loop)
+         auto draw = [&](float u) -> int {
+@@ -464,10 +484,18 @@
+             for (int i = 0; i < n_keep; ++i) { q->ids[i] = sel_ids[i]; q->p[i] = w[i]; }
+             out[t] = draw(philox_uniform(p.seed ^ kSpecDraftKey, p.counter + (uint64_t) t));
+         } else {
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++            const SpecList* q = POINT ? nullptr : ql + t;
++            const int d = draft[t];
++            const int qn = POINT ? 0 : (q->n < KMAX ? q->n : KMAX);
++            auto qof = [&](int id) -> double {
++                if constexpr (POINT) return id == d ? 1.0 : 0.0;
++#else
+             const SpecList* q = ql + t;
+             const int d = draft[t];
+             const int qn = q->n < KMAX ? q->n : KMAX;
+             auto qof = [&](int id) -> double {
++#endif
+                 for (int j = 0; j < qn; ++j)
+                     if (q->ids[j] == id) return q->p[j];
+                 return 0.0;
+@@ -483,7 +511,13 @@
+                 pick = d;                                                        // kept: probability min(1, p(d)/q(d))
+             } else {
+                 // rejected: a draw from max(0, p - q), renormalised - over p's kept list (p is 0 outside it)
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++                double residual[POINT ? 1 : KMAX];
++                double* r = POINT ? point_weights + KMAX : residual;
++                double z = 0.0;
++#else
+                 double r[KMAX], z = 0.0;
++#endif
+                 for (int i = 0; i < n_keep; ++i) {
+                     const double x = w[i] - qof(sel_ids[i]);
+                     r[i] = x > 0.0 ? x : 0.0;
+@@ -507,6 +541,20 @@
+     }
+ }
+
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++template <int MODE>
++__global__ void __launch_bounds__(1024) sampler_kernel(const float* __restrict__ logits, int n_vocab, int n_tokens,
++                               const int* __restrict__ history, int history_len, const SamplerParams p,
++                               int* __restrict__ out, SpecList* __restrict__ ql, const int* __restrict__ draft) {
++    sampler_body167<MODE>(logits, n_vocab, n_tokens, history, history_len, p, out, ql, draft);
++}
++
++__global__ void __launch_bounds__(1024) point167_kernel(const float* __restrict__ logits, int n_vocab,
++                                                        const SamplerParams p, Point167 drafts, int* __restrict__ out) {
++    sampler_body167<2, true>(logits, n_vocab, 6, nullptr, 0, p, out, nullptr, drafts.ids);
++}
++#endif
++
+ }  // namespace
+
+ void sample_tokens(const float* logits, int n_tokens, int n_vocab, const int* history, int history_len,
+@@ -580,4 +628,13 @@
+     spec_launched("sample_verify", stream);
+ }
+
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++void sample_point167(const float* logits, int n_vocab, const SamplerParams& p, Point167 drafts,
++                     int* out, void* stream) {
++    spec_check("sample_point167", 6, n_vocab, p);
++    point167_kernel<<<6, 1024, 0, (cudaStream_t) stream>>>(logits, n_vocab, p, drafts, out);
++    spec_launched("sample_point167", stream);
++}
++#endif
++
+ }  // namespace maya::kernels
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -25407,17 +25407,33 @@
+             // never kept); past the first rejection the rows do not count
+             const bool own = drafts_q && dq_temp == temperature && dq_top_p == top_p && dq_top_k == top_k &&
+                              dq_min_p == min_p && dq_seed == seed && dq_counter == counter;
+-            if (!own) {   // the drafter's argmax: q a point at each draft
+-                for (int i = 0; i < n; ++i) {
+-                    h_specq[(size_t) i].n = 1;
+-                    h_specq[(size_t) i].ids[0] = drafts[(size_t) i];
+-                    h_specq[(size_t) i].p[0] = 1.0;
+-                }
+-                CK(cudaMemcpyAsync(d_specq, h_specq.data(), (size_t) n * sizeof(maya::kernels::SpecList),
+-                                   cudaMemcpyHostToDevice, hd.st));
+-            }
+-            for (int i = 0; i < n; ++i) h_idx[i] = drafts[(size_t) i];
+-            CK(cudaMemcpyAsync(d_ints + 32, h_idx, (size_t) n * 4, cudaMemcpyHostToDevice, hd.st));
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++            static const auto flag167 = [](const char* key) {
++                const char* v = std::getenv(key);
++                return v && std::strcmp(v, "1") == 0;
++            };
++            static const bool enabled167 = flag167("DS4_TEST_POINT167");
++            static const bool audit167 = flag167("DS4_TEST_POINT167_AUDIT");
++            const bool eligible167 = n == 5 && !own && V >= 2 && temperature > 0.0f && devs.size() == 1 &&
++                                     o.seqs == 1 && g.nl == 40 && g.dim == 5120 && g.n_mtp == 3 &&
++                                     pen_n <= 0 && !cur_bias && lp_k < 0 && fly_cfg().window <= 0;
++            const bool point167 = enabled167 && eligible167;
++            if (!point167) {
++#endif
++                if (!own) {   // the drafter's argmax: q a point at each draft
++                    for (int i = 0; i < n; ++i) {
++                        h_specq[(size_t) i].n = 1;
++                        h_specq[(size_t) i].ids[0] = drafts[(size_t) i];
++                        h_specq[(size_t) i].p[0] = 1.0;
++                    }
++                    CK(cudaMemcpyAsync(d_specq, h_specq.data(), (size_t) n * sizeof(maya::kernels::SpecList),
++                                       cudaMemcpyHostToDevice, hd.st));
++                }
++                for (int i = 0; i < n; ++i) h_idx[i] = drafts[(size_t) i];
++                CK(cudaMemcpyAsync(d_ints + 32, h_idx, (size_t) n * 4, cudaMemcpyHostToDevice, hd.st));
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++            }
++#endif
+             maya::kernels::SamplerParams sp;
+             sp.greedy = false;
+             sp.temperature = temperature;
+@@ -25427,17 +25443,33 @@
+             sp.seed = seed;
+             sp.counter = counter;
+             sp.logit_bias = cur_bias;
+-            int h = 0;
+-            const int* hr = pen_rows(p0 + 1, n, sp, h);
+-            maya::kernels::sample_verify(hd.logits, n, V, sp, d_specq, d_ints + 32, d_ints + 16, hd.st, hr, h);
+-            CK(cudaMemcpyAsync(h_idx, d_ints + 16, (size_t) n * 4, cudaMemcpyDeviceToHost, hd.st));
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++            if (point167) {
++                const maya::kernels::Point167 ids{{drafts[0], drafts[1], drafts[2], drafts[3], drafts[4]}};
++                maya::kernels::sample_point167(hd.logits, V, sp, ids, d_ints + 16, hd.st);
++                CK(cudaMemcpyAsync(h_idx, d_ints + 16, 6 * sizeof(int), cudaMemcpyDeviceToHost, hd.st));
++            } else {
++#endif
++                int h = 0;
++                const int* hr = pen_rows(p0 + 1, n, sp, h);
++                maya::kernels::sample_verify(hd.logits, n, V, sp, d_specq, d_ints + 32, d_ints + 16, hd.st, hr, h);
++                CK(cudaMemcpyAsync(h_idx, d_ints + 16, (size_t) n * 4, cudaMemcpyDeviceToHost, hd.st));
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++            }
++#endif
+             if (!peer_ok()) return false;
+             CK(cudaStreamSynchronize(hd.st));
+             while (m < n && h_idx[m] == drafts[(size_t) m]) ++m;
+             if (fly_cfg().window > 0 && m < n) m = fly_apply(m, n, h_idx, drafts.data(), temperature, hd.logits, hd);
+-            next = m < n ? h_idx[m]
+-                         : sample_row(n, temperature, top_p, top_k, min_p, seed, counter + (uint64_t) n, cur_bias,
+-                                      p0 + 1 + n);
++#if defined(DS4_TEST_POINT167) && DS4_TEST_POINT167 == 1 && MAYA_USE_HIP && MAYA_HIP_WAVE64
++            if (audit167 && eligible167)
++                std::fprintf(stderr, "ds4: point167 on=%d full=%d\n", (int) point167, (int) (m == n));
++            if (point167) next = h_idx[m];
++            else
++#endif
++                next = m < n ? h_idx[m]
++                             : sample_row(n, temperature, top_p, top_k, min_p, seed, counter + (uint64_t) n, cur_bias,
++                                          p0 + 1 + n);
+         }
+         if (lp_k >= 0) {   // (each kept token's row - the drafts', then next's - before the window is undone)
+             for (int i = 0; i < m; ++i) tk[i] = drafts[(size_t) i];
