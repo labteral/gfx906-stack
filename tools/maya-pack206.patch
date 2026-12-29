@@ -1,0 +1,87 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -24258,7 +24258,21 @@
+             int nc = 0, keep = 0;   // confidences made; drafts the cut keeps so far
+             float cum = 1.0f;
+             made = 0;
++            // On the single-device lazy path the only device input to a score
++            // is an already produced ID (or the seed). Use the words after the
++            // live ID prefix for this stage's scores, until the stream joins.
++            static const auto flag206 = [](const char* key) {
++                const char* v = std::getenv(key);
++                return v && v[0] == '1' && v[1] == 0;
++            };
++            static const bool trial206 = flag206("DS4_TEST_PACK206");
++            static const bool audit206 = flag206("DS4_TEST_PACK206_AUDIT");
++            static_assert(sizeof(int) == 4 && sizeof(float) == 4 && kWin * kPicks >= 38);
++            const bool eligible206 = (trial206 || audit206) && T == 5 && D == 5120 && g.nl == 40 &&
++                                     g.n_mtp == 3 && o.seqs == 1 && devs.size() == 1 && !drafts_q;
++            const bool pack206 = eligible206 && trial206;
+             for (int b : {0, 2, lim}) {
++                const int start206 = made;
+                 b = std::min(b, lim);
+                 if (b > made) {
+                     if (!head_share(hd, 0, hd.ao, b - made, err, false, made)) return false;
+@@ -24266,17 +24280,56 @@
+                     made = b;
+                 }
+                 const int c1 = std::min(b + 1, lim);   // (confidence b: whether draft b is kept)
+-                if (c1 > nc)
+-                    confidence(hd.x + (size_t) nc * D, d_mk_embed, d_ints + nc, d_conf, c1 - nc, D, R, d_confv + nc,
+-                               hd.st);
+-                CK(cudaMemcpyAsync(h_idx, d_ints, (size_t) (T + 1) * 4, cudaMemcpyDeviceToHost, hd.st));
+-                CK(cudaMemcpyAsync(h_w, d_confv, (size_t) T * 4, cudaMemcpyDeviceToHost, hd.st));
+-                CK(cudaStreamSynchronize(hd.st));
++                if (pack206) {
++                    const int ids = made - start206, scores = c1 - nc;
++                    if (scores > 0) {
++                        float* dst = reinterpret_cast<float*>(d_ints + made + 1);
++                        confidence(hd.x + (size_t) nc * D, d_mk_embed, d_ints + nc, d_conf, scores, D, R, dst, hd.st);
++                    }
++                    CK(cudaMemcpyAsync(h_idx + start206 + 1, d_ints + start206 + 1, (size_t) (ids + scores) * 4,
++                                       cudaMemcpyDeviceToHost, hd.st));
++                    if (audit206) {
++                        // Independent destinations outside the live host prefix.
++                        if (scores > 0)
++                            confidence(hd.x + (size_t) nc * D, d_mk_embed, d_ints + nc, d_conf, scores, D, R,
++                                       d_confv + nc, hd.st);
++                        CK(cudaMemcpyAsync(h_idx + 32, d_ints, (size_t) (made + 1) * 4, cudaMemcpyDeviceToHost, hd.st));
++                        CK(cudaMemcpyAsync(h_w + 32, d_confv, (size_t) c1 * 4, cudaMemcpyDeviceToHost, hd.st));
++                    }
++                    CK(cudaStreamSynchronize(hd.st));
++                    std::memcpy(h_w + nc, h_idx + made + 1, (size_t) scores * 4);
++                    if (audit206 && (std::memcmp(h_idx, h_idx + 32, (size_t) (made + 1) * 4) ||
++                                     std::memcmp(h_w, h_w + 32, (size_t) c1 * 4))) {
++                        err = "ds4: pack206 draft readback mismatch";
++                        return false;
++                    }
++                } else {
++                    if (c1 > nc)
++                        confidence(hd.x + (size_t) nc * D, d_mk_embed, d_ints + nc, d_conf, c1 - nc, D, R, d_confv + nc,
++                                   hd.st);
++                    CK(cudaMemcpyAsync(h_idx, d_ints, (size_t) (T + 1) * 4, cudaMemcpyDeviceToHost, hd.st));
++                    CK(cudaMemcpyAsync(h_w, d_confv, (size_t) T * 4, cudaMemcpyDeviceToHost, hd.st));
++                    CK(cudaStreamSynchronize(hd.st));
++                }
++                if (eligible206 && audit206) {
++                    // Report production copies only. Never time the shadow reads.
++                    static std::atomic<unsigned long long> stages{0}, words{0};
++                    const auto w = words.fetch_add(made - start206 + c1 - nc) + made - start206 + c1 - nc;
++                    const auto n = ++stages;
++                    if (n == 1 || n % 256 == 0)
++                        std::fprintf(stderr, "ds4: pack206 on=%d stages=%llu words=%llu calls=%llu bytes=%llu\n",
++                                     (int) pack206, n, w, pack206 ? n : 2*n, pack206 ? 4*w : 44*n);
++                }
+                 const bool open = keep == nc;   // (no cut yet; a stage forced by min_n past one leaves keep as cut)
+                 nc = c1;
+                 if (open)
+                     while (keep < nc && h_w[keep] >= conf_min && (cum *= h_w[keep]) >= cum_min) ++keep;
+                 if ((keep < nc && made >= min_n) || made >= lim) break;
++            }
++            if (pack206) {
++                // A later generic copy reads all T entries, even after a cut.
++                std::fill(h_idx + made + 1, h_idx + T + 1, 0);
++                std::fill(h_w + nc, h_w + T, 0.0f);
+             }
+         } else if (mk) {
+             // the markov steps over the group: each member its rows of the bias and its share's argmax, every member

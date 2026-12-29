@@ -103,6 +103,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 
 **29 Dec · Sampling.** [Passing five proposals by value](docs/maya-point167.md) removes two input copies in eligible windows. It passed 12,480 synthetic cases. The [window counts](docs/img/maya-bonus166.svg) explain why this change alone is unlikely to close the gap to 30 tok/s.
 
+**29 Dec · Draft readback.** [Sending new token IDs and confidence scores together](docs/maya-pack206.md) halves the copy calls per eligible stage. A CPU simulation checked 25,497 stages and the original stopping decisions. Each stage still waits for the GPU. The change needs a device test.
+
 **29 Dec · Expert placement and weight reads.** [Even placement](docs/maya-even161.md) moves 56 expert slots under the same memory budget. [Aligned output rows](docs/maya-row162.md) and [aligned query rows](docs/maya-row165.md) each change 40 attention matrices without adding padding. The [query chart](docs/img/maya-row165.svg) shows 26.1% fewer modeled visits to 64-byte regions and one extra wait site at four columns. All three trials await hardware testing.
 
 **29 Dec · Draft accuracy.** In the [70–80% confidence band](docs/img/maya-calibration157.svg), DeepSeek accepted 59.80% of first proposals on A1 and 61.18% on B1. The [round timer](docs/maya-width156.md) separates draft generation from other sources of proposals when comparing verification widths. The archived runs do not have these timings.

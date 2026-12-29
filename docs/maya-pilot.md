@@ -24,6 +24,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [width156](maya-width156.md) | Measure serial round time by width, context band and draft source | 1 | Diagnostic only, reconcile each span with the round counters |
 | [bonus166](maya-bonus166.md) | Sample the sixth row in the same verification launch | 1 | With the same seed check every prefix and its next token, then disable diagnostic logging |
 | [point167](maya-point167.md) | Pass five proposal IDs by value and share two probability tables per block | 1 | Check the sampler object, all six results and the number of eligible windows |
+| [pack206](maya-pack206.md) | Return new DSpark IDs and scores together at each confidence check | 1 | Compare both payloads with independent reads and check early stops, then disable the audit |
 | [triple141](maya-fetch-hip.md) | Three mapped reads per group | 2 | Same fetched matrix bytes and first landing |
 | [inline174](maya-inline174.md) | The service thread signals fully mapped matrices | 1 | Verify all landing bytes, check eligible and late counts, then disable the audit |
 | [ack177](maya-ack177.md) | Start each mapped copy early and wait for its final reader flag | 1 | Check mode counts, slot contents and timeouts with the original reader |

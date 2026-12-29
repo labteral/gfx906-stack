@@ -95,14 +95,15 @@ class TrialTests(unittest.TestCase):
                         settings = spec['arms'][arm]['environment']
                         self.assertEqual(settings['DS4_TEST_WIDTH156'], value)
                         self.assertEqual(settings['MAYA_DS4_DRAFT_COST'], '0')
-                if label in ('pair179', 'sum204'):
+                if label in ('pair179', 'sum204', 'pack206'):
                     symbol = 'DS4_TEST_' + label.upper()
                     self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': []})
                     for arm, value in (('control', '0'), ('trial', '1')):
                         settings = spec['arms'][arm]['environment']
                         self.assertEqual(settings[symbol], value)
                         self.assertEqual(settings[symbol+'_AUDIT'], '0')
-                        self.assertEqual(settings['DS4_CPU_FLOW'], '1')
+                        if label != 'pack206':
+                            self.assertEqual(settings['DS4_CPU_FLOW'], '1')
                 if label == 'rewrite186':
                     self.assertIn('maya_rewrite186.hpp', spec['inputs'])
                     self.assertIn('maya-anchor135.patch', spec['inputs'])

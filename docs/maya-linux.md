@@ -12,6 +12,7 @@
 | [Rotation and rounding in registers](maya-shape200.md#rotation-and-rounding-in-registers) · [digests](data/maya-hot202-linux.csv) | 57,171,288 | 4,173 | 1 of 33 |
 | [Sharing KV rows across two heads](maya-dual203.md) · [digests](data/maya-dual203-linux.csv) | 57,171,976 | 4,173 | 1 of 33 |
 | [Workers sum CPU contributions](maya-sum204.md) · [digests](data/maya-sum204-linux.csv) | 57,171,176 | 4,172 | 0 of 33 |
+| [Combined draft readback](maya-pack206.md) · [digests](data/maya-pack206-linux.csv) | 57,165,240 | 4,172 | 0 of 33 |
 
 [Full digests](data/maya-linux.csv) · [Source list and per-file flags](../tools/maya_linux_units.csv) · [Inspection tests](../tools/maya_linux_test.py)
 
