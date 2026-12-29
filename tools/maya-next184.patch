@@ -1,0 +1,122 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -117,6 +117,9 @@
+ #define strtok_r strtok_s
+ #endif
+
++#if DS4_TEST_NEXT184 == 1
++#include "maya_next184.hpp"
++#endif
+ namespace maya::ds4 {
+ namespace x3 = maya::kernels::exl3;
+ namespace kc = maya::kernels::cpu;
+@@ -1581,6 +1584,9 @@
+     // (--parallel, Impl::step_multi) rows of nrow conversations instead of a window of one: row t is conversation
+     // rseq[t]'s token at position rpos[t] (0: a window of the bound conversation from p0)
+     int nrow = 0;
++#if DS4_TEST_NEXT184 == 1
++    bool measure184 = false;
++#endif
+     int rseq[kWin] = {};
+     int64_t rpos[kWin] = {};
+     unsigned seq[kMaxL] = {};
+@@ -1837,6 +1843,9 @@
+     static constexpr double kPickRes = 0.9;  // (this share of the CPU-lane experts in RAM: windows if predicted faster)
+     std::atomic<int> lm_layers{0};           // (layer-major) the layers every chunk went through
+     WinPlan wplan;
++#if DS4_TEST_NEXT184 == 1
++    next184::Probe next_probe;
++#endif
+     int head_dev = 0;
+     x3::Mat head;
+     float* norm_w = nullptr;          // on the head device
+@@ -3545,6 +3554,9 @@
+             }
+         quit.store(true);
+         if (service.joinable()) service.join();
++#if DS4_TEST_NEXT184 == 1
++        next_probe.report();
++#endif
+         rh_lead_end();
+         {
+             std::lock_guard<std::mutex> lk(hq_mu);
+@@ -22205,6 +22217,11 @@
+                             }
+                     }
+                 }
++#if DS4_TEST_NEXT184 == 1
++                // A negative count is reserved for observation. ahead_ask ignores it.
++                if (next_probe.enabled && r.na[0] == -6 && li < 39 && li + 1 < (int) L.size())
++                    next_probe.predict(L[(size_t) li + 1], r, next);
++#endif
+                 std::sort(picks.begin(), picks.end());
+                 for (size_t a = 0; a < picks.size();) {
+                     Ent en;
+@@ -22789,6 +22806,9 @@
+             }
+             picks.swap(keep);
+         }
++#if DS4_TEST_NEXT184 == 1
++        if (next_probe.enabled) next_probe.score(seq, l.il, 1, ids, ns, ex);
++#endif
+         lane_publish(P, seq, D, lt.mask, &l, se, nullptr, dst);
+         lt.n_s = ns;
+         C.n_stream += ns;
+@@ -22943,6 +22963,9 @@
+                 dst[q] = land_dst(l, se[q], q, seq, ids, T);
+             }
+         }
++#if DS4_TEST_NEXT184 == 1
++        if (next_probe.enabled) next_probe.score(seq, l.il, T, ids, ns, exq);
++#endif
+         lane_publish(P, seq, D, lt.mask, &l, se, went, dst);
+         lt.n_s = ns;
+         C.n_stream += ns;
+@@ -32793,6 +32816,14 @@
+         prof_clear(false);   // (a window that failed midway leaves its marks: they would chain onto this one's)
+         prof_window = prof_on || (layout_probe && st.prof_rows < kWin);
+         prof_T = T;   // (DS4_PROF: the window's rows: Stats::prof_rows)
++#if DS4_TEST_NEXT184 == 1
++        wplan.measure184 = next_probe.enabled && (graphs_step || spec_win) && wplan.async && !wplan.nrow &&
++                           !wplan.vl && o.seqs == 1 && devs.size() == 1 && g.nl == 40 && g.dim == 5120 &&
++                           g.n_exp == 384 && g.k_exp == 6 && cache123 && !rank131.empty() && ln_win &&
++                           ln_dev.size() == 1 && !ln_dev[0].direct && !ln_zc_nowait && moe_token_path &&
++                           !prof_on && !layout_probe && !graphs_on && helper_id < 0 && !rh_lead && !part_link() &&
++                           !route_fuse && ahead_mode == 1 && !ahead_extra && !store && !disk_skip_w && !ram_skip_w;
++#endif
+         n_logits = std::min(logits_rows, T);
+         const double tl = now_ms();
+         if (!tspec.active && graphs_want(p0, T)) {   // (MAYA_DS4_GRAPHS: a decode step's window as one replayed graph - one GPU or,
+@@ -32817,6 +32848,9 @@
+         CK(cudaStreamSynchronize(d.st));
+         st.head_ms += now_ms() - th;
+         prof_collect(false);
++#if DS4_TEST_NEXT184 == 1
++        wplan.measure184 = false;
++#endif
+         if (track_state) {
+             // Launch async drafter ring seeding on d_dev BEFORE cache_tick() so it overlaps with tick_flush() and sampling.
+             if (seed_rows != 0 && !part_link() && !seed_drafter(p0, seed_rows < 0 ? T : seed_rows, 0, err)) return false;
+@@ -35208,6 +35242,22 @@
+                 int na[2] = {0, 0};
+                 for (int a = 1; lead && a <= std::min(2, ahead_mode); ++a) {
+                     const Layer* nx = ahead_layer(L0, a);
++#if DS4_TEST_NEXT184 == 1
++                    // The disk lookahead has no work on fully RAM-backed layers.
++                    // Measure its predictions in the existing mailbox, never start a copy.
++                    if (!nx && a == 1 && &wp == &wplan && wp.measure184 && !l.mtp && !L0.mtp &&
++                        nm == 1 && mi == 0 && D == 5120 && l.il == L0.il && next184::Probe::sample(sq, l.il, T) &&
++                        l.il + 1 < (int) L.size() && preq && d.glog_a) {
++                        const Layer& n = L[(size_t) l.il + 1];
++                        if (n.il == l.il + 1 && n.dev == L0.dev && !n.mtp && n.gate_w != nullptr && n.gate_bias &&
++                            n.k_exp == 6 && n.n_exp == 384 && n.rc_n > 0 && n.lay.fmt == gg::kFmtMXFP4 &&
++                            n.slot.size() >= 384 && n.ram.size() >= 384 && lane_class(n.il) >= 0) {
++                            gemv_f32(n.gate_w, d.x, 384, D, T, d.glog_a, 1024, s);
++                            route_ahead(d.glog_a, n.gate_bias, 384, 6, T, preq, 0, s);
++                            na[0] = -6;
++                        }
++                    }
++#endif
+                     if (nx == nullptr) break;
+                     const int m = a == 1 ? std::max(1, std::min(kAhead1, nx->k_exp + ahead_extra))
+                                          : std::min(kPicks, nx->k_exp);

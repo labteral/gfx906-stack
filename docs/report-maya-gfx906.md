@@ -480,6 +480,8 @@ The [isolated placement trial](maya-even161.md) moves 56 dynamic slots while kee
 
 ![Hit rate and coverage for predicting a nonresident expert](img/maya-predict.svg)
 
+The [next-layer router pilot](maya-next184.md) measures a different predictor using the actual next gate on the current normalized input. Its CPU tests and Linux link check are complete. No Radeon hit rate is available yet.
+
 [Replay code](../tools/maya_predict.py) · [Raw counts for both width groups](data/maya-predict.csv). Run `python3 tools/maya_predict.py` to validate the counts. To refit with NumPy, pass the private routing trace. Neither weights nor requests are published.
 
 For each adjacent layer pair fit a ridge regression on expert multiplicities over the first 1,815 windows (penalty 16, unpenalized intercept). Evaluate on the next 1,815 with cold 32-window frequency caches. Before revealing the target route, exclude resident experts and choose at most one candidate. The combined score adds previous-window frequency times current width divided by 128 to the regression score. The width is known from the preceding layer. Scores are not probabilities. Widths 1–6 include speculative verification and may also include prompt work.

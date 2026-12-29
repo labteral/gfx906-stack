@@ -47,6 +47,8 @@ The independent [deferred acknowledgment test](maya-ack177.md) uses `--ack177`. 
 
 Use `--flags178` for the separate [device flag correction](maya-flags178.md). [Both builds](data/maya-flags178-linux.csv) share the same kernel argument layout. The trial allocates space for both outcomes. Use the complete executable for each arm.
 
+The [next-layer observer](maya-next184.md) uses `--next184`. The [Linux build](data/maya-next184-linux.csv) reuses the existing device kernels. Extra launches in the treatment arm still have a cost.
+
 ## What the check covers
 
 - The control compiles 16 CLI units and 80 dependencies from pinned Maya and ggml sources. The wave variant recompiles only `ds4_iq.cu`. The observer independently recompiles both HIP sources and the C++ command that include the changed GGUF header.

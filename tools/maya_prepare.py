@@ -77,6 +77,9 @@ TRIALS = {
     'flags178': Trial('maya-flags178.patch', 'DS4_TEST_FLAGS178', 'HIP', False),
     'pair179': Trial('maya-pair179.patch', 'DS4_TEST_PAIR179',
                      extra=(('DS4_CPU_FLOW', '1'), ('DS4_TEST_PAIR179_AUDIT', '0'))),
+    'next184': Trial('maya-next184.patch', 'DS4_TEST_NEXT184', 'HIP',
+                     extra=(('DS4_AHEAD', '1'), ('DS4_AHEAD_EXTRA', '0'), ('DS4_TEST_NEXT184_AUDIT', '1')),
+                     include='maya_next184.hpp'),
     'vote138': Trial('maya-vote138.patch', 'DS4_TEST_VOTE138', include=HEADER),
     'even161': Trial('maya-even161.patch', 'DS4_TEST_EVEN161', extra=(('DS4_TEST_EVEN161_AUDIT', '1'),)),
     'iq1': Trial('maya_iq1_single.patch', 'DS4_TEST_IQ1_SINGLE', 'CXX', False,
@@ -147,10 +150,10 @@ def overlay(root, trial, reverse=False):
     if trial.include:
         dest = root / 'maya/src/ds4' / trial.include
         if reverse:
-            require(digest(dest) == digest(HERE / trial.include), 'unexpected vote header')
+            require(digest(dest) == digest(HERE / trial.include), 'unexpected pilot header')
             dest.unlink()
         else:
-            require(not dest.exists(), 'vote header already present')
+            require(not dest.exists(), 'pilot header already present')
             shutil.copyfile(HERE / trial.include, dest)
     series = (*trial.prerequisites, trial.patch)
     for name in (reversed(series) if reverse else series):
