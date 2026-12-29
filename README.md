@@ -177,6 +177,8 @@ When an answer copies text from the prompt, the engine now checks up to 64 token
 
 The [Qwen4 lookup comparison](docs/qwen4-suffix181.md) replays 95 public files on CPU. With up to seven guesses per round, a longer index cut verification rounds by 10.35% on plain renames. Searching escaped text cut rounds by 65.98% on renames returned as JSON. These are counts with fixed answers. Live speed and answer quality remain unmeasured.
 
+[Resetting the Qwen4 index between prompts](docs/qwen4-reset182.md) took 0.97 ms including insertion of 32,768 code tokens, down from 1.71 ms on one Apple M1 Max CPU thread. Radeon host validation is pending.
+
 ### New text in one conversation (patches 0065-0066)
 
 | New text | Before | Now | |

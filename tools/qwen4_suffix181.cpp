@@ -32,8 +32,20 @@ static Ids read_ids(PackBpeCodec& codec) {
 static void replay(PackBpeCodec& codec, const Ids& prompt, const Ids& ref, int width, bool v2, bool shadow) {
     SuffixDrafter::set_v2_default(v2);
     check(SuffixDrafter::v2_default() == v2, "unexpected STRATA_SUFFIX_V2");
+#ifdef REUSE_182
+    // Keep an independent index alive for every combination across requests.
+    static std::unique_ptr<SuffixDrafter> instances[65][2][2];
+    auto& owner = instances[width][v2][shadow];
+    check(prompt.size() + ref.size() <= 32768, "reuse capacity");
+    if (!owner) {
+        owner = std::make_unique<SuffixDrafter>(3, 64, 32768);
+        if (shadow) owner->set_shadow_codec(codec.shadow_codec());
+    }
+    auto& d = *owner;
+#else
     SuffixDrafter d(3, 64, prompt.size() + ref.size() + 16);
     if (shadow) d.set_shadow_codec(codec.shadow_codec());
+#endif
     d.reset();
     d.append(prompt.data(), prompt.size());
     d.set_prompt_len(prompt.size());

@@ -1,0 +1,84 @@
+--- a/engine/include/strata/spec/suffix_drafter.hpp
++++ b/engine/include/strata/spec/suffix_drafter.hpp
+@@ -101,4 +101,7 @@
+     struct Slot {
+         uint64_t key = 0;             // n-gram hash + 1 (0 = empty)
++#if defined(STRATA_HIP_GFX906)
++        uint32_t generation = 0;
++#endif
+         uint32_t pos[WAYS] = {};      // end positions, most recent first
+         uint8_t n = 0;
+@@ -127,4 +130,7 @@
+     size_t last_hit_cur_ = 0;
+     bool has_cursor_ = false;
++#if defined(STRATA_HIP_GFX906)
++    uint32_t generation_ = 0;  // 0 keeps the original full reset
++#endif
+     std::unique_ptr<ShadowState> shadow_;
+ };
+--- a/engine/src/spec/suffix_drafter.cpp
++++ b/engine/src/spec/suffix_drafter.cpp
+@@ -734,4 +734,9 @@
+ SuffixDrafter::SuffixDrafter(int min_match, int max_match, size_t capacity_tokens)
+     : min_match_(std::max(3, min_match)), max_match_(std::max(min_match, max_match)) {
++#if defined(STRATA_HIP_GFX906)
++    static_assert(sizeof(Slot) == 48);
++    const char* reset182 = std::getenv("STRATA_GFX906_RESET182");
++    if (reset182 && reset182[0] == '1' && !reset182[1]) generation_ = 1;
++#endif
+     v2_ = v2_default();
+     ways_ = v2_ ? WAYS : 4;
+@@ -773,6 +778,15 @@
+ void SuffixDrafter::reset() {
+     hist_.clear();
+-    std::fill(table_.begin(), table_.end(), Slot{});
+-    std::fill(table6_.begin(), table6_.end(), Slot{});
++#if defined(STRATA_HIP_GFX906)
++    // Only the two position indexes are lazy. Always invalidate the cursor and shadow state.
++    const bool lazy = generation_ != 0;
++    if (!lazy || ++generation_ == 0) {
++        if (lazy) generation_ = 1;  // full clear before reusing a generation
++#endif
++        std::fill(table_.begin(), table_.end(), Slot{});
++        std::fill(table6_.begin(), table6_.end(), Slot{});
++#if defined(STRATA_HIP_GFX906)
++    }
++#endif
+     last_match_ = 0;
+     last_source_ = 0;
+@@ -799,4 +813,13 @@
+     for (size_t i = key & mask_, probes = 0; probes <= mask_; i = (i + 1) & mask_, ++probes) {
+         Slot& s = tab[i];
++#if defined(STRATA_HIP_GFX906)
++        if (s.generation != generation_) {
++            if (!insert) return nullptr;  // the probe chain for this request ends here
++            s.n = 0;  // only [0,n) is visible after the next insertion
++            s.generation = generation_;
++            s.key = key;
++            return &s;
++        }
++#endif
+         if (s.key == key) return &s;
+         if (s.key == 0) {
+@@ -815,4 +838,9 @@
+         if (end >= 2) {
+             if (Slot* s = find_slot(table_, key3_at(end), true)) {
++#if defined(STRATA_HIP_GFX906)
++                if (!generation_ || s->n != 0)
++#endif
+-                for (int w = ways_ - 1; w > 0; --w) s->pos[w] = s->pos[w - 1];
++                {
++                    for (int w = ways_ - 1; w > 0; --w) s->pos[w] = s->pos[w - 1];
++                }
+                 s->pos[0] = (uint32_t) end;
+@@ -822,4 +850,9 @@
+         if (v2_ && end >= 5) {
+             if (Slot* s6 = find_slot(table6_, key6_at(end), true)) {
++#if defined(STRATA_HIP_GFX906)
++                if (!generation_ || s6->n != 0)
++#endif
+-                for (int w = WAYS - 1; w > 0; --w) s6->pos[w] = s6->pos[w - 1];
++                {
++                    for (int w = WAYS - 1; w > 0; --w) s6->pos[w] = s6->pos[w - 1];
++                }
+                 s6->pos[0] = (uint32_t) end;

@@ -12,6 +12,8 @@
 - `STRATA_SUFFIX_SHADOW=1` also searches JSON-escaped or line-prefixed views of up to the last 32,768 prompt tokens when its cue scanner triggers. A raw match wins a tie. A long full raw hit can skip this search. The extra codec, transformed text and indexes cost additional CPU memory and time.
 - The [public tokenizer directory](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/tree/7075570aadec5c33168c9295521d032bc2b83c48/tokenizer) contains the BPE vocabulary and merges inside `tokenizer.json`. The pinned [PackBpeCodec](https://github.com/Niko1221/Strata/blob/53f58154dc32c889d34be7ccd2a0985fc4fa97c7/engine/src/spec/pack_bpe_codec.cpp#L260-L268) expects separate `vocab.json` and `merges.txt`. We reproduced a missing vocabulary error with the JSON alone. The server silently omits Shadow if loading fails. This concerns the optional copy path. Other packs may already have the files.
 
+The [reset benchmark](qwen4-reset182.md) measures the CPU work of rebuilding each index for a new prompt at the 262,144-token limit.
+
 ## One file at a time
 
 | Output | HIP default rounds | Trial | Trial rounds | Positions before → after | Files with fewer / more positions |

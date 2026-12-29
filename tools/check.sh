@@ -131,6 +131,7 @@ python3 tools/qwen4_hip_build.py || fail=1
 python3 tools/qwen4_head.py || fail=1
 python3 -B tools/qwen4_pair163.py || fail=1
 python3 -B tools/qwen4_suffix181.py || fail=1
+python3 -B tools/qwen4_reset182.py || fail=1
 python3 -B tools/qwen4_safe173.py || fail=1
 python3 tools/qwen4_diag.py || fail=1
 if command -v clang++ >/dev/null; then
@@ -166,6 +167,7 @@ if [ "${1:-}" = "--patches" ]; then
         python3 -B tools/qwen4_pair163.py --strata "$w" || bad "Qwen4 verifier paired reductions failed"
         python3 -B tools/qwen4_staged154.py --strata "$w" || bad "Qwen4 staged expert grid check failed"
         python3 -B tools/qwen4_suffix181.py --strata "$w" || bad "Qwen4 suffix checks failed"
+        python3 -B tools/qwen4_reset182.py --strata "$w" || bad "Qwen4 reset checks failed"
       fi
     else
       bad "$name: series does not apply on $short"

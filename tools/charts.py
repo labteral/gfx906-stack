@@ -1257,6 +1257,30 @@ def qwen4_narrow_chart():
                 "Device-only compiler probe · gfx906 wave64 · Clang 23.1.8 · -O3 · Common output widths", out)
 
 
+def qwen4_reset_chart():
+    with open(os.path.join(DATA, "qwen4-reset182.csv"), encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["input"] == "code"]
+    out = legend([("Full clear", MUTED), ("Request marker", BLUE)], 20, 85)
+    out.append(text(840, 85, "Median milliseconds · 16 pairs per cell", 12, MUTED, "end"))
+    for x, label in ((20, "Input tokens"), (170, "V1 · 48 MiB"), (516, "V2 · 96 MiB")):
+        out.append(text(x, 117, label, 14, weight="600"))
+    for i, n in enumerate(sorted(set(int(r["tokens"]) for r in rows))):
+        y = 149 + i * 46
+        out.append(text(20, y+5, f"{n:,}", 14))
+        for x, v in ((170, 1), (516, 2)):
+            part = [r for r in rows if int(r["tokens"]) == n and int(r["version"]) == v]
+            for k, dy, color in (("full_total_ns", -8, MUTED), ("lazy_total_ns", 8, BLUE)):
+                val = statistics.median(int(r[k]) for r in part) / 1e6
+                if len(part) != 16 or not 0 < val < 30:
+                    raise ValueError("update CPU index chart scale")
+                out += [f'<rect x="{x}" y="{y+dy-5}" width="{val*8.6:.3f}" height="11" rx="1" fill="{color}"/>',
+                        text(x+317, y+dy+4, f"{val:.3f}", 13, color, "end")]
+    out += [f'<path d="M170 129V396 M516 129V396" stroke="{GRID}"/>',
+            text(20, 425, "One CPU thread · Public Python code · Excludes model prefill, token generation and client latency", 13, MUTED)]
+    return page(860, 444, "Qwen4 · Reset and index a prompt on the CPU",
+                "Apple M1 Max · Same 262,144-token context limit throughout · Same time scale", out)
+
+
 def qwen4_suffix_chart():
     with open(os.path.join(DATA, "qwen4-suffix181.csv"), encoding="utf-8") as f:
         rows = {(r["kind"], int(r["version"]), int(r["shadow"])): r
@@ -1334,6 +1358,7 @@ def charts():
     yield "qwen4-head.svg", qwen4_head_chart()
     yield "qwen4-pair163.svg", qwen4_pair_chart()
     yield "qwen4-suffix181.svg", qwen4_suffix_chart()
+    yield "qwen4-reset182.svg", qwen4_reset_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
