@@ -1284,6 +1284,38 @@ def maya_hot_chart():
                 "gfx906 · LLVM 23.1.8 · Three kernel builds for a single session · No reported spills", out)
 
 
+def maya_dual_chart():
+    from maya_stages import DATA as stage_dir, samples
+    out = [text(20, 91, "Requested KV bytes per row for two heads", 14, weight="600"),
+           text(837, 91, "Total", 14, anchor="end", weight="600")]
+    for i, (name, keys, values) in enumerate((("Generic", 2176, 2048), ("Two loads (199)", 2048, 2048),
+                                              ("Two heads (203)", 1024, 1024))):
+        x, y = 173, 106 + i*37
+        out += [text(20, y+18, name, 14), text(837, y+18, f"{keys+values:,}", 14, anchor="end", weight="600")]
+        for label, amount, shade in (("Key",keys,BLUE), ("Value",values,MUTED)):
+            w = amount/8
+            out += [f'<rect x="{x}" y="{y}" width="{w}" height="26" fill="{shade}"/>',
+                    text(x+w/2, y+18, f"{label} {amount:,}", 13, "#fff", "middle", "600")]
+            x += w
+    out += [f'<path d="M20 225H840" stroke="{GRID}"/>',
+            text(20, 252, "Earlier Radeon VII measurements · Typical scope of the change", 15, weight="600"),
+            text(20, 275, "Session", 13, MUTED), text(185, 275, "Samples at widths 4 to 7", 13, MUTED),
+            text(450, 275, "KV time at those widths", 13, MUTED), text(836, 275, "Share of all layer time", 13, MUTED, "end")]
+    for i,name in enumerate(("A1 agent","B1 coding")):
+        rows = list(samples(stage_dir/f"maya-stages-114-{name[:2].lower()}-solo.csv"))
+        eligible = [times[2] for _,_,width,times in rows if 4 <= width <= 7]
+        share = 100*sum(eligible)/sum(sum(times) for *_,times in rows)
+        y = 302 + 29*i
+        out += [text(20, y, name, 14, weight="600"),
+                text(185, y, f"{len(eligible):,} of {len(rows):,}", 14),
+                text(450, y, f"{sum(eligible):,.2f} ms", 14),
+                text(836, y, f"{share:.2f}%", 14, anchor="end", weight="600")]
+    out += [text(20, 363, "Experiment 114 sampled one layer every third decode window. KV includes preparation, indexing and attention.", 13, MUTED),
+            text(20, 384, "The new kernel covers part of that interval. Actual calls, HBM traffic and throughput await hardware tests.", 13, MUTED)]
+    return page(860, 404, "DeepSeek V4.1 Flash 1214 · Sharing one KV row across two heads",
+                "gfx906 · Compiled access patterns for a single session · 512 BF16 elements per row", out)
+
+
 def dpp195_chart():
     with open(os.path.join(DATA, "gfx906-dpp195.csv"), encoding="utf-8") as f:
         rows = {(r["route"], r["variant"]): (int(r["waits"]), int(r["vgpr"])) for r in csv.DictReader(f)}
@@ -1612,6 +1644,7 @@ def charts():
     yield "gfx906-dpp195.svg", dpp195_chart()
     yield "maya-attn199.svg", maya_attn_chart()
     yield "maya-hot202.svg", maya_hot_chart()
+    yield "maya-dual203.svg", maya_dual_chart()
     yield "qwen4-suffix181.svg", qwen4_suffix_chart()
     yield "qwen4-reset182.svg", qwen4_reset_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()

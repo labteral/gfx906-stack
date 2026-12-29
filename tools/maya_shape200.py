@@ -76,13 +76,15 @@ def adapt(src,name,finish):
     return src[:call.start()]+args+src[call.end():]
 
 
-def simulate(tmp,maya,sanitize,hot=False):
+def simulate(tmp,maya,sanitize,hot=False,dual=False):
     src = tmp/SOURCE
     src.parent.mkdir(parents=True)
     before = blob(maya,SOURCE)
     src.write_bytes(before)
     apply = ['git','apply','--no-index','--whitespace=error-all']
     patches = [PATCH, TOOLS/'maya-hot202.patch'] if hot else [PATCH]
+    if dual:
+        patches = [TOOLS/'maya-dual203.patch']
     for patch in patches:
         sp.run([*apply,patch],cwd=tmp,check=True)
     after = src.read_text()
@@ -96,20 +98,26 @@ def simulate(tmp,maya,sanitize,hot=False):
     def section(code,flags):
         start = code.index('// vector (fin)\n')+len('// vector (fin)\n')
         end = code.index('// Clean-room shared-KV',start)
+        if dual:
+            end = code.index('// ----',end)
         launch = function(code,'void sparse_attn(')
         return sp.check_output([*cxx,'-std=c++20','-E','-P','-x','c++',*flags,'-'],
                          input=code[start:end]+'\n'+launch,cwd=tmp,text=True)
     hip,wave,arch = '-DMAYA_USE_HIP=1','-DMAYA_HIP_WAVE64=1','-DMAYA_HIP_ARCHS=architecture'
     switch = 'DS4_TEST_HOT202' if hot else SWITCH
+    if dual:
+        switch = 'DS4_TEST_DUAL203'
     on = '-D'+switch+'=1'
     for flags in ([hip,wave,arch],[hip,wave,arch,'-D'+switch+'=0'],[hip,arch,on],[hip,wave,on],[wave,arch,on]):
         require(section(base,flags)==section(after,flags),'disabled attention changed')
     control = section(base,[hip,wave,arch]).split('void sparse_attn(')[0]
     trial,dispatch = section(after,[hip,wave,arch,on]).split('void sparse_attn(')
-    require(dispatch.index('unpack_sel_kernel') < dispatch.index('if (use_shape200') <
-            dispatch.index('sparse_attn_kernel<true, 0, true, true>') <
+    guard = 'if (use_dual203' if dual else 'if (use_shape200'
+    launch = ('sparse_attn_mh2_kernel<true>, dim3(heads / 2, T)' if dual else
+              'sparse_attn_kernel<true, 0, true, true>')
+    require(dispatch.index('unpack_sel_kernel') < dispatch.index(guard) < dispatch.index(launch) <
             dispatch.index('sparse_attn_kernel<true, 0, true>') and
-            'if (fin_done != nullptr) *fin_done = true;' in dispatch.split('if (use_shape200')[1].split('return;')[0],
+            'if (fin_done != nullptr) *fin_done = true;' in dispatch.split(guard)[1].split('return;')[0],
             'launch or finish flag drift')
     constants = [re.search(r'^constexpr int '+k+r' = \d+;',code,re.M)[0]
                  for code,keys in ((hdr,('kWin','kAttnScratchT')),(base,('kAttTile','kThreads','kFinMax')))
@@ -120,7 +128,14 @@ def simulate(tmp,maya,sanitize,hot=False):
                for code,k in ((numeric,'e4m3_round'),(base,'pow2_ceil'))]
     finish = function(base,dev+'void finish_vec(')
     (tmp/'types.inc').write_text('\n'.join(constants+structs+helpers)+'\n')
-    code = adapt(control,'original',finish)+'\n'+adapt(trial,'candidate',finish)+'\n'
+    if dual:
+        from maya_dual203 import adapt_dual
+        control = function(control,'template <bool kContig, int kPre = 0, bool kFin = false>')
+        require(trial.startswith(control),'single-head fallback changed')
+        candidate = adapt_dual(trial)
+    else:
+        candidate = adapt(trial,'candidate',finish)
+    code = adapt(control,'original',finish)+'\n'+candidate+'\n'
     if hot:
         # Exercise the actual final expressions with adversarial inputs that
         # would be difficult to arrange through the preceding softmax.
@@ -137,7 +152,8 @@ def simulate(tmp,maya,sanitize,hot=False):
     flags = ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all',
              '-fno-omit-frame-pointer'] if sanitize else ['-O2']
     sp.run([*cxx,'-std=c++20','-fno-strict-aliasing','-fno-fast-math','-ffp-contract=off',
-            *flags,'-DTEST_HOT='+str(int(hot)),'-I',tmp,TOOLS/'maya_shape200.cpp','-o',tmp/'check'],cwd=tmp,check=True)
+            *flags,'-DTEST_HOT='+str(int(hot)),'-DTEST_DUAL='+str(int(dual)),
+            '-I',tmp,TOOLS/'maya_shape200.cpp','-o',tmp/'check'],cwd=tmp,check=True)
     sp.run([tmp/'check'],cwd=tmp,check=True)
 
 
@@ -145,10 +161,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     parser.add_argument('--maya',type=Path,required=True)
     parser.add_argument('--sanitize',action='store_true')
-    parser.add_argument('--hot',action='store_true',help='check the two-value register finish')
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--hot',action='store_true',help='check the two-value register finish')
+    group.add_argument('--dual',action='store_true',help='compare two heads against independent blocks')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
-        simulate(Path(folder),args.maya,args.sanitize,args.hot)
+        simulate(Path(folder),args.maya,args.sanitize,args.hot,args.dual)
 
 
 if __name__ == '__main__':

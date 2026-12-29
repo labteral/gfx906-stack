@@ -20,7 +20,7 @@ FLAG = 'DS4_TEST_ATTN199'
 ACCESS = ([(0,16),(14,16),(30,2)], [(0,16),(16,16)])
 
 
-def dot(asm, trial):
+def dot(asm, trial, heads=1):
     # Follow the lane's 16 query registers and the offset of every BF16,
     # including the overlapping halfword in the original second vector.
     body = [line.partition('//')[0].strip() for line in asm.splitlines()]
@@ -35,13 +35,18 @@ def dot(asm, trial):
             bases.add(m[3])
             for i in range(4):
                 query['v'+str(start+i)] = offset//4+i
-    require(len(bases)==1 and sorted(query.values()) == list(range(16)), 'query layout')
-    sources, halves, keys, loads, products = set(),{},{},[],[]
-    acc = None
+    expected = [512*h+i for h in range(heads) for i in range(16)]
+    require(len(bases)==1 and sorted(query.values()) == expected, 'query layout')
+    sources, halves, keys, loads = set(),{},{},[]
+    products = [[] for _ in range(heads)]
+    acc = [None]*heads
     ready = False
-    for row in body[pos:]:
+    for pc,row in enumerate(body[pos:],pos):
         if row.startswith('ds_swizzle_b32 '):
-            require('SWAP,16' in row and ', '+str(acc)+' ' in row, 'first reduction operand')
+            for h,reg in enumerate(acc):
+                first = body[pc+h]
+                require(first.startswith('ds_swizzle_b32 ') and 'SWAP,16' in first and
+                        ', '+str(reg)+' ' in first, 'first reduction operand')
             break
         if m := re.fullmatch(r'flat_load_dwordx4 v\[(\d+):(\d+)\], (v\[\d+:\d+\])(?: offset:(\d+))?',row):
             start,end = int(m[1]),int(m[2])
@@ -60,23 +65,24 @@ def dot(asm, trial):
             ready = True
         elif m := re.fullmatch(r'(v_lshlrev_b32_e32|v_and_b32_e32) (v\d+), (16|0xffff0000), (v\d+)',row):
             high = m[1]=='v_and_b32_e32'
-            require(ready and high==(m[3]=='0xffff0000') and m[2] not in query and m[2]!=acc,'BF16 unpack')
+            require(ready and high==(m[3]=='0xffff0000') and m[2] not in query and m[2] not in acc,'BF16 unpack')
             keys[m[2]] = halves[m[4]][int(high)]
             halves.pop(m[2],None)
         elif m := re.fullmatch(r'(v_fma_f32|v_fmac_f32_e32) (v\d+), (v\d+), (v\d+)(, 0)?',row):
+            h,i = divmod(query[m[3]],512)
             require(ready and m[2] not in query and
-                    ((acc is None and m[1]=='v_fma_f32' and m[5]) or
-                     (acc==m[2] and m[1]=='v_fmac_f32_e32' and not m[5])), 'accumulator order')
-            acc = m[2]
-            products.append((query[m[3]],keys[m[4]]))
-            keys.pop(acc,None)
-            halves.pop(acc,None)
+                    ((acc[h] is None and m[2] not in acc and m[1]=='v_fma_f32' and m[5]) or
+                     (acc[h]==m[2] and m[1]=='v_fmac_f32_e32' and not m[5])), 'accumulator order')
+            acc[h] = m[2]
+            products[h].append((i,keys[m[4]]))
+            keys.pop(m[2],None)
+            halves.pop(m[2],None)
         else:
             raise ValueError('unexpected dot instruction '+row)
     else:
         raise ValueError('missing reduction')
     require(len(sources)==1 and loads==ACCESS[trial] and not query.keys() & halves.keys(), 'key read layout')
-    require(products==[(i,i) for i in range(16)], 'dot operands or order changed')
+    require(all(p==[(i,i) for i in range(16)] for p in products), 'dot operands or order changed')
     return loads
 
 

@@ -1,0 +1,144 @@
+--- a/src/ds4/ds4_kernels.cu
++++ b/src/ds4/ds4_kernels.cu
+@@ -2980,6 +2980,15 @@
+     }
+ }
+
++#if DS4_TEST_DUAL203 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++static bool use_dual203(const AttnRows& a, const Finish* f, int heads, int d, int T) {
++    return std::strcmp(MAYA_HIP_ARCHS, "gfx906") == 0 && !a.gen && !a.tree &&
++           heads == 64 && d == 512 && T >= 4 && T <= kAttnScratchT && f != nullptr &&
++           !f->w && !f->dst && !f->pdst && !f->q8 && !f->pos_ptr &&
++           f->quant == 1 && f->inverse == 1 && f->vpp == 64 && f->pos_step == 1 &&
++           f->rd >= 0 && f->rd <= 512 && f->rd % 2 == 0 && (!f->rd || f->freqs);
++}
++#endif
+ // Clean-room shared-KV 2-head sparse decode attention (d == 512, kContig == true):
+ // Processes 2 consecutive query heads per CTA so every BF16 KV row is loaded ONCE across both QK and PV,
+ // halving KV L2/DRAM bandwidth while keeping bit-identical F32 arithmetic per head.
+@@ -2995,6 +3004,11 @@
+     const int h0 = static_cast<int>(blockIdx.x) * 2;
+     const int h1 = h0 + 1;
+     const int t = static_cast<int>(blockIdx.y);
++#if DS4_TEST_DUAL203 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++    static_assert(kFin);
++    heads = 64;
++    const int n_win = ar.nwin[t], n_sel = ar.nsel[t], w0 = ar.win0[t];
++#else
+     int n_win, n_sel, w0;
+     if (ar.gen) {
+         const long long ta = ar.t0 + t, pa = ar.p0 + ta;
+@@ -3006,6 +3020,7 @@
+         n_win = ar.nwin[t], n_sel = ar.nsel[t], w0 = ar.win0[t];
+     }
+     const uint16_t* wbase = win + (size_t) w0 * d;
++#endif
+     __shared__ float sc0[kAttTile], sc1[kAttTile];
+     __shared__ const uint16_t* rows[kAttTile];
+     __shared__ float m_run_s[2], tile_scale_s[2], den_s[2];
+@@ -3036,13 +3051,38 @@
+             const int j = t0 + threadIdx.x;
+             if (j < n_win) {
+                 int widx = w0 + j;
++#if !defined(MAYA_USE_HIP) || DS4_TEST_DUAL203 != 1 || !defined(MAYA_HIP_WAVE64) || !defined(MAYA_HIP_ARCHS)
+                 if (ar.tree && widx >= ar.win) widx = ar.win + (int) ar.anc[t][widx - ar.win];
++#endif
+                 rows[threadIdx.x] = win + (size_t) widx * d;
+             } else {
+                 rows[threadIdx.x] = ckv + ((size_t) t * sel_stride + (j - n_win)) * d;
+             }
+         }
+         __syncthreads();
++#if DS4_TEST_DUAL203 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++        // A single row per logical warp. Keep both query dots in position order.
++        for (int jj = wp; jj < nt; jj += kThreads / 32) {
++            uint32_t bits[8];
++            __builtin_memcpy(bits, rows[jj] + lane * 16, sizeof(bits));
++            float s0 = 0.0f, s1 = 0.0f;
++#pragma unroll
++            for (int x = 0; x < 8; ++x) {
++                const float lo = bf16f((uint16_t) bits[x]);
++                const float hi = bf16f((uint16_t) (bits[x] >> 16));
++                s0 += qr0[2*x] * lo;
++                s1 += qr1[2*x] * lo;
++                s0 += qr0[2*x+1] * hi;
++                s1 += qr1[2*x+1] * hi;
++            }
++            s0 = warp_sum(s0);
++            s1 = warp_sum(s1);
++            if (lane == 0) {
++                sc0[jj] = s0 * scale;
++                sc1[jj] = s1 * scale;
++            }
++        }
++#else
+         // QK: 2-deep load-ahead shared across both heads (half the KV reads!)
+ #pragma unroll
+         for (int k0 = 0; k0 < kAttTile / 8; k0 += 2) {
+@@ -3088,6 +3128,7 @@
+                 }
+             }
+         }
++#endif
+         __syncthreads();
+         // Online softmax for both heads in parallel on warps 0 and 1.
+         if (wp < 2) {
+@@ -3155,6 +3196,35 @@
+     const int c = threadIdx.x * 2;
+     float* ov0 = out + ((size_t) t * heads + h0) * d;
+     float* ov1 = out + ((size_t) t * heads + h1) * d;
++#if DS4_TEST_DUAL203 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++    // Each thread has two independent rotary pairs with a common angle.
++    float x0 = o0a / den0, y0 = o1a / den0;
++    float x1 = o0b / den1, y1 = o1b / den1;
++    if (c >= d - fin.rd) {
++        const float ang = (float) (fin.pos + t) * fin.freqs[(c - (d - fin.rd)) / 2];
++        const float cs = cosf(ang), sn = -sinf(ang);
++        const float u0 = fmaf(-y0, sn, x0 * cs), u1 = fmaf(-y1, sn, x1 * cs);
++        y0 = fmaf(x0, sn, y0 * cs);
++        y1 = fmaf(x1, sn, y1 * cs);
++        x0 = u0;
++        x1 = u1;
++    }
++    float p0 = fmaxf(fabsf(x0), fabsf(y0));
++    float p1 = fmaxf(fabsf(x1), fabsf(y1));
++#pragma unroll
++    for (int step = 8; step > 0; step >>= 1) {
++        p0 = fmaxf(p0, __shfl_xor_sync(0xffffffffu, p0, step));
++        p1 = fmaxf(p1, __shfl_xor_sync(0xffffffffu, p1, step));
++    }
++    const float a0 = pow2_ceil(fmaxf(p0, 1e-4f) * (1.0f / 448.0f));
++    const float a1 = pow2_ceil(fmaxf(p1, 1e-4f) * (1.0f / 448.0f));
++    const float pair0[] = {fp8_rt(fminf(fmaxf(x0 / a0, -448.0f), 448.0f)) * a0,
++                           fp8_rt(fminf(fmaxf(y0 / a0, -448.0f), 448.0f)) * a0};
++    const float pair1[] = {fp8_rt(fminf(fmaxf(x1 / a1, -448.0f), 448.0f)) * a1,
++                           fp8_rt(fminf(fmaxf(y1 / a1, -448.0f), 448.0f)) * a1};
++    __builtin_memcpy(ov0 + c, pair0, sizeof(pair0));
++    __builtin_memcpy(ov1 + c, pair1, sizeof(pair1));
++#else
+     ov0[c] = o0a / den0; ov0[c + 1] = o1a / den0;
+     ov1[c] = o0b / den1; ov1[c + 1] = o1b / den1;
+     if (kFin) {
+@@ -3167,6 +3237,7 @@
+         finish_vec<false>(ov1, d, fin, fin.rd > 0 ? fin.pos + (int) (v1 / fin.vpp) * fin.pos_step : 0,
+                           fin.dst != nullptr ? fin.dst + v1 * fin.dst_stride : nullptr, v1);
+     }
++#endif
+ }
+
+ // ---------------------------------------------------------------- sparse attention over the packed compressed rows
+@@ -8325,6 +8396,14 @@
+ #endif
+         pdl_launch(unpack_sel_kernel, dim3(cdiv(sel_stride, kStage), T), kThreads, 0, s, (const uint8_t*) ckv, sel, sel_stride, a,
+                    scr->cap, scr->rows);
++#if DS4_TEST_DUAL203 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++        if (use_dual203(a, fin, heads, d, T)) {
++            pdl_launch(sparse_attn_mh2_kernel<true>, dim3(heads / 2, T), kThreads, 0, s, q, win, scr->rows,
++                       scr->cap, a, sink, heads, scale, out, *fin);
++            if (fin_done != nullptr) *fin_done = true;
++            return;
++        }
++#endif
+ #if !defined(MAYA_USE_HIP)
+         static const bool mh2_on = [] {
+             const char* e = std::getenv("DS4_ATTN_MH");

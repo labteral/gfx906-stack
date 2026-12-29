@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 404" width="860" height="404" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · Sharing one KV row across two heads</title>
+<rect x="0.5" y="0.5" width="859" height="403" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Sharing one KV row across two heads</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · Compiled access patterns for a single session · 512 BF16 elements per row</text>
+<text x="20.0" y="91.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Requested KV bytes per row for two heads</text>
+<text x="837.0" y="91.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">Total</text>
+<text x="20.0" y="124.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Generic</text>
+<text x="837.0" y="124.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">4,224</text>
+<rect x="173" y="106" width="272.0" height="26" fill="#0969da"/>
+<text x="309.0" y="124.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">Key 2,176</text>
+<rect x="445.0" y="106" width="256.0" height="26" fill="#59636e"/>
+<text x="573.0" y="124.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">Value 2,048</text>
+<text x="20.0" y="161.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Two loads (199)</text>
+<text x="837.0" y="161.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">4,096</text>
+<rect x="173" y="143" width="256.0" height="26" fill="#0969da"/>
+<text x="301.0" y="161.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">Key 2,048</text>
+<rect x="429.0" y="143" width="256.0" height="26" fill="#59636e"/>
+<text x="557.0" y="161.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">Value 2,048</text>
+<text x="20.0" y="198.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Two heads (203)</text>
+<text x="837.0" y="198.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">2,048</text>
+<rect x="173" y="180" width="128.0" height="26" fill="#0969da"/>
+<text x="237.0" y="198.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">Key 1,024</text>
+<rect x="301.0" y="180" width="128.0" height="26" fill="#59636e"/>
+<text x="365.0" y="198.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">Value 1,024</text>
+<path d="M20 225H840" stroke="#d8dee4"/>
+<text x="20.0" y="252.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">Earlier Radeon VII measurements · Typical scope of the change</text>
+<text x="20.0" y="275.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Session</text>
+<text x="185.0" y="275.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Samples at widths 4 to 7</text>
+<text x="450.0" y="275.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">KV time at those widths</text>
+<text x="836.0" y="275.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">Share of all layer time</text>
+<text x="20.0" y="302.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">A1 agent</text>
+<text x="185.0" y="302.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">351 of 852</text>
+<text x="450.0" y="302.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">236.18 ms</text>
+<text x="836.0" y="302.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">7.75%</text>
+<text x="20.0" y="331.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">B1 coding</text>
+<text x="185.0" y="331.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">479 of 1,368</text>
+<text x="450.0" y="331.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">311.72 ms</text>
+<text x="836.0" y="331.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">6.27%</text>
+<text x="20.0" y="363.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Experiment 114 sampled one layer every third decode window. KV includes preparation, indexing and attention.</text>
+<text x="20.0" y="384.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">The new kernel covers part of that interval. Actual calls, HBM traffic and throughput await hardware tests.</text>
+</svg>

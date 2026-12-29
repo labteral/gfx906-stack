@@ -110,6 +110,7 @@ TRIALS = {
     'shape200': Trial('maya-shape200.patch', 'DS4_TEST_SHAPE200', 'HIP', False),
     'hot202': Trial('maya-hot202.patch', 'DS4_TEST_HOT202', 'HIP', False,
                     prerequisites=('maya-shape200.patch',)),
+    'dual203': Trial('maya-dual203.patch', 'DS4_TEST_DUAL203', 'HIP', False),
     'six149': Trial('maya-six149.patch', 'DS4_TEST_SIX149', 'HIP', False),
     'live152': Trial('maya-live152.patch', 'DS4_TEST_LIVE152', 'HIP', False),
     'groups153': Trial('maya-groups153.patch', 'DS4_TEST_GROUPS153', 'HIP'),

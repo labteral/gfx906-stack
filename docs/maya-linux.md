@@ -10,6 +10,7 @@
 | [Two loads per sparse key segment](maya-attn199.md) · [digests](data/maya-attn199-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [Specialized attention output](maya-shape200.md) · [digests](data/maya-shape200-linux.csv) | 57,171,288 | 4,173 | 1 of 33 |
 | [Rotation and rounding in registers](maya-shape200.md#rotation-and-rounding-in-registers) · [digests](data/maya-hot202-linux.csv) | 57,171,288 | 4,173 | 1 of 33 |
+| [Sharing KV rows across two heads](maya-dual203.md) · [digests](data/maya-dual203-linux.csv) | 57,171,976 | 4,173 | 1 of 33 |
 
 [Full digests](data/maya-linux.csv) · [Source list and per-file flags](../tools/maya_linux_units.csv) · [Inspection tests](../tools/maya_linux_test.py)
 

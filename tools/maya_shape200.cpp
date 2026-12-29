@@ -27,11 +27,32 @@ static float fp8_rt(float x) { return e4m3_round(x); }
 #define f2bf16(...) (std::abort(),0u)
 #define __half_as_ushort(...) (std::abort(),0u)
 #define __float2int_rn(...) (std::abort(),0)
+#if TEST_DUAL
+static size_t key_reads=0, value_reads=0;
+static void read_key(uint32_t (&bits)[8], const uint16_t* src) {
+    std::memcpy(bits,src,sizeof(bits));
+    ++key_reads;
+}
+static uint32_t read_value(const uint16_t* src) {
+    uint32_t bits;
+    std::memcpy(&bits,src,sizeof(bits));
+    ++value_reads;
+    return bits;
+}
+#endif
 #include "kernels.inc"
+
+#if TEST_DUAL
+static constexpr auto eligible = use_dual203;
+static constexpr int first_width = 4;
+#else
+static constexpr auto eligible = use_shape200;
+static constexpr int first_width = 1;
+#endif
 
 static void dispatch(Finish f) {
     AttnRows a{};
-    const auto valid = [&](const Finish* arg) { return use_shape200(a,arg,64,512,4); };
+    const auto valid = [&](const Finish* arg) { return eligible(a,arg,64,512,4); };
     assert(valid(&f) && !valid(nullptr));
     for (const char* name : {"gfx90a","gfx906,gfx1100","gfx9060",""}) {
         architecture = name;
@@ -43,7 +64,7 @@ static void dispatch(Finish f) {
     for (int h : {32,63,64,65,128})
         for (int d : {64,256,511,512,1024})
             for (int T = 0; T <= kWin; ++T)
-                assert(use_shape200(a,&f,h,d,T) == (h==64 && d==512 && T>0 && T<=7));
+                assert(eligible(a,&f,h,d,T) == (h==64 && d==512 && T>=first_width && T<=7));
     float x{};
     uint16_t y{};
     int z{};
@@ -108,44 +129,68 @@ int main() {
     constexpr int rotations[]{0,2,32,64,128,256,510,512};
     constexpr int D=512,H=64;
     unsigned tiles=0,outputs=0,nonzero=0;
-    for (int i=0;i<224;++i) {
-        const int T=1+i%7,h=(17*i)%H,t=(i/7)%T;
-        const int start=i%5,nwin=windows[i%8],nsel=counts[(i/8)%14],cap=nsel+1;
-        f.pos=(i%4==0 ? 0 : i%4==1 ? 16384 : 999999-i);
+    constexpr int heads = TEST_DUAL ? 2 : 1, cases = TEST_DUAL ? 448 : 224;
+    bool covered[8][32]{};
+    for (int i=0;i<cases;++i) {
+        const int T=first_width+i%(8-first_width);
+        const int h=TEST_DUAL ? 2*((i/4+17*i)%32) : (17*i)%H;
+        const int t=(i/(8-first_width))%T;
+        covered[T][h/2]=true;
+        const int test=TEST_DUAL ? i/4 : i;
+        const int start=i%5,nwin=windows[test%8],nsel=counts[(test/8)%14],cap=nsel+1;
+        f.pos=(test%4==0 ? 0 : test%4==1 ? 16384 : 999999-i);
         f.rd=rotations[(i/3)%8];
         if (!f.rd && (i&1)) f.freqs=nullptr; else f.freqs=freqs;
         AttnRows a{};
         a.win0[t]=start; a.nwin[t]=nwin; a.nsel[t]=nsel;
-        assert(use_shape200(a,&f,H,D,T));
+        assert(eligible(a,&f,H,D,T));
         blockIdx = {h,t,0}; gridDim = {H,T,1};
         const size_t base = (size_t(t)*H+h)*D;
-        std::vector<float> q(base+D,0);
+        std::vector<float> q(base+heads*D,0);
         std::vector<uint16_t> win((start+nwin)*D), kv((size_t(t)*cap+nsel+1)*D);
         std::vector<int> dummy(T*cap);
         const auto key = [&]() { return uint16_t(__float_as_uint(i%11==0 ? 0.0f : sample())>>16); };
-        for (int j=0;j<D;++j) q[base+j]=sample();
+        for (int j=0;j<heads*D;++j) q[base+j]=sample();
         for (auto& x:win) x=key();
         for (size_t j=size_t(t)*cap*D;j<kv.size();++j) kv[j]=key();
         const float scale=1.f/std::sqrt(float(D));
         constexpr float sentinel = 987654.f;
-        std::vector<float> ref(base+D+16,sentinel),trial(ref),fallback(ref);
+        std::vector<float> ref(base+heads*D+16,sentinel),trial(ref);
+#if !TEST_DUAL
+        std::vector<float> fallback(ref);
+#endif
         auto run = [&](int mode) {
             // Use a real dummy pointer for the old contiguous kernel's unused selection table.
             const int stages=run_block(256,[&]() {
                 if (mode==0) return original<true,0,true>(q.data(),win.data(),kv.data(),dummy.data(),cap,a,
                                                          sink,H,D,scale,ref.data(),f);
+#if TEST_DUAL
+                return candidate<true>(q.data(),win.data(),kv.data(),cap,a,sink,H,scale,trial.data(),f);
+#else
                 if (mode==1) return candidate<true,0,true,true>(q.data(),win.data(),kv.data(),nullptr,cap,a,
                                                               sink,H,D,scale,trial.data(),f);
                 return candidate<true,0,true,false>(q.data(),win.data(),kv.data(),nullptr,cap,a,
                                                      sink,H,D,scale,fallback.data(),f);
+#endif
             });
-            assert(stages==2-(TEST_HOT && mode==1)+4*((nsel+nwin+63)/64));
+            assert(stages==2-((TEST_HOT || TEST_DUAL) && mode==1)+4*((nsel+nwin+63)/64));
         };
-        run(0); run(1); run(2);
-        assert(!std::memcmp(ref.data(),trial.data(),ref.size()*sizeof(float)));
+        for (int j=0;j<heads;++j) { blockIdx.x=h+j; run(0); }
+        blockIdx.x=h/heads;
+        gridDim.x=H/heads;
+#if TEST_DUAL
+        key_reads=value_reads=0;
+#endif
+        run(1);
+#if TEST_DUAL
+        assert(key_reads==size_t(nwin+nsel)*32 && value_reads==size_t(nwin+nsel)*256);
+#else
+        run(2);
         assert(!std::memcmp(ref.data(),fallback.data(),ref.size()*sizeof(float)));
+#endif
+        assert(!std::memcmp(ref.data(),trial.data(),ref.size()*sizeof(float)));
         for (size_t j=0;j<ref.size();++j) {
-            if (j<base || j>=base+D) { assert(ref[j]==sentinel); continue; }
+            if (j<base || j>=base+heads*D) { assert(ref[j]==sentinel); continue; }
             assert(ref[j]!=sentinel && std::isfinite(ref[j]));
             nonzero+=ref[j]!=0.f;
             ++outputs;
@@ -153,6 +198,7 @@ int main() {
         tiles+=(nsel+nwin+63)/64;
     }
     assert(nonzero>outputs/2);
-    std::printf("PASS  224 blocks per arm, %u sparse tiles, %u output floats (%u nonzero) and guarded dispatch\n",
-                tiles,outputs,nonzero);
+    if (TEST_DUAL) for (int t=4;t<=7;++t) for (bool hit:covered[t]) assert(hit);
+    std::printf("PASS  %d control and %d trial blocks, %u trial tiles, %u output floats (%u nonzero)"
+                " and guarded dispatch\n",cases*heads,cases,tiles,outputs,nonzero);
 }

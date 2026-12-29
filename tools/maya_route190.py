@@ -126,6 +126,11 @@ def verify_images(root, cc, env, original, candidate, left, right, mode='route19
     require(len(left) == 33 and pairs == [tuple(hashlib.sha256(p.read_bytes()).hexdigest() for p in paths)],
             'changed a device image outside ds4_kernels.cu')
     a, b = [fetch_records(tool, path) for path in paths]
+    if mode == 'dual203':
+        from maya_dual203 import verify_dual
+        b = verify_dual(tool, paths, a, b)
+        verify_others(tool, paths, a, b, set(), extra=1)
+        return
     if mode in ('shape200', 'hot202'):
         from maya_shape200 import verify_shape
         b = verify_shape(tool, paths, a, b, hot=mode=='hot202')

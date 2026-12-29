@@ -124,7 +124,7 @@ class TrialTests(unittest.TestCase):
                     self.assertIn('maya-route190.patch', spec['inputs'])
                 if label == 'hot202':
                     self.assertIn('maya-shape200.patch', spec['inputs'])
-                if label in ('flags178', 'route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202'):
+                if label in ('flags178', 'route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203'):
                     symbol = 'DS4_TEST_' + label.upper()
                     self.assertEqual(spec['builds']['trial'], {'CXX': [], 'HIP': ['-D' + symbol + '=1']})
                     self.assertEqual(spec['builds']['control'], {'CXX': [], 'HIP': []})
@@ -160,7 +160,7 @@ class TrialTests(unittest.TestCase):
                     self.assertIn('-DMAYA_PORTABLE=ON', cmd)
                     self.assertIn('-DMAYA_ENABLE_CUDA=OFF', cmd)
                 if label in ('lane145', 'triple141', 'iq1', 'six149', 'live152', 'flags178',
-                             'route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202'):
+                             'route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203'):
                     self.assertEqual(set(spec['builds']), {'control', 'trial'})
                 else:
                     self.assertEqual(set(spec['builds']), {'shared'})
