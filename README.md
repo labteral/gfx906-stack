@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**29 Dec · Expert reservations.** [Locking 25% or 50% of replaceable slots](docs/maya-reserve183.md) to the most frequent experts in an earlier prefix increased planned PCIe traffic by 2.03% and 6.11% with rank 131. Both sizes also left more work for the CPU. The pilot stays offline.
+
 **29 Dec · Starting profiles.** [Six fixed-budget replays](docs/maya-static171.md) show that the starting profile alone can move predicted transfer volume by about as much as voting. [By width](docs/img/maya-static171.svg), voting saved 1.54–1.57% at 1–6 positions and added 0.29–0.46% at 7–16. [Selective admission](docs/maya-admit172.md) reduced the [wide-window penalty](docs/img/maya-admit172.svg) to 0.003% in the original layout. It added 13.9 µs per window in a local CPU replay. The pilot can now freeze both planning inputs before comparing runs.
 
 **29 Dec · Mapped expert transfers.** Two independent controls target the same wait. [Direct host publication](docs/maya-inline174.md) removes reader dispatch for fully pinned batches. [Deferred acknowledgment](docs/maya-ack177.md) lets the GPU start copying each pinned expert sooner. In 129 CPU simulations the latter used 2,496 block barriers instead of 4,176. Both await Radeon timing, quality and energy checks.

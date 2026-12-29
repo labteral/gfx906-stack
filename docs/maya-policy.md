@@ -8,6 +8,8 @@ This is a CPU replay of one mixed prompt and verification archive. No live engin
 
 ![Simulated transfer volume and layer wins at a fixed memory budget](img/maya-policy.svg)
 
+[Reserving slots for frequent experts](maya-reserve183.md) increased both CPU assignments and planned transfers under the two ranking policies. Keep those slots replaceable.
+
 [Three starting profiles](maya-static171.md) give the same direction of change for voting. The absolute transfer volumes depend on which expert starts in each fixed slot. For live comparisons use the [same two input files](maya-static171.md#keep-the-two-inputs-fixed-for-live-tests) in every process.
 
 The [admission check](maya-admit172.md) asks whether a paid transfer should displace a resident expert. It saved another 226 transfers on the reserved sequence and added about 14 µs of planner work per window on one M1 Max CPU thread.

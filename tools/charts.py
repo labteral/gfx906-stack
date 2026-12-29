@@ -778,6 +778,35 @@ def maya_groups176_chart():
                 "Maya-XS · Modeled work after transfers · Each expert counts once per layer visit, even when several rows use it", out)
 
 
+def maya_reserve_chart():
+    with open(os.path.join(DATA, "maya-reserve183.csv"), encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    out = legend([("Planned PCIe bytes", BLUE), ("CPU expert assignments", ORANGE)], 20, 84)
+    out.append(text(840, 84, "Increase vs. 0% reserved · Lower is better", 12, MUTED, "end"))
+    for x, label in ((20, "Policy"), (154, "Fixed share"), (292, "Extra work"), (724, "Extra per row")):
+        out.append(text(x, 118, label, 13, weight="600"))
+    for i, (policy, label) in enumerate((("rank131", "Rank 131"), ("votes", "Voting"))):
+        def total(pct, field):
+            return sum(int(r[field]) for r in rows if r["policy"] == policy and int(r["reserve_pct"]) == pct)
+        for j, pct in enumerate((25, 50)):
+            y = 152 + 63 * (2*i+j)
+            out += [text(20, y+5, label, 14), text(189, y+5, f"{pct}%", 14, anchor="middle", weight="600")]
+            for key, dy, shade in (("pcie_bytes", -9, BLUE), ("cpu_picks", 10, ORANGE)):
+                a, b = total(0, key), total(pct, key)
+                delta = (b/a-1)*100
+                if not 0 <= delta <= 7.5:
+                    raise ValueError("update reserved slots chart scale")
+                per = (b-a)/total(pct, "rows")
+                extra = f"{per/1e6:+.2f} MB" if key == "pcie_bytes" else f"{per:+.2f} picks"
+                out += [f'<rect x="292" y="{y+dy-6}" width="{45*delta:.2f}" height="13" rx="2" fill="{shade}"/>',
+                        text(692, y+dy+5, f"{delta:+.2f}%", 13, anchor="end"),
+                        text(834, y+dy+5, extra, 13, MUTED, "end")]
+    out += [f'<path d="M20 247H840 M292 129V366" stroke="{GRID}"/>',
+            text(20, 396, "6,255 rows · 767 slots shared by fixed and replaceable experts · Predicted work only", 13, MUTED)]
+    return page(860, 414, "DeepSeek · Reserving slots for frequent experts",
+                "Maya-XS · One recorded routing sequence · Mixed prompt and verification work · Fixed memory budget", out)
+
+
 def maya_pair179_chart():
     bins = collections.defaultdict(collections.Counter)
     with open(os.path.join(DATA, "maya-pair179.csv"), encoding="utf-8") as f:
@@ -1353,6 +1382,7 @@ def charts():
     yield "maya-admit172.svg", maya_admit_chart()
     yield "maya-groups176.svg", maya_groups176_chart()
     yield "maya-pair179.svg", maya_pair179_chart()
+    yield "maya-reserve183.svg", maya_reserve_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

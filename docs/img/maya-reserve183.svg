@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 414" width="860" height="414" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek · Reserving slots for frequent experts</title>
+<rect x="0.5" y="0.5" width="859" height="413" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek · Reserving slots for frequent experts</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya-XS · One recorded routing sequence · Mixed prompt and verification work · Fixed memory budget</text>
+<rect x="20" y="74" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="37.0" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Planned PCIe bytes</text>
+<rect x="174.60000000000002" y="74" width="12" height="12" rx="2" fill="#f0883e"/>
+<text x="191.6" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">CPU expert assignments</text>
+<text x="840.0" y="84.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">Increase vs. 0% reserved · Lower is better</text>
+<text x="20.0" y="118.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Policy</text>
+<text x="154.0" y="118.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Fixed share</text>
+<text x="292.0" y="118.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Extra work</text>
+<text x="724.0" y="118.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Extra per row</text>
+<text x="20.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Rank 131</text>
+<text x="189.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">25%</text>
+<rect x="292" y="137" width="91.28" height="13" rx="2" fill="#0969da"/>
+<text x="692.0" y="148.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">+2.03%</text>
+<text x="834.0" y="148.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">+4.08 MB</text>
+<rect x="292" y="156" width="96.12" height="13" rx="2" fill="#f0883e"/>
+<text x="692.0" y="167.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">+2.14%</text>
+<text x="834.0" y="167.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">+1.44 picks</text>
+<text x="20.0" y="220.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Rank 131</text>
+<text x="189.0" y="220.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">50%</text>
+<rect x="292" y="200" width="275.02" height="13" rx="2" fill="#0969da"/>
+<text x="692.0" y="211.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">+6.11%</text>
+<text x="834.0" y="211.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">+12.30 MB</text>
+<rect x="292" y="219" width="289.30" height="13" rx="2" fill="#f0883e"/>
+<text x="692.0" y="230.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">+6.43%</text>
+<text x="834.0" y="230.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">+4.32 picks</text>
+<text x="20.0" y="283.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Voting</text>
+<text x="189.0" y="283.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">25%</text>
+<rect x="292" y="263" width="95.16" height="13" rx="2" fill="#0969da"/>
+<text x="692.0" y="274.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">+2.11%</text>
+<text x="834.0" y="274.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">+4.20 MB</text>
+<rect x="292" y="282" width="99.92" height="13" rx="2" fill="#f0883e"/>
+<text x="692.0" y="293.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">+2.22%</text>
+<text x="834.0" y="293.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">+1.47 picks</text>
+<text x="20.0" y="346.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Voting</text>
+<text x="189.0" y="346.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">50%</text>
+<rect x="292" y="326" width="294.22" height="13" rx="2" fill="#0969da"/>
+<text x="692.0" y="337.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">+6.54%</text>
+<text x="834.0" y="337.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">+12.98 MB</text>
+<rect x="292" y="345" width="312.43" height="13" rx="2" fill="#f0883e"/>
+<text x="692.0" y="356.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">+6.94%</text>
+<text x="834.0" y="356.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">+4.60 picks</text>
+<path d="M20 247H840 M292 129V366" stroke="#d8dee4"/>
+<text x="20.0" y="396.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">6,255 rows · 767 slots shared by fixed and replaceable experts · Predicted work only</text>
+</svg>

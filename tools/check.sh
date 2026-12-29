@@ -76,6 +76,7 @@ python3 -B tools/maya_bonus166_counts.py || fail=1
 python3 -B tools/maya_bonus166_counts_test.py || fail=1
 python3 -B tools/maya_queue169_test.py || fail=1
 python3 -B tools/maya_pair179_test.py || fail=1
+python3 -B tools/maya_reserve183_test.py || fail=1
 python3 -B tools/maya_ready169.py || fail=1
 python3 -B tools/maya_inline174_test.py || fail=1
 python3 -B tools/maya_ack177_test.py || fail=1
