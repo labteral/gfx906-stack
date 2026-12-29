@@ -1,14 +1,16 @@
 --- a/src/ds4/ds4_model.cu
 +++ b/src/ds4/ds4_model.cu
-@@ -738,4 +738,7 @@
+@@ -738,4 +738,9 @@
      // (st -> st2), q's norm done (st -> st2, before the indexer's i_wq_b) and the chain's end (st2 -> st)
      cudaEvent_t ol_go = nullptr, ol_q = nullptr, ol_done = nullptr;
 +#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
-+    cudaEvent_t gate193 = nullptr, down193 = nullptr;
++    // Two private events per trunk layer. sent193 tracks a successful tail record, even across requests.
++    cudaEvent_t gate193[40]{}, down193[40]{};
++    bool sent193[40]{};
 +#endif
      unsigned* hc_cnt = nullptr;   // (DS4_HC_MIX_SPLIT) hc_mix_split's counters: kWin for st, then kWin for st2
      // (DS4_ATTN_PF) wait_seq_pf's stop word and sink (2 words), its launches' count (each launch's token) and its read
-@@ -3546,4 +3549,10 @@
+@@ -3546,4 +3551,10 @@
          quit.store(true);
          if (service.joinable()) service.join();
 +#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
@@ -19,25 +21,29 @@
 +#endif
          rh_lead_end();
          {
-@@ -3610,4 +3619,8 @@
+@@ -3610,4 +3621,10 @@
              for (void* p : d.allocs) cudaFree(p);
              if (d.st) cudaStreamDestroy(d.st);
 +#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
-+            if (d.gate193) cudaEventDestroy(d.gate193);
-+            if (d.down193) cudaEventDestroy(d.down193);
++            for (int i = 0; i < 40; ++i) {
++                if (d.gate193[i]) cudaEventDestroy(d.gate193[i]);
++                if (d.down193[i]) cudaEventDestroy(d.down193[i]);
++            }
 +#endif
              if (d.ev) cudaEventDestroy(d.ev);
          }
-@@ -5587,4 +5600,8 @@
+@@ -5587,4 +5604,10 @@
              CK(cudaEventCreateWithFlags(&d.ol_q, cudaEventDisableTiming));
              CK(cudaEventCreateWithFlags(&d.ol_done, cudaEventDisableTiming));
 +#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
-+            CK(cudaEventCreateWithFlags(&d.gate193, cudaEventDisableTiming));
-+            CK(cudaEventCreateWithFlags(&d.down193, cudaEventDisableTiming));
++            for (int i = 0; i < 40; ++i) {
++                CK(cudaEventCreateWithFlags(&d.gate193[i], cudaEventDisableTiming));
++                CK(cudaEventCreateWithFlags(&d.down193[i], cudaEventDisableTiming));
++            }
 +#endif
              {   // what other programs hold on it (this process: its context only, so far) - the plan below works around
                  // it, so the experts it would have held go to the CPU lane: said loudly, not only in the placement lines
-@@ -22363,4 +22380,7 @@
+@@ -22363,4 +22386,7 @@
          int dev = 0, il = -1;      // its device; the layer of it with the most CPU-lane experts (the calibration's)
          bool stream = false;       // its split streams for some request
 +#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
@@ -45,7 +51,7 @@
 +#endif
          bool win = false;          // the unforced split's original verify-window eligibility
          bool cold = false;         // a pick of it can be cold: some expert of its layers in neither VRAM nor the RAM tier
-@@ -22430,4 +22450,42 @@
+@@ -22430,4 +22456,53 @@
          return v != nullptr && std::atoi(v) == 0;
      }
 +#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
@@ -54,9 +60,20 @@
 +    unsigned long long copied193 = 0, matrices193 = 0;
 +    struct Drain193 {
 +        cudaStream_t main = nullptr, side = nullptr;
++        ChunkDrainFlags* flags = nullptr;
++        int ggStart = 0, gfStart = 0;
++        void arm(cudaStream_t s, cudaStream_t cs, ChunkDrainFlags& state) {
++            main = s;
++            side = cs;
++            flags = &state;
++            ggStart = gg::launch_errors();
++            gfStart = gf::launch_errors();
++        }
++        bool clean() const { return ggStart == gg::launch_errors() && gfStart == gf::launch_errors(); }
 +        ~Drain193() {
 +            if (!side) return;
-+            // An error left the two queues unjoined. Never recycle live buffers.
++            // Draining cannot roll back reserved slots or restore a partially published plan.
++            flags->mark_drain_broken();
 +            std::fprintf(stderr, "ds4: split193 incomplete launch, draining streams\n");
 +            const auto one = cudaStreamSynchronize(side);
 +            const auto two = cudaStreamSynchronize(main);
@@ -88,7 +105,7 @@
 +#endif
      int lane_class(int li) const { return li >= 0 && li < (int) ln_layer.size() ? ln_layer[(size_t) li] : -1; }
      int lane_win_class(int li) const {
-@@ -22580,4 +22638,14 @@
+@@ -22580,4 +22655,14 @@
          J.t_done = now_ms();
          const volatile pcie::Pull* vp = J.pull;
 +#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
@@ -103,7 +120,7 @@
 +#endif
          const unsigned long long tb = vp->t_beg, te = vp->t_end;
          J.t_dev = te > tb ? (double) (te - tb) / 1e6 : 0.0;
-@@ -22660,4 +22728,7 @@
+@@ -22660,4 +22745,7 @@
              P->bad[i] = 0u;
          }
 +#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
@@ -111,7 +128,7 @@
 +#endif
          for (int e = 0; e < pcie::kPullEnt; ++e) P->ent[e] = went != nullptr ? went[e] : (signed char) -1;
          std::atomic_thread_fence(std::memory_order_release);
-@@ -23494,4 +23565,10 @@
+@@ -23494,4 +23582,10 @@
                      C.rc.changes = C.rs.changes = 4;
                      C.ab[0].verdict = 1;
 +#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
@@ -122,7 +139,7 @@
 +#endif
                      std::fprintf(stderr, "ds4: fixed planner 105: %s\n", C.fmt.c_str());
                  }
-@@ -35335,7 +35412,32 @@
+@@ -35335,7 +35429,35 @@
                  // the PCIe lane (a layer that streams, ln_win): the window's experts the host streams pulled into this
                  // GPU's slots, their entries into the plan - the grouping below takes them as VRAM ones
 +#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
@@ -135,32 +152,51 @@
 +#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
 +                    // The lane's separate nonblocking stream is idle after calibration.
 +                    if (use193(l, LD, lc, T, sq, s, &wp == &wplan && wp.async &&
-+                               !rh_mir() && !hd_tok && !late &&
-+                               d.gate193 && d.down193 && D == 5120 && FF == 2304)) {
-+                        const auto mats193 = lane_mats(l);
++                               !rh_mir() && !hd_tok && !late && l.il >= 0 && l.il < 40 &&
++                               d.gate193[l.il] && d.down193[l.il] && D == 5120 && FF == 2304)) {
++                        drain193.arm(s, LD.cs, drain_flags);
 +                        CK(cudaGetLastError());
-+                        drain193.main = s;
-+                        drain193.side = LD.cs;
++                        // A stream wait alone does not permit the host to re-record an unfinished HIP event.
++                        // The previous tail followed its gate. Completing that tail covers both records.
++                        if (d.sent193[l.il]) CK(cudaEventSynchronize(d.down193[l.il]));
++                        const auto mats193 = lane_mats(l);
 +                        pcie::stream_phase193(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, mats193,
 +                                              d.plan_ptr, T, LD.blocks, s, false, audit193);
 +                        CK(cudaGetLastError());
-+                        CK(cudaEventRecord(d.gate193, s));
-+                        CK(cudaStreamWaitEvent(LD.cs, d.gate193, 0));
++                        CK(cudaEventRecord(d.gate193[l.il], s));
++                        CK(cudaStreamWaitEvent(LD.cs, d.gate193[l.il], 0));
 +                        pcie::stream_phase193(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, mats193,
 +                                              d.plan_ptr, T, LD.blocks, LD.cs, true, audit193);
 +                        CK(cudaGetLastError());
-+                        CK(cudaEventRecord(d.down193, LD.cs));
-+                        ready193 = d.down193;
++                        CK(cudaEventRecord(d.down193[l.il], LD.cs));
++                        d.sent193[l.il] = true;
++                        ready193 = d.down193[l.il];
 +                    } else
 +#endif
                      pcie::stream_fetch_win(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,
                                             d.plan_ptr, T, LD.blocks, s);
-@@ -35455,4 +35557,10 @@
+@@ -35353,4 +35475,14 @@
+                     gf::moe_win_group(mw, s);
+                 }
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++                if (ready193) {
++                    // The grouping and GGUF wrappers may consume the HIP error themselves.
++                    CK(cudaGetLastError());
++                    if (!drain193.clean()) {
++                        err = "split193 grouping failed";
++                        return false;
++                    }
++                }
++#endif
+                 x3::WinArgs wa;
+                 wa.grp_ptr = d.grp_ptr;
+@@ -35455,4 +35587,11 @@
                  } else {
                      bool ok_win = false;
 +#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
 +                    if (ready193) {
-+                        ok_win = gg::win_experts193(wa, s, false, ready193);
++                        ok_win = gg::win_experts193(wa, s, false, ready193) && drain193.clean();
++                        CK(cudaGetLastError());
 +                        if (ok_win) drain193.side = nullptr;
 +                    } else
 +#endif
@@ -188,15 +224,49 @@
 +#endif
      graphs::Dyn dyn;   // (MAYA_DS4_GRAPHS: the wait / the answer's ring slot, both inside a)
      if (a.T < 1 || a.T > kMaxEnt || !mx_geometry("win_experts", a.k, a.n_embd, a.n_ff) || a.h == nullptr ||
-@@ -2275,4 +2280,8 @@
+@@ -2271,10 +2276,34 @@
+     }
+     (mx_gu ? q8_quant : iq_act_quant)(a.x, a.x_stride, a.T, a.n_embd, sc->xq, sc->xd, s);
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    if (down193 && cudaGetLastError() != cudaSuccess) return false;
++#endif
+     if (mx_gu) launch_groups<GateUpK>(m, a.n_ff, groups, a.T, s);
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    else if (down193) {
++        if (!iq::gate_up(ia, groups, a.T, s)) return false;
++    }
++#endif
+     else iq::gate_up(ia, groups, a.T, s);
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    if (down193 && cudaGetLastError() != cudaSuccess) return false;
++#endif
      // (rows of picks not on the device: unused)
      (mx_d ? q8_quant : iq_act_quant)(a.h, (size_t) a.n_ff, a.T * 8, a.n_ff, sc->hq, sc->hd, s);
 +#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    if (down193 && cudaGetLastError() != cudaSuccess) return false;
 +    // The first consumer of matrix 2 is the down launch on this stream.
 +    if (down193 && cudaStreamWaitEvent(s, down193, 0) != cudaSuccess) return false;
 +#endif
      if (mx_d) launch_groups<DownK>(m, a.n_embd, groups, a.T, s);
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    else if (down193) {
++        if (!iq::down(ia, groups, a.T, s)) return false;
++    }
++#endif
      else iq::down(ia, groups, a.T, s);
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    if (down193 && cudaGetLastError() != cudaSuccess) return false;
++#endif
+     if (skip_combine) {
+         check("win_experts");
+@@ -2282,4 +2311,7 @@
+     }
+     if (a.wait_ptr != nullptr) pdl_launch(mx_wait_kernel, 1, 32, 0, s, a.wait_ptr, a.wait_val);
++#if DS4_TEST_SPLIT193 == 1 && defined(__HIP_PLATFORM_AMD__)
++    if (down193 && cudaGetLastError() != cudaSuccess) return false;
++#endif
+     return win_experts_combine(a, s);
+ }
 --- a/src/ds4/ds4_pcie.cuh
 +++ b/src/ds4/ds4_pcie.cuh
 @@ -75,4 +75,9 @@

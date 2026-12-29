@@ -15,13 +15,22 @@ Both phases use the original 256-thread fetch entry point. The first retains the
 
 The active path requires the two fixed planner classes in the run, cache123, rank131, one reader, one sequence, one discrete device, an ordinary trunk layer, a positive slot budget and separate streams. It accepts a single GPU with `--threads on`. The guard checks the actual window plan. A blanket restriction on the worker thread flag would make the normal setup ineligible, as [experiment 110](report-maya-gfx906.md) demonstrated. Graph capture, helpers, direct access, the expert store, an earlier pull timeout and the sequence rollover boundary are excluded. [The independent flag fix](maya-flags178.md) stays separate.
 
+## Event lifetime and recovery (revision 211)
+
+Use the revised patch for any future trial. The first implementation reused one pair of events across layers. A queued wait orders GPU work but does not tell the host that a preceding recording has finished. [HIP 7.2.4](https://rocm.docs.amd.com/projects/HIP/en/docs-7.2.4/reference/hip_runtime_api/modules/event_management.html) leaves a second recording during that interval undefined. This issue concerns the experimental patch. It does not explain earlier rank131 task failures.
+
+The pilot allocates 40 pairs of timing-disabled events per device. Before reusing a pair, the host waits on that layer's previous down event. The down recording follows the wait for gate/up, so that single check covers both recordings. A first visit skips it. The state survives request boundaries. When measuring this build, include the host wait in task time and check for stalls.
+
+The guard also checks the grouping and expert wrappers' error counters and return values. An interrupted submission invalidates the plan even after a successful drain. Discard the process and start a fresh control. Draining protects memory lifetime but cannot undo the slot reservations. A separate failing launch in the same process can invalidate the run because the error counters are shared.
+
 ## CPU and compiler checks
 
 [Source extraction and audit](../tools/maya_split193.py) · [C++ fixture](../tools/maya_split193.cpp) · [Log rejection tests](../tools/maya_split193_test.py) · [Linux digests](data/maya-split193-linux.csv)
 
 * The pinned fetch bodies passed 129 schedules per arm for each of the original direct and copy modes. The split path ran 253 schedules covering four, five and six positions, empty and full plans, mixed staging and mapped inputs, alternate destinations, early and late read failures, both block orders and grids of 1, 3 and 60 blocks.
 * The fixture checked 446,916,224 bytes including guards at the phase boundaries, 578 deferred matrices and 97 injected failed slots. No plan changed during phase two. No simulated block published completion early. Synthetic dispatch, acknowledgement and error cleanup tests passed with optimization and under AddressSanitizer and UndefinedBehaviorSanitizer.
-* The [Linux build](maya-linux.md) linked 33 HIP images and 4,172 descriptors. Only the fetch kernel changed in device code. Its machine code grew from 3,624 to 5,412 bytes and from 66 to 72 scalar registers. Both builds use 18 vector registers, 704 shared bytes, 392 argument bytes and zero reported spills. The host now submits a second launch and two event dependencies.
+* The queue simulation exercised 162 active visits including 122 reuses, 20 ordinary visits, up to 40 outstanding pairs, four partial initialization failures and 22 injected submission failures. The tests reject a failed run even if its audit totals look valid.
+* The revised [Linux build](maya-linux.md) linked 33 HIP images and 4,172 descriptors in 57,172,296 bytes. Only the fetch kernel changed in device code against the original control. Its machine code grew from 3,624 to 5,412 bytes and from 66 to 72 scalar registers. Both builds use 18 vector registers, 704 shared bytes, 392 argument bytes and zero reported spills. The host submits a second launch and two event dependencies.
 * The fixture checks instruction order in the host source and simulates device blocks in phase order. It cannot verify HIP memory visibility, stream overlap, actual hardware contention or correctness of a generated answer.
 
 ```sh

@@ -24,6 +24,15 @@ class SplitTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             coverage([self.base.replace('matrices=0','matrices=1')], False)
 
+    def test_launch_failures(self):
+        for diagnostic in ('glm_fast moe_win_group: invalid argument', 'ds4 gguf win_experts_combine: failed',
+                           'gguf win_experts failed', 'split193 grouping failed', 'model state invalid, reload required',
+                           'ds4: split193 stream drain failed, stopping pilot',
+                           'stderr: ds4: split193 incomplete launch, draining streams'):
+            for enabled, audit in ((False, self.base), (True, self.trial)):
+                with self.subTest(diagnostic=diagnostic, enabled=enabled), self.assertRaises(ValueError):
+                    coverage([audit, diagnostic], enabled)
+
     def test_invalid_runs(self):
         for rows in ([], [self.base], [self.trial,self.trial], [self.trial+' truncated'],
                      [self.trial,'ds4: split193 incomplete launch, draining streams'],

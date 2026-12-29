@@ -1,22 +1,164 @@
 // Run the actual HIP fetch body with polled flags, ordered queues and synthetic weights.
 #define DS4_TEST_SPLIT193 1
+#ifdef NDEBUG
+#error "Run with assertions enabled"
+#endif
 #include "maya_fetch_sim.hpp"
+#include <string>
+#include <type_traits>
+#include "flags.inc"
 using cudaStream_t = int*;
 static int main_stream, side_stream, drains, device_drains;
 static bool fail_stream;
+static const ChunkDrainFlags* active_flags;
 constexpr int cudaSuccess = 0;
 static int cudaStreamSynchronize(int* s) {
     assert(s == (drains%2 ? &main_stream : &side_stream));
+    assert(!active_flags || active_flags->is_drain_broken());
     ++drains;
     return fail_stream ? 1 : 0;
 }
 static int cudaDeviceSynchronize() { ++device_drains; return cudaSuccess; }
 
+// Simulate two FIFO streams with NO autonomous progress. A tail at serial n
+// depends on gate n and all earlier tails. Only a host sync advances completed.
+// Waiting on the device merely attaches a dependency to the receiving stream.
+enum class Op {
+    prior, reuse, head, gate, wait_gate, tail, down, group, input, gate_up,
+    hidden, join, product, wait_cpu, combine, done, group_counter, gate_bool,
+    down_bool, combine_bool, gg_counter, none
+};
+struct Event { int id, serial = 0; };
+using cudaEvent_t = Event*;
+struct Queue {
+    int made = 0, freed = 0, capacity = 80, issued = 0, completed = 0, syncs = 0;
+    int layer = 0, width = 0, last = 0, mx = 0;
+    Op failure = Op::none, next = Op::head;
+    bool fallback = false;
+    void submit(Op call) {
+        if (last || next != call)
+            std::fprintf(stderr, "serial %d layer %d fallback %d fault %d expected %d got %d last %d\n",
+                         issued, layer, fallback, int(failure), int(next), int(call), last);
+        assert(!last && next == call);
+        next = fallback && call == Op::hidden ? Op::product : Op(int(call) + 1);
+        last = failure == call;
+    }
+} queue193;
+static int cudaGetLastError() { return std::exchange(queue193.last, 0); }
+constexpr int cudaEventDisableTiming = 2;
+static int cudaEventCreateWithFlags(cudaEvent_t* handle, int flags) {
+    auto& q = queue193;
+    assert(!*handle && flags == cudaEventDisableTiming);
+    if (q.made == q.capacity) return 1;
+    *handle = new Event{q.made++};
+    return cudaSuccess;
+}
+static void cudaEventDestroy(cudaEvent_t e) {
+    assert(e && e->id == queue193.freed++);
+    delete e;
+}
+static int cudaEventSynchronize(cudaEvent_t e) {
+    auto& q = queue193;
+    assert(e->id == 2*q.layer+1 && e->serial > 0 && e->serial < q.issued);
+    q.submit(Op::reuse);
+    if (cudaGetLastError()) return 1;
+    q.completed = std::max(q.completed, e->serial);
+    ++q.syncs;
+    return cudaSuccess;
+}
+static int cudaEventRecord(cudaEvent_t e, cudaStream_t s) {
+    auto& q = queue193;
+    bool tail = s == &side_stream;
+    assert((tail || s == &main_stream) && e->id == 2*q.layer+tail);
+    assert(e->serial <= q.completed);  // HIP forbids overwriting a pending record.
+    q.submit(tail ? Op::down : Op::gate);
+    if (cudaGetLastError()) return 1;
+    e->serial = q.issued;
+    return cudaSuccess;
+}
+static int cudaStreamWaitEvent(cudaStream_t s, cudaEvent_t e, int flags) {
+    auto& q = queue193;
+    bool join = s == &main_stream;
+    assert((join || s == &side_stream) && !flags && e->id == 2*q.layer+join && e->serial == q.issued);
+    q.submit(join ? Op::join : Op::wait_gate);
+    return cudaGetLastError();
+}
+namespace pcie {
+void stream_phase193(Pull*, unsigned, bool, bool, int, int, int, int, int, cudaStream_t s, bool tail, bool) {
+    assert(s == (tail ? &side_stream : &main_stream));
+    queue193.submit(tail ? Op::tail : Op::head);
+}
+void stream_fetch_win(Pull*, unsigned, bool, bool, int, int, bool, int, int, int, cudaStream_t s) {
+    assert(s == &main_stream && queue193.fallback);
+}
+}
+namespace graphs { struct Dyn { ~Dyn() {} }; }
+namespace gf {
+struct MoeWin { int plan_ptr, T, k, grp_ptr, grp_start, grp_ent, n_groups; };
+int errors = 9;
+int launch_errors() { return errors; }
+void moe_win_group(const MoeWin&, cudaStream_t s) {
+    assert(s == &main_stream);
+    auto& q = queue193;
+    q.submit(Op::group);
+    if (q.failure == Op::group_counter) ++errors;  // the wrapper already took the HIP error
+}
+}
+namespace x3 {
+struct WinArgs {
+    int x = 1, h = 2, x_stride = 5120, T = queue193.width, n_embd = 5120, n_ff = 2304;
+    int wait_val = 3;
+    const int* wait_ptr = &wait_val;
+};
+bool win_experts(const WinArgs&, cudaStream_t) { std::abort(); }
+}
+namespace iq {
+bool gate_up(int, int, int, cudaStream_t) {
+    queue193.submit(Op::gate_up);
+    return queue193.failure != Op::gate_bool;
+}
+bool down(int, int, int, cudaStream_t) {
+    queue193.submit(Op::product);
+    return queue193.failure != Op::down_bool;
+}
+}
+namespace gg {
+constexpr int kFmtMXFP4 = 1, mx_wait_kernel = 2;
+int errors = 17;
+int launch_errors() { return errors; }
+void q8_quant(int src, size_t, int, int, int, int, cudaStream_t) {
+    queue193.submit(src == 1 ? Op::input : Op::hidden);
+}
+constexpr auto iq_act_quant = q8_quant;
+struct GateUpK {};
+struct DownK {};
+template<class K> void launch_groups(int, int, int, int, cudaStream_t) {
+    queue193.submit(std::is_same_v<K, GateUpK> ? Op::gate_up : Op::product);
+}
+void pdl_launch(int, int, int, int, cudaStream_t, const int*, int) { queue193.submit(Op::wait_cpu); }
+void check(const char*) { std::abort(); }
+bool win_experts_combine(const x3::WinArgs&, cudaStream_t) {
+    queue193.submit(Op::combine);
+    if (queue193.failure == Op::gg_counter) ++errors;
+    return queue193.failure != Op::combine_bool;
+}
+bool win_experts193(const x3::WinArgs& a, cudaStream_t s, bool skip_combine, cudaEvent_t down193) {
+    const bool mx_gu = queue193.mx & 1, mx_d = queue193.mx & 2;
+    int ia = 0, m = 0, groups = 6*a.T;
+    struct Scratch { int xq, xd, hq, hd; } scratch{}, *sc = &scratch;
+#include "gg.inc"
+}
+bool win_experts(const x3::WinArgs& a, cudaStream_t s) {
+    assert(queue193.fallback);
+    return win_experts193(a, s, false, nullptr);
+}
+}
+
 struct Host {
-    struct Layer { int k_exp = 6, n_exp = 384, nm = 1; bool mtp = false, helper_tab = false; };
+    struct Layer { int il = 0, dev = 0, k_exp = 6, n_exp = 384, nm = 1; bool mtp = false, helper_tab = false; };
     struct LaneDev {
         bool direct = false, integrated = false;
-        int blocks = 60, slots = 16;
+        int blocks = 60, slots = 16, stride = 256;
         cudaStream_t cs = &side_stream;
         bool vram = true, dflag = true;
     };
@@ -33,6 +175,110 @@ struct Host {
     void lane_wait() { ++drained; ln_job.n = 0; }
 #include "launch.inc"
 };
+
+// The extracted launch sites use the same return-on-error convention as ds4_model.cu.
+#define CK(call) do { if ((call) != cudaSuccess) { err = #call; return false; } } while (0)
+struct Pipeline : Host {
+    struct Dev {
+        int plan_ptr = 1, grp_ptr = 2, grp_start = 3, grp_ent = 4, n_groups = 5;
+#include "events.inc"
+    } d;
+    ChunkDrainFlags drain_flags;
+    std::string err;
+    LaneDev ln_dev[1]{};
+    Pull ln_pull[1]{};
+    struct Plan { bool async = true; } wplan;
+    bool rh_mir() const { return false; }
+    int lane_win_class(int) const { return 0; }
+    int lane_mats(const Layer&) const { return 0; }
+    bool create() {
+#include "create.inc"
+        armed193 = ln_cls[0].fixed193 = true;
+        return true;
+    }
+    ~Pipeline() {
+        active_flags = nullptr;
+#include "destroy.inc"
+        assert(queue193.made == queue193.freed);
+    }
+    bool run(int il, int T = 5) {
+        Layer l;
+        l.il = il;
+        const int D = 5120, FF = 2304, kWin = 16, nm = 1, slot = 0;
+        const bool ln_win = true, lead = true, hd_tok = false, late = false;
+        const auto& wp = wplan;
+        struct { int fmt = gg::kFmtMXFP4; } lay;
+        auto& q = queue193;
+        active_flags = &drain_flags;
+        q.layer = il;
+        q.width = T;
+        q.last = q.failure == Op::prior;
+        q.next = q.fallback ? Op::group : d.down193[il]->serial ? Op::reuse : Op::head;
+        const unsigned sq = q.fallback ? 1 : ++q.issued;
+        auto s = &main_stream;
+#include "pipeline.inc"
+        assert(q.next == Op::done && !q.last);
+        return true;
+    }
+};
+#undef CK
+
+static void events() {
+    auto& q = queue193;
+    for (int limit : {0, 1, 39, 79}) {
+        q = {};
+        q.capacity = limit;
+        Pipeline p;
+        assert(!p.create() && q.made == limit);
+    }
+    q = {};
+    {
+        Pipeline p;
+        assert(p.create() && q.made == 80);
+        // Keep all 40 pairs outstanding, then revisit in both directions and without an intervening layer.
+        for (int round = 0; round < 4; ++round) {
+            q.mx = round;
+            for (int i = 0; i < 40; ++i) {
+                int il = round == 2 ? 39-i : i;
+                assert(p.run(il, 4+i%3) && p.d.sent193[il]);
+                assert(q.syncs == std::max(0, q.issued-40));
+            }
+            if (!round) assert(!q.completed);
+            q.fallback = true;
+            for (int il : {-1, 40, 42}) assert(p.run(il));
+            p.armed193 = false;
+            assert(p.run(0));
+            p.armed193 = true;
+            assert(p.run(39, 3));
+            q.fallback = false;
+        }
+        assert(p.run(39) && p.run(39));
+        assert(q.issued == 162 && q.syncs == 122 && !p.drain_flags.is_drain_broken());
+        assert(!drains && !device_drains);
+    }
+    int failures = 0;
+    for (int mx : {0, 3}) {
+        for (int i = 0; i < int(Op::none); ++i) {
+            const Op fault = Op(i);
+            if (fault == Op::done || (mx && fault != Op::gate_up && fault != Op::product)) continue;
+            q = {};
+            Pipeline p;
+            assert(p.create() && p.run(13));
+            q.failure = fault;
+            q.mx = mx;
+            assert(!p.run(13) && !p.err.empty());
+            if (fault == Op::group_counter) assert(q.next == Op::input);
+            if (fault == Op::gate_bool) assert(q.next == Op::hidden);
+            if (fault == Op::down_bool) assert(q.next == Op::wait_cpu);
+            assert(p.drain_flags.is_drain_broken() && p.drain_flags.need_reset());
+            p.drain_flags.clear_need_reset();
+            assert(p.drain_flags.is_drain_broken());
+            ++failures;
+            assert(drains == 2*failures && !device_drains);
+        }
+    }
+    std::printf("PASS  40 event pairs, 162 split visits, 122 reuses, 20 fallback visits, %d injected failures\n", failures);
+}
 
 static void guards(bool on) {
     Host h;
@@ -204,15 +450,20 @@ static void window(Summary& z, int width, unsigned grid, unsigned live, unsigned
     ++z.cases;
 }
 
-int main(int argc, char**) {
+int main(int argc, char** argv) {
+    if (argc > 1 && !std::strcmp(argv[1], "events")) {
+        events();
+        return 0;
+    }
     if (argc > 1) {
-        { Host::Drain193 joined{&main_stream, &side_stream}; joined.side = nullptr; }
-        assert(!drains && !device_drains);
-        { Host::Drain193 abandoned{&main_stream, &side_stream}; }
-        assert(drains == 2 && !device_drains);
+        ChunkDrainFlags joined, abandoned, retry;
+        { Host::Drain193 guard; guard.arm(&main_stream, &side_stream, joined); guard.side = nullptr; }
+        assert(!drains && !device_drains && !joined.is_drain_broken());
+        { Host::Drain193 guard; guard.arm(&main_stream, &side_stream, abandoned); }
+        assert(drains == 2 && !device_drains && abandoned.is_drain_broken());
         fail_stream = true;
-        { Host::Drain193 retry{&main_stream, &side_stream}; }
-        assert(drains == 4 && device_drains == 1);
+        { Host::Drain193 guard; guard.arm(&main_stream, &side_stream, retry); }
+        assert(drains == 4 && device_drains == 1 && retry.is_drain_broken());
         return 0;
     }
     bool on = std::getenv("DS4_TEST_SPLIT193")[0] == '1';
