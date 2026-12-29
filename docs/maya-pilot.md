@@ -25,6 +25,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [bonus166](maya-bonus166.md) | Sample the sixth row in the same verification launch | 1 | With the same seed check every prefix and its next token, then disable diagnostic logging |
 | [point167](maya-point167.md) | Pass five proposal IDs by value and share two probability tables per block | 1 | Check the sampler object, all six results and the number of eligible windows |
 | [triple141](maya-fetch-hip.md) | Three mapped reads per group | 2 | Same fetched matrix bytes and first landing |
+| [inline174](maya-inline174.md) | The service thread signals fully mapped matrices | 1 | Verify all landing bytes, check eligible and late counts, then disable the audit |
 | [vote138](maya-policy.md) | Expert retention and transfer ties | 1 | No extra capacity or future route data |
 | [even161](maya-even161.md) | Redistribute 56 recent slots within their original formats | 1 | Audit all three allocations, pinned RAM and borrowed prompt space |
 | [iq1](maya-iq1-single.md) | Single-token AVX2 IQ1_S dot product | 2 | AVX2 dispatch and exact row output |

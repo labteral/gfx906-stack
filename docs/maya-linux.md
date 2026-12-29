@@ -37,6 +37,8 @@ The [sampler check](maya-bonus166.md) uses `--bonus166` in place of `--observer`
 
 The [ready queue](maya-queue169.md) uses `--queue169`. Its [Linux build](data/maya-queue169-linux.csv) adds 5,552 bytes of host code and data to the file. The inspector verifies both runtime switches and the audit marker. All 33 device images match the control.
 
+The [mapped reader bypass](maya-inline174.md) uses `--inline174`. Its [Linux build](data/maya-inline174-linux.csv) changes only the host side of the model object. The trial and runtime control use one executable.
+
 ## What the check covers
 
 - The control compiles 16 CLI units and 80 dependencies from pinned Maya and ggml sources. The wave variant recompiles only `ds4_iq.cu`. The observer independently recompiles both HIP sources and the C++ command that include the changed GGUF header.

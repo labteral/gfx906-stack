@@ -1,0 +1,151 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -22301,6 +22301,7 @@
+             ++next;
+             last = std::chrono::steady_clock::now();
+         }
++        if (ln_job.n > 0 && ln_job.inline174) lane_wait();   // the last direct pull
+     }
+
+     // ---- the decode path's PCIe lane (ds4_pcie.hpp).  A decoded token's routed experts that VRAM does not hold were all
+@@ -22359,6 +22360,7 @@
+         int verdict = 0;           // 1: it keeps streaming (not measured slower), -1: slower (this kind streams nothing), 0: measuring
+     };
+     struct LaneCls {               // a format class (its experts' types and blob size) on one GPU
++        bool fixed174 = false;     // fixed XS plan, no retiming, no token A/B
+         std::string fmt;           // "IQ2_XXS/IQ2_XXS/IQ3_XXS 10633216 B"
+         int dev = 0, il = -1;      // its device; the layer of it with the most CPU-lane experts (the calibration's)
+         bool stream = false;       // its split streams for some request
+@@ -22389,6 +22391,7 @@
+     std::atomic<bool> zc_nowait_seen{false}; // log the first actual no-wait layer, not only the setting
+     // a request's reads (one batch at a time: the service thread's, or the calibration's)
+     struct LaneJob {
++        bool inline174 = false;
+         int di = 0, n = 0;
+         const Layer* l = nullptr;
+         pcie::Pull* pull = nullptr;
+@@ -22562,6 +22565,9 @@
+         }
+         if (ss >= 0) store->unpin(ss);
+         if (J.left.fetch_sub(1, std::memory_order_acq_rel) != 1 || ln_no_done.load()) return;
++        lane_finish174(J);
++    }
++    void lane_finish174(LaneJob& J) {
+         // the last read: until the device has pulled them all (the stream lane's end, decode's timing of it) - it does
+         // soon (its fetch kernel waits for nothing else); not seen within 200 ms: never waited for again
+         const double t = now_ms();
+@@ -22577,6 +22583,9 @@
+             else
+                 std::this_thread::yield();
+         }
++        // The direct case is joined by the service thread at the next request.
++        // Its elapsed time cannot be used for lane calibration.
++        if (J.inline174) return;
+         J.t_done = now_ms();
+         const volatile pcie::Pull* vp = J.pull;
+         const unsigned long long tb = vp->t_beg, te = vp->t_end;
+@@ -22598,10 +22607,35 @@
+         }
+         return m;
+     }
++    static bool switch174(const char* key, char value) {
++        const char* p = std::getenv(key);
++        return p && p[0] == value && !p[1];
++    }
++    bool on174 = false, audit174 = false;
++    unsigned long long batches174 = 0, eligible174 = 0, experts174 = 0, late174 = 0;
++    bool ready174(const LaneJob& J, bool steady) const {
++        if (!steady || !J.cls || !J.cls->fixed174 || !J.warm || J.cls->cold || J.cls->rs.changes != 4 ||
++            J.cls->ab[0].verdict != 1 || ln_no_done.load() || !ln_zc || store || !J.l || J.l->nm != 1 ||
++            J.l->mtp || J.l->n_exp != 384 || J.l->k_exp != 6 || !J.pull || J.seq == 0 ||
++            J.pull->seq != J.seq || J.n <= 0 || J.n > pcie::kSlots) return false;
++        // Test the whole batch before writing any ready flag. Mixed pulls
++        // still need the reader, including its I/O error handling.
++        unsigned used = 0;
++        for (int q = 0; q < J.n; ++q) {
++            const int i = J.slot[q], e = J.e[q];
++            if (i < 0 || i >= pcie::kSlots || (used & (1u << i)) || e < 0 || e >= J.l->n_exp ||
++                !zc_ok(*J.l, e) || J.sto[i] >= 0 || !J.pull->src[i] || J.pull->bad[i]) return false;
++            used |= 1u << i;
++            for (int r = 0; r < 3; ++r)
++                if (!J.pull->mat[i][r] ||
++                    J.pull->mat[i][r] != (unsigned long long) zc_mat(*J.l, e, r)) return false;
++        }
++        return true;
++    }
+     // n experts of layer l read into the pinned slots slot[q] <- expert ex[q] for pull P (seq); lane_wait: until the
+     // reads are done (one batch at a time), the picks that failed (their bits)
+     void lane_go(const Layer& l, int di, int n, const int* slot, const int* ex, pcie::Pull* P, unsigned seq,
+-                 LaneCls* cls = nullptr, bool warm = false) {
++                 LaneCls* cls = nullptr, bool warm = false, bool steady174 = false) {
+         LaneJob& J = ln_job;
+         J.l = &l;
+         J.cls = cls;
+@@ -22616,10 +22650,34 @@
+         J.t0 = now_ms();
+         J.t_done = 0;
+         J.t_dev = 0;
+-        if (n > 0) ln_pool->start(n, ln_fn);
++        const bool ok174 = (on174 || audit174) && ready174(J, steady174);
++        J.inline174 = on174 && ok174;
++        if (audit174 && cls && cls->fixed174 && n > 0) {
++            ++batches174;
++            eligible174 += ok174;
++            if (ok174) experts174 += n;
++        }
++        if (J.inline174) {
++            // lane_publish already installed the device addresses and sequence.
++            // No host writes to these weights or lifetime-limited store pins.
++            std::atomic_thread_fence(std::memory_order_release);
++            for (int q = 0; q < n; ++q)
++                for (int r = 0; r < 3; ++r)
++                    *(volatile unsigned*) &P->ready[slot[q]][r] = seq;
++            J.left.store(0, std::memory_order_relaxed);
++        } else if (n > 0) ln_pool->start(n, ln_fn);
+     }
+     unsigned lane_wait() {
+-        if (ln_job.n > 0) ln_pool->wait();
++        if (ln_job.n > 0) {
++            if (ln_job.inline174) {
++                if (audit174 && *(volatile unsigned*) &ln_job.pull->done != ln_job.seq) ++late174;
++                lane_finish174(ln_job);
++            } else ln_pool->wait();
++            if (audit174 && ln_job.cls && ln_job.cls->fixed174 &&
++                (batches174 == 1 || batches174 % 256 == 0))
++                std::fprintf(stderr, "ds4: inline174 on=%d batches=%llu eligible=%llu experts=%llu late=%llu\n",
++                             (int) on174, batches174, eligible174, experts174, late174);
++        }
+         ln_job.n = 0;
+         if (store) {
+             for (int k = 0; k < pcie::kSlots; ++k) {
+@@ -22799,7 +22857,8 @@
+                 for (int q = 0; q < ns; ++q)
+                     if (!zc_ok(l, ex[q]) && ln_job.sto[slot[q]] < 0) { all_warm = false; break; }
+             }
+-            lane_go(l, C.dev, ns, slot, ex, P, seq, ln_force.empty() ? &C : nullptr, all_warm);
++            lane_go(l, C.dev, ns, slot, ex, P, seq, ln_force.empty() ? &C : nullptr, all_warm,
++                    lt.ab < 0 && !lt.ab_split);
+             ln_job.ab = lt.ab_split ? lt.ab : -1;
+             ln_job.t_start = lt.t0;
+             ln_job.t_cpu = 0;
+@@ -22953,7 +23012,8 @@
+                 for (int q = 0; q < ns; ++q)
+                     if (!zc_ok(l, exq[q]) && ln_job.sto[slot[q]] < 0) { all_zc = false; break; }
+             }
+-            lane_go(l, C.dev, ns, slot, exq, P, seq, ln_zc ? &C : nullptr, all_zc);   // (in place: the device's time)
++            lane_go(l, C.dev, ns, slot, exq, P, seq, ln_zc ? &C : nullptr, all_zc,
++                    lt.ab < 0 && !lt.ab_split);
+             ln_job.ab = -1;
+             ln_job.t_start = lt.t0;
+             ln_job.t_cpu = 0;
+@@ -23493,6 +23553,10 @@
+                     C.cost.disk = iq2 ? 3.82 : 3.46;
+                     C.rc.changes = C.rs.changes = 4;
+                     C.ab[0].verdict = 1;
++                    C.fixed174 = cache123 && !rank131.empty() && ln_readers == 1 && o.seqs == 1 &&
++                                 g.nl == 40 && g.n_mtp == 3 && switch174("DS4_STREAM_TOKEN_AB", '0');
++                    on174 = switch174("DS4_TEST_INLINE174", '1');
++                    audit174 = switch174("DS4_TEST_INLINE174_AUDIT", '1');
+                     std::fprintf(stderr, "ds4: fixed planner 105: %s\n", C.fmt.c_str());
+                 }
+                 const bool measured = pcie::streams_any(C.cost, D.slots, l.k_exp, C.cold) &&

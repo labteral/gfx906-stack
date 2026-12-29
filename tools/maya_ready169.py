@@ -16,7 +16,8 @@ from maya_reuse import FORMATS, read_public
 TABLE = DATA.with_name('maya-ready169.csv')
 BINS = ('empty', 'one', 'two', 'three', 'four_to_six', 'seven_plus')
 FIELDS = ('width', 'down', 'layer_windows', *BINS, 'entries', 'picks', 'eligible_batches',
-          'eligible_entries', 'eligible_picks', 'all_singleton_batches', 'mixed_batches')
+          'eligible_entries', 'eligible_picks', 'all_singleton_batches', 'mixed_batches',
+          'pull_batches', 'pull_experts')
 
 
 def observe(cell, widths):
@@ -43,7 +44,10 @@ class Ready(Work):
     def score(self, candidates, planned):
         super().score(candidates, planned)
         width, counts, _ = self.windows[self.t]
-        observe(self.hist[width, FORMATS[self.blob]], [counts[e] for e in candidates[planned:]])
+        cell = self.hist[width, FORMATS[self.blob]]
+        observe(cell, [counts[e] for e in candidates[planned:]])
+        cell['pull_batches'] += planned > 0
+        cell['pull_experts'] += planned
 
 
 def replay(data):
@@ -72,8 +76,9 @@ def read():
 
 
 def check(rows):
-    refs = {(r['width'], r['down']): r for r in read_public()
-            if r['scope'] == 'held' and r['policy'] == 'rank131' and r['lane'] == 'cpu'}
+    held = [r for r in read_public() if r['scope'] == 'held' and r['policy'] == 'rank131']
+    refs = {(r['width'], r['down']): r for r in held if r['lane'] == 'cpu'}
+    pulls = {(r['width'], r['down']): r['groups'] for r in held if r['lane'] == 'pulled'}
     layers = Counter(FORMATS[size(i)] for i in range(LAYERS))
     require([(r['width'], r['down']) for r in rows] == sorted(refs), 'batch coverage')
     for r in rows:
@@ -84,6 +89,9 @@ def check(rows):
         require(r['layer_windows'] == ref['windows'] * layers[r['down']] == sum(r[k] for k in BINS),
                 'layer or batch counts')
         require(r['entries'] == ref['passes8'] and r['picks'] == ref['picks'], 'different CPU groups or picks')
+        require(r['pull_batches'] <= r['layer_windows'] and
+                r['pull_batches'] <= r['pull_experts'] == pulls[r['width'], r['down']] <=
+                min(16, 6*r['width']) * r['pull_batches'], 'different planned transfers')
         n = r['eligible_batches']
         low = 2*r['two'] + 3*r['three'] + 4*r['four_to_six'] + 7*r['seven_plus']
         high = 2*r['two'] + 3*r['three'] + 6*r['four_to_six'] + 6*r['width']*r['seven_plus']

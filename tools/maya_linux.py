@@ -26,7 +26,7 @@ FILES = HERE / 'maya_linux_units.csv'
 TARGET = 'gfx906:sramecc+:xnack-'
 OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
 PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
-ISOLATED = ('bonus166', 'point167', 'queue169')
+ISOLATED = ('bonus166', 'point167', 'queue169', 'inline174')
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -367,8 +367,10 @@ def build(root, opt):
             require(left == right, 'host trial changed device images')
             print('PASS  all device images identical across builds', file=sys.stderr)
         switch = TRIALS[mode].switch
-        message = ('ds4: queue169 on=%d batches=%llu entries=%llu changed=%llu moved=%llu first=%llu'
-                   if mode == 'queue169' else 'ds4: '+mode+' on=%d full=%d')
+        message = {
+            'queue169': 'ds4: queue169 on=%d batches=%llu entries=%llu changed=%llu moved=%llu first=%llu',
+            'inline174': 'ds4: inline174 on=%d batches=%llu eligible=%llu experts=%llu late=%llu',
+        }.get(mode, 'ds4: '+mode+' on=%d full=%d')
         for path, enabled in ((original, False), (candidate, True)):
             data = path.read_bytes()
             for marker in (switch+'\0', switch+'_AUDIT\0', message):
