@@ -76,6 +76,7 @@ python3 -B tools/maya_bonus166_counts.py || fail=1
 python3 -B tools/maya_bonus166_counts_test.py || fail=1
 python3 -B tools/maya_queue169_test.py || fail=1
 python3 -B tools/maya_pair179_test.py || fail=1
+python3 -B tools/maya_sum204_test.py || fail=1
 python3 -B tools/maya_next184.py || fail=1
 python3 -B tools/maya_reserve183_test.py || fail=1
 python3 -B tools/maya_ready169.py || fail=1
@@ -207,6 +208,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_cpu_offline.py --maya "$w" &&
       python3 -B tools/maya_queue169.py --maya "$w" &&
       python3 -B tools/maya_pair179.py --maya "$w" &&
+      python3 -B tools/maya_sum204.py --maya "$w" &&
       python3 -B tools/maya_inline174.py --maya "$w" &&
       python3 -B tools/maya_ack177.py --maya "$w" &&
       python3 -B tools/maya_split193.py --maya "$w" &&
@@ -247,7 +249,8 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_prepare.py --check --maya "$w" --llama "$w/llama" &&
       python3 tools/maya_cpu_offline.py --maya "$w" --native "$w/llama" &&
       python3 -B tools/maya_queue169.py --maya "$w" --native "$w/llama" &&
-      python3 -B tools/maya_pair179.py --maya "$w" --native "$w/llama"
+      python3 -B tools/maya_pair179.py --maya "$w" --native "$w/llama" &&
+      python3 -B tools/maya_sum204.py --maya "$w" --native "$w/llama"
   )
   maya_check || bad "Maya patch or host checks failed"
   root=$PWD

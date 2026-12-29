@@ -82,6 +82,8 @@ TRIALS = {
     'flags178': Trial('maya-flags178.patch', 'DS4_TEST_FLAGS178', 'HIP', False),
     'pair179': Trial('maya-pair179.patch', 'DS4_TEST_PAIR179',
                      extra=(('DS4_CPU_FLOW', '1'), ('DS4_TEST_PAIR179_AUDIT', '0'))),
+    'sum204': Trial('maya-sum204.patch', 'DS4_TEST_SUM204',
+                    extra=(('DS4_CPU_FLOW', '1'), ('DS4_TEST_SUM204_AUDIT', '0'))),
     'next184': Trial('maya-next184.patch', 'DS4_TEST_NEXT184', 'HIP',
                      extra=(('DS4_AHEAD', '1'), ('DS4_AHEAD_EXTRA', '0'), ('DS4_TEST_NEXT184_AUDIT', '1')),
                      include='maya_next184.hpp'),

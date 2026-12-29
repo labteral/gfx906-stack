@@ -64,11 +64,11 @@ bool same(const std::vector<float>& a, const std::vector<float>& b) {
             path.write_text(body.replace(hook,hook+'\n            check_band(j);'))
 
 
-def native_build(tmp,repo,env):
+def native_build(tmp,repo,env,source='maya_pair179.cpp'):
     unpack(repo.resolve(), LLAMA, tmp/'llama', env, 'ggml','cmake')
     prepare_iq_probe(tmp,env)
     shutil.copyfile(TOOLS/'maya_cpu_native.cmake',tmp/'CMakeLists.txt')
-    (tmp/'maya_cpu_native.cpp').write_text('#define MAYA_REAL_IQ\n'+(TOOLS/'maya_pair179.cpp').read_text())
+    (tmp/'maya_cpu_native.cpp').write_text('#define MAYA_REAL_IQ\n'+(TOOLS/source).read_text())
     for cmd in (['cmake','-S','.','-B','build','-DCMAKE_BUILD_TYPE=Release','-DFETCHCONTENT_FULLY_DISCONNECTED=ON'],
                 ['cmake','--build','build','--target','iq-check','-j','4']):
         sp.run(cmd,cwd=tmp,env=env,check=True,stdout=sys.stderr,timeout=600)

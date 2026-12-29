@@ -839,6 +839,47 @@ def maya_pair179_chart():
                 "Each eligible visit has at least seven distinct CPU experts, each used by exactly one position.", out)
 
 
+def maya_sum_chart():
+    groups = collections.defaultdict(list)
+    with open(os.path.join(DATA, "maya-sum204-host.csv"), encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            ratio = int(r["fused_ns"])/int(r["control_ns"])
+            groups[int(r["down_type"]), int(r["width"])].append(ratio)
+            groups[0, 0].append(ratio)
+    jobs = {}
+    with open(os.path.join(DATA, "maya-sum204.csv"), encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            jobs[r["down"], int(r["width"])] = (int(r["original"]), int(r["fused"]))
+    jobs["All", 0] = tuple(map(sum, zip(*jobs.values())))
+    out = [text(20, 84, "Down / width", 13, weight="600"),
+           text(345, 84, "Paired CPU time change", 13, INK, "middle", "600"),
+           text(654, 84, "Faster pairs", 13, INK, "end", "600"),
+           text(838, 84, "Fewer down jobs¹", 13, INK, "end", "600")]
+    for pct in range(-20, 11, 5):
+        x = 420 + 11*pct
+        out.extend([text(x, 105, f"{pct}%", 11, MUTED, "middle"),
+                    f'<path d="M{x} 112V449" stroke="{MUTED if not pct else GRID}" stroke-dasharray="3 4"/>'])
+    cases = [(td,label,t) for td,label in [(19,"IQ1_S"),(16,"IQ2_XXS")] for t in range(2,7)]
+    for i, (td,label,t) in enumerate(cases+[(0,"All",0)]):
+        vals = groups[td,t]
+        delta = 100*(statistics.median(vals)-1)
+        a,b = jobs[label,t]
+        y = 116 + 29*i + 10*(i//5)
+        color = INK if not t else BLUE if delta < 0 else RED
+        end = 420 + 11*delta
+        out.extend([text(20,y+13,f"{label} / {t}" if t else label,14),
+                    f'<rect x="{min(420,end):.2f}" y="{y}" width="{abs(11*delta):.2f}" height="16" fill="{color}" rx="2"/>',
+                    text(end+(-6 if delta<0 else 6), y+13, f"{delta:+.2f}%", 12, color,
+                         "end" if delta<0 else "start", "600"),
+                    text(654,y+13,f"{sum(v<1 for v in vals)} / {len(vals)}",13,INK,"end"),
+                    text(838,y+13,f"{100*(1-b/a):.1f}%",13,INK,"end")])
+    out.extend([f'<path d="M20 260H840M20 415H840" stroke="{GRID}"/>',
+                text(20,473,"Left is faster. Median of three runs of 24 pairs per case. The team had 15 workers on 10 cores.",13),
+                text(20,495,"¹ Separate rank 131 replay, eligible batches only. Each scheduled job now covers one or more experts.",12,MUTED)])
+    return page(860,513,"DeepSeek 1214 Maya-XS · Combining expert outputs on CPU",
+                "M1 Max · Synthetic weights with Maya and GGML kernels · One CPU call including its final sum",out)
+
+
 def maya_ready_chart():
     with open(os.path.join(DATA, "maya-ready169.csv"), encoding="utf-8") as f:
         sums = collections.Counter()
@@ -1632,6 +1673,7 @@ def charts():
     yield "maya-admit172.svg", maya_admit_chart()
     yield "maya-groups176.svg", maya_groups176_chart()
     yield "maya-pair179.svg", maya_pair179_chart()
+    yield "maya-sum204.svg", maya_sum_chart()
     yield "maya-reserve183.svg", maya_reserve_chart()
     yield "maya-rewrite185.svg", maya_rewrite_chart()
     yield "maya-rewrite186.svg", maya_rewrite_chart(automatic=True)

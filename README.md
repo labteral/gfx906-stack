@@ -97,7 +97,9 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 
 **29 Dec · Long-running Maya processes.** The original [matrix transfer flags](docs/maya-flags178.md) can confuse a stale success with a new failure, or vice versa, starting at sequence 2³¹. An optional fix passed 352 targeted CPU schedules that included 104 failures in the original code. Radeon validation and full counter wrap remain open.
 
-**29 Dec · CPU scheduling.** In the [rank 131 replay](docs/img/maya-groups176.svg), the share of visits with seven or more CPU experts rose from 1.7% at width two to 85.3% at width six. [Pairing output bands](docs/maya-pair179.md) could remove up to [15.0% of expert jobs](docs/img/maya-pair179.svg) in this replay. The [ready queue](docs/maya-queue169.md) addresses a different delay. [Measure exposed CPU wait](docs/maya-sample150.md) before choosing either trial. Both still need session and energy tests.
+**29 Dec · CPU scheduling.** In the [rank 131 replay](docs/img/maya-groups176.svg), the share of visits with seven or more CPU experts rose from 1.7% at width two to 85.3% at width six. [Pairing output bands](docs/maya-pair179.md) could remove up to [15.0% of expert jobs](docs/img/maya-pair179.svg) in this replay. The [ready queue](docs/maya-queue169.md) addresses a different delay.
+
+**29 Dec · Parallel expert sums.** [Combining CPU contributions inside each worker](docs/maya-sum204.md) removed 56.2% of down jobs in eligible replay batches. On an M1 Max the trial won [371 of 720 CPU pairs](docs/img/maya-sum204.svg), with a median time change of −2.96% and four shapes slower. All three CPU trials await [exposed wait](docs/maya-sample150.md), quality and energy checks on the target machine.
 
 **29 Dec · Sampling.** [Passing five proposals by value](docs/maya-point167.md) removes two input copies in eligible windows. It passed 12,480 synthetic cases. The [window counts](docs/img/maya-bonus166.svg) explain why this change alone is unlikely to close the gap to 30 tok/s.
 

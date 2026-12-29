@@ -28,7 +28,7 @@ OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
 PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
 FETCH = ('ack177', 'flags178', 'split193')
 KERNELS = ('route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203')
-ISOLATED = ('bonus166', 'point167', 'queue169', 'inline174', 'pair179', 'next184', 'rewrite186', *KERNELS, *FETCH)
+ISOLATED = ('bonus166', 'point167', 'queue169', 'inline174', 'pair179', 'sum204', 'next184', 'rewrite186', *KERNELS, *FETCH)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -397,6 +397,7 @@ def build(root, opt):
             'split193': 'ds4: split193 end on=%d visits=%llu eligible=%llu split=%llu copied=%llu matrices=%llu',
             'queue169': 'ds4: queue169 on=%d batches=%llu entries=%llu changed=%llu moved=%llu first=%llu',
             'pair179': 'ds4: pair179 on=%d batches=%llu entries=%llu saved=%llu',
+            'sum204': 'ds4: sum204 on=%d batches=%llu entries=%llu groups=%llu',
             'next184': 'ds4: next184 on=%d samples=%llu dropped=%llu',
             'rewrite186': 'ds4: rewrite186 on=%d aligned=%u learned=%u changed=%u used=%u hit=%u miss=%u',
             'inline174': 'ds4: inline174 on=%d batches=%llu eligible=%llu experts=%llu late=%llu',

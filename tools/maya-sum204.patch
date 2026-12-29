@@ -1,0 +1,218 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -16067,6 +16067,14 @@
+     // pieces; the down bands) - an EXL3 layer's as one flowing batch a node (ds4_cpu_exl3.hpp).  yd[slot] gets each
+     // row's expert output.
+     using Ent = LaneEnt;
++    // The serve thread owns this view until all workers have joined.
++    struct Sum204 {
++        int width, slots;
++        const int* token;
++        const float* weight;
++        Resp* response;
++        bool done;
++    };
+     // (the lane's own flow - ds4_cpu_exl3.hpp's design in the GGUF family's two phases: the gate / up jobs and the
+     // down jobs of one batch, a down job of an entry waiting only for that entry's gate / up jobs (its h's quant
+     // between them a job too), not a barrier every entry pays for the slowest one's tail.  The jobs are the phases'
+@@ -16110,10 +16118,10 @@
+     // them, exact integer sums a block; every CPU tier the same bits): each token's input quantized once, whatever
+     // number of entries take it, and each job its band of h straight into the down's int8 input.
+     // (ord: the order the entries are computed in - their slots, so the sums, stay the same; null: as they are)
+-    void cpu_experts_mx(const Layer& l, const float* x, const std::vector<Ent>& ents, size_t ldx, const int* ord) {
++    void cpu_experts_mx(const Layer& l, const float* x, const std::vector<Ent>& ents, size_t ldx, const int* ord, Sum204* sum204 = nullptr) {
+         if (lane_par_layer(l)) return cpu_experts_par(l, x, ents, ldx, ord);   // (DS4_LANE_PARITY: the device's bits)
+         const bool mx_gu = gg::expert_type(l.lay, 0) == gg::kTypeMXFP4, mx_d = gg::expert_type(l.lay, 2) == gg::kTypeMXFP4;
+-        if (!mx_gu && !mx_d) return cpu_experts_iq(l, x, ents, ldx, ord);
++        if (!mx_gu && !mx_d) return cpu_experts_iq(l, x, ents, ldx, ord, sum204);
+         if (!mx_gu || !mx_d) return cpu_experts_both(l, x, ents, ldx, ord, mx_gu);
+         const int E = g.dim, FF = g.ff, FFh = FF / NH, Eh = E / NH, ne = (int) ents.size();
+         const int RB = lane_rows(FFh, ne, 0, 32, 64), RD = lane_rows(Eh, ne, 0, 8, 96);   // RB % 32 == 0, RB <= 64
+@@ -16399,7 +16407,7 @@
+         }();
+         return on;
+     }
+-    void cpu_experts_iq(const Layer& l, const float* x, const std::vector<Ent>& ents, size_t ldx, const int* ord) {
++    void cpu_experts_iq(const Layer& l, const float* x, const std::vector<Ent>& ents, size_t ldx, const int* ord, Sum204* sum204 = nullptr) {
+         if (lane_par_layer(l)) return cpu_experts_par(l, x, ents, ldx, ord);
+         const int E = g.dim, FF = g.ff, FFh = FF / NH, Eh = E / NH, ne = (int) ents.size();
+         const int RB = lane_rows(FFh, ne, 8, 4, 96), RD = lane_rows(Eh, ne, 8, 8, 96);   // rows a job: gate / up, down
+@@ -16570,12 +16578,61 @@
+                 ord = lpt;
+             }
+         }
++        // A resident, single-use expert contributes one slot. Preserve the
++        // serve thread's slot order even when positions are interleaved.
++        static const auto flag204 = [](const char* name) {
++            const char* s = std::getenv(name);
++            return s && s[0] == '1' && !s[1];
++        };
++        static const bool enable204 = flag204("DS4_TEST_SUM204");
++        static const bool audit204 = flag204("DS4_TEST_SUM204_AUDIT");
++        bool eligible204 = (enable204 || audit204) && sum204 && sum204->width >= 2 && sum204->width <= 6 &&
++                           sum204->slots == ne && ne >= 7 && ne <= 6 * sum204->width &&
++                           (ord == nullptr || ord == lpt) && NH == 1 && pools.size() == 1 && pools[0] && pools[0]->size() == 15 &&
++                           devs.size() == 1 && o.seqs == 1 && g.nl == 40 && g.n_mtp == 3 &&
++                           l.il >= 0 && l.il < 40 && !store && copy_mode && E == 5120 && FF == 2304 &&
++                           RB == 64 && RD == 64 && DB == 80 && fm.tg == 19 && gg::expert_type(l.lay, 1) == 19 &&
++                           ((fm.td == 19 && fm.d_row == 450) || (fm.td == 16 && fm.d_row == 594));
++        int count204[6] = {}, slots204[6][6], order204[6], groups204 = 0;
++        float weights204[6][6];
++        if (eligible204) {
++            int last = -1;
++            for (int j = 0; j < ne; ++j) {
++                const Ent& en = ents[(size_t) j];
++                const int t = sum204->token[j];
++                if (en.n != 1 || en.slot0 != j || en.tok[0] != t || t < 0 || t >= sum204->width ||
++                    count204[t] >= 6 || (ord && ord[j] != j) || en.e <= last || en.e >= 384 ||
++                    (size_t) en.e >= l.ram.size() || l.ram[(size_t) en.e] < 0 ||
++                    en.src[0] || en.src[1] || en.src[2]) {
++                    eligible204 = false;
++                    break;
++                }
++                last = en.e;
++                const int i = count204[t]++;
++                slots204[t][i] = j;
++                weights204[t][i] = sum204->weight[j];
++                if (i == 0) order204[groups204++] = t;
++            }
++        }
++        const bool active204 = eligible204 && enable204;
++        if (active204) {
++            // Dispatch the longest groups first. Equal sizes keep first-slot order.
++            for (int i = 1; i < groups204; ++i) {
++                const int t = order204[i];
++                int j = i;
++                while (j > 0 && count204[t] > count204[order204[j - 1]]) {
++                    order204[j] = order204[j - 1];
++                    --j;
++                }
++                order204[j] = t;
++            }
++        }
+         alignas(64) FlowCnt fc[kSlots];
+         for (int j = 0; j < ne; ++j) fc[j].gu.store(0, std::memory_order_relaxed), fc[j].q.store(0, std::memory_order_relaxed);
+         std::function<void(int)> f[4];
+         const int xq_n = xq_tickets ? nq : 0;   // (the rows' own tickets ahead of the wave, DS4_LANE_XQ)
+-        for (int X = 0; X < NH; ++X)
+-            f[X] = [&, X](int j) {
++        auto make_job204 = [&]<bool Sum>(int X) {
++            return [&, X](int j) {
+                 if (j < xq_n) {   // (a window row's activation quantized: node 0's pool alone, as the h-quants)
+                     if (X == 0) {
+                         gg::iq_cpu_quant(fm.gu_act, x + (size_t) xq_tok[j] * ldx, E, x_act_of(xq_tok[j]));
+@@ -16604,10 +16661,32 @@
+                     return;
+                 }
+                 j -= ne;   // (a down job: its entry's h quantized, which took its gate / up jobs all done)
+-                flow_until(fc[j / DB].q, 1);
+-                step2(X, j);
++                if constexpr (Sum) {
++                    const int t = order204[j / DB], row = (j % DB) * 64;
++                    alignas(64) float local[6][64];
++                    const float* ys[6];
++                    for (int i = 0; i < count204[t]; ++i) {
++                        const int sl = slots204[t][i];
++                        flow_until(fc[sl].q, 1);
++                        const Ent& en = ents[(size_t) sl];
++                        const void* act = aq + (size_t) (kWin + sl) * E * 4;
++                        float* y = local[i];
++                        const uint8_t* down = ent_part(l, en, 2, 0) + (size_t) row * fm.d_row;
++                        gg::iq_cpu_down(fm, down, &act, 1, &y, 0, 64);
++                        ys[i] = y;
++                        if (flow_check) std::memcpy(c_yd.data() + (size_t) sl * E + row, y, sizeof(local[i]));
++                    }
++                    maya::kernels::cpu::exl3_cpu_weighted_sum(ys, weights204[t], count204[t], 64,
++                                                              sum204->response->part[t] + row);
++                } else {
++                    flow_until(fc[j / DB].q, 1);
++                    step2(X, j);
++                }
+             };
+-        run_nodes(xq_n + J0 + ne + J2, f);
++        };
++        if (active204) f[0] = make_job204.template operator()<true>(0);
++        else for (int X = 0; X < NH; ++X) f[X] = make_job204.template operator()<false>(X);
++        run_nodes(xq_n + J0 + ne + (active204 ? groups204 * DB : J2), f);
+         if (flow_check) {   // (the flow's outputs against the steps', bit for bit - twice the time)
+             int rows = 0;
+             for (const Ent& en : ents) rows = std::max(rows, en.slot0 + en.n);
+@@ -16619,6 +16698,39 @@
+             const long long nc = ++calls;
+             if (nc % 256 == 0 || bad)
+                 std::fprintf(stderr, "ds4: CPU flow check (iq): %lld calls, %lld differed\n", nc, diffs.load());
++        }
++        if (active204) {
++            // The serial reference uses the original full rows and slot walk.
++            if (audit204 || flow_check) {
++                if (!flow_check) run_steps();
++                std::vector<float> check((size_t) E);
++                for (int t = 0; t < sum204->width; ++t) {
++                    const float* ys[6];
++                    float ws[6];
++                    int n = 0;
++                    for (int sl = 0; sl < ne; ++sl) if (sum204->token[sl] == t) {
++                        ys[n] = c_yd.data() + (size_t) sl * E;
++                        ws[n++] = sum204->weight[sl];
++                    }
++                    if (n == 0) continue;
++                    maya::kernels::cpu::exl3_cpu_weighted_sum(ys, ws, n, E, check.data());
++                    if (std::memcmp(check.data(), sum204->response->part[t], (size_t) E * sizeof(float))) {
++                        std::fprintf(stderr, "ds4: sum204 mismatch before publication\n");
++                        std::abort();
++                    }
++                }
++            }
++            for (int t = 0; t < sum204->width; ++t)
++                if (count204[t]) sum204->response->cpu[t] = 1;
++            sum204->done = true;
++        }
++        if (eligible204 && audit204) {
++            static std::atomic<unsigned long long> batches{0}, entries{0}, groups{0};
++            const auto e = entries.fetch_add(ne) + ne;
++            const auto g0 = groups.fetch_add(groups204) + groups204;
++            const auto n = ++batches;
++            if (n == 1 || n % 256 == 0)
++                std::fprintf(stderr, "ds4: sum204 on=%d batches=%llu entries=%llu groups=%llu\n", (int) active204, n, e, g0);
+         }
+     }
+
+@@ -17249,7 +17361,7 @@
+     }
+
+     void cpu_experts(const Layer& l, const float* x, const std::vector<Ent>& ents, size_t ldx = 0,
+-                     const int* ord = nullptr) {
++                     const int* ord = nullptr, Sum204* sum204 = nullptr) {
+         if (ldx == 0) ldx = (size_t) g.dim;
+         static const bool stats = std::getenv("DS4_CPU_STATS") != nullptr;
+         double tph = stats ? now_ms() : 0.0;
+@@ -17266,7 +17378,7 @@
+         }
+         if (l.lay.fmt == fq::kFmtFITQ) return cpu_experts_fitq(l, x, ents, ldx, ord);
+         if (l.packed_host) return cpu_experts_packed(l, x, ents, ldx, ord);
+-        if (l.lay.fmt == gg::kFmtMXFP4) return cpu_experts_mx(l, x, ents, ldx, ord);
++        if (l.lay.fmt == gg::kFmtMXFP4) return cpu_experts_mx(l, x, ents, ldx, ord, sum204);
+         const int E = g.dim, FF = g.ff;
+         Exl3Lane& c = lane_x;
+         c.E = E;
+@@ -22247,8 +22359,10 @@
+                 if (!ents.empty()) {
+                     const int64_t misses0 = store ? store->counts().misses.load(std::memory_order_relaxed) : 0;
+                     const double tc = now_ms();
++                    Sum204 sum204{T, nslots, tok_of, wv, &rp, false};
++                    const bool allow204 = !hon && !lane_par && !l.mtp && l.k_exp == 6 && l.n_exp == 384;
+                     if (store && store->covers(l.il)) cpu_experts_store(l, &r.x[0][0], ents, (size_t) kMaxDim, po);
+-                    else cpu_experts(l, &r.x[0][0], ents, (size_t) kMaxDim, po);
++                    else cpu_experts(l, &r.x[0][0], ents, (size_t) kMaxDim, po, allow204 ? &sum204 : nullptr);
+                     lt.c_ms = now_ms() - tc;
+                     lt.n_cpu = (int) ents.size();
+                     if (store && store->counts().misses.load(std::memory_order_relaxed) != misses0) lt.warm = false;
+@@ -22271,7 +22385,7 @@
+                             }
+                         }
+                     }
+-                    for (int t = 0; !own && t < T; ++t) {
++                    for (int t = 0; !own && !sum204.done && t < T; ++t) {
+                         const float* ys[kPicks];
+                         float ws[kPicks];
+                         int ny = 0;
