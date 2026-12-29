@@ -688,6 +688,12 @@ The persistent IQ1_S gate/up kernel keeps one barrier for its shared weight tabl
 
 ![Shared reads, waits and register counts by capacity](img/maya-lane145.svg)
 
+#### Experiment 149 · Specialize the final sum for six selected experts
+
+[Kernel comparison, tests and rollback](maya-six149.md)
+
+The six-pick kernel kept the same order of operations in 692,224 CPU comparisons including fallback cases. It has 186 static instructions on gfx906, down from 665 in the generic kernel. Scalar load sites increased from 11 to 15. The [older stage sample](img/maya-stages.svg) put the entire finish interval below 1% in both full sessions. This is a secondary experiment with no measured throughput or energy gain.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.

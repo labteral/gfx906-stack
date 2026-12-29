@@ -1,0 +1,66 @@
+--- a/src/ds4/ds4_gguf.cu
++++ b/src/ds4/ds4_gguf.cu
+@@ -1134,4 +1134,44 @@
+                 a.sh_out != nullptr ? a.sh_out[(size_t) t * a.n_embd + r] : 0.0f);
+ }
++
++#if defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS) && \
++    defined(DS4_TEST_SIX149) && DS4_TEST_SIX149 == 1
++// The HIP host pass has no __gfx906__. Require Maya's single-target build on both passes.
++constexpr bool kSix149 = __builtin_strcmp(MAYA_HIP_ARCHS, "gfx906") == 0;
++#if defined(__HIP_DEVICE_COMPILE__) && !defined(__gfx906__)
++static_assert(!kSix149, "Maya HIP target list disagrees with device target");
++#endif
++template <int K>
++__global__ void __launch_bounds__(128) mx_combine_six149(const CombArgs a) {
++    pdl_wait();
++    pdl_trigger();
++    const int t = blockIdx.y, r = blockIdx.x * 128 + threadIdx.x;
++    __shared__ int s_cf;
++    if (threadIdx.x == 0) s_cf = a.cpu_flag != nullptr ? a.cpu_flag[t] : 0;
++    __syncthreads();
++    if (r >= a.n_embd) return;
++    // Keep eight-slot addressing and a zero operand for every absent pick.
++    float p[K];
++#pragma unroll
++    for (int i = 0; i < K; ++i) {
++        const int e = t * 8 + i;
++        p[i] = a.plan_ptr[e] != 0ull ? a.part[(size_t) e * a.n_embd + r] : 0.0f;
++    }
++    a.out[(size_t) t * a.out_stride + r] =
++        combine(a.plan_w + t * 8, p, K,
++                s_cf ? a.cpu_part + (size_t) t * a.cpu_stride + r : nullptr,
++                a.sh_out != nullptr ? a.sh_out[(size_t) t * a.n_embd + r] : 0.0f);
++}
++
++static auto select_six149(const CombArgs& c) {
++    if constexpr (kSix149) {
++        if (c.k == 6 && c.cpu_pmask == nullptr) return mx_combine_six149<6>;
++    }
++    return mx_combine_kernel;
++}
++#define DS4_COMBINE149(c) select_six149(c)
++#else
++#define DS4_COMBINE149(c) mx_combine_kernel
++#endif
+
+ __global__ void mx_wait_kernel(const unsigned* p, unsigned v) {
+@@ -2204,5 +2244,5 @@
+     c.k = a.k;
+     c.n_embd = a.n_embd;
+-    pdl_launch(mx_combine_kernel, dim3((unsigned) ((a.n_embd + 127) / 128), 1), 128, 0, s, c);
++    pdl_launch(DS4_COMBINE149(c), dim3((unsigned) ((a.n_embd + 127) / 128), 1), 128, 0, s, c);
+     check("moe_down");
+ }
+@@ -2225,8 +2265,10 @@
+     c.k = a.k;
+     c.n_embd = a.n_embd;
+-    pdl_launch(mx_combine_kernel, dim3((unsigned) ((a.n_embd + 127) / 128), (unsigned) a.T), 128, 0, s, c);
++    pdl_launch(DS4_COMBINE149(c), dim3((unsigned) ((a.n_embd + 127) / 128), (unsigned) a.T), 128, 0, s, c);
+     check("win_experts_combine");
+     return true;
+ }
++
++#undef DS4_COMBINE149
+
+ bool win_experts(const x3::WinArgs& a, cudaStream_t s, bool skip_combine) {

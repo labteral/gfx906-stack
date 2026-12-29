@@ -51,7 +51,7 @@ class TrialTests(unittest.TestCase):
                     self.assertIn('-DCMAKE_HIP_ARCHITECTURES=gfx906', cmd)
                     self.assertIn('-DMAYA_PORTABLE=ON', cmd)
                     self.assertIn('-DMAYA_ENABLE_CUDA=OFF', cmd)
-                if label in ('lane145', 'triple141', 'iq1'):
+                if label in ('lane145', 'triple141', 'iq1', 'six149'):
                     self.assertEqual(set(spec['builds']), {'control', 'trial'})
                 else:
                     self.assertEqual(set(spec['builds']), {'shared'})

@@ -70,6 +70,7 @@ TRIALS = {
     'triple141': Trial('maya-triple141.patch', 'DS4_TEST_TRIPLE141', 'HIP', False),
     'gate143': Trial('maya-ne143.patch', 'DS4_TEST_NE143', 'HIP', extra=(('DS4_TEST_NE143_DOWN', '0'),)),
     'lane145': Trial('maya-lane145.patch', 'DS4_TEST_LANE145', 'HIP', False),
+    'six149': Trial('maya-six149.patch', 'DS4_TEST_SIX149', 'HIP', False),
     'origin147': Trial('maya-origin147.patch', 'DS4_TEST_ORIGIN147', 'CXX'),
 }
 

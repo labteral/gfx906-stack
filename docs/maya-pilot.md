@@ -26,6 +26,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [q6140](maya-q6.md) | Dense Q6_K layout | 1 | Same allocations and exact prefix scores |
 | [gate143](maya-ne143.md) | Two or three entries for gate/up | 1 | Gate selected, down switch off |
 | [lane145](maya-lane145.md) | Wave64 exchange of input indices | 2 | Persistent IQ1_S gate/up launch |
+| [six149](maya-six149.md) | Fixed six-pick sum | 2 | Both launch sites, including a nonzero CPU subtotal |
 | [hblock](maya-cpu-offline.md) | CPU producer work in 256-row blocks | 1 | CPU flow parity before timing |
 | [xq134](report-maya-gfx906.md) | Queue input quantization at four or more distinct rows | 1 | Hold the queue and flow settings fixed |
 | [anchor135](report-maya-gfx906.md#experiment-135--recover-a-code-match-after-repeated-lines) | Recover a displaced code match | 1 | Exact original-file edits including the final newline |
