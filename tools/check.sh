@@ -96,6 +96,7 @@ python3 tools/maya_xq134.py > /dev/null || fail=1
 python3 tools/qwen4_isa.py >/dev/null || fail=1
 python3 tools/qwen4_offline.py || fail=1
 python3 tools/qwen4_hip_build.py || fail=1
+python3 tools/qwen4_head.py || fail=1
 if command -v clang++ >/dev/null; then
   python3 tools/qwen4_alignment.py || fail=1
   python3 tools/qwen4_q6.py --repack || fail=1
@@ -121,6 +122,9 @@ if [ "${1:-}" = "--patches" ]; then
     git -C "$w" checkout -q FETCH_HEAD
     if git -C "$w" -c user.name=check -c user.email=check@example.invalid am -q "$@" >/dev/null 2>&1; then
       note "$name: $# patch(es) apply on $short"
+      if [ "$name" = strata ] && command -v clang++ >/dev/null; then
+        python3 -B tools/qwen4_head.py --strata "$w" || bad "Qwen4 verifier head or CPU checks failed"
+      fi
     else
       bad "$name: series does not apply on $short"
     fi

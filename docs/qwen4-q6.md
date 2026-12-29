@@ -4,6 +4,8 @@
 
 [Row layout](../tools/qwen4_q6.hpp) · [CPU regression](../tools/qwen4_q6.cpp) · [Runner](../tools/qwen4_q6.py) · [Results](data/qwen4-q6.csv)
 
+The [follow-up trial](qwen4-head.md) retains the original weight layout. Pairs of lanes share high bits in registers. Its tests use the complete HIP translation unit and a separate CPU reference.
+
 ## Which head and which kernel
 
 The [Qwen4 report](report-qwen4-gfx906.md) identifies Qwen4-35B-A3B as `qwen4exp`, with Strata geometry `q4_lite`. The documented UD-IQ4_XS file uses IQ4_XS gate/up experts, Q4_K down experts, a **248,320 × 2,048 Q6_K vocabulary matrix** and Q5_K native MTP. The file label alone cannot identify the head tensor.

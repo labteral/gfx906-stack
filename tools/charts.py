@@ -705,6 +705,39 @@ def q6_chart():
                 "Packed vs original · Full HIP compilation for gfx906 · ROCm 7.2.4 device libraries · Clang 23.1.8", out)
 
 
+def qwen4_head_chart():
+    with open(os.path.join(DATA, "qwen4-head.csv"), encoding="utf-8") as f:
+        entries = {(r["kernel"], int(r["columns"])): r for r in csv.DictReader(f) if r["rr"] == "2"}
+    out = [text(20, 86, "Requested weight bytes per lane and block", 14, weight="600"),
+           text(840, 86, "2,048 inputs · 248,320 rows", 13, MUTED, "end")]
+    for j, high in enumerate((16, 8)):
+        y = 119 + j*36
+        out.append(text(20, y+5, ("0012 control", "Shared reads")[j], 14, weight="600"))
+        x = 155
+        for label, amount, color in (("Low bits", 16, BLUE), ("High bits", high, "#8250df"), ("Scales", 4, MUTED)):
+            out += [f'<rect x="{x}" y="{y-13}" width="{amount*16}" height="27" fill="{color}"/>',
+                    text(x+amount*8, y+5, f"{label} {amount}", 13, "#fff", "middle", "600")]
+            x += amount*16
+        out.append(text(x+13, y+5, f"{20+high} bytes", 14, weight="600"))
+    out += [text(20, 196, "Both readers use the same 1,680 bytes per row in VRAM. The high bits move between lanes.", 13, MUTED),
+            f'<path d="M20 214H840" stroke="{GRID}"/>']
+    for x, name in ((74, "Columns"), (221, "VGPRs"), (385, "16-byte loads"), (565, "VM waits"), (752, "LGKM waits")):
+        out.append(text(x, 243, name, 13, anchor="middle", weight="600"))
+    for t in range(1, 5):
+        a, b = entries["0012", t], entries["share", t]
+        y = 247 + t*31
+        out.append(text(74, y, str(t), 14, anchor="middle"))
+        for x, field in ((221, "vgpr_count"), (385, "loads16"), (565, "vm_waits"), (752, "lgkm_waits")):
+            before, after = int(a[field]), int(b[field])
+            color = MUTED if before == after else BLUE if after < before else RED
+            out.append(text(x, y, f"{before} / {after}", 14, color, "middle", "600"))
+    out += [f'<path d="M20 389H840" stroke="{GRID}"/>',
+            text(20, 416, "Control / shared · Each kernel adds four register exchanges. A wait can cover more than one counter.", 13, MUTED),
+            text(20, 438, "The compiler counts instruction sites. Cache behavior, physical traffic and hardware speed remain unmeasured.", 13, MUTED)]
+    return page(860, 458, "Qwen4-35B-A3B · Sharing Q6_K vocabulary reads on gfx906",
+                "Verifier head · Native GGUF layout · Two rows per group · Complete HIP translation units", out)
+
+
 def qwen4_narrow_chart():
     with open(os.path.join(DATA, "qwen4-isa.csv"), encoding="utf-8") as f:
         cells = {(r["format"], r["n_in"], r["variant"]): r for r in csv.DictReader(f) if r["case"] == "three"}
@@ -762,6 +795,7 @@ def charts():
     yield "maya-rounds142.svg", rounds142_chart()
     yield "maya-ne143.svg", ne143_chart()
     yield "maya-stream144.svg", stream144_chart()
+    yield "qwen4-head.svg", qwen4_head_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()

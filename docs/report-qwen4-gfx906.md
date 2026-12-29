@@ -6,6 +6,8 @@ lang: en
 
 # Executive summary
 
+[29 Dec · Read-only vocabulary head with independent CPU and HIP checks](qwen4-head.md)
+
 [29 Dec · Full HIP compilation and host launch checks for the optional narrow kernels](qwen4-hip.md)
 
 [28 Dec · Experimental Strata refill synchronization on Radeon VII](#experimental-queued-refills-on-radeon-vii-28-dec)
@@ -306,6 +308,8 @@ The [full gfx906 HIP build](qwen4-hip.md) confirms the four-column Q4_K variant 
 Even with aligned buffers, seven out of eight Q8_0 and half of IQ4_XS 16-byte weight accesses can fall off a 16-byte boundary. Host UBSan confirmed both invalid aligned dereferences. The candidate copies each field into an aligned value. It preserved all 2,454,528 checked bytes and all 24 assembly bodies in the Clang 23.1.8 device-only probe. In the full HIP build, 6 of 33 kernel bodies changed, all IQ4_XS. The evidence identifies a C++ source issue. There is no demonstrated GPU fault or performance improvement.
 
 ### Q6_K vocabulary head
+
+A [second experiment](qwen4-head.md) shares high bits between pairs of lanes while retaining the original GGUF bytes. It avoids a second weight buffer and routes only the eligible verifier head through the new reader. All 993,670 synthetic FP32 results matched and the four added kernels preserved all 2,152 original device code hashes. The [full build comparison](img/qwen4-head.svg) shows the tradeoff between narrower reads and added exchanges. The switches stay off for hardware measurements until a separate trial.
 
 [Source and layout analysis](qwen4-q6.md) · [Per-shape test and compiler results](data/qwen4-q6.csv)
 
