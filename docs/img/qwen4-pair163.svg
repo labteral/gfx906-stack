@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 458" width="860" height="458" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · Paired reductions in the Q6_K vocabulary head</title>
+<rect x="0.5" y="0.5" width="859" height="457" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · Paired reductions in the Q6_K vocabulary head</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Static instruction sites on gfx906 · The number of global loads stays the same · GPU timing pending</text>
+<rect x="20" y="74" width="12" height="12" rx="2" fill="#59636e"/>
+<text x="37.0" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Original</text>
+<rect x="107.6" y="74" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="124.6" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Paired reduction</text>
+<text x="840.0" y="84.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">Full HIP build · 2 rows per group · Wave64</text>
+<text x="20.0" y="119.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Columns</text>
+<text x="109.0" y="119.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Exchange instructions</text>
+<text x="411.0" y="119.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">LGKM waits</text>
+<text x="553.0" y="119.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">VM waits</text>
+<text x="690.0" y="119.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Vector registers</text>
+<text x="46.0" y="153.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">1</text>
+<rect x="109" y="135" width="39.04" height="11" rx="2" fill="#59636e"/>
+<text x="156.0" y="145.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">32</text>
+<rect x="109" y="151" width="19.52" height="11" rx="2" fill="#0969da"/>
+<text x="136.5" y="161.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">16</text>
+<text x="448.0" y="153.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">25 to 14</text>
+<text x="584.0" y="153.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">6 to 11</text>
+<text x="740.0" y="153.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">64 to 60</text>
+<text x="46.0" y="200.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
+<rect x="109" y="182" width="78.08" height="11" rx="2" fill="#59636e"/>
+<text x="195.1" y="192.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">64</text>
+<rect x="109" y="198" width="39.04" height="11" rx="2" fill="#0969da"/>
+<text x="156.0" y="208.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">32</text>
+<text x="448.0" y="200.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">57 to 26</text>
+<text x="584.0" y="200.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">8 to 11</text>
+<text x="740.0" y="200.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">84 to 74</text>
+<text x="46.0" y="247.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">3</text>
+<rect x="109" y="229" width="117.12" height="11" rx="2" fill="#59636e"/>
+<text x="234.1" y="239.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">96</text>
+<rect x="109" y="245" width="58.56" height="11" rx="2" fill="#0969da"/>
+<text x="175.6" y="255.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">48</text>
+<text x="448.0" y="247.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">84 to 41</text>
+<text x="584.0" y="247.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">15 to 7</text>
+<text x="740.0" y="247.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">82 to 108</text>
+<text x="46.0" y="294.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">4</text>
+<rect x="109" y="276" width="156.16" height="11" rx="2" fill="#59636e"/>
+<text x="273.2" y="286.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">128</text>
+<rect x="109" y="292" width="78.08" height="11" rx="2" fill="#0969da"/>
+<text x="195.1" y="302.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">64</text>
+<text x="448.0" y="294.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">112 to 57</text>
+<text x="584.0" y="294.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">19 to 19</text>
+<text x="740.0" y="294.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">92 to 94</text>
+<text x="46.0" y="341.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">5</text>
+<rect x="109" y="323" width="195.20" height="11" rx="2" fill="#59636e"/>
+<text x="312.2" y="333.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">160</text>
+<rect x="109" y="339" width="97.60" height="11" rx="2" fill="#0969da"/>
+<text x="214.6" y="349.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">80</text>
+<text x="448.0" y="341.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">143 to 73</text>
+<text x="584.0" y="341.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">24 to 24</text>
+<text x="740.0" y="341.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">103 to 105</text>
+<text x="46.0" y="388.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">6</text>
+<rect x="109" y="370" width="234.24" height="11" rx="2" fill="#59636e"/>
+<text x="351.2" y="380.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">192</text>
+<rect x="109" y="386" width="117.12" height="11" rx="2" fill="#0969da"/>
+<text x="234.1" y="396.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">96</text>
+<text x="448.0" y="388.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="normal">169 to 88</text>
+<text x="584.0" y="388.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">28 to 28</text>
+<text x="740.0" y="388.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="600">111 to 113</text>
+<path d="M20 411H840" stroke="#d8dee4"/>
+<text x="20.0" y="438.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">All six kernels halve the exchanges and FP32 additions. The largest register increase occurs at three columns.</text>
+</svg>

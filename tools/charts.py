@@ -917,6 +917,32 @@ def qwen4_head_chart():
                 "Verifier head · Native GGUF layout · Two rows per group · Complete HIP translation units", out)
 
 
+def qwen4_pair_chart():
+    with open(os.path.join(DATA, "qwen4-pair163.csv"), encoding="utf-8") as f:
+        rows = {(r["kernel"], int(r["columns"])): r for r in csv.DictReader(f) if r["rr"] == "2"}
+    out = legend([("Original", MUTED), ("Paired reduction", BLUE)], 20, 84)
+    out.append(text(840, 84, "Full HIP build · 2 rows per group · Wave64", 12, MUTED, "end"))
+    for x, label in ((20, "Columns"), (109, "Exchange instructions"), (411, "LGKM waits"),
+                     (553, "VM waits"), (690, "Vector registers")):
+        out.append(text(x, 119, label, 13, weight="600"))
+    for t in range(1, 7):
+        a, b = rows["0012", t], rows["pair163", t]
+        y = 149 + (t - 1) * 47
+        out.append(text(46, y + 4, str(t), 14, anchor="middle", weight="600"))
+        for offset, r, k, color in ((-9, a, "bpermute", MUTED), (7, b, "swizzle", BLUE)):
+            count = int(r[k])
+            out += [f'<rect x="109" y="{y+offset-5}" width="{count*1.22:.2f}" height="11" rx="2" fill="{color}"/>',
+                    text(117 + count * 1.22, y + offset + 5, str(count), 12, color, weight="600")]
+        for x, k in ((448, "lgkm_waits"), (584, "vm_waits"), (740, "vgpr_count")):
+            diff = int(b[k]) - int(a[k])
+            color = RED if diff > 0 else BLUE if diff < 0 else MUTED
+            out.append(text(x, y + 4, f"{a[k]} to {b[k]}", 14, color, "middle", "600" if diff > 0 else "normal"))
+    out += [f'<path d="M20 411H840" stroke="{GRID}"/>',
+            text(20, 438, "All six kernels halve the exchanges and FP32 additions. The largest register increase occurs at three columns.", 13)]
+    return page(860, 458, "Qwen4-35B-A3B · Paired reductions in the Q6_K vocabulary head",
+                "Static instruction sites on gfx906 · The number of global loads stays the same · GPU timing pending", out)
+
+
 def qwen4_narrow_chart():
     with open(os.path.join(DATA, "qwen4-isa.csv"), encoding="utf-8") as f:
         cells = {(r["format"], r["n_in"], r["variant"]): r for r in csv.DictReader(f) if r["case"] == "three"}
@@ -981,6 +1007,7 @@ def charts():
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()
+    yield "qwen4-pair163.svg", qwen4_pair_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()

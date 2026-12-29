@@ -8,6 +8,8 @@ The target is the [documented UD-IQ4_XS file](report-qwen4-gfx906.md) for Qwen4-
 
 ## Which readers need the original bytes
 
+[Experiment 163](qwen4-pair163.md) tests another change independently. It preserves the original 0012 reads and splits the final reduction across the two halves of each group. Run these trials separately on the same baseline.
+
 The base is [Niko1221/Strata v0.2.31](../engines/strata/UPSTREAM), commit `53f58154dc32c889d34be7ccd2a0985fc4fa97c7`, with the [public series](../engines/strata/patches) through 0067. Paths here are relative to its `engine/src`.
 
 * `core/native_head.cpp` loads a shape-checked `output.weight`. The embedding loader looks up `token_embd.weight` separately. In `core/native_dense.cpp`, `eligible` requires a `blk.` name. These ordinary loads do not imply that a pointer and a shape uniquely identify a call. A tied dense caller can present exactly the same address and dimensions.

@@ -112,6 +112,7 @@ python3 tools/qwen4_isa.py >/dev/null || fail=1
 python3 tools/qwen4_offline.py || fail=1
 python3 tools/qwen4_hip_build.py || fail=1
 python3 tools/qwen4_head.py || fail=1
+python3 -B tools/qwen4_pair163.py || fail=1
 python3 tools/qwen4_diag.py || fail=1
 if command -v clang++ >/dev/null; then
   python3 tools/qwen4_alignment.py || fail=1
@@ -143,6 +144,7 @@ if [ "${1:-}" = "--patches" ]; then
       fi
       if [ "$name" = strata ] && command -v clang++ >/dev/null; then
         python3 -B tools/qwen4_head.py --strata "$w" || bad "Qwen4 verifier head or CPU checks failed"
+        python3 -B tools/qwen4_pair163.py --strata "$w" || bad "Qwen4 verifier paired reductions failed"
         python3 -B tools/qwen4_staged154.py --strata "$w" || bad "Qwen4 staged expert grid check failed"
       fi
     else
