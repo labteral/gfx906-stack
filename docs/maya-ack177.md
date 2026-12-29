@@ -12,6 +12,8 @@ This addresses a possible lifetime problem with removing all three waits. The [o
 
 ## Offline checks
 
+The original flags remain in use for staged slots. [Experiment 178](maya-flags178.md) reproduces a separate pre-wrap collision in those flags. Keep the two overlays independent.
+
 The [CPU fixture](../tools/maya_ack177.cpp) executes the original and modified kernel bodies with one coroutine per thread. Polls and block barriers yield to a deterministic scheduler. It varies block order, reader delays, six token slots or sixteen window slots, sparse masks, incomplete addresses, failed staged reads, different destinations and matrix tails. Block counts are 1, 3 and 60. The check compares both destination buffers including padding, both token plans, all 128 window entries, final flags and barrier counts against independent expectations.
 
 | Same 129 synthetic schedules per mode | Block barriers | Slots observed copying before reader publication | Early completions |

@@ -75,7 +75,7 @@ def verify_images(root, cc, env, original, candidate, left, right):
     require(a[key]['sha256'] != b[key]['sha256'] and
             a[key]['kernarg_segment_size'] == b[key]['kernarg_segment_size'], "fetch entry point")
     other = [k for k in a if k != key and a[k] != b[k]]
-    print("control", a[key], "ack177", b[key], file=sys.stderr)
+    print("control", a[key], candidate.name, b[key], file=sys.stderr)
     print("other changed symbols", len(other), [k[:65] for k in other[:5]], file=sys.stderr)
     require(not other, "review other changed model kernels")
     print(f"PASS  32 exact images, {len(a)-1} other model symbols unchanged, same fetch ABI", file=sys.stderr)

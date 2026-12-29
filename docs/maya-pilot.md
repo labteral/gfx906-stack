@@ -27,6 +27,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [triple141](maya-fetch-hip.md) | Three mapped reads per group | 2 | Same fetched matrix bytes and first landing |
 | [inline174](maya-inline174.md) | The service thread signals fully mapped matrices | 1 | Verify all landing bytes, check eligible and late counts, then disable the audit |
 | [ack177](maya-ack177.md) | Start each mapped copy early and wait for its final reader flag | 1 | Check mode counts, slot contents and timeouts with the original reader |
+| [flags178](maya-flags178.md) | Give success and failure separate sequence fields | 2 | Check both channel boundaries in the isolated fetch fixture before timing |
 | [vote138](maya-policy.md) | Expert retention and transfer ties | 1 | No extra capacity or future route data |
 | [even161](maya-even161.md) | Redistribute 56 recent slots within their original formats | 1 | Audit all three allocations, pinned RAM and borrowed prompt space |
 | [iq1](maya-iq1-single.md) | Single-token AVX2 IQ1_S dot product | 2 | AVX2 dispatch and exact row output |

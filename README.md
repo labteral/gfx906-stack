@@ -83,6 +83,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 
 **29 Dec · Mapped expert transfers.** Two independent controls target the same wait. [Direct host publication](docs/maya-inline174.md) removes reader dispatch for fully pinned batches. [Deferred acknowledgment](docs/maya-ack177.md) lets the GPU start copying each pinned expert sooner. In 129 CPU simulations the latter used 2,496 block barriers instead of 4,176. Both await Radeon timing, quality and energy checks.
 
+**29 Dec · Long-running Maya processes.** The original [matrix transfer flags](docs/maya-flags178.md) can confuse a stale success with a new failure, or vice versa, starting at sequence 2³¹. An optional fix passed 352 targeted CPU schedules that included 104 failures in the original code. Radeon validation and full counter wrap remain open.
+
 **29 Dec · CPU scheduling.** In the [rank 131 replay](docs/maya-queue169.md), 91% of layer visits had at least two CPU entries. The share with [seven or more distinct experts](docs/img/maya-groups176.svg) rose from 1.7% at width two to 85.3% at width six. The [stage observer](docs/maya-sample150.md) now separates their waiting time. [Delaying a producer deliberately](docs/img/maya-ready169.svg) let free workers finish other experts first. The revised queue matched 880,640 FP32 outputs in the active native CPU cases. Live frequency, speed and energy remain open.
 
 **29 Dec · Sampling.** [Passing five proposals by value](docs/maya-point167.md) removes two input copies in eligible windows. It passed 12,480 synthetic cases. The [window counts](docs/img/maya-bonus166.svg) explain why this change alone is unlikely to close the gap to 30 tok/s.

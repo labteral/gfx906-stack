@@ -1,0 +1,37 @@
+--- a/src/ds4/ds4_pcie.cuh
++++ b/src/ds4/ds4_pcie.cuh
+@@ -34,4 +34,10 @@
+ // the fetch kernel's device flags: the pull, each pick's matrices, then the blocks done (the last one sets Pull::done)
++#if DS4_TEST_FLAGS178 == 1 && defined(__HIP_PLATFORM_AMD__)
++// D.dflag and D.cflag are zeroed. Store the exact nonzero generation in the outcome's channel.
++// f=1..48 for success, 49 for the original counter, 50..97 for failure.
++constexpr int kPullCnt = 1 + kSlots * 3, kPullFlags = 2 * kPullCnt;
++#else
+ constexpr int kPullCnt = 1 + kSlots * 3, kPullFlags = kPullCnt + 1;
+-
++#endif
++
+ /// A layer's matrices in its blob: offsets and bytes (each a multiple of 16 when rounded up: the slots' matrices start
+@@ -104,2 +110,18 @@
+                     __threadfence_system();
++#if DS4_TEST_FLAGS178 == 1 && defined(__HIP_PLATFORM_AMD__)
++                    const bool failed = vp->bad[i] != 0u;
++                    __hip_atomic_store(dflag + f + (failed ? kPullCnt : 0), seq,
++                                       __ATOMIC_RELEASE, __HIP_MEMORY_SCOPE_AGENT);
++                    if (failed) s_bad[i] = 1u;
++                } else {
++                    for (;;) {
++                        if (__hip_atomic_load(dflag + f, __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT) == seq) break;
++                        if (__hip_atomic_load(dflag + kPullCnt + f, __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT) == seq) {
++                            s_bad[i] = 1u;
++                            break;
++                        }
++                        pull_nap();
++                    }
++                }
++#else
+                     df[f] = vp->bad[i] != 0u ? ~seq : seq;   // (a failed read: ~seq - no other request's seq soon)
+@@ -111,2 +133,3 @@
+                 if (df[f] != seq) s_bad[i] = 1u;
++#endif
+             }

@@ -26,7 +26,8 @@ FILES = HERE / 'maya_linux_units.csv'
 TARGET = 'gfx906:sramecc+:xnack-'
 OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
 PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
-ISOLATED = ('bonus166', 'point167', 'queue169', 'inline174', 'ack177')
+FETCH = ('ack177', 'flags178')
+ISOLATED = ('bonus166', 'point167', 'queue169', 'inline174', *FETCH)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -291,7 +292,8 @@ def inspect(root, env, cc, path, scoped=None, point=False):
                     'inconsistent device header')
             syms = re.findall(r'^[a-f0-9]+ R (\S+)\.kd$', tool('llvm-nm', co), re.M)
             kernels += len(syms)
-            if any('stream_fetch_kernel' in s for s in syms) and path.name in ('maya-ds4-block', 'maya-ds4-ack177'):
+            if any('stream_fetch_kernel' in s for s in syms) and path.name in {
+                    'maya-ds4-' + label for label in ('block', *FETCH)}:
                 (root / (path.name + '.fetch.co')).write_bytes(part)
             if any('sampler_greedy_kernel' in sym for sym in syms):
                 require(len(syms) == 4 + point and sum('point167_kernel' in s for s in syms) == point,
@@ -365,9 +367,12 @@ def build(root, opt):
         if point:
             from maya_point167 import verify_images
             verify_images(root, cc, env, original, candidate, left, right, objects[targets['sampler.cu']])
-        elif mode == 'ack177':
+        elif mode in FETCH:
             from maya_ack177 import verify_images
             verify_images(root, cc, env, original, candidate, left, right)
+            if mode == 'flags178':
+                require(not TRIALS[mode].runtime, 'expected a compile-time flag')
+                return [base, trial]
         else:
             require(left == right, 'host trial changed device images')
             print('PASS  all device images identical across builds', file=sys.stderr)

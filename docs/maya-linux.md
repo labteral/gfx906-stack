@@ -43,6 +43,8 @@ The [mapped reader bypass](maya-inline174.md) uses `--inline174`. Its [Linux bui
 
 The independent [deferred acknowledgment test](maya-ack177.md) uses `--ack177`. Its [Linux build](data/maya-ack177-linux.csv) changes the host selector and one device kernel. All other device code images and four neighboring functions match the original.
 
+Use `--flags178` for the separate [device flag correction](maya-flags178.md). [Both builds](data/maya-flags178-linux.csv) share the same kernel argument layout. The trial allocates space for both outcomes. Use the complete executable for each arm.
+
 ## What the check covers
 
 - The control compiles 16 CLI units and 80 dependencies from pinned Maya and ggml sources. The wave variant recompiles only `ds4_iq.cu`. The observer independently recompiles both HIP sources and the C++ command that include the changed GGUF header.
