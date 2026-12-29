@@ -78,6 +78,27 @@ Both variations kept all 1,271,520 assignments, multiplicity ordering, cache siz
 
 A candidate had to beat both controls in pulls, bytes and CPU assignments with no more misses in **each** interval. In the first interval the position rule saved three pulls but added 40 CPU assignments and 31 misses relative to voting. The second interval added 35 pulls. First reuse increased pulls in both intervals. No changes were made to hardware settings or agent behavior.
 
+## Experiment 187 · Which misses would cost the most?
+
+**Keep the original voting rule.** Weighting past observations by the extra modeled cost of a miss increased estimated work, planned bytes and CPU assignments on both development intervals. The [replay](../tools/maya_value187.py) stopped after window 1,814. It never scores the reserved half. The [public histogram](data/maya-value187.csv) records counts by width band, weight format and number of misses. No hardware time or energy was measured.
+
+Maya makes a separate decision for each layer. With background fills disabled there is no cross-layer queue to reorder. Within one layer every candidate costs the same number of bytes, so dividing all scores by that number leaves the order unchanged. The cost of **one extra miss** can still vary. In the fixed planner an IQ1 layer going from two misses to three adds 29 µs to the modeled split. Going from three to four adds 265 µs.
+
+For each previously routed expert, count the other distinct misses `m` in that visit. Compute `C(m+1) − C(m)`, where `C` minimizes the maximum of host and link time plus GPU work over zero to 16 transfers. The expert can be a hit or a miss. Recompute the split in each case. Each arm uses its own cache history. The candidate scales only the three successor votes by that marginal cost divided by the layer mean over completed observations in the last 1,024 visits. It freezes the scores before processing current misses. Frequency terms, the fixed slots, 767 dynamic slots, six expert choices per row, victim protections, transfer order rule and staging charges are unchanged.
+
+| Interval | Width | Rows | Modeled split µs per row, votes → weighted | Planned bytes | CPU picks |
+|---|---|---:|---:|---:|---:|
+| [605, 1210) | 1–6 | 1,951 | 20,634.8 → 20,661.2 | +0.204% | +0.118% |
+| [605, 1210) | 7–16 | 1,454 | 14,772.4 → 14,775.0 | +0.035% | +0.014% |
+| [605, 1210) | All | 3,405 | 18,131.5 → 18,147.7 | +0.142% | +0.080% |
+| [1210, 1815) | 1–6 | 1,828 | 22,192.3 → 22,209.2 | +0.243% | +0.063% |
+| [1210, 1815) | 7–16 | 65 | 15,686.1 → 15,689.1 | −0.148% | +0.027% |
+| [1210, 1815) | All | 1,893 | 21,968.9 → 21,985.3 | +0.232% | +0.062% |
+
+The sums cover 40 layers. Each row represents a processed position in mixed prompt and verification work. Window width does not count concurrent users. The candidate needed to reduce the modeled split without increasing either traffic or CPU picks against both rank 131 and voting in both intervals. The only traffic decrease was in a band of 65 rows with more CPU picks. The score calculation itself would add work.
+
+`python3 -B tools/maya_value187.py` checks the marginal costs, history limits, histogram and both controls against the original counts. Add `--trace "$trace"` with the local archive and NumPy to repeat the decisions. The default engine and cache remain unchanged.
+
 ## Native integration and decision checks
 
 [Opt-in Maya patch](../tools/maya-vote138.patch) · [Scoring header](../tools/maya_policy_cpu.hpp) · [Decision harness](../tools/maya_vote138.cpp) · [Reproduction](../tools/maya_vote138.py)
