@@ -207,6 +207,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**29 Dec · Invalid router input.** In [180 CPU reproductions](docs/qwen4-finite196.md), a malformed row reused old expert IDs and the all-resident verifier accepted the resulting plan. An isolated fix rejected all 180, preserved 258 controls and passed the Linux compile checks. The frequency of this fault in live traffic is unknown. The patch is disabled by default.
+
 **29 Dec · Expert selection.** [Combining routing and planning for one position](docs/qwen4-single189.md) removes one launch per eligible layer. The [32 and 64 lane selectors](docs/qwen4-select194.md) and [DPP variants](docs/gfx906-dpp195.md) matched the original in 2,304 simulated positions. With DPP and 32 lanes, [compiler counts](docs/img/gfx906-dpp195.svg) fell from 81 to 45 wait sites for selection and from 102 to 63 with planning. Timing and energy are pending.
 
 **29 Dec · Qwen4 experts.** The [staged expert test](docs/qwen4-staged154.md) reduces the launch grid from 1,536 to 768 blocks across two kernels at four positions for the partially resident UD-IQ4_XS model. All 9,071 CPU plans preserved the active work. The compiled device code was identical. Hardware timing is pending.

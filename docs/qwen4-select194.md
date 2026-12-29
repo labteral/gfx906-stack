@@ -21,6 +21,8 @@ All six entries have zero spills and zero private memory. Fixed shared memory st
 
 ## Equivalence tests
 
+[Experiment 196](qwen4-finite196.md) reproduces the stale-buffer behavior on malformed rows and tests a separate guard against the original 0067 code. It must be evaluated independently of this selector.
+
 The patch preserves the exponential, reciprocal check and serial fallback. It compares probabilities after conversion to FP32 and breaks ties by lower expert ID. It leaves the original handling of exceptional rows in place, including the contents of unwritten slots. Equality there says nothing about the usefulness of an answer.
 
 * The [CPU harness](../tools/qwen4_select194.cpp) ran both kernels in original, generic, 32-lane and 64-lane form over 256 windows with 1 to 32 positions. All 2,304 positions agreed on expert IDs and weight bits. A separate serial sort checked the 1,872 rows with defined probabilities, including a case where logits differ but the probabilities round to a tie.
