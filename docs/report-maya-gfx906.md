@@ -624,6 +624,16 @@ For the hardware test, apply the 136 patch directly to the original PCIe header 
 
 A worker now has the option to quantize 256 hidden values as soon as its four gate and up calls finish. This reduces jobs per eligible entry from 117 to 89 and completion increments from 36 to 9, at the cost of eight additional quantizer calls per slot. The CPU test with real operators on arm64 matched every output and quantized byte in 36 cases with generated weights. The broader synthetic test exercised 546 cases, including 134 fallbacks. The switch defaults off. Keep the hardware comparison separate from input scheduling. Physical traffic and wall time remain open questions.
 
+#### Experiment 138 · Vote on the next experts to keep
+
+[Method and cross-checks](maya-policy.md) · [Per-layer counts](data/maya-policy.csv) · [Time and width breakdown](data/maya-policy-blocks.csv)
+
+A rolling history of similar routing windows supplies votes for transfer ties and eviction. With unchanged capacity in each layer, voting reduced planned bytes from 201.265 to 198.473 MB per evaluated row. All 40 layers required fewer planned transfers. Wide windows of 7–16 rows saw a 0.34% increase in bytes. Redistributing slots improved the overall result to 197.457 MB per row but increased transfers in 17 layers. Keep the two interventions separate. This replay uses mixed prompt and verification work with fixed routes. It cannot establish an answer-quality or timing change.
+
+![Simulated PCIe changes compared with rank 131](img/maya-policy.svg)
+
+[Weight reuse by window width and lane](maya-reuse.md) shows that 404,882 of 412,649 CPU groups serve a single row under rank 131. Only three groups exceed four rows. Moving from four to eight rows per CPU pass would save 3,433 logical bytes per evaluated row. Prioritize single-row work on CPU and preserve the device's grouped reads.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.

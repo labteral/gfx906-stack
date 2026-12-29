@@ -1,0 +1,79 @@
+# Causal voting for the Maya expert cache
+
+**With every layer's capacity unchanged, voting reduced planned pulls in all 40 layers.** On the reserved 6,255 rows, modeled PCIe traffic fell from 201.265 to 198.473 MB/row (−1.39%) and CPU expert-row assignments fell by 6,053 (−1.44%). Spreading the same slots evenly within each format saved more overall, but increased pulls in 17 layers. Keep both as replay candidates. Reject recency alone.
+
+This is a CPU replay of one mixed prompt and verification archive. No live engine settings or weights changed. It cannot establish end-to-end speed, physical PCIe traffic, energy, numerical equivalence or output quality.
+
+[Policy](../tools/maya_policy.py) · [Replay and checks](../tools/maya_policy_replay.py) · [Layer counts](data/maya-policy.csv) · [Counts by time, width and format](data/maya-policy-blocks.csv)
+
+![Simulated transfer volume and layer wins at a fixed memory budget](img/maya-policy.svg)
+
+## Reserved half
+
+All comparisons use the [original planner and simulator](../tools/maya_cache_replay.py). Each row contributes six selections at each of 40 trunk layers. The replay keeps all 1,501,200 selections. A distinct nonresident expert in a layer-window costs one logical host blob. Planned transfers are a subset of those bytes. MB is decimal. CPU groups count misses left after transfers. CPU picks count the corresponding expert-row pairs, including repeated uses within a window. Neither count includes predictor overhead.
+
+| Policy | Host MB/row | PCIe MB/row | Pulls | CPU groups | CPU picks |
+|---|---:|---:|---:|---:|---:|
+| `rank131` | 672.717 | 201.265 | 175,811 | 412,649 | 420,595 |
+| `rank256`, same model with half the frequency weight | 671.330 | 200.739 | 175,359 | 411,909 | 419,884 |
+| `recent`, history alone | 693.735 | 207.461 | 181,257 | 425,663 | 434,177 |
+| `victims`, voting for eviction only | 666.512 | 199.462 | 174,217 | 408,755 | 416,542 |
+| `ties`, voting for transfer ties only | 669.200 | 200.187 | 174,875 | 410,520 | 418,312 |
+| `votes`, both decisions | 663.341 | 198.473 | 173,351 | 406,841 | 414,542 |
+| `rank131_even`, redistribution alone | 669.097 | 200.265 | 174,948 | 410,379 | 418,143 |
+| `votes_even`, both decisions and redistribution | **659.417** | **197.457** | **172,474** | **404,316** | **411,870** |
+
+The combined policy saved 3,337 planned pulls (23.823 GB, 1.89%) and 8,725 CPU picks (2.07%) against rank131. Against rank131 with the **same redistributed layout**, voting saved 1.40% of planned bytes. The two single-decision variants retain rank131 for the other decision. The history-only ablation increased planned bytes by 3.08%.
+
+[The reuse census](maya-reuse.md) explains the workload split. Under rank 131, 98.12% of CPU groups serve a single row. Resident and pulled experts account for 415,615 of the 423,561 repeat picks. The device does more work with voting, so a lower planned transfer count alone is insufficient to select this policy.
+
+## Decisions and budget
+
+- Each fold starts with 767 empty dynamic slots, one fixed expert and one spare per layer. As in the original replay, the lowest initial index stands in for the unknown static profile rank. Recorded residency flags do not influence decisions.
+- The original split has 561 IQ1 slots of 6,912,000 bytes and 206 IQ2 slots of 7,649,280 bytes. Both layouts use **5,453,383,680 dynamic bytes**. The even layout moves 56 slots once, within format. Divide each format's budget equally, then give spare units to layers with the largest original allocations, breaking ties by layer number. There is no live resizing.
+- Vote from a rolling history of up to 1,024 completed windows, empty at each fold boundary. At layers 0, 4, …, 36 compare the current set of experts to past sets in that layer. For a decision at window `t`, only keys `j` with `t − 1024 ≤ j` and `j + 3 < t` are eligible. No current or future visit supplies a successor.
+- For each eligible key, compute `D = floor(2048 × intersection_size / (current_size + past_size))`. At layer zero set `S = D`. At each subsequent sampled layer use `S = floor((3 × previous_S + D) / 4)`. This running score resets every window. Select the 32 largest positive scores, preferring newer keys on ties. The following three layers reuse that shortlist. No later layer contributes to an earlier decision.
+- For expert `e` at the actual decision layer, each selected key has weight `S⁴`. Give `e` four, three and two votes for presence in that layer at `j+1`, `j+2` and `j+3` respectively, multiplied by that weight. Let `V` be the sum and `U = max(1, 9 × sum of weights)`. Rank by `256V + U × (4F1 + 2F4 + F32)`, where `Fk` counts distinct appearances in the previous `k` windows. With no matches only history contributes. The maximum score is below 2⁵⁷.
+- Evict the lowest eligible score first, then the oldest use and lowest index. Protect current hits and new landings. Preserve current multiplicity first for transfers, then prefer the higher score. Keep router order on a single-row tie and index order otherwise. All plan105 transfers are charged, even when staging is the only option. No background fills, speculative transfers, skipped experts or quantization changes.
+
+## Selection and stability
+
+The first 1,815 windows were used for development. The two chronological checks fit each ridge control on the preceding prefix and restart each cache and online predictor at the evaluation boundary. The prefix contains all four targets of every training example. The voting policy has no fitted table or preloaded routes. The final rule was fixed before measuring it on the reserved half. That suffix was used for earlier repository experiments, so this is not independent confirmation.
+
+| Window range, zero based, end excluded | Rows | rank131 PCIe MB/row | votes | votes_even |
+|---|---:|---:|---:|---:|
+| Development [605, 1210) | 3,405 | 184.768 | 182.614 | 181.937 |
+| Development [1210, 1815) | 1,893 | 212.773 | 210.058 | 209.229 |
+| Reserved [1815, 2420) | 1,872 | 210.168 | 209.623 | 208.995 |
+| Reserved [2420, 3025) | 1,940 | 205.653 | 201.118 | 200.230 |
+| Reserved [3025, 3630) | 2,443 | 190.960 | 187.828 | 186.413 |
+
+The three reserved blocks share one continuous cache and history. The benefit was smallest in the first block. Across widths 1–6 (5,601 rows), voting saved 1.54% of planned bytes and the combined policy saved 2.05%. Across widths 7–16 (654 rows), voting **increased** planned bytes by 0.34% and the combined policy saved just 0.11%. Width is not a phase label. The first reserved block has no wide windows. The block CSV omits empty groups and repeats the row count for each format and policy. Sum bytes over both formats and divide by rows counted once.
+
+## CPU cross-check and limitations
+
+The [C++17 scorer](../tools/maya_policy_cpu.hpp) uses a ring of 384-bit masks and a 32-bit history per expert. The [in-memory comparison](../tools/maya_policy_cpu_test.py) matched all 27,878,400 integer scores on the reserved half, including ring rollover. Native policy state occupied 2,044,440 bytes on the local arm64 Mac. The control's coefficient table alone uses 11,827,200 bytes. Python caches intermediate results for offline comparisons.
+
+With Apple Clang 15 and `-O3`, the standalone scoring pass took a median **262.0 µs per 40-layer window** (258.3–344.0 µs, seven timed passes after one warmup, fresh state per pass). Timing includes state initialization, mask checks and writing all scores. It excludes mask construction, planner and cache management, expert computation and transfers. A second local run after extracting the shared header matched all scores again and took 257.4 µs (253.9–266.6). No control timing was taken. This local cost cannot establish a net speedup or predict performance on another CPU.
+
+The simulation assumes warm, streamable experts. It omits synchronization, concurrent traffic, prompt borrowing and background swaps. Changing placement can change floating-point results and subsequent routes in a live engine. Frozen selections only establish equal routed work before placement. No model output was generated or evaluated.
+
+## Reproduce
+
+From the repository root, Python 3.10+ suffices for public arithmetic and synthetic policy tests. NumPy enables the extra ridge comparison. The native check requires NumPy and a local C++17 compiler and builds only in a temporary directory.
+
+```sh
+python3 -B tools/maya_policy_test.py -v
+python3 -B tools/maya_policy_replay.py | cmp - docs/data/maya-policy.csv
+python3 -B tools/maya_policy_replay.py --blocks | cmp - docs/data/maya-policy-blocks.csv
+python3 -B tools/maya_policy_cpu_test.py
+```
+
+For the optional private checks, set `ROUTE71` locally to the archive. Both commands keep masks, scores and coefficients in memory and emit only aggregates.
+
+```sh
+python3 -B tools/maya_policy_replay.py --verify "$ROUTE71"
+python3 -B tools/maya_policy_cpu_test.py "$ROUTE71"
+```
+
+The replay compares both tables and checks the published [rank131](data/maya-retention.csv) and [half-weight](data/maya-admission.csv) counts in every layer. Public tables alone cannot reproduce private routing decisions.

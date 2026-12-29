@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 383" width="860" height="383" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Maya-XS · Which streamed experts should stay in VRAM?</title>
+<rect x="0.5" y="0.5" width="859" height="382" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Maya-XS · Which streamed experts should stay in VRAM?</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">6,255 held-out rows · Prompt and verification mixed · 767 dynamic slots · Same 5.45 GB · CPU replay</text>
+<text x="20.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Policy</text>
+<text x="385.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">PCIe change</text>
+<text x="615.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">MB/row</text>
+<text x="724.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">CPU picks</text>
+<text x="838.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Layers better</text>
+<text x="20.0" y="114.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Rank 131</text>
+<text x="362.0" y="114.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Reference</text>
+<text x="615.0" y="114.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">201.265</text>
+<text x="724.0" y="114.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">420,595</text>
+<text x="838.0" y="114.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">Reference</text>
+<text x="20.0" y="146.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Recent history only</text>
+<rect x="354.00" y="131" width="129.28" height="19" fill="#f0883e"/>
+<text x="489.3" y="146.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">+3.08%</text>
+<text x="615.0" y="146.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">207.461</text>
+<text x="724.0" y="146.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">434,177</text>
+<text x="838.0" y="146.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">0 / 40</text>
+<text x="20.0" y="178.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Vote on transfer ties</text>
+<rect x="331.50" y="163" width="22.50" height="19" fill="#0969da"/>
+<text x="325.5" y="178.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">-0.54%</text>
+<text x="615.0" y="178.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">200.187</text>
+<text x="724.0" y="178.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">418,312</text>
+<text x="838.0" y="178.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">37 / 40</text>
+<text x="20.0" y="210.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Vote on eviction</text>
+<rect x="316.36" y="195" width="37.64" height="19" fill="#0969da"/>
+<text x="310.4" y="210.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">-0.90%</text>
+<text x="615.0" y="210.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">199.462</text>
+<text x="724.0" y="210.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">416,542</text>
+<text x="838.0" y="210.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">37 / 40</text>
+<text x="20.0" y="242.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Vote on both</text>
+<rect x="295.73" y="227" width="58.27" height="19" fill="#0969da"/>
+<text x="289.7" y="242.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">-1.39%</text>
+<text x="615.0" y="242.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">198.473</text>
+<text x="724.0" y="242.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">414,542</text>
+<text x="838.0" y="242.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">40 / 40</text>
+<text x="20.0" y="274.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Redistribute slots</text>
+<rect x="333.13" y="259" width="20.87" height="19" fill="#0969da"/>
+<text x="327.1" y="274.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">-0.50%</text>
+<text x="615.0" y="274.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">200.265</text>
+<text x="724.0" y="274.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">418,143</text>
+<text x="838.0" y="274.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">19 / 40</text>
+<text x="20.0" y="306.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Vote and redistribute</text>
+<rect x="274.52" y="291" width="79.48" height="19" fill="#0969da"/>
+<text x="268.5" y="306.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">-1.89%</text>
+<text x="615.0" y="306.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">197.457</text>
+<text x="724.0" y="306.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">411,870</text>
+<text x="838.0" y="306.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">23 / 40</text>
+<path d="M354 92V315" stroke="#1f2328"/>
+<text x="20.0" y="343.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Blue means fewer planned bytes. The last two policies move 56 slots between layers with the same format.</text>
+<text x="20.0" y="363.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Layers better counts layers with fewer pulls. CPU picks include repeated uses. Physical traffic and speed remain open.</text>
+</svg>

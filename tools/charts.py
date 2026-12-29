@@ -499,6 +499,45 @@ def retention_chart():
                 f"6,255 held-out rows · Same 767 slots · Reference: 32-window frequency at {data['lfu32']:.3f} MB/row", out)
 
 
+def policy_chart():
+    from maya_policy_replay import LAYERS_CSV, load, traffic
+    rows = load(LAYERS_CSV)
+    cases = [("rank131", "Rank 131"), ("recent", "Recent history only"),
+             ("ties", "Vote on transfer ties"), ("victims", "Vote on eviction"),
+             ("votes", "Vote on both"), ("rank131_even", "Redistribute slots"),
+             ("votes_even", "Vote and redistribute")]
+    base = [r for r in rows if r["policy"] == "rank131"]
+    link = traffic(base)[1]
+    out = [text(x, 84, label, 13, weight="600", anchor=anchor) for x, label, anchor in (
+        (20, "Policy", "start"), (385, "PCIe change", "middle"), (615, "MB/row", "end"),
+        (724, "CPU picks", "end"), (838, "Layers better", "end"))]
+    zero = 354
+    for j, (key, name) in enumerate(cases):
+        y = 114 + j*32
+        subset = sorted([r for r in rows if r["policy"] == key], key=lambda r: r["layer"])
+        _, p, cpu = traffic(subset)
+        delta = 100*(p/link - 1)
+        wins = sum(r["pulls"] < b["pulls"] for r, b in zip(subset, base))
+        color = BLUE if delta < 0 else ORANGE
+        weight = "600" if key == "votes" else "normal"
+        out.append(text(20, y, name, 14, weight=weight))
+        if j:
+            dx = delta * 42
+            out += [f'<rect x="{zero+min(dx,0):.2f}" y="{y-15}" width="{abs(dx):.2f}" height="19" fill="{color}"/>',
+                    text(zero+dx+(-6 if dx < 0 else 6), y, f"{delta:+.2f}%", 13, INK,
+                         "end" if dx < 0 else "start")]
+        else:
+            out.append(text(zero+8, y, "Reference", 13, MUTED))
+        for x, label in ((615, f'{p/subset[0]["rows"]/1e6:.3f}'), (724, f"{cpu:,}"),
+                         (838, f"{wins} / 40" if j else "Reference")):
+            out.append(text(x, y, label, 14, anchor="end", weight=weight))
+    out += [f'<path d="M{zero} 92V315" stroke="{INK}"/>',
+            text(20, 343, "Blue means fewer planned bytes. The last two policies move 56 slots between layers with the same format.", 13, MUTED),
+            text(20, 363, "Layers better counts layers with fewer pulls. CPU picks include repeated uses. Physical traffic and speed remain open.", 13, MUTED)]
+    return page(860, 383, "Maya-XS · Which streamed experts should stay in VRAM?",
+                "6,255 held-out rows · Prompt and verification mixed · 767 dynamic slots · Same 5.45 GB · CPU replay", out)
+
+
 def qwen4_narrow_chart():
     with open(os.path.join(DATA, "qwen4-isa.csv"), encoding="utf-8") as f:
         cells = {(r["format"], r["n_in"], r["variant"]): r for r in csv.DictReader(f) if r["case"] == "three"}
@@ -554,6 +593,7 @@ def charts():
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
+    yield "maya-policy.svg", policy_chart()
     yield "maya-predict.svg", predicted_pulls()
     yield "maya-layer-waits.svg", layer_waits()
     yield "strata-refill129.svg", strata_refills()
