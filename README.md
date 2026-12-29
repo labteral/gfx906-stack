@@ -77,6 +77,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**29 Dec · Expert synchronization.** [Sharing input indices within each wave](docs/maya-lane145.md) removes one barrier site in the four-entry IQ1_S gate/up kernel. [Compiler counts](docs/img/maya-lane145.svg) show fewer shared reads and more scalar registers. All 8,669,184 CPU comparisons matched before reduction. GPU timing is pending.
+
 **29 Dec · Short expert windows.** Two or three positions account for 59% of logged A1 rounds and 57% of B1. [Matching the kernel capacity](docs/maya-ne143.md) cuts vector register use in one projection but raises it in another. The [compiler chart](docs/img/maya-ne143.svg) explains why they have separate switches. Hardware timing is pending.
 
 **29 Dec · PCIe copies.** A [three-read candidate](docs/maya-fetch-hip.md) compiles with 22 vector registers and zero spills on gfx906. The [group-size comparison](docs/img/maya-fetch-hip.svg) shows the modeled fraction of each expert matrix handled in full groups. Device timing is pending.

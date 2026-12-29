@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 364" width="860" height="364" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · Sharing expert indices within a wave</title>
+<rect x="0.5" y="0.5" width="859" height="363" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Sharing expert indices within a wave</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · Persistent IQ1_S gate and up · Static compiler counts · Hardware timing pending</text>
+<text x="20.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Capacity</text>
+<text x="138.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">LDS read sites</text>
+<path d="M20 100H840" stroke="#d8dee4"/>
+<text x="20.0" y="125.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">4 entries</text>
+<text x="20.0" y="145.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Base width</text>
+<rect x="138" y="113" width="122.0" height="12" rx="2" fill="#59636e"/>
+<text x="267.0" y="124.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">16</text>
+<rect x="138" y="134" width="61.0" height="12" rx="2" fill="#0969da"/>
+<text x="206.0" y="145.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">8</text>
+<path d="M20 168H840" stroke="#d8dee4"/>
+<text x="20.0" y="193.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">3 entries</text>
+<text x="20.0" y="213.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">With 143</text>
+<rect x="138" y="181" width="106.8" height="12" rx="2" fill="#59636e"/>
+<text x="251.8" y="192.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">14</text>
+<rect x="138" y="202" width="61.0" height="12" rx="2" fill="#0969da"/>
+<text x="206.0" y="213.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">8</text>
+<path d="M20 236H840" stroke="#d8dee4"/>
+<text x="20.0" y="261.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">2 entries</text>
+<text x="20.0" y="281.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">With 143</text>
+<rect x="138" y="249" width="91.5" height="12" rx="2" fill="#59636e"/>
+<text x="236.5" y="260.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">12</text>
+<rect x="138" y="270" width="61.0" height="12" rx="2" fill="#0969da"/>
+<text x="206.0" y="281.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">8</text>
+<text x="318.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Wait sites</text>
+<rect x="318" y="113" width="122.0" height="12" rx="2" fill="#59636e"/>
+<text x="447.0" y="124.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">60</text>
+<rect x="318" y="134" width="109.8" height="12" rx="2" fill="#0969da"/>
+<text x="434.8" y="145.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">54</text>
+<rect x="318" y="181" width="97.6" height="12" rx="2" fill="#59636e"/>
+<text x="422.6" y="192.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">48</text>
+<rect x="318" y="202" width="89.5" height="12" rx="2" fill="#0969da"/>
+<text x="414.5" y="213.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">44</text>
+<rect x="318" y="249" width="77.3" height="12" rx="2" fill="#59636e"/>
+<text x="402.3" y="260.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">38</text>
+<rect x="318" y="270" width="71.2" height="12" rx="2" fill="#0969da"/>
+<text x="396.2" y="281.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">35</text>
+<text x="498.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Vector registers</text>
+<rect x="498" y="113" width="112.8" height="12" rx="2" fill="#59636e"/>
+<text x="617.9" y="124.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">74</text>
+<rect x="498" y="134" width="111.3" height="12" rx="2" fill="#0969da"/>
+<text x="616.3" y="145.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">73</text>
+<rect x="498" y="181" width="109.8" height="12" rx="2" fill="#59636e"/>
+<text x="614.8" y="192.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">72</text>
+<rect x="498" y="202" width="108.3" height="12" rx="2" fill="#0969da"/>
+<text x="613.3" y="213.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">71</text>
+<rect x="498" y="249" width="109.8" height="12" rx="2" fill="#59636e"/>
+<text x="614.8" y="260.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">72</text>
+<rect x="498" y="270" width="105.2" height="12" rx="2" fill="#0969da"/>
+<text x="610.2" y="281.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">69</text>
+<text x="678.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Scalar registers</text>
+<rect x="678" y="113" width="100.0" height="12" rx="2" fill="#59636e"/>
+<text x="785.0" y="124.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">82</text>
+<rect x="678" y="134" width="119.6" height="12" rx="2" fill="#0969da"/>
+<text x="804.6" y="145.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">98</text>
+<rect x="678" y="181" width="97.6" height="12" rx="2" fill="#59636e"/>
+<text x="782.6" y="192.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">80</text>
+<rect x="678" y="202" width="114.7" height="12" rx="2" fill="#0969da"/>
+<text x="799.7" y="213.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">94</text>
+<rect x="678" y="249" width="92.7" height="12" rx="2" fill="#59636e"/>
+<text x="777.7" y="260.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">76</text>
+<rect x="678" y="270" width="107.4" height="12" rx="2" fill="#0969da"/>
+<text x="792.4" y="281.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">88</text>
+<text x="20.0" y="320.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">Block exchange</text>
+<text x="150.0" y="320.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">Wave exchange</text>
+<text x="290.0" y="320.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Each panel starts at zero. All six kernels compile without spills.</text>
+<text x="20.0" y="344.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Each wave fetches its own entry IDs. The extra reads and scalar registers could offset the saved barriers.</text>
+</svg>

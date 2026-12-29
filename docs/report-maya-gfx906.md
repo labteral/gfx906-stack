@@ -678,6 +678,14 @@ A two-position window now has an optional two-entry kernel. The paired IQ1_S dow
 
 ![Short-window HIP resource comparison](img/maya-ne143.svg)
 
+#### Experiment 145 · Share expert indices within each wave
+
+[Checks and rollback](maya-lane145.md) · [All six compiler records](data/maya-lane145.csv)
+
+The persistent IQ1_S gate/up kernel keeps one barrier for its shared weight table. Each wave then broadcasts the input IDs through registers. The four-entry kernel uses 98 scalar registers, up from 82. The disabled build is byte-identical to the control. With the switch enabled only one of 1,445 kernels changes on the public rank 131 tree. Whether the repeated reads of the IDs offset the saved synchronization remains unmeasured.
+
+![Shared reads, waits and register counts by capacity](img/maya-lane145.svg)
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.

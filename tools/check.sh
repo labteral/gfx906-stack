@@ -71,6 +71,7 @@ python3 tools/check_deepseek.py || fail=1
 python3 tools/maya_rounds142.py || fail=1
 python3 tools/maya_rounds142_test.py || fail=1
 python3 tools/maya_ne143.py || fail=1
+python3 tools/maya_lane145.py || fail=1
 python3 tools/maya_stream144_audit.py || fail=1
 python3 tools/maya_stream144_test.py || fail=1
 python3 tools/maya_visible146_test.py || fail=1
@@ -147,6 +148,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_rounds142.py --maya "$w" &&
       python3 tools/maya_ne143.py --maya "$w" &&
       python3 tools/maya_ne143_math.py --maya "$w" &&
+      python3 tools/maya_lane145_math.py --maya "$w" &&
       { if command -v clang++ >/dev/null; then python3 tools/maya_fetch_hip.py --host --maya "$w"; fi; } &&
       python3 tools/maya_iq1_single.py --maya "$w" > "$w/iq1-single.csv" &&
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 &&

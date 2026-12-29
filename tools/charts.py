@@ -646,6 +646,35 @@ def ne143_chart():
                 "gfx906 · Wave64 · Persistent IQ1_S · Paired down projections · Hardware timing pending", out)
 
 
+def lane145_chart():
+    with open(os.path.join(DATA, "maya-lane145.csv"), encoding="utf-8") as f:
+        counts = {(int(r["capacity"]), r["mode"]): r for r in csv.DictReader(f)}
+    out = [text(20, 86, "Capacity", 13, weight="600")]
+    cols = (("ds_loads", "LDS read sites", 16), ("waits", "Wait sites", 60),
+            ("vgpr", "Vector registers", 80), ("sgpr", "Scalar registers", 100))
+    for j, (field, label, top) in enumerate(cols):
+        x = 138 + 180*j
+        out.append(text(x, 86, label, 13, weight="600"))
+        for i, size in enumerate((4, 3, 2)):
+            y = 124 + i*68
+            if not j:
+                out += [f'<path d="M20 {y-24}H840" stroke="{GRID}"/>',
+                        text(20, y+1, f"{size} entries", 14, weight="600"),
+                        text(20, y+21, "Base width" if not i else "With 143", 12, MUTED)]
+            for idx, (mode, fill) in enumerate((("block", MUTED), ("wave", BLUE))):
+                n = counts[size, mode][field]
+                w = int(n)*122/top
+                z = y + idx*21
+                out += [f'<rect x="{x}" y="{z-11}" width="{w:.1f}" height="12" rx="2" fill="{fill}"/>',
+                        text(x+w+7, z, n, 13, fill, weight="600")]
+    out += [text(20, 320, "Block exchange", 13, MUTED, weight="600"),
+            text(150, 320, "Wave exchange", 13, BLUE, weight="600"),
+            text(290, 320, "Each panel starts at zero. All six kernels compile without spills.", 13, MUTED),
+            text(20, 344, "Each wave fetches its own entry IDs. The extra reads and scalar registers could offset the saved barriers.", 13, MUTED)]
+    return page(860, 364, "DeepSeek V4.1 Flash 1214 · Sharing expert indices within a wave",
+                "gfx906 · Persistent IQ1_S gate and up · Static compiler counts · Hardware timing pending", out)
+
+
 def rounds142_chart():
     with open(os.path.join(DATA, "maya-rounds142.csv"), encoding="utf-8") as f:
         data = [r for r in csv.DictReader(f) if r["turn"] == "0"]
@@ -832,6 +861,7 @@ def charts():
     yield "maya-fetch-hip.svg", fetch_hip_chart()
     yield "maya-rounds142.svg", rounds142_chart()
     yield "maya-ne143.svg", ne143_chart()
+    yield "maya-lane145.svg", lane145_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Compare the pinned and patched gate/up kernels by serial CPU wave64 simulation.
+
+Use --maya /path/to/local/git [--sanitize]. The patch is applied only in a
+temporary export. Check the actual device preprocessor branch with host Clang
+or GCC. No selector, device compiler, occupancy, hardware memory model, shuffle
+tree, activation epilogue or timing is tested. The NE143 host arithmetic shims
+model signed dp4a, finite half conversion and explicit FP32 rounding.
+"""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import shlex
+import subprocess as sp
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+from maya_ne143_math import FILES, HERE, PIN, blob, function, part, require, slices
+
+PATCH = HERE / 'maya-lane145.patch'
+SOURCE = 'src/ds4/ds4_iq.cu'
+FLAGS = ('MAYA_USE_HIP', 'MAYA_HIP_WAVE64', '__HIP_DEVICE_COMPILE__', '__gfx906__', 'DS4_TEST_LANE145')
+
+
+def gate(src):
+    pos = src.index('__global__ void __launch_bounds__(kThreads) gate_up_kernel(')
+    start = src.rindex('template <int T, int NE,', 0, pos)
+    return function(src[start:], 'template <int T, int NE,')
+
+
+def support(work, src):
+    # Reuse NE143's CPU intrinsics and selected decode branches, excluding
+    # its serial kernels. Here all 256 threads really contribute to the table.
+    shim = (HERE / 'maya_ne143_math.cpp').read_text().partition('static Bits trace;')[0]
+    common = slices(src, (work / 'ds4_iq.cuh').read_text(), (work / 'ggml-common.h').read_text())
+    prefix = common[:common.index('template <int T, int NE,')]
+    (work / 'shim.inc').write_text(shim)
+    (work / 'math.inc').write_text('\n'.join([
+        prefix,
+        function(src, 'template <int T>\n__device__ __forceinline__ void load_tab('),
+        part(src, 'template <int T, bool CT>   // (the words', '// the groups a token'),
+    ]))
+
+
+def instrument(body):
+    # Scheduling points are C++ awaitables defined by the harness. Observe
+    # entry reads and the identifiers passed to the unchanged row loop.
+    for old, new in [
+        ('void __launch_bounds__(kThreads) gate_up_kernel', 'Lane gate_up_kernel'),
+        ('__shared__ int es[NE], xr[NE];', '__shared__ int es[NE], xr[NE]; bind_shared(es, xr);'),
+        ('load_tab_k<T, CT>(tab);', 'begin_load(tab); load_tab_k<T, CT>(tab);'),
+        ('for (int p = 0; p < RP; ++p)', 'check_ids(grp, bx, mm, ne, es, xr); for (int p = 0; p < RP; ++p)'),
+    ]:
+        require(body.count(old) == 1, 'unexpected kernel marker ' + old)
+        body = body.replace(old, new)
+    require('a.grp_ent[' in body, 'missing grouped reads')
+    return body.replace('a.grp_ent[', 'Entries{a.grp_ent}[')
+
+
+def prepare(work, repo, cxx):
+    for path, digest in FILES.items():
+        raw = blob(repo, path)
+        require(hashlib.sha256(raw).hexdigest() == digest, f'unexpected {path} at {PIN}')
+        dest = work / (path if path == SOURCE else Path(path).name)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(raw)
+
+    target = work / SOURCE
+    src = target.read_text()
+    support(work, src)
+    patch = PATCH.read_bytes()
+    apply = ['git', 'apply', '--no-index', '--whitespace=error']
+    sp.run(apply, cwd=work, input=patch, check=True)
+    changed = target.read_text()
+    before, after = gate(src), gate(changed)
+    require(src.replace(before, after) == changed, 'patch changed more than gate_up_kernel')
+    loop = 'for (int p = 0; p < RP; ++p)'
+    require(before[before.index(loop):] == after[after.index(loop):], 'row arithmetic changed')
+    sp.run([*apply, '-R'], cwd=work, input=patch, check=True)
+    require(target.read_text() == src, 'patch did not round-trip')
+
+    def preprocess(text, definitions):
+        flags = ['-D' + flag for flag in definitions]
+        out = sp.check_output([*cxx, '-std=c++20', '-E', '-P', '-x', 'c++', *flags, '-'],
+                              cwd=work, text=True, input=text)
+        return out.strip() + '\n'
+
+    # Compare before any host instrumentation. Outside this kernel the source
+    # is byte-identical. Also check the guarded macro cannot leak past it.
+    guarded = after + '\n#ifdef DS4_WAVE_IDS_145\n#error lane145 guard leaked\n#endif\n'
+    active = preprocess(guarded, FLAGS)
+    disabled = (*FLAGS[:-1], 'DS4_TEST_LANE145=0')
+    original = preprocess(before, disabled)
+    off = preprocess(guarded, disabled)
+    intrinsic = '__builtin_amdgcn_readlane'
+    require(active.count(intrinsic) == 1 and intrinsic not in off, 'wrong readlane branch')
+    guards = [disabled, (*FLAGS[:-1], 'DS4_TEST_LANE145=2'), (*disabled, 'DS4_IQ_STRICT_FP=1')]
+    guards += [tuple(f for f in FLAGS if f != omit) for omit in FLAGS]
+    for flags in guards:
+        expected = preprocess(before, flags)
+        actual = preprocess(guarded, flags)
+        require(''.join(actual.split()) == ''.join(expected.split()), f'off differs from upstream for {flags}')
+    # Check the actual constexpr predicate even for types not emulated here.
+    predicate = part(active, 'constexpr bool wave_ids =', ';')
+    generated = ['template<int T, int NE, bool PS, int EPI=0, bool PAIR=false, int RW=1>',
+                 'constexpr bool selected() { ' + predicate + '; return wave_ids; }']
+    for name, body in [('original', original), ('patched', active), ('disabled', off)]:
+        generated.append('namespace ' + name + ' {\n' + instrument(body) + '}\n')
+    (work / 'gate.inc').write_text('\n'.join(generated))
+    print(f'Maya {PIN}, patch sha256={hashlib.sha256(patch).hexdigest()}, '
+          f'{len(guards)} preprocessed fallbacks match upstream ignoring whitespace', file=sys.stderr)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--maya', required=True, type=Path, help='local Maya Git repository')
+    parser.add_argument('--sanitize', action='store_true', help='enable ASan and UBSan')
+    opt = parser.parse_args()
+    require(not Path(tempfile.gettempdir()).resolve().is_relative_to(HERE.parent), 'set TMPDIR outside checkout')
+    with tempfile.TemporaryDirectory(prefix='maya-lane145-') as directory:
+        work = Path(directory).resolve()
+        for key in list(os.environ):
+            if key.startswith(('GIT_', 'DS4_', 'MAYA_')):
+                del os.environ[key]
+        os.environ.update(GIT_ALLOW_PROTOCOL='', GIT_NO_LAZY_FETCH='1', GIT_CONFIG_GLOBAL=os.devnull,
+                          GIT_CONFIG_NOSYSTEM='1', GIT_CEILING_DIRECTORIES=str(work.parent),
+                          TMPDIR=str(work), CLANG_MODULE_CACHE_PATH=str(work / 'cache'))
+        cxx = shlex.split(os.environ.get('CXX', 'c++'))
+        prepare(work, opt.maya.resolve(), cxx)
+        flags = ['-std=c++20', '-O2', '-fno-fast-math', '-ffp-contract=off']
+        if opt.sanitize:
+            flags += ['-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-fno-omit-frame-pointer']
+        sp.run([*cxx, *flags, '-I', work, HERE / 'maya_lane145_math.cpp', '-o', 'cpu'], check=True, cwd=work)
+        sp.run([work / 'cpu'], check=True, cwd=work)
+
+
+if __name__ == '__main__':
+    main()
