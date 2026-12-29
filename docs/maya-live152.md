@@ -19,6 +19,8 @@ Omitting 489,920 padded rows reduces the launch count by **25%**. The remaining 
 
 The chart shows widths with at least 100 held windows. One selected expert can serve different positions in the same window. Its weights can form one group while each position still needs a distinct activation row. The second panel counts groups only in the 12 layers with IQ2_XXS down weights. A group that was already empty exits early in the original projection.
 
+The [active-group experiment](maya-groups153.md) examines a different step, the down projection itself. Test it separately.
+
 ## What changes in HIP
 
 The new grid has dimensions `(9, 6, T)` and keeps the original eight-slot stride in memory. All threads in a block test the same entry in the plan. Host and streamed assignments have already been merged before the grouping kernel on the same stream. The down projection indexes its quantized activations through the grouped entries. Unused rows stay untouched. There is no new scratch buffer, stream synchronization or change to expert order.

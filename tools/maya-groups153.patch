@@ -1,0 +1,47 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -1163,6 +1163,12 @@
+     const int lane32 = threadIdx.x & 31, lane = lane32 % LPR;
+     const size_t rb = row_bytes_t<T>(a.n_ff);
+     const int nsb = a.n_ff / 32;
++#if defined(MAYA_USE_HIP) && defined(DS4_TEST_GROUPS153) && DS4_TEST_GROUPS153 == 1
++    // The full-grid and IQ1_S paths keep their original dynamic dimensions.
++    if constexpr (T == kIQ2_XXS && PS && PAIR) {
++        if (a.n_embd != 5120 || a.n_ff != 2304 || !a.grp_ptr) return;
++    }
++#endif
+     const int nbx = PS ? a.n_embd / (kWarps * RW) : 1;
+     const int items = PS ? live_groups(a, groups) * nbx : 1;
+     bool loaded = false;
+@@ -2354,6 +2360,31 @@
+     if constexpr ((dn_pair_type_ok(T, NE, kIQ3_XXS, kIQ3_S) ||
+                    ((T == kIQ1_S || T == kIQ2_XXS) && NE > 1 && NE <= 8)) && kDnRW == 2) {
+         if (dn_pair() && dn_pair_shape_ok(grid.x, a.n_ff)) {
++#if DS4_IQ_PERSIST_BUILD && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS) && \
++    defined(DS4_TEST_GROUPS153) && DS4_TEST_GROUPS153 == 1
++            // Only the paired IQ2_XXS down projection uses this extra schedule.
++            // Keep the original argument list. live_groups reads the device count.
++            if constexpr (T == kIQ2_XXS && (NE == 4 || NE == 5 || NE == 6 || NE == 8) &&
++                          __builtin_strcmp(MAYA_HIP_ARCHS, "gfx906") == 0) {
++                static const bool enabled = [] {
++                    const char* p = std::getenv("DS4_TEST_GROUPS153");
++                    return p && p[0] == '1' && p[1] == 0;
++                }();
++                if (enabled && a.grp_ptr && a.n_groups && a.n_embd == 5120 && a.n_ff == 2304 &&
++                    grid.x == 320 && grid.y >= 12 && grid.y <= 48 && grid.y % 6 == 0 && persist_on()) {
++                    constexpr auto K = down_kernel<T, NE, 1, false, 4, true, true>;
++                    const unsigned full = (grid.x / 2) * grid.y;
++                    const unsigned blocks = persist_blocks<K>(full);
++                    if (blocks < full) {
++                        static const bool shown = (std::fprintf(stderr,
++                            "maya ds4 groups153 selected capacity=%d blocks=%u full=%u\n", NE, blocks, full), true);
++                        (void) shown;
++                        pdl_launch(K, blocks, kThreads, 0, s, a, (int) grid.y);
++                        return;
++                    }
++                }
++            }
++#endif
+             pdl_launch(down_kernel<T, NE, 1, false, 4, false, true>, dim3(grid.x / 2, grid.y), kThreads, 0, s, a,
+                        (int) grid.y);
+             return;

@@ -28,6 +28,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [gate143](maya-ne143.md) | Two or three entries for gate/up | 1 | Gate selected, down switch off |
 | [lane145](maya-lane145.md) | Wave64 exchange of input indices | 2 | Persistent IQ1_S gate/up launch |
 | [live152](maya-live152.md) | Quantize only active GPU rows | 2 | Compare Q8_K bytes and scales on every assigned GPU slot |
+| [groups153](maya-groups153.md) | Reuse blocks for active IQ2_XXS groups | 1 | Paired down marker, original entry order and output bytes |
 | [six149](maya-six149.md) | Fixed six-pick sum | 2 | Both launch sites, including a nonzero CPU subtotal |
 | [hblock](maya-cpu-offline.md) | CPU producer work in 256-row blocks | 1 | CPU flow parity before timing |
 | [xq134](report-maya-gfx906.md) | Queue input quantization at four or more distinct rows | 1 | Hold the queue and flow settings fixed |

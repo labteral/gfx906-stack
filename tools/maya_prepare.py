@@ -72,6 +72,7 @@ TRIALS = {
     'lane145': Trial('maya-lane145.patch', 'DS4_TEST_LANE145', 'HIP', False),
     'six149': Trial('maya-six149.patch', 'DS4_TEST_SIX149', 'HIP', False),
     'live152': Trial('maya-live152.patch', 'DS4_TEST_LIVE152', 'HIP', False),
+    'groups153': Trial('maya-groups153.patch', 'DS4_TEST_GROUPS153', 'HIP'),
     'origin147': Trial('maya-origin147.patch', 'DS4_TEST_ORIGIN147', 'CXX'),
     'sample150': Trial('maya-sample150.patch', 'DS4_TEST_SAMPLE150', 'CXX+HIP'),
 }

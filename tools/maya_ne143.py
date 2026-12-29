@@ -64,10 +64,10 @@ def shape(name):
             *map(int, (rp, ahead, rw, ps, pair, ne)))
 
 
-def host_check(tool, obj, wanted, enabled):
+def host_check(tool, obj, wanted, enabled, switches=(ENV, ENV + '_DOWN')):
     require('elf64-x86-64' in tool('llvm-readobj', '-h', obj), 'host ELF')
     data = obj.read_bytes()
-    for flag in (ENV, ENV + '_DOWN'):
+    for flag in switches:
         require(((flag + '\0').encode() in data) == enabled, 'host switch ' + flag)
     # These anonymous-namespace kernel handles are local symbols. x86-64
     # PC-relative references use the .data.rel.ro section and a -4 addend.
@@ -109,7 +109,7 @@ def normalized(blob, where, body, table):
     return hashlib.sha256(blob[:pos] + bytes(4) + blob[pos+4:]).hexdigest()
 
 
-def inspect(tool, obj, enabled):
+def inspect(tool, obj, enabled, *, selector=shape, expected=None, switches=(ENV, ENV + '_DOWN')):
     fat, co = obj.with_suffix('.fat'), obj.with_suffix('.co')
     tool('llvm-objcopy', '--dump-section', '.hip_fatbin=' + str(fat), obj, os.devnull)
     tool('clang-offload-bundler', '--type=o', '--unbundle', '--targets=' + TARGET,
@@ -121,11 +121,13 @@ def inspect(tool, obj, enabled):
     meta = {}
     for chunk in notes.split('  - .args:')[1:]:
         fields = dict(re.findall(r'^    \.(\w+):\s+(\S+)', chunk, re.M))
-        if shape(fields['name']):
+        if selector(fields['name']):
             require(fields['wavefront_size'] == '64' and fields['max_flat_workgroup_size'] == '256', 'kernel shape')
             meta[fields['name']] = fields
-    require(len(meta) == (45 if enabled else 15), 'kernel coverage')
-    host_check(tool, obj, set(meta), enabled)
+    if expected is None:
+        expected = 45 if enabled else 15
+    require(len(meta) == expected, 'kernel coverage')
+    host_check(tool, obj, set(meta), enabled, switches)
     text = tool('llvm-readelf', '-WS', co)
     addr, offset, length = re.search(r'\] \.text\s+PROGBITS\s+(\w+) (\w+) (\w+)', text).groups()
     addr, offset, length = (int(x, 16) for x in (addr, offset, length))
@@ -138,8 +140,8 @@ def inspect(tool, obj, enabled):
     parts = re.split(r'^[0-9a-f]+ <(\w+)>:\n', dis, flags=re.M)
     asm = dict(zip(parts[1::2], parts[2::2]))
     rows = []
-    for name in sorted(meta, key=shape):
-        projection, fmt, rp, ahead, rw, ps, pair, ne = shape(name)
+    for name in sorted(meta, key=selector):
+        projection, fmt, rp, ahead, rw, ps, pair, ne = selector(name)
         start, n = sizes[name]
         require(0 <= start < start+n <= length, 'symbol extent')
         body = asm[name]
