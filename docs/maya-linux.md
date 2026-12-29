@@ -39,6 +39,8 @@ The [sampler check](maya-bonus166.md) uses `--bonus166` in place of `--observer`
 
 The [ready queue](maya-queue169.md) uses `--queue169`. Its [Linux build](data/maya-queue169-linux.csv) adds 5,552 bytes of host code and data to the file. The inspector verifies both runtime switches and the audit marker. All 33 device images match the control.
 
+The independent [output pairing test](maya-pair179.md) uses `--pair179`. Its [Linux build](data/maya-pair179-linux.csv) adds 4,304 bytes with the same 33 device images.
+
 The [mapped reader bypass](maya-inline174.md) uses `--inline174`. Its [Linux build](data/maya-inline174-linux.csv) changes only the host side of the model object. The trial and runtime control use one executable.
 
 The independent [deferred acknowledgment test](maya-ack177.md) uses `--ack177`. Its [Linux build](data/maya-ack177-linux.csv) changes the host selector and one device kernel. All other device code images and four neighboring functions match the original.

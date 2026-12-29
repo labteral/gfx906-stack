@@ -778,6 +778,38 @@ def maya_groups176_chart():
                 "Maya-XS · Modeled work after transfers · Each expert counts once per layer visit, even when several rows use it", out)
 
 
+def maya_pair179_chart():
+    bins = collections.defaultdict(collections.Counter)
+    with open(os.path.join(DATA, "maya-pair179.csv"), encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            bins[min(7, int(r["width"]))].update({k: int(v) for k, v in r.items() if k != "down"})
+    total = sum(bins.values(), collections.Counter())
+    out = [text(20, 84, "Width", 13, weight="600"),
+           text(109, 84, "Potential reduction in CPU jobs", 13, weight="600"),
+           text(665, 84, "Qualifying visits", 13, INK, "end", "600"),
+           text(837, 84, "Jobs avoided", 13, INK, "end", "600")]
+    for pct in range(0, 31, 10):
+        x = 110 + 10*pct
+        out.extend([text(x, 105, f"{pct}%", 11, MUTED, "middle"),
+                    f'<path d="M{x} 112V380" stroke="{GRID}" stroke-dasharray="3 4"/>'])
+    for i, (label, r) in enumerate([(str(w) if w < 7 else "7–16", bins[w]) for w in range(1,8)]
+                                   + [("All",total)]):
+        y = 118 + 33*i + (8 if i == 7 else 0)
+        share = 100*r["removed"]/r["original"]
+        color = INK if i == 7 else BLUE
+        length = 10*share
+        out.extend([text(20, y+14, label, 14),
+                    f'<rect x="110" y="{y}" width="{length:.2f}" height="18" rx="2" fill="{color}"/>',
+                    text(122+length, y+14, f"{share:.1f}%", 13, color, "start", "600"),
+                    text(665, y+14, f'{r["singleton_seven"]:,} / {r["visits"]:,}', 13, INK, "end"),
+                    text(837, y+14, f'{r["removed"]:,}', 13, INK, "end")])
+    out.extend([f'<path d="M20 346H840" stroke="{GRID}"/>',
+                text(20, 406, "Assumes all qualifying experts are in RAM. The final expert keeps its original job size.", 13),
+                text(20, 428, "Rank 131 replay · Prompt and generation combined · Input quantization excluded · No timing data", 12, MUTED)])
+    return page(860, 446, "DeepSeek 1214 Maya-XS · Pairing CPU output bands",
+                "Each eligible visit has at least seven distinct CPU experts, each used by exactly one position.", out)
+
+
 def maya_ready_chart():
     with open(os.path.join(DATA, "maya-ready169.csv"), encoding="utf-8") as f:
         sums = collections.Counter()
@@ -1268,6 +1300,7 @@ def charts():
     yield "maya-static171.svg", maya_static_chart()
     yield "maya-admit172.svg", maya_admit_chart()
     yield "maya-groups176.svg", maya_groups176_chart()
+    yield "maya-pair179.svg", maya_pair179_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

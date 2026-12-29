@@ -36,6 +36,8 @@ The `cpu` report shows the distribution of exposed wait across 0, 1–3, 4–6 a
 
 Check the number of samples and the wait share by width before considering a threshold for the [ready queue](maya-queue169.md). A high count can coincide with more transfer work and more time to hide CPU work. Only a paired run can determine the effect of queueing.
 
+[Pairing down jobs](maya-pair179.md) is a separate hypothesis for busy layers. Check `width-cpu` first. The trial needs at least seven RAM experts serving exactly one position each and keeps the original producer order.
+
 ## What each interval covers
 
 | Column | Meaning |

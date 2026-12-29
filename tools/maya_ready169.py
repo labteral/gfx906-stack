@@ -37,20 +37,24 @@ def observe(cell, widths):
 
 
 class Ready(Work):
-    def __init__(self, windows, blob, hist):
+    def __init__(self, windows, blob, hist, visit=None):
         super().__init__(windows, blob)
         self.hist = hist
+        self.visit = visit
 
     def score(self, candidates, planned):
         super().score(candidates, planned)
         width, counts, _ = self.windows[self.t]
         cell = self.hist[width, FORMATS[self.blob]]
-        observe(cell, [counts[e] for e in candidates[planned:]])
+        sizes = [counts[e] for e in candidates[planned:]]
+        observe(cell, sizes)
+        if self.visit:
+            self.visit(width, FORMATS[self.blob], sizes)
         cell['pull_batches'] += planned > 0
         cell['pull_experts'] += planned
 
 
-def replay(data):
+def replay(data, visit=None):
     headers, windows, _ = read_trace(data)
     hist = defaultdict(Counter)
     refs = {r['layer']: r for r in load(LAYERS_CSV) if r['policy'] == 'rank131'}
@@ -61,7 +65,7 @@ def replay(data):
         def rank(t, e, f, last=None):
             return table[t][e] + 512*f
 
-        probe = Ready(group, size(i), hist)
+        probe = Ready(group, size(i), hist, visit)
         h, p, a = replay_layer(initial, group, size(i), 'lfu', 32, True, probe=probe, retention=rank, promote=rank)
         rows, host, link, cpu = map(sum, zip(*probe.groups.values()))
         require((host, link) == (h, p) and (len(initial)-1, rows, h, p, a, cpu) ==

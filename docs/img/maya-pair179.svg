@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 446" width="860" height="446" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek 1214 Maya-XS · Pairing CPU output bands</title>
+<rect x="0.5" y="0.5" width="859" height="445" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek 1214 Maya-XS · Pairing CPU output bands</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Each eligible visit has at least seven distinct CPU experts, each used by exactly one position.</text>
+<text x="20.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Width</text>
+<text x="109.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Potential reduction in CPU jobs</text>
+<text x="665.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Qualifying visits</text>
+<text x="837.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Jobs avoided</text>
+<text x="110.0" y="105.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">0%</text>
+<path d="M110 112V380" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="210.0" y="105.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">10%</text>
+<path d="M210 112V380" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="310.0" y="105.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">20%</text>
+<path d="M310 112V380" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="410.0" y="105.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">30%</text>
+<path d="M410 112V380" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="20.0" y="132.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">1</text>
+<rect x="110" y="118" width="0.00" height="18" rx="2" fill="#0969da"/>
+<text x="122.0" y="132.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">0.0%</text>
+<text x="665.0" y="132.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">0 / 5,240</text>
+<text x="837.0" y="132.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">0</text>
+<text x="20.0" y="165.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">2</text>
+<rect x="110" y="151" width="11.26" height="18" rx="2" fill="#0969da"/>
+<text x="133.3" y="165.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">1.1%</text>
+<text x="665.0" y="165.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">420 / 24,200</text>
+<text x="837.0" y="165.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">106,160</text>
+<text x="20.0" y="198.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">3</text>
+<rect x="110" y="184" width="93.66" height="18" rx="2" fill="#0969da"/>
+<text x="215.7" y="198.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">9.4%</text>
+<text x="665.0" y="198.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,727 / 18,800</text>
+<text x="837.0" y="198.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">1,035,720</text>
+<text x="20.0" y="231.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">4</text>
+<rect x="110" y="217" width="186.86" height="18" rx="2" fill="#0969da"/>
+<text x="308.9" y="231.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">18.7%</text>
+<text x="665.0" y="231.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">4,203 / 8,800</text>
+<text x="837.0" y="231.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">1,327,560</text>
+<text x="20.0" y="264.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">5</text>
+<rect x="110" y="250" width="248.26" height="18" rx="2" fill="#0969da"/>
+<text x="370.3" y="264.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">24.8%</text>
+<text x="665.0" y="264.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,165 / 4,480</text>
+<text x="837.0" y="264.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">1,142,000</text>
+<text x="20.0" y="297.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">6</text>
+<rect x="110" y="283" width="264.23" height="18" rx="2" fill="#0969da"/>
+<text x="386.2" y="297.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">26.4%</text>
+<text x="665.0" y="297.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">7,306 / 9,400</text>
+<text x="837.0" y="297.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">2,928,440</text>
+<text x="20.0" y="330.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">7–16</text>
+<rect x="110" y="316" width="188.09" height="18" rx="2" fill="#0969da"/>
+<text x="310.1" y="330.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">18.8%</text>
+<text x="665.0" y="330.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">953 / 1,680</text>
+<text x="837.0" y="330.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">722,760</text>
+<text x="20.0" y="371.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">All</text>
+<rect x="110" y="357" width="150.43" height="18" rx="2" fill="#1f2328"/>
+<text x="272.4" y="371.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">15.0%</text>
+<text x="665.0" y="371.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">19,774 / 72,600</text>
+<text x="837.0" y="371.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">7,262,640</text>
+<path d="M20 346H840" stroke="#d8dee4"/>
+<text x="20.0" y="406.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Assumes all qualifying experts are in RAM. The final expert keeps its original job size.</text>
+<text x="20.0" y="428.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Rank 131 replay · Prompt and generation combined · Input quantization excluded · No timing data</text>
+</svg>

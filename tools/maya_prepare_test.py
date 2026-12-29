@@ -95,6 +95,13 @@ class TrialTests(unittest.TestCase):
                         settings = spec['arms'][arm]['environment']
                         self.assertEqual(settings['DS4_TEST_WIDTH156'], value)
                         self.assertEqual(settings['MAYA_DS4_DRAFT_COST'], '0')
+                if label == 'pair179':
+                    self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': []})
+                    for arm, value in (('control', '0'), ('trial', '1')):
+                        settings = spec['arms'][arm]['environment']
+                        self.assertEqual(settings['DS4_TEST_PAIR179'], value)
+                        self.assertEqual(settings['DS4_TEST_PAIR179_AUDIT'], '0')
+                        self.assertEqual(settings['DS4_CPU_FLOW'], '1')
                 if label == 'flags178':
                     self.assertEqual(spec['builds']['trial'], {'CXX': [], 'HIP': ['-DDS4_TEST_FLAGS178=1']})
                     self.assertEqual(spec['builds']['control'], {'CXX': [], 'HIP': []})

@@ -1,0 +1,77 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -16570,12 +16570,39 @@
+                 ord = lpt;
+             }
+         }
++        // Experiment 179. In busy, resident singleton batches, let one worker
++        // take two adjacent down bands. Keep the final expert fully divisible.
++        static const auto flag179 = [](const char* name) {
++            const char* v = std::getenv(name);
++            return v && v[0] == '1' && !v[1];
++        };
++        static const bool enabled179 = flag179("DS4_TEST_PAIR179");
++        static const bool audit179 = flag179("DS4_TEST_PAIR179_AUDIT");
++        bool eligible179 = (enabled179 || audit179) && ne >= 7 && (ord == nullptr || ord == lpt) &&
++                           NH == 1 && pools[0]->size() == 15 && devs.size() == 1 && o.seqs == 1 &&
++                           g.nl == 40 && g.n_mtp == 3 && l.il >= 0 && l.il < 40 && !store && copy_mode &&
++                           E == 5120 && FF == 2304 && RB == 64 && RD == 64 && DB == 80 &&
++                           fm.tg == 19 && gg::expert_type(l.lay, 1) == 19 && (fm.td == 19 || fm.td == 16);
++        if (eligible179) {
++            int last = -1;
++            for (const Ent& en : ents) {
++                if (en.n != 1 || en.tok[0] < 0 || en.tok[0] >= kWin || en.e <= last || en.e >= 384 ||
++                    (size_t) en.e >= l.ram.size() || l.ram[(size_t) en.e] < 0 ||
++                    en.src[0] || en.src[1] || en.src[2]) {
++                    eligible179 = false;
++                    break;
++                }
++                last = en.e;
++            }
++        }
++        const bool pair179 = eligible179 && enabled179;
++        const int paired = (ne - 1) * 40;
+         alignas(64) FlowCnt fc[kSlots];
+         for (int j = 0; j < ne; ++j) fc[j].gu.store(0, std::memory_order_relaxed), fc[j].q.store(0, std::memory_order_relaxed);
+         std::function<void(int)> f[4];
+         const int xq_n = xq_tickets ? nq : 0;   // (the rows' own tickets ahead of the wave, DS4_LANE_XQ)
+-        for (int X = 0; X < NH; ++X)
+-            f[X] = [&, X](int j) {
++        auto make_job = [&]<bool Pair>(int X) {
++            return [&, X](int j) {
+                 if (j < xq_n) {   // (a window row's activation quantized: node 0's pool alone, as the h-quants)
+                     if (X == 0) {
+                         gg::iq_cpu_quant(fm.gu_act, x + (size_t) xq_tok[j] * ldx, E, x_act_of(xq_tok[j]));
+@@ -16604,10 +16631,31 @@
+                     return;
+                 }
+                 j -= ne;   // (a down job: its entry's h quantized, which took its gate / up jobs all done)
++                if constexpr (Pair) {
++                    if (j < paired) {
++                        flow_until(fc[j / 40].q, 1);
++                        step2(X, 2 * j);
++                        step2(X, 2 * j + 1);
++                        return;
++                    }
++                    j += paired;
++                }
+                 flow_until(fc[j / DB].q, 1);
+                 step2(X, j);
+             };
+-        run_nodes(xq_n + J0 + ne + J2, f);
++        };
++        if (pair179) f[0] = make_job.operator()<true>(0);
++        else for (int X = 0; X < NH; ++X) f[X] = make_job.operator()<false>(X);
++        run_nodes(xq_n + J0 + ne + J2 - (pair179 ? paired : 0), f);
++        if (audit179 && eligible179) {
++            static thread_local unsigned long long batches = 0, entries = 0, saved = 0;
++            ++batches;
++            entries += ne;
++            if (pair179) saved += paired;
++            if (batches == 1 || !(batches % 256))
++                std::fprintf(stderr, "ds4: pair179 on=%d batches=%llu entries=%llu saved=%llu\n",
++                             (int) pair179, batches, entries, saved);
++        }
+         if (flow_check) {   // (the flow's outputs against the steps', bit for bit - twice the time)
+             int rows = 0;
+             for (const Ent& en : ents) rows = std::max(rows, en.slot0 + en.n);
