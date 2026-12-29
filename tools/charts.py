@@ -646,6 +646,33 @@ def ne143_chart():
                 "gfx906 · Wave64 · Persistent IQ1_S · Paired down projections · Hardware timing pending", out)
 
 
+def maya_halves_chart():
+    with open(os.path.join(DATA, "maya-halves159.csv"), encoding="utf-8") as f:
+        cells = {(r["stage"], r["session"]): r for r in csv.DictReader(f)
+                 if r["subset"] == "all" and r["comparison"] == "matched"}
+    out = legend([("Layers 0–19", BLUE), ("Layers 20–39", MUTED)], 20, 77)
+    for x, stage, label, maximum in [(20, "wait", "Final CPU wait", 120), (449, "transfer", "Transfer interval", 2400)]:
+        out.append(text(x, 109, label + " · µs", 14, weight="600"))
+        start, span = x + 37, 286
+        for i in range(4):
+            px = start + i * span / 3
+            out += [f'<path d="M{px:.1f} 138V267" stroke="{GRID}"/>',
+                    text(px, 131, f"{i*maximum//3:,}", 11, MUTED, "middle")]
+        for j, session in enumerate(("A1", "B1")):
+            row = cells[stage, session]
+            y = 144 + j * 69
+            out.append(text(x, y + 24, session, 12, weight="600"))
+            for k, (side, color) in enumerate((("early", BLUE), ("late", MUTED))):
+                value = float(row[side + "_mean_us"])
+                end = span * value / maximum
+                assert 0 < end <= span
+                out += [f'<rect x="{start}" y="{y+24*k}" width="{end:.2f}" height="18" rx="2" fill="{color}"/>',
+                        text(start + end + 6, y + 24*k + 13, f"{value:,.1f}", 12, color, weight="600")]
+    out.append(text(20, 293, "Mean per sampled layer and verification window. Each panel starts at zero and has its own scale.", 12, MUTED))
+    return page(860, 313, "DeepSeek 1214 on Radeon VII · Early and late layers at the same mix of widths",
+                "Experiment 114 · One session per task · Widths 1–6 · A1 agent, 846 samples · B1 coding, 1,319 samples", out)
+
+
 def maya_calibration_chart():
     with open(os.path.join(DATA, "maya-calibration157.csv"), encoding="utf-8") as f:
         rows = [r for r in csv.DictReader(f) if r["position"] == "1"]
@@ -931,6 +958,7 @@ def charts():
     yield "maya-lane145.svg", lane145_chart()
     yield "maya-slots.svg", maya_slots_chart()
     yield "maya-calibration157.svg", maya_calibration_chart()
+    yield "maya-halves159.svg", maya_halves_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

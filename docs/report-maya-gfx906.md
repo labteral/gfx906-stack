@@ -446,6 +446,14 @@ The reuse policy estimates pull savings for adding four slots and the cost of re
 
 The best traffic reduction was 0.43%. This does not measure changes in time spent waiting for the CPU. The observed waits and the replay come from different runs. A concurrent service needs its own timings and a live comparison before adopting a new split. Run `python3 tools/maya_layer_budget.py` to check the totals or supply the private trace to regenerate the counts.
 
+#### Experiments 159–160 · Comparing the first and last 20 layers
+
+[Matched observations and capacity search](maya-halves159.md) · [Width breakdown](data/maya-halves159.csv) · [Training costs](data/maya-capacity160-curves.csv) · [Evaluation counts](data/maya-capacity160.csv)
+
+![Early and late waits per verification window, matched by width](img/maya-halves159.svg)
+
+At the same mix of widths 1–6, the early layers spent 29.5% longer in the transfer stage in A1 and 35.3% longer in B1. The corresponding differences in final CPU wait were 5.8% and 15.9%. These are single-session observations from 114. The separate route replay compared 25 capacities per layer. With voting, the fitted allocation reduced planned transfers from 197.457 to 197.404 MB/row versus an even split on the last interval, while adding 138 CPU expert-row assignments. Test the simpler even split first.
+
 #### Predicting the next layer without sending speculative copies
 
 ![Hit rate and coverage for predicting a nonresident expert](img/maya-predict.svg)

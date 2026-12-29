@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 313" width="860" height="313" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek 1214 on Radeon VII · Early and late layers at the same mix of widths</title>
+<rect x="0.5" y="0.5" width="859" height="312" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek 1214 on Radeon VII · Early and late layers at the same mix of widths</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Experiment 114 · One session per task · Widths 1–6 · A1 agent, 846 samples · B1 coding, 1,319 samples</text>
+<rect x="20" y="67" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="37.0" y="77.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Layers 0–19</text>
+<rect x="127.7" y="67" width="12" height="12" rx="2" fill="#59636e"/>
+<text x="144.7" y="77.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Layers 20–39</text>
+<text x="20.0" y="109.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Final CPU wait · µs</text>
+<path d="M57.0 138V267" stroke="#d8dee4"/>
+<text x="57.0" y="131.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>
+<path d="M152.3 138V267" stroke="#d8dee4"/>
+<text x="152.3" y="131.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">40</text>
+<path d="M247.7 138V267" stroke="#d8dee4"/>
+<text x="247.7" y="131.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">80</text>
+<path d="M343.0 138V267" stroke="#d8dee4"/>
+<text x="343.0" y="131.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">120</text>
+<text x="20.0" y="168.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">A1</text>
+<rect x="57" y="144" width="241.04" height="18" rx="2" fill="#0969da"/>
+<text x="304.0" y="157.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">101.1</text>
+<rect x="57" y="168" width="227.74" height="18" rx="2" fill="#59636e"/>
+<text x="290.7" y="181.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">95.6</text>
+<text x="20.0" y="237.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">B1</text>
+<rect x="57" y="213" width="240.20" height="18" rx="2" fill="#0969da"/>
+<text x="303.2" y="226.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">100.8</text>
+<rect x="57" y="237" width="207.27" height="18" rx="2" fill="#59636e"/>
+<text x="270.3" y="250.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">87.0</text>
+<text x="449.0" y="109.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Transfer interval · µs</text>
+<path d="M486.0 138V267" stroke="#d8dee4"/>
+<text x="486.0" y="131.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>
+<path d="M581.3 138V267" stroke="#d8dee4"/>
+<text x="581.3" y="131.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">800</text>
+<path d="M676.7 138V267" stroke="#d8dee4"/>
+<text x="676.7" y="131.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">1,600</text>
+<path d="M772.0 138V267" stroke="#d8dee4"/>
+<text x="772.0" y="131.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">2,400</text>
+<text x="449.0" y="168.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">A1</text>
+<rect x="486" y="144" width="262.71" height="18" rx="2" fill="#0969da"/>
+<text x="754.7" y="157.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">2,204.6</text>
+<rect x="486" y="168" width="202.93" height="18" rx="2" fill="#59636e"/>
+<text x="694.9" y="181.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">1,702.9</text>
+<text x="449.0" y="237.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">B1</text>
+<rect x="486" y="213" width="250.14" height="18" rx="2" fill="#0969da"/>
+<text x="742.1" y="226.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">2,099.1</text>
+<rect x="486" y="237" width="184.85" height="18" rx="2" fill="#59636e"/>
+<text x="676.9" y="250.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">1,551.2</text>
+<text x="20.0" y="293.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Mean per sampled layer and verification window. Each panel starts at zero and has its own scale.</text>
+</svg>

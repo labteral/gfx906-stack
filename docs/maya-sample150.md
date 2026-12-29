@@ -15,9 +15,12 @@ The [optional observer](../tools/maya-sample150.patch) runs on the public rank13
 python3 -B tools/maya_sample150.py --log "$capture" --group path
 python3 -B tools/maya_sample150.py --log "$capture" --group width
 python3 -B tools/maya_sample150.py --log "$capture" --group layer-width
+python3 -B tools/maya_halves159.py --log "$capture"
 ```
 
 The [reader](../tools/maya_sample150.py) emits numeric CSV. It expects one complete process with a `sample150_end` footer. If teardown was unavailable, supply `--windows` only with an independent count of eligible forwards from that same process. A round total can include other paths. Missing triples, duplicate sessions, inconsistent layer sizes, impossible assignments and failed measurements invalidate the capture. Keep raw logs private.
+
+The [early and late layer comparison](maya-halves159.md) matches widths, scheduled pulls and bytes per pull within a session. Check the counts and exclusions before interpreting a difference.
 
 ## What each interval covers
 

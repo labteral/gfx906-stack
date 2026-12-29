@@ -27,6 +27,8 @@ The combined policy saved 3,337 planned pulls (23.823 GB, 1.89%) and 8,725 CPU p
 
 [The reuse census](maya-reuse.md) explains the workload split. Under rank 131, 98.12% of CPU groups serve a single row. Resident and pulled experts account for 415,615 of the 423,561 repeat picks. The device does more work with voting, so a lower planned transfer count alone is insufficient to select this policy.
 
+An [exact search over fixed layer capacities](maya-halves159.md) improved modeled voting traffic by only 0.027% over the even split on the final interval and increased the CPU workload. The fitted allocation also lost on both earlier intervals.
+
 ## Decisions and budget
 
 - Each fold starts with 767 empty dynamic slots, one fixed expert and one spare per layer. As in the original replay, the lowest initial index stands in for the unknown static profile rank. Recorded residency flags do not influence decisions.
