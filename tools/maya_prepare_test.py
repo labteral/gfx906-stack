@@ -102,6 +102,15 @@ class TrialTests(unittest.TestCase):
                         self.assertEqual(settings['DS4_TEST_PAIR179'], value)
                         self.assertEqual(settings['DS4_TEST_PAIR179_AUDIT'], '0')
                         self.assertEqual(settings['DS4_CPU_FLOW'], '1')
+                if label == 'rewrite186':
+                    self.assertIn('maya_rewrite186.hpp', spec['inputs'])
+                    self.assertIn('maya-anchor135.patch', spec['inputs'])
+                    self.assertEqual(spec['builds']['shared'], {'CXX': ['-DDS4_TEST_REWRITE186=1'], 'HIP': []})
+                    for arm, value in (('control', '0'), ('trial', '1')):
+                        settings = spec['arms'][arm]['environment']
+                        self.assertEqual(settings['DS4_TEST_REWRITE186'], value)
+                        self.assertEqual(settings['DS4_TEST_REWRITE186_AUDIT'], '1')
+                        self.assertEqual(settings['DS4_TEST_ANCHOR135'], '1')
                 if label == 'next184':
                     self.assertIn('maya_next184.hpp', spec['inputs'])
                     self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': ['-DDS4_TEST_NEXT184=1']})

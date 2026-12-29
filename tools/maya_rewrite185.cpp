@@ -7,10 +7,14 @@
 #include <vector>
 #include "maya/spec/draft_policy.hpp"
 #include "maya/spec/suffix_drafter.hpp"
+#if DS4_TEST_REWRITE186 == 1
+#include "maya_rewrite186.hpp"
+#endif
 #include "lookup.inc"
 
 using Ids = std::vector<int32_t>;
 
+#if DS4_TEST_REWRITE186 != 1
 struct Rewrite {
     static constexpr int flank = 8, span = 6;
     const Ids& src;
@@ -106,27 +110,45 @@ struct Rewrite {
     }
 };
 
+#endif
+
 // All arms share only the immutable prompt and the stream of verified tokens.
 // Each freezes the entire draft before the first verification row can be read.
 struct Trial {
     Lookup d;
+    const int initial;
+#if DS4_TEST_REWRITE186 == 1
+    const int step;
+    Trial(const Ids& prompt, int budget, int fallback, bool on)
+        : d(3, 16, prompt.size()+budget+32), initial(int(prompt.size())), step(fallback) {
+        d.start(prompt);
+        if (on) d.arm186(129280, 1);
+        assert(d.anchor135() && d.use186 == on);
+    }
+#else
     Rewrite edit;
     const int step;
     const bool anchor;
+    Trial(const Ids& prompt, int source_size, int budget, int fallback, bool anchored, int threshold)
+        : d(3, 16, prompt.size()+budget+32), initial(int(prompt.size())), edit{prompt,source_size,threshold},
+          step(fallback), anchor(anchored) { d.start(prompt); }
+#endif
     int j = 0, plain = 0, n = 0, at = -1;
     bool gate = false;
     int rounds = 0, lookups = 0, offered = 0, kept = 0, units = 0, rows = 0;
     int changed = 0, used = 0, hit = 0, miss = 0;
 
-    Trial(const Ids& prompt, int source_size, int budget, int fallback, bool anchored, int threshold)
-        : d(3, 16, prompt.size()+budget+32), edit{prompt,source_size,threshold},
-          step(fallback), anchor(anchored) { d.start(prompt); }
-
     void propose(int room) {
         if (j) return;  // Still verifying the previous window.
+#if DS4_TEST_REWRITE186 == 1
+        int made = d.propose(std::min(15,room-1));
+        int match = d.sfx.last_match();
+        at = d.edit186.at;
+#else
         int made = d.sfx.propose_anchored(std::min(15,room-1), d.buf.data(), anchor ? &d.anchor : nullptr);
         int match = d.sfx.last_match();
         at = edit.evidence ? edit.propose(d.buf, made, match) : -1;
+#endif
         changed += at >= 0;
         // Same policy and perfect alternative as 180. choose() is read-only.
         plain = std::min(room,step);
@@ -157,10 +179,15 @@ struct Trial {
         }
         kept += ok;
         d.sfx.append(token);
+#if DS4_TEST_REWRITE186 != 1
         if (edit.evidence) edit.observe(token);
+#endif
         if (ok || (!n && j+1 < plain)) { ++j; return; }
         static const maya::spec::DraftPolicy prior(16);
         const int width = n ? n+1 : plain;
+#if DS4_TEST_REWRITE186 == 1
+        if (n) d.edit186.note(n, j, false);
+#endif
         const double cost = prior.cost_ms(width);
         units += int(20*cost+0.5);
         rows += width;
@@ -170,14 +197,25 @@ struct Trial {
     }
 
     void report(int tokens) const {
-        assert(!j && d.sfx.size() == edit.src.size()+tokens);
+        assert(!j && int(d.sfx.size()) == initial+tokens);
+#if DS4_TEST_REWRITE186 == 1
+        assert(int(d.edit186.changed) == changed && int(d.edit186.used) == used &&
+               int(d.edit186.hit) == hit && int(d.edit186.miss) == miss);
+#endif
         std::cout << tokens << ' ' << rounds << ' ' << lookups << ' ' << offered << ' ' << kept
                   << ' ' << d.anchor.recovered << ' ' << units << ' ' << rows << ' ' << changed
                   << ' ' << used << ' ' << hit << ' ' << miss << '\n';
     }
 };
 
+#if DS4_TEST_REWRITE186 == 1
+#include "maya_rewrite186_test.hpp"
+int main(int argc, char** argv) {
+    if (argc == 2 && !std::strcmp(argv[1], "--test")) return test_lookup186();
+    assert(argc == 1);
+#else
 int main() {
+#endif
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
     int m, s, n;
@@ -188,9 +226,13 @@ int main() {
         std::vector<Trial> arms;
         arms.reserve(18);
         for (int step : {1,3,5})
+#if DS4_TEST_REWRITE186 == 1
+            for (bool on : {false,true}) arms.emplace_back(prompt, n, step, on);
+#else
             for (bool anchor : {false,true})
                 for (int threshold : {0,2,3})
                     arms.emplace_back(prompt, s, n, step, anchor, threshold);
+#endif
         for (int room = n; room > 0; --room) {
             for (auto& trial : arms) trial.propose(room);
             int32_t token;

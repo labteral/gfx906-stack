@@ -27,7 +27,7 @@ TARGET = 'gfx906:sramecc+:xnack-'
 OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
 PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
 FETCH = ('ack177', 'flags178')
-ISOLATED = ('bonus166', 'point167', 'queue169', 'inline174', 'pair179', 'next184', *FETCH)
+ISOLATED = ('bonus166', 'point167', 'queue169', 'inline174', 'pair179', 'next184', 'rewrite186', *FETCH)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -357,6 +357,8 @@ def build(root, opt):
         original = root / 'maya-ds4-block'
         overlay(root, TRIALS[mode])
         selected = {'ds4_model.cu', 'sampler.cu'} if point else {'ds4_model.cu'}
+        if mode == 'rewrite186':
+            selected = {'ds4_main.cpp', 'suffix_drafter.cpp'}
         targets = {Path(r['source']).name: i for i, r in enumerate(rows) if Path(r['source']).name in selected}
         require(targets.keys() == selected, 'isolated unit coverage')
         for i in targets.values():
@@ -382,6 +384,7 @@ def build(root, opt):
             'queue169': 'ds4: queue169 on=%d batches=%llu entries=%llu changed=%llu moved=%llu first=%llu',
             'pair179': 'ds4: pair179 on=%d batches=%llu entries=%llu saved=%llu',
             'next184': 'ds4: next184 on=%d samples=%llu dropped=%llu',
+            'rewrite186': 'ds4: rewrite186 on=%d aligned=%u learned=%u changed=%u used=%u hit=%u miss=%u',
             'inline174': 'ds4: inline174 on=%d batches=%llu eligible=%llu experts=%llu late=%llu',
         }.get(mode, 'ds4: '+mode+' on=%d full=%d')
         for path, enabled in ((original, False), (candidate, True)):

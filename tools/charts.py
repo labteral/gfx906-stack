@@ -1338,8 +1338,9 @@ def qwen4_suffix_chart():
                 "CPU simulation on 95 files per task · Fixed output text · No model, timing or energy measurement", out)
 
 
-def maya_rewrite_chart():
-    with open(os.path.join(DATA, "maya-rewrite185.csv"), encoding="utf-8") as f:
+def maya_rewrite_chart(automatic=False):
+    source = "maya-rewrite186.csv" if automatic else "maya-rewrite185.csv"
+    with open(os.path.join(DATA, source), encoding="utf-8") as f:
         rows = {(r["group"], r["threshold"]): r for r in csv.DictReader(f)
                 if r["fallback"] == "3" and r["mode"] == "anchor"}
     out = legend([("Fewer rounds", BLUE), ("Fewer positions", GREEN), ("Extra work", RED)], 20, 84)
@@ -1347,6 +1348,13 @@ def maya_rewrite_chart():
     labels = [("B1-file", "B1 · one file"), ("substitution", "Append to a name"), ("rename", "Replace a name"),
               ("partial", "Change first half"), ("twice", "Stop after two"), ("thrice", "Stop after three"),
               ("continuation", "Continue code")]
+    title = "DeepSeek · Guessing a repeated edit after two examples"
+    if automatic:
+        title = "DeepSeek · Finding the code in the prompt before drafting edits"
+        labels = [("B1-fenced", "B1 · code block"), ("B1-json-out", "B1 · JSON output"),
+                  ("B1-json-both", "B1 · JSON both ways"), ("fenced", "Code block"),
+                  ("fenced-twice", "Stop after two"), ("json-out", "JSON output"),
+                  ("json-both", "JSON both ways")]
     for i, (key, name) in enumerate(labels):
         y = 124 + 51*i
         out.append(text(20, y+5, name, 14))
@@ -1360,9 +1368,10 @@ def maya_rewrite_chart():
             out += [f'<rect x="{start:.2f}" y="{y+dy-6}" width="{abs(delta)*21:.2f}" height="12" rx="1" fill="{color}"/>',
                     text(604, y+dy+4, f"{delta:.2f}%", 13, color, "end"),
                     text(839, y+dy+4, f"{before:,} to {after:,}", 13, MUTED, "end")]
-    out += [f'<path d="M205 100V451 M20 149H840" stroke="{GRID}"/>',
+    split = 251 if automatic else 149
+    out += [f'<path d="M205 100V451 M20 {split}H840" stroke="{GRID}"/>',
             text(20, 478, "Maya lookup with remembered offset · Three-token fallback · Fixed answers · No speed or energy measurement", 12, MUTED)]
-    return page(860, 498, "DeepSeek · Guessing a repeated edit after two examples",
+    return page(860, 498, title,
                 "CPU replay · One exact B1 rename, then 95 public files per task · Up to 16 positions per round", out)
 
 
@@ -1412,6 +1421,7 @@ def charts():
     yield "maya-pair179.svg", maya_pair179_chart()
     yield "maya-reserve183.svg", maya_reserve_chart()
     yield "maya-rewrite185.svg", maya_rewrite_chart()
+    yield "maya-rewrite186.svg", maya_rewrite_chart(automatic=True)
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

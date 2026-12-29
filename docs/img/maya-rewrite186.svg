@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 498" width="860" height="498" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek · Finding the code in the prompt before drafting edits</title>
+<rect x="0.5" y="0.5" width="859" height="497" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek · Finding the code in the prompt before drafting edits</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">CPU replay · One exact B1 rename, then 95 public files per task · Up to 16 positions per round</text>
+<rect x="20" y="74" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="37.0" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Fewer rounds</text>
+<rect x="134.4" y="74" width="12" height="12" rx="2" fill="#1a7f37"/>
+<text x="151.4" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Fewer positions</text>
+<rect x="268.9" y="74" width="12" height="12" rx="2" fill="#cf222e"/>
+<text x="285.9" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Extra work</text>
+<text x="840.0" y="84.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">Change vs. the same index</text>
+<text x="20.0" y="129.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">B1 · code block</text>
+<rect x="205.00" y="109" width="140.78" height="12" rx="1" fill="#0969da"/>
+<text x="604.0" y="119.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">6.70%</text>
+<text x="839.0" y="119.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">179 to 167</text>
+<rect x="205.00" y="127" width="60.96" height="12" rx="1" fill="#1a7f37"/>
+<text x="604.0" y="137.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">2.90%</text>
+<text x="839.0" y="137.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">2,377 to 2,308</text>
+<text x="20.0" y="180.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">B1 · JSON output</text>
+<rect x="205.00" y="160" width="0.00" height="12" rx="1" fill="#59636e"/>
+<text x="604.0" y="170.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">0.00%</text>
+<text x="839.0" y="170.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">811 to 811</text>
+<rect x="200.88" y="178" width="4.12" height="12" rx="1" fill="#cf222e"/>
+<text x="604.0" y="188.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="normal">-0.20%</text>
+<text x="839.0" y="188.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">2,550 to 2,555</text>
+<text x="20.0" y="231.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">B1 · JSON both ways</text>
+<rect x="205.00" y="211" width="64.95" height="12" rx="1" fill="#0969da"/>
+<text x="604.0" y="221.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">3.09%</text>
+<text x="839.0" y="221.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">194 to 188</text>
+<rect x="205.00" y="229" width="16.78" height="12" rx="1" fill="#1a7f37"/>
+<text x="604.0" y="239.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">0.80%</text>
+<text x="839.0" y="239.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">2,628 to 2,607</text>
+<text x="20.0" y="282.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Code block</text>
+<rect x="205.00" y="262" width="320.57" height="12" rx="1" fill="#0969da"/>
+<text x="604.0" y="272.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">15.27%</text>
+<text x="839.0" y="272.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">26,655 to 22,586</text>
+<rect x="205.00" y="280" width="44.59" height="12" rx="1" fill="#1a7f37"/>
+<text x="604.0" y="290.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">2.12%</text>
+<text x="839.0" y="290.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">273,824 to 268,010</text>
+<text x="20.0" y="333.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Stop after two</text>
+<rect x="200.05" y="313" width="4.95" height="12" rx="1" fill="#cf222e"/>
+<text x="604.0" y="323.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="normal">-0.24%</text>
+<text x="839.0" y="323.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">16,975 to 17,015</text>
+<rect x="201.00" y="331" width="4.00" height="12" rx="1" fill="#cf222e"/>
+<text x="604.0" y="341.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="normal">-0.19%</text>
+<text x="839.0" y="341.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">256,275 to 256,763</text>
+<text x="20.0" y="384.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">JSON output</text>
+<rect x="205.00" y="364" width="3.45" height="12" rx="1" fill="#0969da"/>
+<text x="604.0" y="374.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.16%</text>
+<text x="839.0" y="374.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">93,226 to 93,073</text>
+<rect x="203.41" y="382" width="1.59" height="12" rx="1" fill="#cf222e"/>
+<text x="604.0" y="392.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="normal">-0.08%</text>
+<text x="839.0" y="392.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">293,719 to 293,942</text>
+<text x="20.0" y="435.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">JSON both ways</text>
+<rect x="205.00" y="415" width="276.94" height="12" rx="1" fill="#0969da"/>
+<text x="604.0" y="425.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">13.19%</text>
+<text x="839.0" y="425.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">30,536 to 26,509</text>
+<rect x="205.00" y="433" width="41.42" height="12" rx="1" fill="#1a7f37"/>
+<text x="604.0" y="443.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">1.97%</text>
+<text x="839.0" y="443.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">304,277 to 298,276</text>
+<path d="M205 100V451 M20 251H840" stroke="#d8dee4"/>
+<text x="20.0" y="478.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya lookup with remembered offset · Three-token fallback · Fixed answers · No speed or energy measurement</text>
+</svg>

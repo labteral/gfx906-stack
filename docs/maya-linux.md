@@ -49,6 +49,8 @@ Use `--flags178` for the separate [device flag correction](maya-flags178.md). [B
 
 The [next-layer observer](maya-next184.md) uses `--next184`. The [Linux build](data/maya-next184-linux.csv) reuses the existing device kernels. Extra launches in the treatment arm still have a cost.
 
+The [automatic edit pilot](maya-rewrite186.md) uses `--rewrite186`. The [Linux build](data/maya-rewrite186-linux.csv) changes the two C++ units that include the suffix drafter. All 33 device images remain identical.
+
 ## What the check covers
 
 - The control compiles 16 CLI units and 80 dependencies from pinned Maya and ggml sources. The wave variant recompiles only `ds4_iq.cu`. The observer independently recompiles both HIP sources and the C++ command that include the changed GGUF header.

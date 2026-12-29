@@ -124,6 +124,7 @@ python3 tools/maya_draft_trim.py > /dev/null || fail=1
 python3 tools/maya_anchor135.py || fail=1
 python3 -B tools/maya_ramp180_test.py || fail=1
 python3 -B tools/maya_rewrite185.py || fail=1
+python3 -B tools/maya_rewrite186.py || fail=1
 python3 tools/maya_pair133.py || fail=1
 python3 tools/maya_fetch_hip.py || fail=1
 python3 tools/maya_fetch_isa.py >/dev/null || fail=1
@@ -187,6 +188,7 @@ if [ "${1:-}" = "--patches" ]; then
     git init -q "$w" &&
       git -C "$w" fetch -q --depth=1 https://github.com/mw00/project-maya.git "$sha" &&
       python3 tools/maya_anchor135.py --maya "$w" &&
+      python3 -B tools/maya_rewrite186.py --maya "$w" &&
       python3 tools/maya_cpu_offline.py --maya "$w" &&
       python3 -B tools/maya_queue169.py --maya "$w" &&
       python3 -B tools/maya_pair179.py --maya "$w" &&

@@ -35,7 +35,7 @@ REF = {'substitution': ((31107, 272210), (26896, 272479)),
        'continuation': ((41687, 129697), (41677, 129701))}
 
 
-def corpus(repo, work, tokenizer, session=None):
+def corpus(repo, work, tokenizer, session=None, frame=None):
     path = work / 'strata_tokenizer.py'
     path.write_bytes(base.blob(repo, 'tools/strata_tokenizer.py'))
     spec = importlib.util.spec_from_file_location('strata_tokenizer', path)
@@ -57,6 +57,8 @@ def corpus(repo, work, tokenizer, session=None):
                 and a != b and b.endswith('\n'), 'expected the exact B1 edit')
         src = encode(a)
         yield 'B1-file', src+[1, 0], len(src), encode(b)
+        if frame:
+            yield from frame(encode, a, b, None)
     tree = sp.check_output(['git', '-C', repo, 'ls-tree', '-l', base.PIN+':tools'], text=True)
     for row in tree.splitlines():
         info, name = row.split('\t', 1)
@@ -77,32 +79,42 @@ def corpus(repo, work, tokenizer, session=None):
         for label, count in (('first', 1), ('twice', 2), ('thrice', 3), ('partial', freq//2)):
             yield label, prompt, len(src), encode(pattern.sub(word+'_edited', text, count=count))
         yield 'rename', prompt, len(src), encode(pattern.sub(alternate, text))
+        if frame:
+            yield from frame(encode, text, pattern.sub(word+'_edited', text),
+                             pattern.sub(word+'_edited', text, count=2))
 
 
-def build(repo, work, sanitize):
+def build(repo, work, sanitize, pilot=False):
     paths = ('include/maya/spec/suffix_drafter.hpp', 'include/maya/spec/draft_policy.hpp',
              'src/spec/suffix_drafter.cpp', 'src/spec/draft_policy.cpp', 'src/ds4/ds4_main.cpp')
     for path in paths:
         (work/path).parent.mkdir(parents=True, exist_ok=True)
         (work/path).write_bytes(base.blob(repo, path))
     sp.run(['git', 'apply', '--no-index', '--whitespace=error', base.PATCH], cwd=work, check=True)
+    if pilot:
+        sp.run(['git', 'apply', '--no-index', '--whitespace=error', base.HERE/'maya-rewrite186.patch'],
+               cwd=work, check=True)
     main = (work/paths[-1]).read_text()
     start = main.index('struct Lookup {')
     (work/'lookup.inc').write_text(main[start:main.index('\n};', start)+3])
     flags = ['-g', '-fsanitize=address,undefined', '-fno-sanitize-recover=all'] if sanitize else []
+    if pilot:
+        flags.extend(['-DDS4_TEST_REWRITE186=1', '-I'+str(base.HERE)])
     cxx = os.environ.get('CXX', 'c++')
     sp.run([cxx, '-std=c++17', '-O2', '-Iinclude', '-I.', *flags,
             base.HERE/'maya_rewrite185.cpp', *paths[2:4], '-o', 'replay'], cwd=work, check=True)
 
 
-def aggregate(cases, output):
-    groups = GROUPS + (('B1-file',) if any(c[0] == 'B1-file' for c in cases) else ())
+def aggregate(cases, output, pilot_groups=None):
+    groups = pilot_groups or (GROUPS + (('B1-file',) if any(c[0] == 'B1-file' for c in cases) else ()))
+    grid = [pair for pair in GRID if not pilot_groups or pair[1] == 'anchor']
+    thresholds = (0, 2) if pilot_groups else THRESHOLDS
     cells = defaultdict(Counter)
     lines = iter(output.splitlines())
     for group, _, _, target in cases:
         require(group in groups, 'unknown workload')
-        for step, mode in GRID:
-            for threshold in THRESHOLDS:
+        for step, mode in grid:
+            for threshold in thresholds:
                 r = dict(zip(METRICS, map(int, next(lines).split()), strict=True))
                 t, rounds, lookups, offered, kept, recovered, units, rows, changed, used, hit, miss = r.values()
                 require(min(r.values()) >= 0 and hit <= kept and miss <= offered-kept, 'invalid counts')
@@ -125,31 +137,34 @@ def aggregate(cases, output):
                 for field in ('rounds', 'rows', 'units20'):
                     cell[field+'_lower'] += r[field] < ref[field]
                     cell[field+'_higher'] += r[field] > ref[field]
-    require(next(lines, None) is None and len(cells) == len(groups)*len(GRID)*len(THRESHOLDS), 'case grid')
+    require(next(lines, None) is None and len(cells) == len(groups)*len(grid)*len(thresholds), 'case grid')
     for group, values in REF.items():
         for mode, pair in zip(base.MODES, values, strict=True):
+            if pilot_groups and mode != 'anchor':
+                continue
             r = cells[group, 3, mode, 0]
             require((r['rounds'], r['rows']) == pair, '180 policy drift')
     rows = []
     for (g, s, m, c), v in cells.items():
-        require(v['files'] == (1 if g == 'B1-file' else 95), 'file count')
+        require(v['files'] == (1 if g.startswith('B1-') else 95), 'file count')
         rows.append(dict(group=g, fallback=s, mode=m, threshold=c, **v))
     return rows
 
 
-def check(rows, private=True):
+def check(rows, private=True, pilot_groups=None):
     refs = {(r['group'], r['fallback'], r['mode']): r for r in prior.read()
             if r['limit'] == '16' and r['selector'] == 'policy'}
-    groups = GROUPS + (('B1-file',) if private else ())
+    groups = pilot_groups or (GROUPS + (('B1-file',) if private else ()))
     columns = (*METRICS, 'files', 'rounds_lower', 'rounds_higher', 'rows_lower', 'rows_higher',
                'units20_lower', 'units20_higher')
-    expected = {(g, s, m, c) for g in groups for s, m in GRID for c in THRESHOLDS}
+    expected = {(g, s, m, c) for g in groups for s, m in GRID for c in THRESHOLDS
+                if not pilot_groups or (m == 'anchor' and c in (0, 2))}
     cells = {}
     for r in rows:
         key = g, s, m, c = (r['group'], r['fallback'], r['mode'], r['threshold'])
         require(key in expected and key not in cells, 'invalid or duplicate cell')
         require(all(type(r[k]) is int and r[k] >= 0 for k in columns), 'invalid count')
-        require(r['files'] == (1 if g == 'B1-file' else 95), 'case count')
+        require(r['files'] == (1 if g.startswith('B1-') else 95), 'case count')
         t, n, lk, offered, kept, rec, units, work, changed, used, hit, miss = [r[k] for k in METRICS]
         require(lk <= n <= t and lk <= offered <= 15*lk and kept <= offered, 'window coverage')
         require(n + kept <= t <= lk + kept + s*(n-lk) and work == t + offered - kept, 'target coverage')

@@ -1,0 +1,93 @@
+--- a/include/maya/spec/suffix_drafter.hpp
++++ b/include/maya/spec/suffix_drafter.hpp
+@@ -45,4 +45,7 @@
+     size_t size() const { return hist_.size(); }
+     size_t table_slots() const { return table_.size(); }
++#if DS4_TEST_REWRITE186 == 1
++    const std::vector<int32_t>& history186() const { return hist_; }
++#endif
+
+ private:
+--- a/src/ds4/ds4_main.cpp
++++ b/src/ds4/ds4_main.cpp
+@@ -40,4 +40,7 @@
+ #include "maya/spec/draft_policy.hpp"
+ #include "maya/spec/suffix_drafter.hpp"
++#if DS4_TEST_REWRITE186 == 1
++#include "maya_rewrite186.hpp"
++#endif
+
+ #include <cuda_profiler_api.h>
+@@ -368,9 +371,28 @@
+         return enabled;
+     }
++#if DS4_TEST_REWRITE186 == 1
++    maya::spec::Rewrite186 edit186;
++    bool use186 = false;
++    static bool flag186(const char* key) {
++        const char* v = std::getenv(key);
++        return v && v[0] == '1' && !v[1];
++    }
++    void arm186(int vocab, int seqs) {
++        use186 = vocab == 129280 && seqs == 1 && anchor135() && flag186("DS4_TEST_REWRITE186");
++    }
++#endif
+     int propose(int cap) {
+-        return sfx.propose_anchored(cap, buf.data(), anchor135() ? &anchor : nullptr);
++        const int made = sfx.propose_anchored(cap, buf.data(), anchor135() ? &anchor : nullptr);
++#if DS4_TEST_REWRITE186 == 1
++        if (use186) edit186.propose(sfx.history186(), anchor.gap, sfx.last_match(), buf.data(), made);
++#endif
++        return made;
+     }
+     void start(const std::vector<int32_t>& ctx) {   // a request's history: what the state has consumed
+         anchor = {};
++#if DS4_TEST_REWRITE186 == 1
++        use186 = false;
++        edit186.reset(ctx.size());
++#endif
+         sfx.reset();
+         sfx.append(ctx.data(), ctx.size());
+@@ -511,4 +533,7 @@
+             lk->offered += t - 1;
+             lk->accepted += acc;
++#if DS4_TEST_REWRITE186 == 1
++            if (lk->use186) lk->edit186.note(t - 1, acc, m.last_verify_was_tree());
++#endif
+             return true;
+         }
+@@ -604,4 +629,7 @@
+                     lk->offered += keep;
+                     lk->accepted += acc;
++#if DS4_TEST_REWRITE186 == 1
++                    if (lk->use186) lk->edit186.note(keep, acc, m.last_verify_was_tree());
++#endif
+                 }
+             }
+@@ -632,4 +660,7 @@
+             lk->offered += offered;
+             lk->accepted += acc;
++#if DS4_TEST_REWRITE186 == 1
++            if (lk->use186) lk->edit186.note(offered, acc, m.last_verify_was_tree());
++#endif
+             return true;
+         }
+@@ -2201,4 +2232,7 @@
+         if (r.logprobs >= 0) tok_lp = lp_take(m, 1).back();
+         if (lk) lk->start(m.tokens());
++#if DS4_TEST_REWRITE186 == 1
++        if (lk) lk->arm186(m.vocab(), m.seq_count());
++#endif
+         const long long lk_w0 = lk ? lk->windows : 0, lk_o0 = lk ? lk->offered : 0, lk_a0 = lk ? lk->accepted : 0,
+                         lk_t0 = lk ? lk->trusted : 0;
+@@ -2330,4 +2364,10 @@
+                          (long long) (s.hr_evicts - s_dec.hr_evicts), (long long) (s.hr_fails - s_dec.hr_fails),
+                          (long long) (s.hr_abandoned - s_dec.hr_abandoned));
++#if DS4_TEST_REWRITE186 == 1
++        if (lk && Lookup::flag186("DS4_TEST_REWRITE186_AUDIT"))
++            std::fprintf(stderr, "ds4: rewrite186 on=%d aligned=%u learned=%u changed=%u used=%u hit=%u miss=%u\n",
++                         int(lk->use186), lk->edit186.aligned, lk->edit186.learned, lk->edit186.changed,
++                         lk->edit186.used, lk->edit186.hit, lk->edit186.miss);
++#endif
+         if (lk && lk->anchor135())
+             std::fprintf(stderr, "maya ds4 serve: anchor135 recovered=%zu\n", lk->anchor.recovered);
