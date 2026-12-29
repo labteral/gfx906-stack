@@ -43,6 +43,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [dpp195](gfx906-dpp195.md) | Exchange router scores and IDs inside 16-lane rows | 2 | Compare with the original and route190, check the same picks, plans and CPU requests |
 | [finite191](maya-finite191.md) | Exclude removed and nonfinite router scores | 2 | Exceptional rows in isolation, exact ordinary winners in all four paths |
 | [attn199](maya-attn199.md) | Read each sparse key in two 16-byte segments per lane | 2 | Compare attention output and selection bytes at fixed prefixes, confirm both loads in the actual executable |
+| [shape200](maya-shape200.md) | Specialize the fused attention finish for 64 heads of 512 elements | 2 | Verify launches, rotation, rounding, attention output and fallback for other shapes |
 | [live152](maya-live152.md) | Quantize only active GPU rows | 2 | Compare Q8_K bytes and scales on every assigned GPU slot |
 | [groups153](maya-groups153.md) | Reuse blocks for active IQ2_XXS groups | 1 | Paired down marker, original entry order and output bytes |
 | [six149](maya-six149.md) | Fixed six-pick sum | 2 | Both launch sites, including a nonzero CPU subtotal |

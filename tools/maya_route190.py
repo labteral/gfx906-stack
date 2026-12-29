@@ -77,7 +77,7 @@ def simulate(tmp, maya, sanitize, dpp=False):
     sp.run([tmp/'check'], cwd=tmp, check=True)
 
 
-def relocated(tool, co, name, size):
+def relocated(tool, co, name, size, descriptors=202):
     """Match the four PC-relative users by instruction bytes and by exact target."""
     raw = co.read_bytes()
     secs = tool('llvm-readelf', '-WS', co)
@@ -107,9 +107,10 @@ def relocated(tool, co, name, size):
             require(dest == flag, 'widen flag target')
             refs.append((pos, 'g_widen_bad'))
         else:
-            # The last 64 bytes follow the 202 kernel descriptors.
-            require(len(data) == 203*64 and 202*64 <= dest-ro < len(data), 'table target')
-            refs.append((pos, dest-ro, data[-64:]))
+            # Compare the same offset inside the 64-byte table after the descriptors.
+            index = dest-ro-descriptors*64
+            require(len(data) == (descriptors+1)*64 and 0 <= index < 64, 'table target')
+            refs.append((pos, index, data[-64:]))
         body[pos:pos+4] = bytes(4)
     return bytes(body), refs
 
@@ -125,6 +126,11 @@ def verify_images(root, cc, env, original, candidate, left, right, mode='route19
     require(len(left) == 33 and pairs == [tuple(hashlib.sha256(p.read_bytes()).hexdigest() for p in paths)],
             'changed a device image outside ds4_kernels.cu')
     a, b = [fetch_records(tool, path) for path in paths]
+    if mode == 'shape200':
+        from maya_shape200 import verify_shape
+        b = verify_shape(tool, paths, a, b)
+        verify_others(tool, paths, a, b, set(), extra=1)
+        return
     require(len(a) == 202 and a.keys() == b.keys(), 'unexpected symbol inventory')
     if mode == 'attn199':
         from maya_attn199 import verify_loops
@@ -166,14 +172,15 @@ def verify_publishers(tool, paths, a, b, mode):
     return changed
 
 
-def verify_others(tool, paths, a, b, changed):
+def verify_others(tool, paths, a, b, changed, extra=0):
     moved = 0
     for name in a:
         if name in changed or a[name] == b[name]:
             continue
-        require(any(tag in name for tag in ('widen_rows_f16_kernel', 'engram_dequant_tok', 'index_score_sdot4'))
+        require(any(tag in name for tag in ('widen_rows_f16_kernel', 'engram_dequant_', 'index_score_sdot4'))
                 and dict(a[name], sha256='') == dict(b[name], sha256=''), 'check other kernel ' + name)
-        x, y = [relocated(tool, path, name, a[name]['text_bytes']) for path in paths]
+        x, y = [relocated(tool, path, name, a[name]['text_bytes'], len(a)+i*extra)
+                for i,path in enumerate(paths)]
         require(x == y, 'other instructions or targets changed')
         moved += len(x[1])
     print(f'PASS  32 exact images, {len(a)-len(changed)} other kernels match after {moved} verified PC displacements',

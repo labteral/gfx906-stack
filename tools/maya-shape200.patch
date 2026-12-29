@@ -1,0 +1,70 @@
+--- a/src/ds4/ds4_kernels.cu
++++ b/src/ds4/ds4_kernels.cu
+@@ -2791,7 +2791,19 @@
+ // without sel, a warp's rows of a tile loaded kPre at a time before their dots (0: as the BF16 kernel); the
+ // arithmetic the same.  kFin (DS4_FIN_FOLD): the block then applies finish_kernel<false>'s code to its own output
+ // vector (fin)
++#if DS4_TEST_SHAPE200 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++// The selected decode mode always finishes a complete 512-element vector in place.
++static bool use_shape200(const AttnRows& a, const Finish* f, int heads, int d, int T) {
++    return std::strcmp(MAYA_HIP_ARCHS, "gfx906") == 0 && !a.gen && !a.tree &&
++           heads == 64 && d == 512 && T >= 1 && T <= kAttnScratchT && f != nullptr &&
++           !f->w && !f->dst && !f->pdst && !f->q8 && !f->pos_ptr &&
++           f->quant == 1 && f->inverse == 1 && f->vpp == 64 && f->pos_step == 1 &&
++           f->rd >= 0 && f->rd <= 512 && f->rd % 2 == 0 && (!f->rd || f->freqs);
++}
++template <bool kContig, int kPre = 0, bool kFin = false, bool kShape200 = false>
++#else
+ template <bool kContig, int kPre = 0, bool kFin = false>
++#endif
+ __global__ void __launch_bounds__(kThreads) sparse_attn_kernel(const float* __restrict__ q,
+                                                                const uint16_t* __restrict__ win,
+                                                                const uint16_t* __restrict__ ckv,
+@@ -2801,6 +2813,20 @@
+                                                                Finish fin = Finish()) {
+     pdl_wait();
+     pdl_trigger();
++#if DS4_TEST_SHAPE200 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++    if constexpr (kShape200) {
++        static_assert(kContig && kPre == 0 && kFin);
++        d = 512;
++        heads = 64;
++        fin.w = nullptr;
++        fin.dst = nullptr;
++        fin.q8 = nullptr;
++        fin.quant = 1;
++        fin.inverse = 1;
++        fin.vpp = 64;
++        fin.pos_step = 1;
++    }
++#endif
+     // d == 512: a thread owns 2 output values, a lane 16 of a row's dot
+     const int h = blockIdx.x, t = blockIdx.y;
+     int n_win, n_sel, w0;
+@@ -2814,7 +2840,11 @@
+         n_win = ar.nwin[t], n_sel = ar.nsel[t], w0 = ar.win0[t];
+     }
+     const uint16_t* wbase = win + (size_t) w0 * d;
++#if DS4_TEST_SHAPE200 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++    const int* sl = kContig ? nullptr : sel + (size_t) t * sel_stride;
++#else
+     const int* sl = sel + (size_t) t * sel_stride;
++#endif
+     __shared__ float sc[kAttTile];
+     __shared__ const uint16_t* rows[kAttTile];
+     __shared__ float m_run_s, tile_scale_s, den_s;
+@@ -8325,6 +8355,14 @@
+ #endif
+         pdl_launch(unpack_sel_kernel, dim3(cdiv(sel_stride, kStage), T), kThreads, 0, s, (const uint8_t*) ckv, sel, sel_stride, a,
+                    scr->cap, scr->rows);
++#if DS4_TEST_SHAPE200 == 1 && defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS)
++        if (use_shape200(a, fin, heads, d, T)) {
++            pdl_launch(sparse_attn_kernel<true, 0, true, true>, dim3(heads, T), kThreads, 0, s, q, win, scr->rows, nullptr,
++                       scr->cap, a, sink, heads, d, scale, out, *fin);
++            if (fin_done != nullptr) *fin_done = true;
++            return;
++        }
++#endif
+ #if !defined(MAYA_USE_HIP)
+         static const bool mh2_on = [] {
+             const char* e = std::getenv("DS4_ATTN_MH");
