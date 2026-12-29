@@ -56,6 +56,25 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 ### DeepSeek V4.1 Flash 1214 with live tools
 
+**How to read the results.** A1 and B1 identify tasks. Run numbers identify experiments. For example, 105 uses fixed planning costs and 123 adds a cache of frequently used experts. A repeat reruns the same task.
+
+| Task | What the agent does | Turns |
+|---|---|---:|
+| A1 · General agent | Extract deadlines, fix a revenue script, update settings and write a Spanish report | 4 |
+| B1 · Coding | Fix a bug, rename code, add a CSV exporter, run tests and summarize changes | 5 |
+
+**Best sessions passing live checks on one Radeon VII.** The target is 30 sustained tok/s per task. The [round and latency analysis](docs/maya-rounds142.md) compares the engine with client timestamps and explains why a faster coding repeat failed.
+
+| Rank 131 | Engine tok/s | Client interval tok/s | Requests ≥20 tok/s | Median TTFT | Task time | GPU energy |
+|---|---:|---:|---:|---:|---:|---:|
+| A1 · Four turns passed | 22.610 | 22.609 | 17/17 | 6.27 s | 702.4 s | 28.60 Wh |
+| B1 · Five turns and 16 tests passed | 23.923 | 23.921 | 17/18 | 3.82 s | 794.2 s | 32.82 Wh |
+
+Both rates cover decode on requests with at least 32 generated tokens. The first request waited 66.39 s in A1 and 59.17 s in B1. The coding repeat at 25.814 tok/s missed a required final newline. It is excluded from the table.
+
+<details>
+<summary>Offline work and earlier experimental results</summary>
+
 **29 Dec · PCIe copies.** A [three-read candidate](docs/maya-fetch-hip.md) compiles with 22 vector registers and zero spills on gfx906. The [group-size comparison](docs/img/maya-fetch-hip.svg) shows the modeled fraction of each expert matrix handled in full groups. Device timing is pending.
 
 **29 Dec · Offline HIP build.** The [packed Q6_K experiment](docs/maya-q6.md) preserves the 210-byte block size. In [34 matched kernels](docs/img/maya-q6.svg) compiled for gfx906, 33 had fewer global load sites, 32 had fewer memory wait sites and seven needed more vector registers. The [single-token AVX2 variant](docs/maya-iq1-single.md) also passed native x86 checks. The latest measured A1 and B1 rates remain unchanged.
@@ -66,12 +85,7 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 **28 Dec update.** [Next-layer prediction](docs/report-maya-gfx906.md#predicting-the-next-layer-without-sending-speculative-copies) identified more planned transfers than frequency alone in replay. [Second-stream fetch](docs/report-maya-gfx906.md#overlapping-expert-reads-with-the-shared-expert) failed the agent date check and the coding run timed out. [Qwen4 Strata refills](docs/report-qwen4-gfx906.md#results-for-trial-129) passed byte checks in isolation. [Predictive retention](docs/report-maya-gfx906.md#predicting-which-transferred-experts-to-keep) reached 22.61 tok/s on A1 and 23.92 on B1. The coding run passed all five turns and 16 tests.
 
-**How to read the results.** A1 and B1 identify tasks. Run numbers identify experiments. For example, 105 uses fixed planning costs and 123 adds a cache of frequently used experts. A repeat reruns the same task.
-
-| Task | What the agent does | Turns |
-|---|---|---:|
-| A1 · General agent | Extract deadlines, fix a revenue script, update settings and write a Spanish report | 4 |
-| B1 · Coding | Fix a bug, rename code, add a CSV exporter, run tests and summarize changes | 5 |
+</details>
 
 **[Recent expert cache](docs/report-maya-gfx906.md#recent-expert-frequency-on-the-live-engine)** passed A1 at 22.089 and 22.330 tok/s. All 36 requests cleared 20 tok/s on the same fixture. Both runs generated longer answers and took more time than the fixed planner controls. This lab patch requires 5.4 GB more pinned host RAM.
 

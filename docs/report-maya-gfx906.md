@@ -516,6 +516,12 @@ Median TTFT was 1.80 s. Task time reached 945.3 s after 139 s startup and GPU en
 
 Source data from [request timing](data/maya-resume.csv) and [verification counters](data/maya-decode.csv), using the same 32-token minimum as the session table.
 
+[Reconstruction by turn and client interval](maya-rounds142.md) · [Numeric results](data/maya-rounds142.csv) · [Direct counter patch for future runs](../tools/maya-rounds142.patch)
+
+The failed B1 repeat produced 22.16% more tokens per estimated round and took 13.21% longer per round than the passing run. It used the same binary and required 22.36% more GPU energy overall. The [round audit](../tools/maya_rounds142.py) keeps it separate from valid results.
+
+![Why the coding repeat looked faster](img/maya-rounds142.svg)
+
 **Prompt lookup already contributes to both workloads.** Within measured requests, lookup supplied 716 of 6,847 accepted drafts for the agent (10.5%) and 2,440 of 8,639 for the verified coding session (28.2%). In the failed coding repeat it supplied 6,147 of 12,994 (47.3%). In turn two alone, lookup kept 4,553 of 4,653 proposals in that repeat, versus 1,559 of 1,657 originally. These shares describe accepted drafts. Measuring the speed benefit would require replaying identical requests with lookup disabled. [Counts by turn and source](data/maya-draft-sources.csv) sum to the kept and offered columns for the corresponding measured spans.
 
 #### Can shorter draft windows reach 30 tok/s?

@@ -34,7 +34,7 @@ def intervals(path):
     for i, row in enumerate(requests, 1):
         a,b,c = (float(row[k]) for k in ("start_s", "first_s", "end_s"))
         n = int(row["generated"])
-        if int(row["request"]) != i or not prev <= a < b < c or n <= 0:
+        if int(row["request"]) != i or not prev <= a < b < c or not math.isfinite(c) or n <= 0:
             raise ValueError("invalid request interval")
         prev = c
         if a < samples[0][0] or c > samples[-1][0]:
@@ -45,15 +45,26 @@ def intervals(path):
     return samples, requests, output
 
 
-def turns(path):
-    """Only compare complete turns, grouped using the published session ledger."""
+def matched(path):
+    """Join sensor windows to the session before selecting complete intervals."""
     _, _, run, task, arm = path.stem.split("-")
     with path.with_name("maya-resume.csv").open() as f:
         rows = [r for r in csv.DictReader(f)
                 if (r["run"], r["task"], r["arm"]) == (run, task.upper(), arm)]
-    _, requests, output = intervals(path)
-    if [r["request"] for r in rows] != [r["request"] for r in requests]:
+    samples, requests, output = intervals(path)
+    if len(rows) != len(requests):
         raise ValueError("unmatched power and session data")
+    for r, w in zip(rows, requests):
+        ttft = (float(w["first_s"]) - float(w["start_s"])) * 1000
+        if (w["request"] != r["request"] or int(w["generated"]) != int(r["generated"]) + int(r["generated2"])
+                or not math.isclose(ttft, float(r["ttft_ms"]), rel_tol=0, abs_tol=0.02)):
+            raise ValueError(f"unmatched token count or timing for request {r['request']}")
+    return rows, samples, requests, output
+
+
+def turns(path):
+    """Only compare complete turns, grouped using the published session ledger."""
+    rows, _, _, output = matched(path)
     by_id = {r[0]: r for r in output}
     for turn in dict.fromkeys(r["turn"] for r in rows):
         ids = [int(r["request"]) for r in rows if r["turn"] == turn]

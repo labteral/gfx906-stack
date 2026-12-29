@@ -1,0 +1,74 @@
+--- a/src/ds4/ds4_main.cpp
++++ b/src/ds4/ds4_main.cpp
+@@ -452,4 +452,24 @@
+ };
+
++// Only single-request decode uses these counters. One successful round
++// can verify a whole window of drafts or take a plain target step.
++struct RoundCount142 {
++    long long calls = 0, windows = 0;
++    void record(int offered) {
++        ++calls;
++        if (offered > 0) ++windows;
++    }
++
++    void report(long long generated, long long offered, long long kept, double ms,
++                long long draft_calls, double draft_ms, double verify_ms) const {
++        const char* p = std::getenv("DS4_TEST_ROUNDS142");
++        if (!p || p[0] != '1' || p[1] != 0) return;
++        std::fprintf(stderr,
++                     "maya ds4 serve: rounds142 calls=%lld windows=%lld generated=%lld offered=%lld kept=%lld "
++                     "decode_ms=%.3f draft_calls=%lld draft_ms=%.3f verify_ms=%.3f\n",
++                     calls, windows, generated, offered, kept, ms, draft_calls, draft_ms, verify_ms);
++    }
++};
++
+ // One round of decoding after `tok` (the token at pos(), not fed yet): with the drafter, its drafts while their
+ // confidence holds (at most `room` - 1 of them) - or the lookup's (lk, above) - verified together; else a plain step.
+@@ -2170,4 +2190,5 @@
+         const long long limit = r.max_new > 0 ? r.max_new : m.max_context() - (long long) r.ids.size();
+         long long d_off = 0, d_acc = 0;
++        RoundCount142 counts142;
+         bool cool = false;
+         if (dump_prefix != nullptr) {
+@@ -2256,4 +2277,5 @@
+                 d_off += off;
+                 d_acc += acc;
++                counts142.record(off);
+                 cool = try_spec && off == 0;
+                 if (close_think && !got.empty()) got.back() = r.think_end;   // (room 1: one token, not fed yet)
+@@ -2293,4 +2315,6 @@
+         std::fflush(stdout);
+         const auto& s = m.stats();
++        counts142.report(produced, d_off, d_acc, t2 - t1, s.drafts_rounds - s_dec.drafts_rounds,
++                         s.draft_ms - s_dec.draft_ms, s.verify_ms - s_dec.verify_ms);
+         std::fprintf(stderr,
+                      "maya ds4 serve: prompt %zu tokens = %zu reused + %zu read in %.0f ms (%.1f tok/s), %lld generated "
+@@ -4827,5 +4851,6 @@
+     std::vector<int> out;
+     unsigned long long counter = 0;
+-    long long d_off = 0, d_acc = 0, rounds = 0;
++    long long d_off = 0, d_acc = 0;
++    RoundCount142 counts142;
+     bool cool = false;
+     if (n > 0) {
+@@ -4856,5 +4881,5 @@
+                 d_off += off;
+                 d_acc += acc;
+-                ++rounds;
++                counts142.record(off);
+                 cool = try_spec && off == 0;
+                 std::reverse(got.begin(), got.end());
+@@ -4872,4 +4897,5 @@
+     }
+     if (prof && rep == reps - 1) cudaProfilerStop();
++    const long long rounds = counts142.calls;
+     if (spec && rounds > 0) {
+         const auto& s1 = m.stats();
+@@ -4878,5 +4904,5 @@
+                              "%.2f ms a round, verifying %.1f ms in all (%lld windows)\n",
+                      rounds, d_off, d_acc, (double) out.size() / (double) rounds, (s1.draft_ms - s0.draft_ms) / nv,
+-                     s1.verify_ms - s0.verify_ms, (long long) (s1.drafts_offered > 0 ? 0 : 0));
++                     s1.verify_ms - s0.verify_ms, counts142.windows);
+         std::fprintf(stderr, "dspark %s\n", per_position(s0, s1).c_str());
+     }

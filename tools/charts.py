@@ -538,6 +538,43 @@ def policy_chart():
                 "6,255 held-out rows · Prompt and verification mixed · 767 dynamic slots · Same 5.45 GB · CPU replay", out)
 
 
+def rounds142_chart():
+    with open(os.path.join(DATA, "maya-rounds142.csv"), encoding="utf-8") as f:
+        data = [r for r in csv.DictReader(f) if r["turn"] == "0"]
+    x = lambda ms: 56 + (ms - 100) * 5.25
+    y = lambda n: 364 - (n - 2) * 72
+    out = [text(20, 84, "Tokens per round", 12, MUTED),
+           text(263, 407, "Effective ms per round", 12, MUTED, "middle")]
+    for n in (2, 3, 4, 5):
+        out.extend([text(43, y(n)+4, str(n), 12, MUTED, "end"),
+                    f'<path d="M56 {y(n)}H476" stroke="{GRID}"/>'])
+    for ms in (100, 120, 140, 160, 180):
+        out += [text(x(ms), 385, str(ms), 12, MUTED, "middle"),
+                f'<path d="M{x(ms)} 104V364" stroke="{GRID}"/>']
+    for rate in (20, 25, 30):
+        color = BLUE if rate == 30 else GREY
+        out += [f'<path d="M56 {y(rate/10):.1f}L476 {y(.18*rate):.1f}" fill="none" '
+                f'stroke="{color}" stroke-width="1.7" stroke-dasharray="6 4"/>',
+                text(483, y(.18*rate)+4, str(rate), 13, color, weight="600")]
+    out += [text(493, 91, "tok/s", 12, MUTED, "middle")]
+    for i, row in enumerate(data):
+        t = float(row["effective_ms_per_round"])
+        n = float(row["tokens_per_round"])
+        v = float(row["engine_tps"])
+        label = ("A1 agent", "B1 coding", "B1 repeat")[i]
+        color = (GREEN, BLUE, RED)[i]
+        cy = 119 + 99*i
+        out += [f'<circle cx="{x(t):.1f}" cy="{y(n):.1f}" r="8" fill="{color}" stroke="#fff" stroke-width="2"/>',
+                f'<circle cx="550" cy="{cy-5}" r="6" fill="{color}"/>',
+                text(566, cy, label, 14, weight="600"), text(836, cy, f"{v:.2f} tok/s", 14, color, "end", "600"),
+                text(566, cy+21, f"{n:.3f} tokens in {t:.2f} ms per round", 13, MUTED),
+                text(566, cy+42, ("Passed all four turns", "Passed all five turns and 16 tests",
+                                  "Failed exact rename · excluded")[i], 12, color)]
+    out.append(text(20, 439, "Dashed lines show equal rates. Round counts are reconstructed from verified rows and offered drafts.", 12, MUTED))
+    return page(860, 459, "DeepSeek V4.1 Flash 1214 · Why the coding repeat looked faster",
+                "Radeon VII · Rank 131 · One session at a time · All three runs used the same engine build", out)
+
+
 def fetch_hip_chart():
     from maya_fetch_hip import check, coverage
     with open(os.path.join(DATA, "maya-fetch-hip.csv"), encoding="utf-8") as f:
@@ -652,6 +689,7 @@ def anchor_chart():
 def charts():
     yield "maya-q6.svg", q6_chart()
     yield "maya-fetch-hip.svg", fetch_hip_chart()
+    yield "maya-rounds142.svg", rounds142_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()

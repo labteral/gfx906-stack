@@ -132,11 +132,25 @@ def compile_all(opt, tmp):
         print(f'PASS  {label} gfx906 ELF, no undefined symbols, {len(rows)} selected entry points', flush=True)
         return rows
 
+    def serial_counter(label):
+        source = ds / 'ds4_main.cpp'
+        original = source.read_bytes()
+        patch = HERE / 'maya-rounds142.patch'
+        run('git', 'apply', '--no-index', '--whitespace=error', patch)
+        obj = tmp / 'cli.o'
+        run(*cpu, '-Werror=format', '-c', 'src/ds4/ds4_main.cpp', '-o', obj)
+        require(b'maya ds4 serve: rounds142 calls=' in obj.read_bytes(), 'missing CLI counter')
+        run('git', 'apply', '--no-index', '-R', patch)
+        require(source.read_bytes() == original, 'CLI reversal')
+        print(f'PASS  serial counter, full x86-64 CLI object on {label}', flush=True)
+
+    serial_counter('rank131')
     if opt.codegen:
         baseline = assembly('rank131', [])
     for label in PATCHES:
         run('git', 'apply', '--no-index', '--whitespace=error', HERE / f'{label}.patch')
     shutil.copyfile(HERE / 'maya_policy_cpu.hpp', ds / 'maya_policy_cpu.hpp')
+    serial_counter('combined')
     for flags in ([], enabled):
         run(*hip, *flags, '-fsyntax-only', 'src/ds4/ds4_model.cu', 'src/ds4/ds4_iq.cu', 'src/ds4/ds4_gguf.cu')
         run(*cpu, *flags, '-fsyntax-only', 'src/ds4/ds4_main.cpp', 'src/spec/suffix_drafter.cpp')
