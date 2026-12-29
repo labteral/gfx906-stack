@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 892 435" width="892" height="435" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek on Radeon VII  ·  Could a split transfer save time?</title>
+<rect x="0.5" y="0.5" width="891" height="434" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek on Radeon VII  ·  Could a split transfer save time?</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Simulation using 2,220 layer samples · Percent of each session’s sampled layer time saved · No new GPU run</text>
+<text x="20.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Task</text>
+<text x="135.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Positions</text>
+<text x="258.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Samples</text>
+<text x="583.0" y="79.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">Extra transfer time assumed</text>
+<text x="361.0" y="101.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">+0%</text>
+<text x="508.0" y="101.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">+3%</text>
+<text x="655.0" y="101.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">+5%</text>
+<text x="802.0" y="101.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">+10%</text>
+<text x="20.0" y="135.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">A1  Agent</text>
+<text x="164.0" y="135.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2–3</text>
+<text x="258.0" y="135.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">446</text>
+<rect x="291" y="113" width="140" height="34" rx="4" fill="#0969da" fill-opacity="0.073"/>
+<text x="361.0" y="135.0" font-size="15" fill="#0969da" text-anchor="middle" font-weight="normal">+0.58%</text>
+<rect x="438" y="113" width="140" height="34" rx="4" fill="#cf222e" fill-opacity="0.036"/>
+<text x="508.0" y="135.0" font-size="15" fill="#cf222e" text-anchor="middle" font-weight="normal">-0.02%</text>
+<rect x="585" y="113" width="140" height="34" rx="4" fill="#cf222e" fill-opacity="0.062"/>
+<text x="655.0" y="135.0" font-size="15" fill="#cf222e" text-anchor="middle" font-weight="normal">-0.42%</text>
+<rect x="732" y="113" width="140" height="34" rx="4" fill="#cf222e" fill-opacity="0.127"/>
+<text x="802.0" y="135.0" font-size="15" fill="#cf222e" text-anchor="middle" font-weight="normal">-1.42%</text>
+<text x="164.0" y="174.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4–6</text>
+<text x="258.0" y="174.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">351</text>
+<rect x="291" y="152" width="140" height="34" rx="4" fill="#0969da" fill-opacity="0.107"/>
+<text x="361.0" y="174.0" font-size="15" fill="#0969da" text-anchor="middle" font-weight="normal">+1.11%</text>
+<rect x="438" y="152" width="140" height="34" rx="4" fill="#0969da" fill-opacity="0.042"/>
+<text x="508.0" y="174.0" font-size="15" fill="#0969da" text-anchor="middle" font-weight="normal">+0.11%</text>
+<rect x="585" y="152" width="140" height="34" rx="4" fill="#cf222e" fill-opacity="0.071"/>
+<text x="655.0" y="174.0" font-size="15" fill="#cf222e" text-anchor="middle" font-weight="normal">-0.55%</text>
+<rect x="732" y="152" width="140" height="34" rx="4" fill="#cf222e" fill-opacity="0.179"/>
+<text x="802.0" y="174.0" font-size="15" fill="#cf222e" text-anchor="middle" font-weight="normal">-2.21%</text>
+<text x="164.0" y="213.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">2–6</text>
+<text x="258.0" y="213.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">797</text>
+<rect x="291" y="191" width="140" height="34" rx="4" fill="#0969da" fill-opacity="0.144"/>
+<text x="361.0" y="213.0" font-size="15" fill="#0969da" text-anchor="middle" font-weight="600">+1.68%</text>
+<rect x="438" y="191" width="140" height="34" rx="4" fill="#0969da" fill-opacity="0.041"/>
+<text x="508.0" y="213.0" font-size="15" fill="#0969da" text-anchor="middle" font-weight="600">+0.09%</text>
+<rect x="585" y="191" width="140" height="34" rx="4" fill="#cf222e" fill-opacity="0.098"/>
+<text x="655.0" y="213.0" font-size="15" fill="#cf222e" text-anchor="middle" font-weight="600">-0.97%</text>
+<rect x="732" y="191" width="140" height="34" rx="4" fill="#cf222e" fill-opacity="0.190"/>
+<text x="802.0" y="213.0" font-size="15" fill="#cf222e" text-anchor="middle" font-weight="600">-3.63%</text>
+<text x="20.0" y="264.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">B1  Coding</text>
+<text x="164.0" y="264.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2–3</text>
+<text x="258.0" y="264.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">773</text>
+<rect x="291" y="242" width="140" height="34" rx="4" fill="#0969da" fill-opacity="0.078"/>
+<text x="361.0" y="264.0" font-size="15" fill="#0969da" text-anchor="middle" font-weight="normal">+0.66%</text>
+<rect x="438" y="242" width="140" height="34" rx="4" fill="#0969da" fill-opacity="0.037"/>
+<text x="508.0" y="264.0" font-size="15" fill="#0969da" text-anchor="middle" font-weight="normal">+0.04%</text>
+<rect x="585" y="242" width="140" height="34" rx="4" fill="#cf222e" fill-opacity="0.060"/>
+<text x="655.0" y="264.0" font-size="15" fill="#cf222e" text-anchor="middle" font-weight="normal">-0.38%</text>
+<rect x="732" y="242" width="140" height="34" rx="4" fill="#cf222e" fill-opacity="0.127"/>
+<text x="802.0" y="264.0" font-size="15" fill="#cf222e" text-anchor="middle" font-weight="normal">-1.42%</text>
+<text x="164.0" y="303.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4–6</text>
+<text x="258.0" y="303.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">478</text>
+<rect x="291" y="281" width="140" height="34" rx="4" fill="#0969da" fill-opacity="0.093"/>
+<text x="361.0" y="303.0" font-size="15" fill="#0969da" text-anchor="middle" font-weight="normal">+0.89%</text>
+<rect x="438" y="281" width="140" height="34" rx="4" fill="#0969da" fill-opacity="0.041"/>
+<text x="508.0" y="303.0" font-size="15" fill="#0969da" text-anchor="middle" font-weight="normal">+0.09%</text>
+<rect x="585" y="281" width="140" height="34" rx="4" fill="#cf222e" fill-opacity="0.064"/>
+<text x="655.0" y="303.0" font-size="15" fill="#cf222e" text-anchor="middle" font-weight="normal">-0.45%</text>
+<rect x="732" y="281" width="140" height="34" rx="4" fill="#cf222e" fill-opacity="0.151"/>
+<text x="802.0" y="303.0" font-size="15" fill="#cf222e" text-anchor="middle" font-weight="normal">-1.79%</text>
+<text x="164.0" y="342.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">2–6</text>
+<text x="258.0" y="342.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">1,251</text>
+<rect x="291" y="320" width="140" height="34" rx="4" fill="#0969da" fill-opacity="0.135"/>
+<text x="361.0" y="342.0" font-size="15" fill="#0969da" text-anchor="middle" font-weight="600">+1.55%</text>
+<rect x="438" y="320" width="140" height="34" rx="4" fill="#0969da" fill-opacity="0.043"/>
+<text x="508.0" y="342.0" font-size="15" fill="#0969da" text-anchor="middle" font-weight="600">+0.12%</text>
+<rect x="585" y="320" width="140" height="34" rx="4" fill="#cf222e" fill-opacity="0.089"/>
+<text x="655.0" y="342.0" font-size="15" fill="#cf222e" text-anchor="middle" font-weight="600">-0.83%</text>
+<rect x="732" y="320" width="140" height="34" rx="4" fill="#cf222e" fill-opacity="0.190"/>
+<text x="802.0" y="342.0" font-size="15" fill="#cf222e" text-anchor="middle" font-weight="600">-3.20%</text>
+<path d="M20 233H872 M20 366H872" stroke="#d8dee4"/>
+<text x="20.0" y="391.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">Blue saves time</text>
+<text x="142.0" y="391.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="600">Red adds time</text>
+<text x="272.0" y="391.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">The 2–6 row combines the two groups above it. Each task has its own total.</text>
+<text x="20.0" y="415.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Assumes 20 µs overhead per eligible visit and partial overlap only when observed CPU wait is at most 20 µs.</text>
+</svg>

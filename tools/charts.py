@@ -1338,6 +1338,39 @@ def qwen4_suffix_chart():
                 "CPU simulation on 95 files per task · Fixed output text · No model, timing or energy measurement", out)
 
 
+def maya_overlap_chart():
+    with open(os.path.join(DATA, "maya-overlap192.csv"), encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["width"] in ("2-3", "4-6", "2-6")]
+    if len(rows) != 6:
+        raise ValueError("unexpected overlap groups")
+    out = [text(20, 85, "Task", 13, weight="600"), text(135, 85, "Positions", 13, weight="600"),
+           text(258, 85, "Samples", 13, INK, "end", "600"),
+           text(583, 79, "Extra transfer time assumed", 13, INK, "middle", "600")]
+    for j, p in enumerate((0, 3, 5, 10)):
+        out.append(text(361+147*j, 101, f"+{p}%", 13, MUTED, "middle"))
+    for i, r in enumerate(rows):
+        y = 130+i*39+(i//3)*12
+        if i%3 == 0:
+            out.append(text(20, y+5, r["task"]+("  Agent" if i == 0 else "  Coding"), 14, weight="600"))
+        weight = "600" if i%3 == 2 else "normal"
+        out.extend([text(164, y+5, r["width"].replace("-", "–"), 14, INK, "middle", weight),
+                    text(258, y+5, f"{int(r['samples']):,}", 14, INK, "end", weight)])
+        for j, p in enumerate((0, 3, 5, 10)):
+            val = float(r[f"saving_at_{p}_pct"])
+            color = BLUE if val > 0 else RED
+            x = 361+147*j
+            alpha = min(.19, .035 + abs(val)*.065)
+            out += [f'<rect x="{x-70}" y="{y-17}" width="140" height="34" rx="4" fill="{color}" fill-opacity="{alpha:.3f}"/>',
+                    text(x, y+5, f"{val:+.2f}%", 15, color, "middle", weight)]
+    out += [f'<path d="M20 233H872 M20 366H872" stroke="{GRID}"/>',
+            text(20, 391, "Blue saves time", 13, BLUE, weight="600"),
+            text(142, 391, "Red adds time", 13, RED, weight="600"),
+            text(272, 391, "The 2–6 row combines the two groups above it. Each task has its own total.", 13, MUTED),
+            text(20, 415, "Assumes 20 µs overhead per eligible visit and partial overlap only when observed CPU wait is at most 20 µs.", 13, MUTED)]
+    return page(892, 435, "DeepSeek on Radeon VII  ·  Could a split transfer save time?",
+                "Simulation using 2,220 layer samples · Percent of each session’s sampled layer time saved · No new GPU run", out)
+
+
 def maya_schedule_chart():
     with open(os.path.join(DATA, "maya-schedule188.csv"), encoding="utf-8") as f:
         rows = [r for r in csv.DictReader(f) if r["turn"] != "0" and r["fallback"] == "3"]
@@ -1449,6 +1482,7 @@ def charts():
     yield "maya-rewrite185.svg", maya_rewrite_chart()
     yield "maya-rewrite186.svg", maya_rewrite_chart(automatic=True)
     yield "maya-schedule188.svg", maya_schedule_chart()
+    yield "maya-overlap192.svg", maya_overlap_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

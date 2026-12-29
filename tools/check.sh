@@ -127,6 +127,7 @@ python3 -B tools/maya_ramp180_test.py || fail=1
 python3 -B tools/maya_rewrite185.py || fail=1
 python3 -B tools/maya_rewrite186.py || fail=1
 python3 -B tools/maya_session188.py || fail=1
+python3 -B tools/maya_overlap192.py || fail=1
 python3 tools/maya_pair133.py || fail=1
 python3 tools/maya_fetch_hip.py || fail=1
 python3 tools/maya_fetch_isa.py >/dev/null || fail=1
