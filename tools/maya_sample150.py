@@ -3,13 +3,14 @@
 Apply maya-sample150.patch last. Clean-rebuild with -DDS4_TEST_SAMPLE150=1
 and set DS4_TEST_SAMPLE150=1 at runtime. Leave DS4_PROF and DS4_LAYOUT_PROBE
 off. The first eligible async target window is 1. Each sampled window emits
-three sample150 rows in rotation order. Normal teardown emits sample150_end
+three sample150g rows in rotation order. Normal teardown emits sample150_end
 with the eligible count. For a capture without teardown supply --windows
 from an independent count of eligible forwards, including plain steps.
 
 Times are intervals on the main stream. Attention includes entry and Engram.
 Fetch includes publication and readiness stalls. Bytes are scheduled matrix
 reads rounded per 16-byte load. CPU picks count assignments after the split.
+CPU groups count distinct experts assigned to those picks in that layer.
 Wait measures remaining response latency. Routed sums resident, gate and
 down, including grouping and quantization. Post includes any final D2D copy.
 The report normalizes by evaluated rows of sampled layers only. Sampling
@@ -23,6 +24,7 @@ import math
 import os
 from pathlib import Path
 import re
+import statistics
 import subprocess as sp
 import sys
 import tempfile
@@ -52,6 +54,7 @@ class Sample(NamedTuple):
     payload: int
     cpu: int
     ms: tuple
+    groups: int | None = None
 
 
 def parse(lines, windows=None):
@@ -65,16 +68,21 @@ def parse(lines, windows=None):
             require(len(fields) == 2 and re.fullmatch('[0-9]{1,20}', fields[1]), 'bad footer')
             end = int(fields[1])
             continue
-        require(fields[0] == 'sample150' and len(fields) == 8 + len(STAGES) and
-                all(re.fullmatch('[0-9]{1,20}', f) for f in fields[1:8]) and
-                all(re.fullmatch(r'[0-9]{1,12}\.[0-9]{6}', f) for f in fields[8:]), 'invalid observer record')
-        r = Sample(*map(int, fields[1:8]), tuple(map(float, fields[8:])))
+        counts = fields[0] == 'sample150g'
+        start = 9 if counts else 8
+        require((counts or fields[0] == 'sample150') and len(fields) == start + len(STAGES) and
+                all(re.fullmatch('[0-9]{1,20}', f) for f in fields[1:start]) and
+                all(re.fullmatch(r'[0-9]{1,12}\.[0-9]{6}', f) for f in fields[start:]), 'invalid observer record')
+        require(not rows or counts == (rows[0].groups is not None), 'mixed observer versions')
+        r = Sample(*map(int, fields[1:8]), tuple(map(float, fields[start:])), int(fields[8]) if counts else None)
         group, j = divmod(len(rows), 3)
         require(r.window == 1 + 8 * group and r.layer == (group + OFFSETS[j]) % 40, 'cadence or layer order')
         require(1 <= r.width <= 16 and r.path == (1 if r.width == 1 else 2) and
                 (j == 0 or r.width == rows[-1].width), 'inconsistent path or width')
         require(r.pulls <= 16 and r.pulls + r.cpu <= 6 * r.width and
                 bool(r.pulls) == bool(r.payload), 'invalid lane counts')
+        if counts:
+            require(r.groups <= r.cpu <= r.groups * r.width, 'impossible CPU group count')
         if r.pulls:
             size, rem = divmod(r.payload, r.pulls)
             require(rem == 0 and size % 16 == 0 and sizes.setdefault(r.layer, size) == size, 'invalid matrix bytes')
@@ -89,7 +97,33 @@ def parse(lines, windows=None):
     return rows
 
 
+def cpu_report(rows, by_width, stream):
+    """Partition measured wait within each path, optionally within each width."""
+    groups, totals = defaultdict(list), defaultdict(float)
+    wait = STAGES.index('wait')
+    for r in rows:
+        require(r.groups is not None, 'distinct CPU counts require sample150g')
+        key = (r.path, r.width if by_width else 0)
+        bucket = 0 if not r.groups else 1 if r.groups <= 3 else 2 if r.groups <= 6 else 3
+        groups[(*key, bucket)].append(r)
+        totals[key] += r.ms[wait]
+    writer = csv.writer(stream, lineterminator='\n')
+    writer.writerow(['path', 'width', 'distinct_cpu', 'samples', 'layers', 'rows', 'cpu_groups', 'cpu_picks',
+                     'pulls', 'scheduled_bytes', 'wait_ms', 'wait_share_pct', 'median_wait_us', 'p95_wait_us'])
+    for (path, width, bucket), batch in sorted(groups.items()):
+        times = sorted(r.ms[wait] for r in batch)
+        elapsed, total = sum(times), totals[path, width]
+        share = f'{100*elapsed/total:.6f}' if total else ''
+        writer.writerow([path, width, ('0', '1-3', '4-6', '7+')[bucket], len(batch),
+                         len({r.layer for r in batch}), sum(r.width for r in batch),
+                         sum(r.groups for r in batch), sum(r.cpu for r in batch),
+                         sum(r.pulls for r in batch), sum(r.payload for r in batch), f'{elapsed:.6f}', share,
+                         f'{1000*statistics.median(times):.6f}', f'{1000*times[math.ceil(0.95*len(times))-1]:.6f}'])
+
+
 def report(rows, group, stream):
+    if group in ('cpu', 'width-cpu'):
+        return cpu_report(rows, group == 'width-cpu', stream)
     groups = defaultdict(list)
     for r in rows:
         key = (r.path, r.layer if 'layer' in group else -1, r.width if 'width' in group else 0)
@@ -144,7 +178,9 @@ def verify_samples(data):
         t = 1 if i < 320 else 2 + i // 8 % 15
         pulls = (i + r.layer) % min(6 * t + 1, 17)
         times = (1, 2, 3, 4, 3, 6, 7, 8, 9) if t == 1 else (1, 2, 0, 4, 8, 6, 7, 8, 9)
-        require((r.width, r.pulls, r.payload, r.cpu, r.ms) == (t, pulls, pulls * 64, (6 * t - pulls) % 7, times),
+        cpu = (6 * t - pulls) % 19
+        groups = cpu if t == 1 else cpu - cpu//3
+        require((r.width, r.pulls, r.payload, r.cpu, r.groups, r.ms) == (t, pulls, pulls * 64, cpu, groups, times),
                 'incorrect event boundaries or lane publication')
     for mode, count in [('width', 16), ('layer', 80), ('layer-width', 160), ('path', 2)]:
         output = io.StringIO()
@@ -165,6 +201,19 @@ def verify_samples(data):
             require(group[stage + '_us_per_row'] == f'{120000 * cost / n:.6f}', 'incorrect row normalization')
     lines = data.splitlines()
     require(parse(lines[:-1], 640) == rows, 'external eligible count')
+    for mode in ('cpu', 'width-cpu'):
+        output = io.StringIO()
+        report(rows, mode, output)
+        parts = list(csv.DictReader(output.getvalue().splitlines()))
+        require({r['distinct_cpu'] for r in parts} == {'0', '1-3', '4-6', '7+'}, 'missing CPU band')
+        require(sum(int(r['cpu_groups']) for r in parts) == sum(r.groups for r in rows) and
+                sum(int(r['cpu_picks']) for r in parts) == sum(r.cpu for r in rows), 'group counter mismatch')
+        for r in parts:
+            require(float(r['median_wait_us']) == float(r['p95_wait_us']) == 7000 and
+                    float(r['wait_ms']) == int(r['samples'])*7, 'wait statistic')
+        for key in {(r['path'], r['width']) for r in parts}:
+            share = sum(float(r['wait_share_pct']) for r in parts if (r['path'], r['width']) == key)
+            require(abs(share-100) < 0.000003, 'wait attribution')
 
     def corrupt(col, value):
         fields = lines[0].split()
@@ -173,7 +222,8 @@ def verify_samples(data):
 
     for bad in (lines[1:], lines[:-1], lines[:-4] + lines[-1:], lines[::-1], lines + lines,
                 ['sample150 0'], corrupt(1, '8'), corrupt(2, '1'), corrupt(3, '0'), corrupt(4, '2'),
-                corrupt(5, '17'), corrupt(6, '9'), corrupt(7, '7'), corrupt(8, 'nan'), corrupt(9, '-1.000000')):
+                corrupt(5, '17'), corrupt(6, '9'), corrupt(7, '7'), corrupt(8, '0'), corrupt(8, '7'),
+                corrupt(8, 'nan'), corrupt(9, '-1.000000')):
         try:
             parse(bad)
         except ValueError:
@@ -275,10 +325,10 @@ def verify(opt, tmp):
     stats, data = exercise('1')
     require(stats == (reference[0], 30, 2280, 2040), 'dispatch or event use changed')
     verify_samples(data)
-    for fault in range(1, 6):
+    for fault in range(1, 8):
         result, trace = exercise('1', fault)
         require(result[0] == reference[0] and trace == 'sample150 0\n', 'error handling')
-    print('PASS CPU dispatch, combine, runtime gates, 640 eligible windows, 240 samples, 40 layers, five faults', flush=True)
+    print('PASS CPU dispatch, combine, runtime gates, 640 eligible windows, 240 samples, 40 layers, seven faults', flush=True)
     if opt.sanitize:
         print('PASS host fixture ASan and UBSan', flush=True)
     if cross:
@@ -305,7 +355,7 @@ def main():
     parser.add_argument('--clang', default='clang++')
     parser.add_argument('--sanitize', action='store_true', help='host fixture ASan and UBSan with CXX or --clang')
     parser.add_argument('--windows', type=int, help='expected eligible forward count')
-    parser.add_argument('--group', choices=('path', 'layer', 'width', 'layer-width'), default='layer',
+    parser.add_argument('--group', choices=('path', 'layer', 'width', 'layer-width', 'cpu', 'width-cpu'), default='layer',
                         help='always separate token and window paths, -1 layer and 0 width denote pooled values')
     opt = parser.parse_args()
     if opt.log:

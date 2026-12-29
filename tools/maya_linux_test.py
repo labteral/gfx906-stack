@@ -71,7 +71,7 @@ class Linux(unittest.TestCase):
         with path.open() as f:
             a, b, obs = csv.DictReader(f)
         self.assertEqual((a.pop('arm'), b.pop('arm'), obs.pop('arm')), ('block', 'wave', 'observer'))
-        for row, size in ((a, 57162040), (b, 57162040), (obs, 57169216)):
+        for row, size in ((a, 57162040), (b, 57162040), (obs, 57168928)):
             for key in ('binary_sha256', 'outside_iq_sha256'):
                 self.assertRegex(row[key], r'^[0-9a-f]{64}$')
             self.assertEqual([int(row[k]) for k in ('binary_bytes', 'hip_bytes', 'device_images',

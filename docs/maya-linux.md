@@ -6,9 +6,11 @@
 |---|---:|---:|---:|
 | Public rank131 with [round counters](maya-rounds142.md) | 57,162,040 | 4,172 | 0 of 33 |
 | [Wave index exchange](maya-lane145.md) | 57,162,040 | 4,172 | 1 of 33 |
-| [Stage observer](maya-sample150.md) | 57,169,216 | 4,172 | 0 of 33 |
+| [Stage observer with distinct CPU experts](maya-sample150.md) | 57,168,928 | 4,172 | 0 of 33 |
 
 [Full digests](data/maya-linux.csv) · [Source list and per-file flags](../tools/maya_linux_units.csv) · [Inspection tests](../tools/maya_linux_test.py)
+
+The [previous observer](https://github.com/labteral/gfx906-stack/blob/2a4d4188b3728bdfd95a25dedc082ef8cb560ea2/docs/data/maya-linux.csv) counted CPU assignments only. Experiment 176 also counts distinct experts on the host. The rebuilt control and wave executables retained their earlier digests.
 
 The wave build changes one persistent four-entry IQ1_S gate/up kernel. The other 1,444 kernels in that image retained their instructions, descriptors and metadata. Outside the IQ image and the 20-byte GNU build identifier, the executable matched the control byte for byte. The observer changes host code and preserves all 33 device images. Its events can still change timing.
 

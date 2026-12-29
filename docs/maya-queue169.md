@@ -8,6 +8,8 @@ The [optional queue patch](../tools/maya-queue169.patch) lets those workers take
 
 ## How often is there a choice?
 
+The [CPU group comparison](maya-sample150.md#experiment-176--does-the-wait-cluster-on-busy-cpu-layers) gives the expected distribution by width and the commands for checking actual exposed wait after migration.
+
 The [batch census](data/maya-ready169.csv) replays rank 131 on the held half of the [same route archive](maya-reuse.md). It groups CPU picks by expert and divides groups at the engine limit of eight slots. This replay mixes prompt and generation. Its 1,815 windows cover 6,255 rows across 40 trunk layers. The [auditor](../tools/maya_ready169.py) verifies the totals against the published layer and multiplicity tables.
 
 | CPU entries in one layer and window | Layer and window pairs |

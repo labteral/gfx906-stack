@@ -744,6 +744,40 @@ def maya_admit_chart():
                 "Maya-XS · Change in planned PCIe traffic relative to rank 131 · The transfer is charged even if the cache stays unchanged", out)
 
 
+def maya_groups176_chart():
+    with open(os.path.join(DATA, "maya-ready169.csv"), encoding="utf-8") as f:
+        counts = list(csv.DictReader(f))
+    with open(os.path.join(DATA, "maya-reuse.csv"), encoding="utf-8") as f:
+        cpu = [r for r in csv.DictReader(f) if r["scope"] == "held" and
+               r["policy"] == "rank131" and r["lane"] == "cpu"]
+    # The ready-queue table groups repeated rows in batches of eight. Only
+    # equal counts let us interpret every entry here as a distinct expert.
+    if not cpu or any(r["groups"] != r["passes8"] for r in cpu):
+        raise ValueError("split entries cannot be counted as distinct experts")
+    out = legend([("0 experts", GREY), ("1–3", "#9ac7f3"), ("4–6", BLUE), ("7 or more", "#6639a6")], 20, 84)
+    out.extend([text(693, 84, "Layer visits", 12, MUTED, "end"), text(836, 84, "7 or more", 12, MUTED, "end")])
+    for i, width in enumerate(range(1, 8)):
+        subset = [r for r in counts if min(int(r["width"]), 7) == width]
+        bins = [sum(int(r[k]) for r in subset for k in keys)
+                for keys in (("empty",), ("one", "two", "three"), ("four_to_six",), ("seven_plus",))]
+        n = sum(bins)
+        y = 110 + i*35
+        out.append(text(20, y+14, f"Width {width}" if width < 7 else "Width 7–16", 13))
+        x = 122
+        for value, color in zip(bins, (GREY, "#9ac7f3", BLUE, "#6639a6")):
+            length = value*454/n
+            if value:
+                out.append(f'<rect x="{x:.2f}" y="{y}" width="{length:.2f}" height="19" fill="{color}"/>')
+            x += length
+        out.extend([text(693, y+14, f"{n:,}", 14, INK, "end"),
+                    text(836, y+14, f"{100*bins[-1]/n:.1f}%", 14, "#6639a6", "end", "600")])
+    out.extend([f'<path d="M20 356H840" stroke="{GRID}"/>',
+                text(20, 380, "Width counts positions evaluated together. Each bar shows the distribution within that width.", 13),
+                text(20, 402, "Rank 131 · 72,600 layer visits · Mixed prompt and generation · No measured GPU wait times in this archive", 12, MUTED)])
+    return page(860, 423, "DeepSeek V4.1 Flash 1214 · How many different experts stay on the CPU?",
+                "Maya-XS · Modeled work after transfers · Each expert counts once per layer visit, even when several rows use it", out)
+
+
 def maya_ready_chart():
     with open(os.path.join(DATA, "maya-ready169.csv"), encoding="utf-8") as f:
         sums = collections.Counter()
@@ -1233,6 +1267,7 @@ def charts():
     yield "maya-ready169.svg", maya_ready_chart()
     yield "maya-static171.svg", maya_static_chart()
     yield "maya-admit172.svg", maya_admit_chart()
+    yield "maya-groups176.svg", maya_groups176_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

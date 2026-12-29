@@ -83,7 +83,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 
 **29 Dec · Mapped expert transfers.** [The service thread can signal readiness directly](docs/maya-inline174.md) when every selected matrix is already pinned. Tests of 65,535 synthetic slot combinations preserved the final records. The Linux build kept all 33 GPU images unchanged. CPU time and system energy need hardware tests.
 
-**29 Dec · CPU scheduling.** In the [rank 131 replay](docs/maya-queue169.md), 91% of layer and window pairs had at least two CPU entries. [Delaying a producer deliberately](docs/img/maya-ready169.svg) shows when free workers can finish other experts first. The revised queue matched 880,640 FP32 outputs in the active native CPU cases. Live frequency, speed and energy remain open.
+**29 Dec · CPU scheduling.** In the [rank 131 replay](docs/maya-queue169.md), 91% of layer visits had at least two CPU entries. The share with [seven or more distinct experts](docs/img/maya-groups176.svg) rose from 1.7% at width two to 85.3% at width six. The [stage observer](docs/maya-sample150.md) now separates their waiting time. [Delaying a producer deliberately](docs/img/maya-ready169.svg) let free workers finish other experts first. The revised queue matched 880,640 FP32 outputs in the active native CPU cases. Live frequency, speed and energy remain open.
 
 **29 Dec · Sampling.** [Passing five proposals by value](docs/maya-point167.md) removes two input copies in eligible windows. It passed 12,480 synthetic cases. The [window counts](docs/img/maya-bonus166.svg) explain why this change alone is unlikely to close the gap to 30 tok/s.
 

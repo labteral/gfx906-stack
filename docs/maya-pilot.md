@@ -45,7 +45,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [anchor135](report-maya-gfx906.md#experiment-135--recover-a-code-match-after-repeated-lines) | Recover a displaced code match | 1 | Exact original-file edits including the final newline |
 | [origin147](maya-origin147.md) | Count lookup positions by source | 1 | Diagnostic only, verify totals against the serial counters |
 
-Measure the [current stage split](maya-sample150.md) in a separate diagnostic run. If fetch still dominates, start with the three-read candidate. The [older stage sample](img/maya-stages.svg) put about 55% of single-session layer time inside the fetch interval. That interval includes publication and readiness waits. Compare layers with equal widths and scheduled bytes before attributing the delay to PCIe. Test the vote candidate separately for fewer transfers. The [route replay](maya-policy.md) reduced planned bytes by only 1.39% under its fixed capacity.
+Measure the [current stage split](maya-sample150.md) in a separate diagnostic run. Use `--group width-cpu` to check [how much wait remains at each CPU expert count](maya-sample150.md#experiment-176--does-the-wait-cluster-on-busy-cpu-layers). If fetch still dominates, start with the three-read candidate. The [older stage sample](img/maya-stages.svg) put about 55% of single-session layer time inside the fetch interval. That interval includes publication and readiness waits. Compare layers with equal widths and scheduled bytes before attributing the delay to PCIe. Test the vote candidate separately for fewer transfers. The [route replay](maya-policy.md) reduced planned bytes by only 1.39% under its fixed capacity.
 
 ## Keep the control comparable
 

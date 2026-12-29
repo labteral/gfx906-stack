@@ -2,7 +2,7 @@ diff --git a/src/ds4/ds4_sample150.cuh b/src/ds4/ds4_sample150.cuh
 new file mode 100644
 --- /dev/null
 +++ b/src/ds4/ds4_sample150.cuh
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,149 @@
 +// Optional serial rank131 diagnostic. Include after the runtime declarations.
 +#pragma once
 +#include <atomic>
@@ -19,7 +19,7 @@ new file mode 100644
 +    Edge order[Count]{};
 +    float ms[Count]{};
 +    int layer = -1, n = 0;
-+    unsigned seq = 0, pulls = 0, cpu = 0;
++    unsigned seq = 0, pulls = 0, cpu = 0, groups = 0;
 +    unsigned long long bytes = 0;
 +
 +    void mark(Edge edge, cudaStream_t s) {
@@ -54,8 +54,9 @@ new file mode 100644
 +        static constexpr Edge window[] = {Start, Attention, Shared, Fetch, Gate, Down, Wait, Combine, Post};
 +        if ((packed >> 32) != seq || n != (width == 1 ? Count : Count - 1)) return false;
 +        pulls = (packed >> 16) & 65535;
-+        cpu = packed & 65535;
-+        if (pulls > 16 || pulls + cpu > 6u * width || !bytes) return false;
++        cpu = packed & 255;
++        groups = (packed >> 8) & 255;
++        if (pulls > 16 || pulls + cpu > 6u * width || !bytes || groups > cpu || cpu > groups * width) return false;
 +        bytes *= pulls;
 +        const Edge* expected = width == 1 ? token : window;
 +        ms[Resident] = 0;
@@ -82,11 +83,14 @@ new file mode 100644
 +    const bool enabled = requested();
 +    // The lane publishes before the ordinary handoff, even for zero pulls.
 +    // Only this word crosses threads. No live job or mapped memory is read.
-+    // Relaxed suffices because the full sequence and both counts travel together.
++    // Relaxed suffices because the full sequence and all three counts travel together.
 +    std::atomic<unsigned long long> lane[Ring]{};
-+    void publish(unsigned seq, unsigned pulls, unsigned cpu) {
-+        if (enabled)
-+            lane[seq % Ring].store((1ull * seq << 32) | (pulls << 16) | cpu, std::memory_order_relaxed);
++    void publish(unsigned seq, unsigned pulls, unsigned cpu, unsigned groups) {
++        if (!enabled) return;
++        // Up to 16 positions with six choices each. Reject overflow before packing.
++        const auto word = pulls <= 16 && cpu <= 96 && groups <= cpu
++                        ? (1ull * seq << 32) | (pulls << 16) | (groups << 8) | cpu : 0ull;
++        lane[seq % Ring].store(word, std::memory_order_relaxed);
 +    }
 +
 +    Row rows[3];
@@ -132,8 +136,8 @@ new file mode 100644
 +        for (auto& r : rows)
 +            if (!r.seq || !r.read(width, lane[r.seq % Ring].load(std::memory_order_relaxed))) return fail();
 +        for (const auto& r : rows)
-+            std::fprintf(stderr, "sample150 %llu %d %d %d %u %llu %u %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f\n",
-+                         windows, r.layer, width, width == 1 ? 1 : 2, r.pulls, r.bytes, r.cpu,
++            std::fprintf(stderr, "sample150g %llu %d %d %d %u %llu %u %u %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f\n",
++                         windows, r.layer, width, width == 1 ? 1 : 2, r.pulls, r.bytes, r.cpu, r.groups,
 +                         r.ms[Attention], r.ms[Shared], r.ms[Resident], r.ms[Fetch], r.ms[Gate], r.ms[Down],
 +                         r.ms[Wait], r.ms[Combine], r.ms[Post]);
 +    }
@@ -264,7 +268,7 @@ new file mode 100644
              picks.swap(keep);
          }
 +#if DS4_TEST_SAMPLE150 == 1
-+        samples150.publish(seq, ns, (unsigned) picks.size());
++        samples150.publish(seq, ns, (unsigned) picks.size(), (unsigned) picks.size());
 +#endif
          lane_publish(P, seq, D, lt.mask, &l, se, nullptr, dst);
          lt.n_s = ns;
@@ -274,7 +278,7 @@ new file mode 100644
              }
          }
 +#if DS4_TEST_SAMPLE150 == 1
-+        samples150.publish(seq, ns, (unsigned) picks.size());
++        samples150.publish(seq, ns, (unsigned) picks.size(), (unsigned) (n_u - ns));
 +#endif
          lane_publish(P, seq, D, lt.mask, &l, se, went, dst);
          lt.n_s = ns;

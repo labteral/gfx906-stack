@@ -15,12 +15,26 @@ The [optional observer](../tools/maya-sample150.patch) runs on the public rank13
 python3 -B tools/maya_sample150.py --log "$capture" --group path
 python3 -B tools/maya_sample150.py --log "$capture" --group width
 python3 -B tools/maya_sample150.py --log "$capture" --group layer-width
+python3 -B tools/maya_sample150.py --log "$capture" --group cpu
+python3 -B tools/maya_sample150.py --log "$capture" --group width-cpu
 python3 -B tools/maya_halves159.py --log "$capture"
 ```
 
 The [reader](../tools/maya_sample150.py) emits numeric CSV. It expects one complete process with a `sample150_end` footer. If teardown was unavailable, supply `--windows` only with an independent count of eligible forwards from that same process. A round total can include other paths. Missing triples, duplicate sessions, inconsistent layer sizes, impossible assignments and failed measurements invalidate the capture. Keep raw logs private.
 
 The [early and late layer comparison](maya-halves159.md) matches widths, scheduled pulls and bytes per pull within a session. Check the counts and exclusions before interpreting a difference.
+
+## Experiment 176 · Does the wait cluster on busy CPU layers?
+
+![Distribution of CPU expert counts by number of positions evaluated together](img/maya-groups176.svg)
+
+In the [rank 131 replay](data/maya-ready169.csv), 21,597 of 72,600 layer visits (29.7%) assigned at least seven distinct experts to the CPU. The proportion rose from 1.7% at width two to 85.3% at width six. Repeated assignments matter. The 420,595 CPU picks represent 412,649 distinct expert groups. The [multiplicity table](data/maya-reuse.csv) confirms that none of the groups needed a second eight-position job. The replay mixes prompt and generation. It contains no wait times. The earlier stage captures have wait times but lack matching CPU counts. The two datasets cannot be joined by layer and width.
+
+The revised observer writes `sample150g`. A single position has unique picks. For a window, the service already counts distinct misses before the split. Every pull takes an entire group, so subtracting the pull count gives the number left on CPU. The service publishes both counts and the sequence in the same 64-bit atomic word as before. The observer adds no event, synchronization or route ID.
+
+The `cpu` report shows the distribution of exposed wait across 0, 1–3, 4–6 and at least 7 distinct CPU experts, separately for the token and window paths. `width-cpu` keeps every width separate as well. Wait share divides accumulated wait by total wait in the same path and width selection. A blank share means no recorded wait in that selection. Median and nearest-rank p95 are microseconds per sampled layer visit. The original reports still accept old `sample150` records. The CPU breakdown requires a complete new capture and rejects a mixture of versions.
+
+Check the number of samples and the wait share by width before considering a threshold for the [ready queue](maya-queue169.md). A high count can coincide with more transfer work and more time to hide CPU work. Only a paired run can determine the effect of queueing.
 
 ## What each interval covers
 
@@ -52,4 +66,4 @@ python3 -B tools/maya_sample150.py --maya "$maya"
 python3 -B tools/maya_sample150.py --maya "$maya" --inputs "$inputs" --clang "$clang" --sanitize
 ```
 
-The [CPU fixture](../tools/maya_sample150.cpp) uses extracted dispatch and sum code with synthetic event times. It checked 640 eligible forwards, 240 layer records and 1,200 evaluated positions across all four grouping modes. Both paths covered all 40 layers. Five injected failures invalidated their captures. Host address and undefined behavior sanitizers passed. Disabled host and device preprocessing matched the control with the switch omitted or zero. Enabled HIP and x86-64 syntax and exact patch reversal passed. Actual event cost and quality still require the Radeon VII.
+The [CPU fixture](../tools/maya_sample150.cpp) uses extracted dispatch and sum code with synthetic event times. It checked 640 eligible forwards, 240 layer records and 1,200 evaluated positions across six grouping modes. Both paths covered all 40 layers. Seven injected failures invalidated their captures. [Additional tests](../tools/maya_sample150_test.py) check zero wait, distinct counts, legacy input and inconsistent records. Host address and undefined behavior sanitizers passed. Disabled host and device preprocessing matched the control with the switch omitted or zero. Enabled HIP and x86-64 syntax and exact patch reversal passed. Actual event cost and quality still require the Radeon VII.

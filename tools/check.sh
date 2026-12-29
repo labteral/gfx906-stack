@@ -96,6 +96,7 @@ python3 tools/maya_cache_replay.py > /dev/null || fail=1
 python3 tools/maya_cache_oracle.py > /dev/null || fail=1
 python3 tools/maya_layer_budget.py > /dev/null || fail=1
 python3 -B tools/maya_halves159_test.py || fail=1
+python3 -B tools/maya_sample150_test.py || fail=1
 python3 -B tools/maya_halves159.py | cmp - docs/data/maya-halves159.csv || fail=1
 python3 -B tools/maya_capacity160_test.py || fail=1
 python3 -B tools/maya_even161_test.py || fail=1

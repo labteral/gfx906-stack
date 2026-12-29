@@ -139,7 +139,10 @@ struct Fixture {
             const unsigned sq = wp.seq[il] = ++next;
             unsigned seq = sq + (fault == 4 ? kRing : 0);
             unsigned ns = (i + il) % (T <= 2 ? 6 * T + 1 : 17);
-            std::vector<int> picks((6 * T - ns) % 7);
+            unsigned assigned = (6 * T - ns) % 19;
+            if (fault == 6) assigned = 257;
+            if (fault == 7) ns = 17;
+            std::vector<int> picks(assigned);
             #include "select.inc"
             work(1);
             #include "attention.inc"
@@ -181,6 +184,8 @@ struct Fixture {
                 if (false) {
                 #include "token.inc"
             } else {
+                // A third of the assignments reuse an expert for another row.
+                const int n_u = static_cast<int>(ns + assigned - assigned/3);
                 #include "publish2.inc"
                 work(4);
                 #include "fetch2.inc"
