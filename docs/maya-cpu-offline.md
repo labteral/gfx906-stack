@@ -106,3 +106,5 @@ A separate negative control injects token index 16. In 131 the IQ input loop col
 | Lab | `b591030b2757e5b1fea1c43e567f59ed260102bf5d7ea5e8518b2f5d78f0be21` | `51d5d124fe2fc9f09f8e32fea1510fc784d88af024ddfdb200ce2e2429be9a20` |
 
 Keep the switch off by default. A future target evaluation should compare the original and grouped schedules with identical placement and input policy. First require zero discrepancies with `DS4_CPU_FLOW_CHECK=1` on actual kernels. Then disable the check for alternating timing runs and measure eligible entries, CPU and effective time per verified row, and task correctness separately.
+
+[Linux x86-64 verification](https://github.com/labteral/gfx906-stack/actions/runs/52442091690) recorded both expected counts with queue 0 and queue 1. The separate 15-worker parity check also passed. CI records correctness only.

@@ -56,6 +56,8 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 ### DeepSeek V4.1 Flash 1214 with live tools
 
+**29 Dec · PCIe copies.** A [three-read candidate](docs/maya-fetch-hip.md) compiles with 22 vector registers and zero spills on gfx906. The [group-size comparison](docs/img/maya-fetch-hip.svg) shows the modeled fraction of each expert matrix handled in full groups. Device timing is pending.
+
 **29 Dec · Offline HIP build.** The [packed Q6_K experiment](docs/maya-q6.md) preserves the 210-byte block size. In [34 matched kernels](docs/img/maya-q6.svg) compiled for gfx906, 33 had fewer global load sites, 32 had fewer memory wait sites and seven needed more vector registers. The [single-token AVX2 variant](docs/maya-iq1-single.md) also passed native x86 checks. The latest measured A1 and B1 rates remain unchanged.
 
 **29 Dec · Expert cache replay.** [Voting on which experts to keep](docs/maya-policy.md) reduced planned PCIe transfers in all 40 layers with the same capacity per layer. Modeled traffic fell 1.39% overall. The [breakdown](docs/img/maya-policy.svg) separates this result from changing the number of slots per layer.

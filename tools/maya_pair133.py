@@ -1,4 +1,4 @@
-"""Compile the actual loop bodies from 133 and 136 as host C++ and audit every vector access."""
+"""Compile the actual loop bodies from 133, 136 and 141 as host C++ and audit every vector access."""
 from pathlib import Path
 import os
 import subprocess
@@ -6,11 +6,18 @@ import tempfile
 
 
 def body(trial):
-    lines = Path(__file__).with_name(f'maya-pair{trial}.patch').read_text().splitlines()
+    name = 'maya-triple141.patch' if trial == 141 else f'maya-pair{trial}.patch'
+    lines = Path(__file__).with_name(name).read_text().splitlines()
     start, = [i for i, line in enumerate(lines) if line.startswith('+#if defined(__HIP_PLATFORM_AMD__)')
               and '+#else' in lines[i:lines.index('+#endif', i)]]
     stop = lines.index('+#endif', start)
-    return '\n'.join(line[1:] for line in lines[start:stop+1])
+    loop = '\n'.join(line[1:] for line in lines[start:stop+1])
+    if trial == 141:
+        # Keep the exact index math. Substitute audit proxies only for vector and pointer types.
+        a = loop.index('            using Vec141')
+        b = loop.index('            const size_t step', a)
+        loop = loop[:a] + 'using Vec141 = uint4; auto& in = src; auto& out = dst;\n' + loop[b:]
+    return loop
 
 
 source = r"""
@@ -46,13 +53,13 @@ void run(unsigned blocks, size_t n16) {
 }
 int main() {
     unsigned cases = 0;
-    for (unsigned blocks : {1, 2, 7, 16, 32, 60, 64}) {
-        for (unsigned grids = 0; grids <= 8; ++grids)
-            for (int delta : {-1, 0, 1, 63, 255}) {
+    for (unsigned blocks : {1, 2, 7, 16, 32, 60, 64, 128}) {
+        for (unsigned grids = 0; grids <= 10; ++grids)
+            for (int delta : {-257, -256, -1, 0, 1, 63, 255, 256, 257}) {
                 int n = int(grids * blocks * 256) + delta;
                 if (n >= 0) { run(blocks, n); ++cases; }
             }
-        for (unsigned bytes : {6912000, 7649280}) {
+        for (unsigned bytes : {2304000, 3041280, 6912000, 7649280}) {
             run(blocks, bytes / 16);
             ++cases;
         }
@@ -63,8 +70,9 @@ int main() {
 
 with tempfile.TemporaryDirectory() as tmp:
     exe = Path(tmp) / 'check'
-    for trial, mode in ((133, 0), (133, 1), (136, 0), (136, 1), (136, 2)):
+    for trial, mode in ((133, 0), (133, 1), (136, 0), (136, 1), (136, 2), (141, 0), (141, 1)):
+        flag = 'TRIPLE' if trial == 141 else 'PAIR'
         subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++17', '-O2', '-x', 'c++',
-                        '-D__HIP_PLATFORM_AMD__=1', f'-DDS4_TEST_PAIR{trial}={mode}',
+                        '-D__HIP_PLATFORM_AMD__=1', '-D__gfx906__=1', f'-DDS4_TEST_{flag}{trial}={mode}',
                         '-', '-o', str(exe)], input=source.replace("BODY", body(trial)), text=True, check=True)
         subprocess.run([str(exe)], check=True)

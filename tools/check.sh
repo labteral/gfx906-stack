@@ -85,6 +85,7 @@ python3 tools/maya_admission.py > /dev/null || fail=1
 python3 tools/maya_draft_trim.py > /dev/null || fail=1
 python3 tools/maya_anchor135.py || fail=1
 python3 tools/maya_pair133.py || fail=1
+python3 tools/maya_fetch_hip.py || fail=1
 python3 tools/maya_fetch_isa.py >/dev/null || fail=1
 python3 tools/maya_xq134.py > /dev/null || fail=1
 python3 tools/qwen4_isa.py >/dev/null || fail=1
@@ -132,6 +133,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_cpu_offline.py --maya "$w" &&
       python3 tools/maya_vote138.py --maya "$w" &&
       python3 tools/maya_q6.py --maya "$w" &&
+      { if command -v clang++ >/dev/null; then python3 tools/maya_fetch_hip.py --host --maya "$w"; fi; } &&
       python3 tools/maya_iq1_single.py --maya "$w" > "$w/iq1-single.csv" &&
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 &&
       git init -q "$w/llama" &&

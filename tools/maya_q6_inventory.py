@@ -73,17 +73,25 @@ def descriptors(raw):
 
 
 def inventory(folder):
-    names, counts = set(), Counter()
+    names, counts, expert_shapes = set(), Counter(), Counter()
     for i, (size, total, sha) in enumerate(HEADERS, 1):
         raw = (folder / f'{i}.hdr').read_bytes() if folder else fetch(i, size, total)
         require(len(raw) == size and hashlib.sha256(raw).hexdigest() == sha, f'bad header {i}')
         for name, shape, kind in descriptors(raw):
             require(name not in names, 'duplicate tensor')
             names.add(name)
+            expert = re.fullmatch(r'blk\.([0-9]+)\.ffn_(gate|up|down)_exps\.weight', name)
+            if expert:
+                require(int(expert[1]) < 40, 'unexpected layer')
+                expert_shapes[expert[2], tuple(shape), kind] += 1
             if kind == 14:
                 k, n = shape
                 require(k % 256 == 0, 'partial Q6_K block')
                 counts[re.sub(r'^blk\.\d+\.', 'blk.*.', name), k, n] += 1
+    require(expert_shapes == {
+        ('gate', (5120, 2304, 384), 19): 40, ('up', (5120, 2304, 384), 19): 40,
+        ('down', (2304, 5120, 384), 19): 28, ('down', (2304, 5120, 384), 16): 12,
+    }, 'unexpected routed expert shapes or formats')
     require(len(names) == 1042, 'missing descriptors')
     for (name, k, n), matrices in sorted(counts.items()):
         blocks = k * n * matrices // 256

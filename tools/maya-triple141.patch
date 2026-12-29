@@ -1,0 +1,42 @@
+--- a/src/ds4/ds4_pcie.cuh
++++ b/src/ds4/ds4_pcie.cuh
+@@ -97,4 +97,7 @@
+     for (int i = 0; i < k; ++i) {
+         if (s_src[i] == 0ull) continue;
++#if defined(__HIP_PLATFORM_AMD__) && defined(__gfx906__) && defined(DS4_TEST_TRIPLE141) && DS4_TEST_TRIPLE141 == 1
++#pragma clang loop unroll(disable)
++#endif
+         for (int r = 0; r < 3; ++r) {
+             const int f = 1 + 3 * i + r;
+@@ -116,6 +119,31 @@
+             uint4* dst = (uint4*) (s_dst[i] + m.off[r]);
+             const size_t n16 = (m.bytes[r] + 15) / 16;
++#if defined(__HIP_PLATFORM_AMD__) && defined(__gfx906__) && defined(DS4_TEST_TRIPLE141) && DS4_TEST_TRIPLE141 == 1
++            // The input is mapped host RAM and the output is a device allocation.
++            // Both are global. The original copy also requires 16-byte alignment.
++            using Vec141 = unsigned __attribute__((vector_size(16), may_alias));
++            using Global141 = Vec141 __attribute__((address_space(1)));
++            const Global141* in = (const Global141*) src;
++            Global141* out = (Global141*) dst;
++            const size_t step = (size_t) gridDim.x * blockDim.x;
++            size_t base = (size_t) blockIdx.x * blockDim.x;
++            // All lanes in the block must have three complete vectors.
++            const size_t last = 2 * step + blockDim.x - 1;
++            const size_t end = n16 > last ? n16 - last : 0;
++            for (; base < end; base += 3 * step) {
++                const size_t j = base + tid;
++                const Vec141 a = in[j];
++                const Vec141 b = in[j + step];
++                const Vec141 c = in[j + 2 * step];
++                out[j] = a;
++                out[j + step] = b;
++                out[j + 2 * step] = c;
++            }
++            // Covers a partial third block as well as one or two remaining grids.
++            for (size_t j = base + tid; j < n16; j += step) out[j] = in[j];
++#else
+             for (size_t j = (size_t) blockIdx.x * blockDim.x + tid; j < n16; j += (size_t) gridDim.x * blockDim.x)
+                 dst[j] = src[j];
++#endif
+         }
+     }

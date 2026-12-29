@@ -538,6 +538,34 @@ def policy_chart():
                 "6,255 held-out rows · Prompt and verification mixed · 767 dynamic slots · Same 5.45 GB · CPU replay", out)
 
 
+def fetch_hip_chart():
+    from maya_fetch_hip import check, coverage
+    with open(os.path.join(DATA, "maya-fetch-hip.csv"), encoding="utf-8") as f:
+        data = list(csv.DictReader(f))
+    check(data)
+    out = [text(20, 85, "Reads", weight="600"), text(115, 85, "Vector registers", weight="600"),
+           text(441, 85, "Waves / SIMD", anchor="middle", weight="600"),
+           text(568, 85, "IQ1_S", anchor="middle", weight="600"),
+           text(740, 85, "IQ2_XXS", anchor="middle", weight="600")]
+    for i, row in enumerate(data[4:]):
+        w = int(row["peak_loads"])
+        vgprs = int(row["vgpr_count"])
+        y = 116 + 37 * i
+        color = BLUE if w == 3 else MUTED
+        if w == 3:
+            out.append(f'<rect x="11" y="{y - 19}" width="838" height="33" rx="4" fill="#ddf4ff"/>')
+        out.extend([text(32, y + 3, str(w), 14, color, weight="600"),
+                    f'<rect x="115" y="{y - 9}" width="{vgprs * 5}" height="12" rx="2" fill="{color}"/>',
+                    text(124 + vgprs * 5, y + 2, str(vgprs), 13, color),
+                    text(441, y + 3, row["occupancy"], 14, color, "middle")])
+        for x, size in ((568, 2304000), (740, 3041280)):
+            out.append(text(x, y + 3, f"{100 * coverage(w, size):.2f}%", 14, color, "middle"))
+    out += [text(20, 343, "Blue marks the three-read candidate. Occupancy is the compiler limit per SIMD.", 12, MUTED),
+            text(20, 363, "Percentages count vectors handled in complete groups with 60 blocks of 256 threads.", 12, MUTED)]
+    return page(860, 386, "Radeon VII · Reading routed experts from host memory",
+                "HIP for gfx906 · Static register use and modeled coverage per matrix · No device timing", out)
+
+
 def q6_chart():
     with open(os.path.join(DATA, "maya-q6-isa.csv"), encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -623,6 +651,7 @@ def anchor_chart():
 
 def charts():
     yield "maya-q6.svg", q6_chart()
+    yield "maya-fetch-hip.svg", fetch_hip_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()

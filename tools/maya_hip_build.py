@@ -78,19 +78,16 @@ def headers(tmp, folder, env):
     return sysroot
 
 
-def compile_all(opt, tmp):
+def build_env(tmp):
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(('GIT_', 'MAYA_', 'DS4_', 'HIP_', 'ROCM_', 'CPLUS_INCLUDE_', 'CPATH'))}
     env.update(TMPDIR=str(tmp), HOME=str(tmp), XDG_CACHE_HOME=str(tmp / 'cache'),
                GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_NO_LAZY_FETCH='1', GIT_ALLOW_PROTOCOL='')
-    cc = Path(shutil.which(opt.clang) or opt.clang).resolve()
-    print(sp.check_output([cc, '--version'], env=env, text=True).splitlines()[0], flush=True)
-    root = headers(tmp, opt.inputs, env)
+    return env
+
+
+def hip_flags(cc, root, target='gfx906'):
     rocm = root / 'opt/rocm-7.2.4'
-    print('PASS  nine build inputs match SHA-256', flush=True)
-    _, ds = public_tree(tmp, opt.maya, env, True)
-    project = ds.parent.parent
-    unpack(opt.llama, LLAMA, tmp / 'llama', env, 'ggml/include')
     prefix = ['--target=x86_64-linux-gnu', f'--sysroot={root}', '-std=c++20', '-O3', '-DNDEBUG',
               '-DMAYA_VERSION="0.1.27"', '-DMAYA_USE_HIP=1', '-DMAYA_HIP_WAVE64=1',
               '-DMAYA_HAS_WMMA=0', '-DMAYA_HIP_ARCHS="gfx906"', '-fdebug-compilation-dir=.', '-fno-ident',
@@ -99,8 +96,22 @@ def compile_all(opt, tmp):
               '-Ithird_party/ggml', '-Isrc/ds4', '-include', 'include/maya/hip_compat/cuda_runtime.h']
     for path in ('c++/12', 'x86_64-linux-gnu/c++/12', 'c++/12/backward', 'x86_64-linux-gnu', ''):
         prefix += ['-isystem', str(root / 'usr/include' / path)]
-    hip = [cc, *prefix, '-x', 'hip', '--offload-arch=gfx906', f'--hip-device-lib-path={root / DEVICE}',
+    hip = [cc, *prefix, '-x', 'hip', f'--offload-arch={target}', f'--hip-device-lib-path={root / DEVICE}',
            f'--hip-path={rocm}', '--hip-version=7.2.53211']
+    return hip, prefix
+
+
+def compile_all(opt, tmp):
+    env = build_env(tmp)
+    cc = Path(shutil.which(opt.clang) or opt.clang).resolve()
+    print(sp.check_output([cc, '--version'], env=env, text=True).splitlines()[0], flush=True)
+    root = headers(tmp, opt.inputs, env)
+    rocm = root / 'opt/rocm-7.2.4'
+    print('PASS  nine build inputs match SHA-256', flush=True)
+    _, ds = public_tree(tmp, opt.maya, env, True)
+    project = ds.parent.parent
+    unpack(opt.llama, LLAMA, tmp / 'llama', env, 'ggml/include')
+    hip, prefix = hip_flags(cc, root)
     cpu = [cc, *prefix, '-x', 'c++', '-ffp-contract=off', '-march=broadwell', '-D__HIP_PLATFORM_AMD__=1',
            '-DMAYA_NATIVE_EXPERTS=1', '-I'+str(rocm / 'include'), '-I../llama/ggml/include']
     enabled = ['-DDS4_TEST_Q6140=1', '-DDS4_TEST_PAIR136=1', '-DDS4_TEST_IQ1_SINGLE=1']

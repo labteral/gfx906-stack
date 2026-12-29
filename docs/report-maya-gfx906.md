@@ -541,7 +541,7 @@ The fetch kernel reads two 16-byte vectors a grid stride apart before issuing th
 
 Apply the patch on top of the rank 131 source with the original PCIe header (SHA-256 `e2c1c5b6cc3eff6015499ef195c3ef20b5c0eb1ea6fb4b1de577ab4a8f0e44ce`). Compile the HIP model translation unit with `-DDS4_TEST_PAIR133=1`. Omit the define and rebuild for the control, or revert with `git apply -R` on the patch. Leave experiment 116 disabled. No released binary uses this change.
 
-Run `python3 tools/maya_pair133.py` with a C++17 compiler. Each branch passed 322 host cases checking every read and write index, zero length, partial grids and full expert sizes. Patch reversal restored the original header. GPU compilation, memory ordering on device, performance and quality remain unverified. Compare matched prefixes first, then run A1 and B1 separately with rank 131 settings and record answer checks, TTFT, wall time and GPU energy.
+Run `python3 tools/maya_pair133.py` with a C++17 compiler. Each branch passed 799 host cases checking every read and write index, zero length, partial grids and full expert sizes. Patch reversal restored the original header. The [full HIP build](maya-fetch-hip.md) passed. Memory ordering on device, performance and quality remain unverified. Compare matched prefixes first, then run A1 and B1 separately with rank 131 settings and record answer checks, TTFT, wall time and GPU energy.
 
 #### Experiment 134 · Queue CPU inputs only for wider windows (host checks only)
 
@@ -608,7 +608,7 @@ Trial 133 issued two 16-byte reads before storing the results. Moving the second
 
 Both optimization levels produced the same register counts and load grouping, with 704 bytes of shared storage and zero reported spills. Clang's occupancy estimate describes a resource limit. A 60-block launch on 60 compute units can average only one four-wave block per unit. The table cannot establish more active waves, higher PCIe bandwidth, or a faster agent.
 
-The probe extracts the original kernel and data structures from the pinned Maya commit, applies one patch at a time and undoes it. It compiles device assembly for `gfx906:sramecc+:xnack-` using Clang 23.1.8 and [stand-ins for the HIP headers](../tools/maya_fetch_probe.hpp). These substitute dimensions, fences, atomics, vector types and attributes. They cannot establish runtime memory ordering, device safety or the register counts of a production ROCm build. The host checks audit every source and destination index in 322 cases per configuration, including incomplete grids. No device was used.
+The probe extracts the original kernel and data structures from the pinned Maya commit, applies one patch at a time and undoes it. It compiles device assembly for `gfx906:sramecc+:xnack-` using Clang 23.1.8 and [stand-ins for the HIP headers](../tools/maya_fetch_probe.hpp). These substitute dimensions, fences, atomics, vector types and attributes. They cannot establish runtime memory ordering, device safety or the register counts of a production ROCm build. The host checks audit every source and destination index in 799 cases per configuration, including incomplete grids. The [full HIP comparison](maya-fetch-hip.md) now uses the ROCm headers and device libraries. Neither check uses a GPU.
 
 ```sh
 python3 tools/maya_pair133.py
@@ -649,6 +649,14 @@ For an IQ1_S expert serving one row, the candidate applies each scale while mult
 Each 32-weight group receives its own low and high bit planes inside a 210-byte block. Conversion takes place in the host staging buffer. On generated data 1,486,848 prompt values and 2,167,440 pre-shuffle lane sums matched. The first six-column version spilled eight registers in the eight-lane kernel. Processing each accumulator's sequence separately took this back to zero. The [full build check](../tools/maya_hip_build.py) also exercises patch composition for experiments 135–140. Timing, energy and task correctness need a fresh hardware comparison.
 
 ![Q6_K kernel resource changes](img/maya-q6.svg)
+
+#### Experiment 141 · Group three host reads per lane
+
+[Full HIP cross-build, patch and rollback](maya-fetch-hip.md) · [Ten compiler configurations](data/maya-fetch-hip.csv)
+
+Compiling the complete model for gfx906 gives the three-read loop 22 vector registers and no spills. It covers 96.00% of IQ1_S and 96.97% of IQ2_XXS vectors in complete groups with 60 blocks. The tail handles the remainder. The disabled device object matched the control byte for byte. The number of bytes sent over PCIe is unchanged and hardware timing is pending.
+
+![Compiler resources and coverage by group size](img/maya-fetch-hip.svg)
 
 #### Should a streamed expert always stay in VRAM?
 
