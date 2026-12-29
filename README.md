@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**29 Dec · Sparse attention.** In three compiled DeepSeek kernels, [two 16-byte reads](docs/maya-attn199.md) replace three overlapping loads per lane. The [byte diagram](docs/img/maya-attn199.svg) shows the change. All 16 FP32 products stay in order. The effect on live sessions is unmeasured.
+
 **29 Dec · Overlapping PCIe copies with expert work.** The [two-stream pilot](docs/maya-split193.md) passed 253 CPU simulations. A [calculation on 2,220 layer samples](docs/maya-overlap192.md) favors a first test at four to six positions per window. [The sensitivity chart](docs/img/maya-overlap192.svg) shows how a 5% transfer penalty can erase the modeled saving in A1 and B1. Radeon timing is pending.
 
 **29 Dec · Expert selection.** The [64-lane DeepSeek selector](docs/maya-route190.md) reads 384 shared scores once per position instead of six times. The [DPP follow-up](docs/gfx906-dpp195.md) restores the original register count but still has 116 wait sites versus 104 in the original kernel. All 1,152 CPU simulations agreed. A [separate fix for four router paths](docs/maya-finite191.md) passed 192 controls and 192 directed edge cases. Radeon timing is pending.

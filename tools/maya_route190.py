@@ -123,9 +123,18 @@ def verify_images(root, cc, env, original, candidate, left, right, mode='route19
     pairs = [(a, b) for a, b in zip(left, right, strict=True) if a != b]
     paths = [root / (p.name + '.route.co') for p in (original, candidate)]
     require(len(left) == 33 and pairs == [tuple(hashlib.sha256(p.read_bytes()).hexdigest() for p in paths)],
-            'changed a device image outside the router unit')
+            'changed a device image outside ds4_kernels.cu')
     a, b = [fetch_records(tool, path) for path in paths]
     require(len(a) == 202 and a.keys() == b.keys(), 'unexpected symbol inventory')
+    if mode == 'attn199':
+        from maya_attn199 import verify_loops
+        changed = verify_loops(tool, paths, a, b)
+    else:
+        changed = verify_publishers(tool, paths, a, b, mode)
+    verify_others(tool, paths, a, b, changed)
+
+
+def verify_publishers(tool, paths, a, b, mode):
     require(mode in ('route190', 'finite191', 'dpp195'), 'unknown routing variant')
     labels = ['route_publish_kernel']
     if mode == 'finite191':
@@ -154,6 +163,10 @@ def verify_images(root, cc, env, original, candidate, left, right, mode='route19
             from gfx906_dpp195 import verify_maya
             verify_maya(tool, path, key, r, 'block' if records is a else mode)
         print(path.name, r, file=sys.stderr)
+    return changed
+
+
+def verify_others(tool, paths, a, b, changed):
     moved = 0
     for name in a:
         if name in changed or a[name] == b[name]:

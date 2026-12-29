@@ -106,6 +106,7 @@ TRIALS = {
     'dpp195': Trial('maya-dpp195.patch', 'DS4_TEST_DPP195', 'HIP', False,
                     prerequisites=('maya-route190.patch',)),
     'finite191': Trial('maya-finite191.patch', 'DS4_TEST_FINITE191', 'HIP', False),
+    'attn199': Trial('maya-attn199.patch', 'DS4_TEST_ATTN199', 'HIP', False),
     'six149': Trial('maya-six149.patch', 'DS4_TEST_SIX149', 'HIP', False),
     'live152': Trial('maya-live152.patch', 'DS4_TEST_LIVE152', 'HIP', False),
     'groups153': Trial('maya-groups153.patch', 'DS4_TEST_GROUPS153', 'HIP'),

@@ -144,6 +144,7 @@ python3 -B tools/qwen4_suffix181.py || fail=1
 python3 -B tools/qwen4_reset182.py || fail=1
 python3 -B tools/qwen4_select194.py || fail=1
 python3 -B tools/gfx906_dpp195.py || fail=1
+python3 -B tools/maya_attn199.py || fail=1
 python3 -B tools/qwen4_safe173.py || fail=1
 python3 tools/qwen4_diag.py || fail=1
 if command -v clang++ >/dev/null; then
@@ -212,6 +213,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_route190.py --maya "$w" &&
       python3 -B tools/maya_route190.py --maya "$w" --dpp &&
       python3 -B tools/maya_finite191.py --maya "$w" &&
+      python3 -B tools/maya_attn199.py --maya "$w" &&
       python3 tools/maya_vote138.py --maya "$w" &&
       python3 -B tools/maya_admit172.py --maya "$w" &&
       python3 -B tools/maya_even161.py --maya "$w" &&

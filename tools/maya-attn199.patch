@@ -1,0 +1,28 @@
+--- a/src/ds4/ds4_kernels.cu
++++ b/src/ds4/ds4_kernels.cu
+@@ -2890,6 +2890,17 @@
+         } else
+             for (int jj = wp; jj < nt; jj += kThreads / 32) {
+                 const uint16_t* rr = rows[jj];
++#if DS4_TEST_ATTN199 == 1 && defined(MAYA_USE_HIP) && defined(__gfx906__)
++                // Decode low then high BF16 halves. Keep the 16 multiply-adds in lane order.
++                uint32_t bits[8];
++                __builtin_memcpy(bits, rr + lane * 16, sizeof(bits));
++                float s = 0.0f;
++#pragma unroll
++                for (int x = 0; x < 8; ++x) {
++                    s += qr[2*x] * bf16f((uint16_t) bits[x]);
++                    s += qr[2*x+1] * bf16f((uint16_t) (bits[x] >> 16));
++                }
++#else
+ #if defined(MAYA_USE_HIP)
+                 const uint4 a = *(const uint4*) (rr + lane * 16);
+                 const uint4 b = *(const uint4*) (rr + lane * 16 + 8);
+@@ -2904,6 +2915,7 @@
+                 for (int x = 0; x < 8; ++x) s += qr[x] * bf16f(pa[x]);
+ #pragma unroll
+                 for (int x = 0; x < 8; ++x) s += qr[8 + x] * bf16f(pb[x]);
++#endif
+                 s = warp_sum(s);
+                 if (lane == 0) sc[jj] = s * scale;
+             }

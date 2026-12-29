@@ -1223,6 +1223,36 @@ def qwen4_head_chart():
                 "Verifier head · Native GGUF layout · Two rows per group · Complete HIP translation units", out)
 
 
+def maya_attn_chart():
+    from maya_attn199 import ACCESS
+    step = 17
+    def x(b):
+        return 160 + b*step
+    out = [text(20, 86, "Byte offset", 13, weight="600"),
+           text(840, 86, "Bytes read", 13, anchor="end", weight="600")]
+    for b in (0, 4, 8, 12, 14, 16, 20, 24, 28, 30, 32):
+        out += [text(x(b), 86, str(b), 12, MUTED, "middle"),
+                f'<path d="M{x(b)} 93V300" stroke="{GRID}" stroke-dasharray="3 4"/>']
+    for j,(label,reads) in enumerate(zip(("Original", "Trial 199"), ACCESS)):
+        y = 105 + j*127
+        out += [text(20, y+18, label, 15, weight="600"),
+                text(20, y+40, f"{len(reads)} loads", 13, MUTED),
+                text(840, y+18, str(sum(w for _,w in reads)), 16, anchor="end", weight="600")]
+        for i,(start,width) in enumerate(reads):
+            top = y+33*i
+            color = MUTED if not j else BLUE
+            out.append(f'<rect x="{x(start)}" y="{top}" width="{step*width}" height="24" rx="3" fill="{color}"/>')
+            out.append(text(x(start+width/2), top+17, str(width), 13, "#fff", "middle", "600"))
+    out += [f'<rect x="{x(14)}" y="105" width="{step*2}" height="57" fill="#ffb258" fill-opacity="0.88"/>',
+            f'<path d="M{x(15)} 162v20h-27" stroke="#995300" fill="none"/>',
+            text(x(15)-34, 187, "Bytes 14 and 15 read twice", 13, "#995300", "end", "600"),
+            f'<path d="M20 214H840" stroke="{GRID}"/>',
+            text(20, 327, "Each lane uses the same 16 BF16 values in the same order. Counts describe the compiled instructions.", 13, MUTED),
+            text(20, 348, "Cache misses, HBM traffic and time on Radeon VII remain unmeasured.", 13, MUTED)]
+    return page(860, 370, "DeepSeek V4.1 Flash 1214 · Reading one key in sparse attention",
+                "gfx906 · One lane of the 512-element dot product · LLVM 23.1.8 · Numbers inside bars are bytes", out)
+
+
 def dpp195_chart():
     with open(os.path.join(DATA, "gfx906-dpp195.csv"), encoding="utf-8") as f:
         rows = {(r["route"], r["variant"]): (int(r["waits"]), int(r["vgpr"])) for r in csv.DictReader(f)}
@@ -1521,6 +1551,7 @@ def charts():
     yield "qwen4-head.svg", qwen4_head_chart()
     yield "qwen4-pair163.svg", qwen4_pair_chart()
     yield "gfx906-dpp195.svg", dpp195_chart()
+    yield "maya-attn199.svg", maya_attn_chart()
     yield "qwen4-suffix181.svg", qwen4_suffix_chart()
     yield "qwen4-reset182.svg", qwen4_reset_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
