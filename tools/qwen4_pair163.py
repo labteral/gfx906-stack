@@ -31,6 +31,8 @@ from qwen4_staged154 import environment
 
 PATCH = Path(__file__).with_suffix(".patch")
 REPORT = ROOT / "docs/data/qwen4-pair163.csv"
+FIRST_PATCH = "b0d79b26154e7142b2ec0f9e65d03409cd1be97b24a9c4105762ca2d8776cf56"
+FIRST_T3 = "46efe2f00c17361ef8ec30e87ac64d2c85b5b0ad3a04b38fc988bddbe11033f7"
 FLAG = "STRATA_GFX906_Q6K_PAIR163"
 PAIR = "q6k_pair163_kernel"
 WIDE = "q6k_wide_kernel"
@@ -121,7 +123,18 @@ def kernels(before, after):
     old = control[control.index("    const int lane ="):]
     body = between(trial, "    const int lane =", "template<int NCOLS, int RR>")
     extra = between(body, "    if constexpr (Pair163)", "        return;\n    }\n") + "        return;\n    }\n"
-    require(replace(body, extra, "") == old, "0012 body changed")
+    # Pin the two guarded activation read sequences, then compare the rest
+    # of the uncompressed loop byte for byte with 0012.
+    common = replace(body, extra, "")
+    early = between(common, "            float early[NCOLS][2];", "            int vi[RR][4][2]")
+    require(hashlib.sha256(early.encode()).hexdigest() ==
+            "18903c63e82668d1487081091ae4c262581a73c88e68ea9f44c62028c5e79828", "early scale loads")
+    common = replace(common, early, "")
+    schedule = between(common, "                int4 u0, u1;", "                const int ua[4]")
+    require(hashlib.sha256(schedule.encode()).hexdigest() ==
+            "e81209f0b469e543805cd1478a0637795b99e918b8cccfbc61205f460bbfec21", "Q8 loads")
+    original = between(old, "                const int4 u0 =", "                const int ua[4]")
+    require(replace(common, schedule, original) == old, "0012 arithmetic or addressing changed")
     require(trial.count("q6k_rows163<NCOLS, RR, false>(w, x, y, n_in, n_out);") == 1
             and trial.count("q6k_rows163<NCOLS, 2, true>(w, x, y, n_in, n_out);") == 1,
             "control or paired specialization")
@@ -129,6 +142,10 @@ def kernels(before, after):
     for expr in ("q6k_pair163_xor<8>(r ? a : b)", "r ? peer + b : a + peer",
                  "(s4[0] + s4[2]) + (s4[1] + s4[3])"):
         require(extra.count(expr) == 1, "paired operand order")
+    require("r ? peer[j][k] + acc[j][1][k] : acc[j][0][k] + peer[j][k]" in trial
+            and "v[j][k] += peer[j][k];" in trial
+            and re.findall(r"q6k_pair163_stage<(\d)>", extra) == ["8", "4", "2", "1"],
+            "stage-major operand order")
     return control, trial
 
 
@@ -140,11 +157,13 @@ def lanes(work, env, cc, control, trial, sanitize):
     for name, body in (("control", control), ("pair", trial)):
         # Same CPU-only byte copies and unsigned wrapping as qwen4_q6.sources.
         # Neither the Strata patch nor the device probes change these loads.
-        body = replace(body, "*reinterpret_cast<const int4*>(", "load4(", 4)
+        body = replace(body, "*reinterpret_cast<const int4*>(", "load4(", 4 if name == "control" else 6)
         body = replace(body, "((vh[k] >> (4 * i)) << 4)", "(unsigned(vh[k] >> (4 * i)) << 4)")
         body = replace(body, "int(0x80808080)", "0x80808080u", 2)
         store = "y[std::size_t(j) * n_out + row0 + r]"
         if name == "pair":
+            # The CPU compiler has no device occupancy attributes.
+            body = replace(body, "__attribute__((amdgpu_waves_per_eu(NCOLS == 3 ? 3 : 1)))\n", "")
             body = replace(body, "if ((g & 7) == 0 && row0 + r < n_out)\n                " + store,
                            "if (pass == 4 && (g & 7) == 0 && row0 + r < n_out)\n"
                            "                paired_output(y, std::size_t(j) * n_out + row0 + r, n_out)")
@@ -279,6 +298,28 @@ def device_rows(tool, co):
     for name, size in sizes.items():
         paired = PAIR in name
         t, rr = [int(x) for x in re.findall(r"Li(\d+)E", name)] + ([2] if paired else [])
+        if paired and t == 3:
+            disasm = asm[name]
+            branches = re.findall(r"^\s*(s_\w*branch\w+)\b", disasm, re.M)
+            # The initial kernel guards its three stores separately. The revised
+            # loop guards all three together. A complete row takes neither skip.
+            first = hashes[name] == FIRST_T3
+            require(branches == ["s_cbranch_execz", "s_cbranch_execnz"] +
+                    ["s_cbranch_execz"] * (3 if first else 1), "T=3 branches")
+            target, = re.findall(r"s_cbranch_execnz .*?\+0x(\w+)>", disasm)
+            end, = re.findall(r"s_cbranch_execnz .*?// (\w+):", disasm)
+            entry, = re.findall(r"^([0-9a-f]+) <" + re.escape(name) + r">:", dis, re.M)
+            start = int(entry, 16) + int(target, 16)
+            waits = re.findall(r"^\s*s_waitcnt\s+(.+?)\s+// (\w+):", disasm, re.M)
+            require(len(waits) == disasm.count("s_waitcnt") > 0, "wait decoding")
+            require(all((start <= int(pc, 16) < int(end, 16)) == ("vmcnt" in args)
+                        and (("vmcnt" in args) != ("lgkmcnt" in args)) for args, pc in waits), "T=3 wait placement")
+            # At K=2048 each half processes four of the eight 256-weight blocks.
+            loop = sum(start <= int(pc, 16) < int(end, 16) for _, pc in waits)
+            once = len(waits) - loop
+            report(f"T=3 full-row path has {loop} waits per pass and {once} once ({4*loop+once} total)")
+            expected = (7, 41) if first else (5, 6)
+            require((loop, once) == expected and disasm.count("global_store_dword") == 3, "T=3 path")
         rows.append(dict(kernel="pair163" if paired else "0012", columns=t, rr=rr, code_bytes=size,
                          **{key: int(meta[name][key]) for key in h.FIELDS},
                          **isa(asm[name], t, rr, paired), sha256=hashes[name]))
@@ -327,7 +368,9 @@ def validate_table(rows):
         a, b = by_key["0012", t, 2], by_key["pair163", t, 2]
         check_pair(t, a, b)
         require(b["lgkm_waits"] < a["lgkm_waits"] and b["code_bytes"] < a["code_bytes"], "schedule drift")
-    require(sum(r["code_bytes"] for r in rows if r["kernel"] == "pair163") == 27508, "additional code bytes")
+    require(sum(r["code_bytes"] for r in rows if r["kernel"] == "pair163") == 27264, "additional code bytes")
+    b = by_key["pair163", 3, 2]
+    require((b["vgpr_count"], b["vm_waits"], b["lgkm_waits"]) == (83, 5, 6), "T=3 schedule drift")
 
 
 def compare(control, trial):
@@ -343,7 +386,7 @@ def compare(control, trial):
     return rows
 
 
-def builds(tmp, work, env, cc, inputs, before, after):
+def builds(tmp, work, env, cc, inputs, before, after, previous):
     version = sp.check_output([cc, "--version"], env=env, text=True).splitlines()[0]
     linker = sp.check_output(["ld.lld", "--version"], env=env, text=True).splitlines()[0]
     require("clang version 23.1.8" in version and "LLD 23.1.8" in linker, "expected LLVM and LLD 23.1.8")
@@ -358,6 +401,20 @@ def builds(tmp, work, env, cc, inputs, before, after):
         trial = head.build(work, env, cc, root, "trial")
         apply(work, reverse=True)
         require(head.snapshot(work) == before, "build round trip")
+        if previous:
+            path = tmp / "first.patch"
+            path.write_bytes(previous.read_bytes())
+            require(hashlib.sha256(path.read_bytes()).hexdigest() == FIRST_PATCH, "wrong initial patch")
+            with scoped.object(head, "PATCH", path):
+                head.patch(work)
+                old, _ = head.build(work, env, cc, root, "trial")
+                head.patch(work, True)
+            require(head.snapshot(work) == before, "initial build round trip")
+            current, _ = trial
+            require(old.keys() == current.keys(), "different symbol sets")
+            changed, = [name for name in old if old[name] != current[name]]
+            require(PAIR + "ILi3" in changed and old[changed] == FIRST_T3, "unexpected rescheduling")
+            report("PASS  only the three-column pair changed across the two 2158-symbol builds")
     return compare(control, trial)
 
 
@@ -368,9 +425,11 @@ def main():
     parser.add_argument("--sanitize", action="store_true", help="use ASan and UBSan for the CPU kernel test")
     parser.add_argument("--probe", action="store_true", help="also compile isolated gfx906 kernels")
     parser.add_argument("--inputs", type=Path, help="run full HIP checks using nine cached build inputs")
+    parser.add_argument("--previous", type=Path, help="also rebuild the initial 8d6b4aa patch and check differences")
     parser.add_argument("--csv", action="store_true", help="emit full HIP kernel records to standard output")
     opt = parser.parse_args()
     require(not opt.csv or opt.inputs, "--csv requires --inputs")
+    require(not opt.previous or opt.inputs, "--previous requires --inputs")
     if not opt.strata:
         require(not opt.inputs and not opt.sanitize and not opt.probe, "specify --strata to compile")
         with REPORT.open() as stream:
@@ -402,7 +461,7 @@ def main():
         if opt.probe:
             probe(work, env, cc, control, trial)
         if opt.inputs:
-            rows = builds(tmp, work, env, cc, opt.inputs.resolve(), before, after)
+            rows = builds(tmp, work, env, cc, opt.inputs.resolve(), before, after, opt.previous)
     if opt.inputs and not opt.csv:
         with REPORT.open() as stream:
             require(list(csv.DictReader(stream)) == [{k: str(v) for k, v in r.items()} for r in rows],

@@ -5,8 +5,9 @@
 // more dependent exchange exact. All four have arrived before pass 4 stores.
 // No simulated lane depends on the order in which the CPU visits its peers.
 static int sent[2][16][16 * 6], pass, moves;
+static bool stage_major;
 static int exchange(int word, int mask) {
-    const int g = threadIdx.x & 15, off = 8 >> (moves % 4);
+    const int g = threadIdx.x & 15, off = 8 >> (stage_major ? moves / 12 : moves % 4);
     check(moves < 16 * 6 && mask == ((off << 10) | 31), "wrong swizzle or partner");
     const int slot = moves++;
     sent[pass & 1][g][slot] = word;
@@ -48,6 +49,7 @@ static void compare_pair(int n) {
     const auto off = run<T, 2>(trial::q6k_wide_kernel<T, 2>, w.data(), x.data(), n);
     check(!std::memcmp(base.data(), off.data(), base.size() * sizeof(float)), "disabled kernel changed");
 
+    stage_major = T == 3;
     std::vector<float> out(n * T);
     writes.assign(n * T, 0);
     for (blockIdx.x = 0; blockIdx.x * 32 < n; ++blockIdx.x) {

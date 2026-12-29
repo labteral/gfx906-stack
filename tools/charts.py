@@ -1030,8 +1030,9 @@ def qwen4_pair_chart():
             color = RED if diff > 0 else BLUE if diff < 0 else MUTED
             out.append(text(x, y + 4, f"{a[k]} to {b[k]}", 14, color, "middle", "600" if diff > 0 else "normal"))
     out += [f'<path d="M20 411H840" stroke="{GRID}"/>',
-            text(20, 438, "All six kernels halve the exchanges and FP32 additions. The largest register increase occurs at three columns.", 13)]
-    return page(860, 458, "Qwen4-35B-A3B · Paired reductions in the Q6_K vocabulary head",
+            text(20, 438, "All six kernels halve the exchanges and FP32 additions. Vector register use rises by at most two.", 13),
+            text(20, 461, "At three columns, the new schedule needs 83 registers. The first paired version needed 108.", 12, MUTED)]
+    return page(860, 480, "Qwen4-35B-A3B · Paired reductions in the Q6_K vocabulary head",
                 "Static instruction sites on gfx906 · The number of global loads stays the same · GPU timing pending", out)
 
 

@@ -6,7 +6,7 @@ lang: en
 
 # Executive summary
 
-[29 Dec · Paired reductions across six verifier widths with a register cost at three](qwen4-pair163.md)
+[29 Dec · Paired reductions across six verifier widths and a revised three-column schedule](qwen4-pair163.md)
 
 [29 Dec · Bound the two staged expert launches by the available transfer slots](qwen4-staged154.md)
 
