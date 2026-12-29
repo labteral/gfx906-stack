@@ -640,7 +640,7 @@ A rolling history of similar routing windows supplies votes for transfer ties an
 
 [Arithmetic and reproduction](maya-iq1-single.md) · [Validation cases](data/maya-iq1-single.csv)
 
-For an IQ1_S expert serving one row, the candidate applies each scale while multiplying byte pairs. The eight partial sums fit in signed 16-bit lanes. This cuts the block's widening multiply-adds from eight to one but adds two memory operands in the GCC loop. All 79,832 single-token outputs and 3,980 fallback outputs matched in the portable test. This changes neither the requested experts nor the weight traffic. Leave the switch off until the Xeon tests establish a benefit.
+For an IQ1_S expert serving one row, the candidate applies each scale while multiplying byte pairs. The eight partial sums fit in signed 16-bit lanes. This cuts the block's widening multiply-adds from eight to one but adds two memory operands in the GCC loop. All 79,832 single-token outputs and 3,980 fallback outputs matched in the portable and [native x86 tests](https://github.com/labteral/gfx906-stack/actions/runs/52437405231). This changes neither the requested experts nor the weight traffic. Leave the switch off until the Xeon tests establish a benefit.
 
 #### Should a streamed expert always stay in VRAM?
 

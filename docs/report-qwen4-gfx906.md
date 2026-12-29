@@ -302,3 +302,9 @@ A separate four-row Q4_K variant removed two register spills in a gfx906 compile
 [Alignment analysis and standalone fix](qwen4-alignment.md) · [Raw counts](data/qwen4-alignment.csv)
 
 Even with aligned buffers, seven out of eight Q8_0 and half of IQ4_XS 16-byte weight accesses can fall off a 16-byte boundary. Host UBSan confirmed both invalid aligned dereferences. The candidate copies each field into an aligned value. It preserved all 2,454,528 checked bytes and all 24 assembly bodies in the Clang 23.1.8 device-only probe. The evidence identifies a C++ source issue. There is no demonstrated GPU fault or performance improvement.
+
+### Q6_K vocabulary head
+
+[Source and layout analysis](qwen4-q6.md) · [Per-shape test and compiler results](data/qwen4-q6.csv)
+
+In the UD-IQ4_XS file the head uses Q6_K. Patch 0066 declines this type, so the narrow-window test uses 0012. Reordering the same 1,680 bytes per row reduced requested weight bytes per lane from 36 to 28. All 1,000,040 synthetic FP32 outputs matched bit for bit. The compiler generated fewer load sites in all 24 cases and more VM wait sites in 19. A second copy for fallback would cost 397.85 MiB. Keep the prototype outside the serving path until all consumers can share one layout or the extra memory has a measured benefit.

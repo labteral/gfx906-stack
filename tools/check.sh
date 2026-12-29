@@ -88,8 +88,9 @@ python3 tools/qwen4_isa.py >/dev/null || fail=1
 python3 tools/qwen4_offline.py || fail=1
 if command -v clang++ >/dev/null; then
   python3 tools/qwen4_alignment.py || fail=1
+  python3 tools/qwen4_q6.py --repack || fail=1
 else
-  note "Qwen4 vector alignment checks skipped (require Clang++)"
+  note "Qwen4 vector alignment and Q6_K checks skipped (require Clang++)"
 fi
 
 # 4. patch series apply on their pinned upstream commits

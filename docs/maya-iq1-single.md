@@ -1,6 +1,6 @@
 # Maya XS single-token IQ1_S on AVX2
 
-**Keep this experiment off by default.** The [patch](../tools/maya_iq1_single.patch) reduces the number of 256-bit `vpmaddwd` instructions per 256 weights from eight to one. The emulated kernel matched all 79,832 single-token FP32 results bit for bit. Native x86 execution, Broadwell timing and end-to-end effects remain unverified.
+**Keep this experiment off by default.** The [patch](../tools/maya_iq1_single.patch) reduces the number of 256-bit `vpmaddwd` instructions per 256 weights from eight to one. The emulated and [native Linux AVX2 kernels](https://github.com/labteral/gfx906-stack/actions/runs/52437405231) matched all 79,832 single-token FP32 results bit for bit. Broadwell timing and end-to-end effects remain unverified.
 
 ## Why this path
 
@@ -46,7 +46,7 @@ The [C++20 test](../tools/maya_iq1_single.cpp) calls the original, patched-disab
 
 Counts include all four `g_iq1_fma` modes once per output. The last two CSV columns count outputs that change **between modes** 0 and 1 or 0 and 2 in the scalar reference. A subnormal fixture distinguishes final rounding. Coverage includes both full XS matrix shapes, 64-row bands with padding, empty ranges, segment boundaries, Maya's startup shapes, all 65,536 high words, all 2,048 grid indices at every position and both signed-word accumulation limits. The fixtures do not load a model or call the ggml quantizer.
 
-The arm64 run passed AddressSanitizer and UndefinedBehaviorSanitizer. Separate negative controls in temporary copies caught a bypassed candidate, a wrong high shuffle mask and accidental use on a five-token tail. The native harness linked for x86-64 macOS and Windows. Neither binary ran here.
+The arm64 run passed AddressSanitizer and UndefinedBehaviorSanitizer. Separate negative controls in temporary copies caught a bypassed candidate, a wrong high shuffle mask and accidental use on a five-token tail. The native harness linked for x86-64 macOS and Windows. Only the Linux x86-64 build ran natively. It passed the CPU feature check and matched the emulated CSV, including the 3,980 multi-token outputs.
 
 ## Reproduce offline
 
