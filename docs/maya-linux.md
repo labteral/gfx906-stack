@@ -1,0 +1,37 @@
+# Linking the DeepSeek CLI for Linux without a test GPU
+
+**Offline experiment 151, 29 December 2026.** The [link check](../tools/maya_linux.py) builds the Linux x86-64 `maya-ds4` command with embedded Radeon VII device code. It inspects the final executables, writes a numeric report with SHA-256 digests and removes the temporary builds. It never runs the executables or installs packages.
+
+| Build | File bytes | Kernel descriptors | Device images changed from control |
+|---|---:|---:|---:|
+| Public rank131 with [round counters](maya-rounds142.md) | 57,162,040 | 4,172 | 0 of 33 |
+| [Wave index exchange](maya-lane145.md) | 57,162,040 | 4,172 | 1 of 33 |
+| [Stage observer](maya-sample150.md) | 57,169,216 | 4,172 | 0 of 33 |
+
+[Full digests](data/maya-linux.csv) · [Source list and per-file flags](../tools/maya_linux_units.csv) · [Inspection tests](../tools/maya_linux_test.py)
+
+The wave build changes one persistent four-entry IQ1_S gate/up kernel. The other 1,444 kernels in that image retained their instructions, descriptors and metadata. Outside the IQ image and the 20-byte GNU build identifier, the executable matched the control byte for byte. The observer changes host code and preserves all 33 device images. Its events can still change timing.
+
+## Reproduce
+
+Use the [two pinned Git objects](maya-pilot.md), Python 3.10 or later, Git, `ar`, a Clang toolchain with AMDGPU support and the sibling LLVM inspection tools. Place `ld.lld` and the Clang offload tools on the search path. The reference build used Homebrew LLVM 23.1.8 on an arm64 Mac.
+
+The [nine input files](../tools/maya_hip_inputs.csv) supply headers, compiler support and device bitcode. [Six additional Debian and AMD packages](../tools/maya_linux_inputs.csv) supply the startup objects and link libraries. Store all 15 under their manifest filenames in one directory or pass `--link-inputs` for the six extra files. Use `--fetch` in place of `--inputs "$inputs"` to download the pinned inputs to temporary storage. The script verifies sizes and digests before extraction. It selects regular files without running package scripts.
+
+```sh
+python3 -B tools/maya_linux_test.py
+python3 -B tools/maya_linux.py --maya "$maya" --llama "$llama" \
+  --inputs "$inputs" --clang "$clang" --observer > linux-check.csv
+cmp linux-check.csv docs/data/maya-linux.csv
+```
+
+Omit `--observer` to build just the first two rows. Hashes depend on the exact compiler, linker and inputs. Two earlier builds in different directories agreed on 95 of 96 control objects. The remaining object, `ds4_model.cu`, embedded the local compilation time twice in the lane calibration key. The check now sets `SOURCE_DATE_EPOCH` to the upstream Maya commit time in the temporary build environment. The two recompilations of that object matched. The native pilot keeps its own calibration key.
+
+## What the check covers
+
+- The control compiles 16 CLI units and 80 dependencies from pinned Maya and ggml sources. The wave variant recompiles only `ds4_iq.cu`. The observer independently recompiles both HIP sources and the C++ command that include the changed GGUF header.
+- LLVM links a position-independent Linux executable against the actual AMD HIP runtime and hipBLAS libraries from ROCm 7.2.4 and the Debian runtime files. The check verifies the interpreter, direct library dependencies, stack flags, relocation protection, CLI entry point and feature markers. Embedded build directories and runtime search paths fail the check.
+- Each embedded image must be an AMDGPU shared object targeting `gfx906:sramecc+:xnack-` with no unresolved device symbols. The parser checks bundle boundaries, padding, device headers and descriptor counts. The host comparison includes all bytes outside the two explicit exclusions.
+- This is a fixed list of sources with the upstream fallback for optional hipBLASLt. The recipe bypasses native CMake discovery. It does not prove that a machine has the correct shared library dependencies, CPU dispatch, GPU feature flags or enough memory to run the model.
+
+**No runnable release is attached.** No model, private coefficients, routing data or server configuration enter the build. Use the [native pilot](maya-pilot.md) on an isolated test system for execution and rollback. Validate A1 and B1 separately before reporting speed, correctness, TTFT, task time or energy.

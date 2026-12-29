@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""Offline link check for Maya DS4 Linux x86-64 + gfx906. Never run or install the outputs."""
+import argparse
+from collections import Counter
+import csv
+import hashlib
+import io
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess as sp
+import sys
+import tarfile
+import tempfile
+import urllib.parse
+import urllib.request
+
+sys.dont_write_bytecode = True
+from maya_hip_build import DEVICE, build_env, headers, manifest
+from maya_prepare import HERE, LLAMA, PIN, TRIALS, UNITS, digest, export, overlay, require
+
+LINK_INPUTS = HERE / 'maya_linux_inputs.csv'
+FILES = HERE / 'maya_linux_units.csv'
+TARGET = 'gfx906:sramecc+:xnack-'
+OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
+START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
+END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
+       'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
+       'ld-linux-x86-64.so.2', 'crtendS.o', 'crtn.o']
+LIBS = {'libhipblas.so.3', 'libamdhip64.so.7', 'libstdc++.so.6', 'libm.so.6', 'libgcc_s.so.1',
+        'libc.so.6', 'ld-linux-x86-64.so.2'}
+SCOPES = {'maya-ds4': 16, 'maya_spec': 3, 'maya_kernels_cpu': 17, 'maya_core': 6,
+          'maya_glm_v100': 1, 'maya_mmq': 23, 'maya_kernels': 6, 'ggml-base': 9, 'ggml-cpu': 15}
+
+
+def inputs():
+    with LINK_INPUTS.open() as f:
+        rows = list(csv.DictReader(f))
+    require(len(rows) == len({r['file'] for r in rows}) == 6, 'link manifest length')
+    for r in rows:
+        parsed = urllib.parse.urlsplit(r['url'])
+        require(parsed.scheme == 'https' and parsed.netloc in {'repo.radeon.com', 'deb.debian.org'} and
+                parsed.path.endswith('_amd64.deb') and not parsed.query and not parsed.fragment, 'package URL')
+        require(re.fullmatch(r'[a-z0-9+_-]+\.deb', r['file']) and 0 < int(r['bytes']) < 15000000 and
+                re.fullmatch(r'[0-9a-f]{64}', r['sha256']), 'package identity')
+    return rows
+
+
+def units():
+    with FILES.open() as f:
+        rows = list(csv.DictReader(f))
+    require(Counter(r['target'] for r in rows) == SCOPES and len({r['source'] for r in rows}) == 96, 'unit count')
+    require({Path(r['source']).name for r in rows if r['target'] == 'maya-ds4'} == UNITS, 'wrong DS4 target')
+    for r in rows:
+        path = Path(r['source'])
+        require(path.parts[0] in ('maya', 'llama.cpp') and '..' not in path.parts and
+                path.suffix in ('.c', '.cpp', '.cu'), 'source name')
+        for flag in r['options'].split():
+            require(re.fullmatch(r'-m(?:avx|bmi|fma|f16c|sse|ssse)[\w.]*', flag) or flag in
+                    ('-ffp-contract=off', '-ffp-contract=on', '-DMAYA_GLM_LANE_ROW4_KERNELS=1'), 'unit option')
+    return rows
+
+
+def libraries(root, folder, env):
+    # Extract the selected regular files only. No package scripts, drivers or system changes.
+    lib = root / 'libs'
+    lib.mkdir()
+    wanted = set(START + END)
+    for r in [*inputs(), next(x for x in manifest() if x['file'] == 'libc.deb')]:
+        size = int(r['bytes'])
+        package = root / r['file']
+        if not package.exists():
+            if folder:
+                with (folder / r['file']).open('rb') as f:
+                    data = f.read(size+1)
+            else:
+                with urllib.request.urlopen(r['url'], timeout=90) as f:
+                    data = f.read(size+1)
+            with package.open('xb') as f:
+                f.write(data)
+        require(package.stat().st_size == size and digest(package) == r['sha256'], 'link input digest')
+        names = sp.check_output(['ar', 't', package], env=env, text=True).splitlines()
+        data_name, = [name for name in names if name in ('data.tar.gz', 'data.tar.xz')]
+        payload = sp.check_output(['ar', 'p', package, data_name], env=env)
+        with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
+            for member in archive:
+                name = Path(member.name).name
+                if member.isfile() and name in wanted:
+                    with (lib / name).open('xb') as dst:
+                        dst.write(archive.extractfile(member).read())
+                    wanted.remove(name)
+    require(not wanted, 'missing startup objects or libraries')
+
+
+def compile_one(root, env, cc, r, index, mode):
+    src, target = r['source'], r['target']
+    path = Path(src)
+    hip = path.suffix == '.cu'
+    c = path.suffix == '.c'
+    sysroot = root / 'headers'
+    rocm = sysroot / 'opt/rocm-7.2.4'
+    obj = root / ('unit-%02d-%s.o' % (index, mode))
+    require((root / src).is_file() and not obj.exists(), 'missing source or reused object')
+    args = [cc.with_name('clang') if c else cc, '--target=x86_64-linux-gnu', f'--sysroot={sysroot}',
+            '-O3', '-DNDEBUG', '-fPIC', '-ffile-prefix-map=' + str(root) + '=.', '-fdebug-compilation-dir=.',
+            '-fno-ident', '-Wno-unused-value', '-Wno-deprecated-declarations']
+    if not c:
+        args += ['-std=c++17' if target.startswith('ggml-') else '-std=c++20', '-nostdinc++']
+        for sub in ('c++/12', 'x86_64-linux-gnu/c++/12', 'c++/12/backward'):
+            args += ['-isystem', str(sysroot / 'usr/include' / sub)]
+    else:
+        args += ['-std=gnu11']
+    for sub in ('x86_64-linux-gnu', ''):
+        args += ['-isystem', str(sysroot / 'usr/include' / sub)]
+    if hip:
+        args += ['-x', 'hip', '--offload-arch=' + TARGET, '--no-offload-new-driver', '-Xoffload-linker', '--threads=1',
+                 '-cuid=maya_linux_' + str(index), '-fno-fast-math', '--hip-device-lib-path=' + str(sysroot / DEVICE),
+                 '--hip-path=' + str(rocm), '--hip-version=7.2.53211', '-Iheaders/clang-hip']
+    if target.startswith('maya'):
+        args += ['-DDS4_CUDA_PEER_AR=1', '-DMAYA_VERSION="0.1.27"', '-Imaya/include']
+    if target in ('maya-ds4', 'maya_core', 'maya_kernels'):
+        args += ['-DMAYA_USE_HIP=1', '-DMAYA_HIP_WAVE64=1', '-DMAYA_HAS_WMMA=0', '-DMAYA_HIP_ARCHS="gfx906"',
+                 '-D__HIP_PLATFORM_AMD__=1', '-Imaya/include/maya/hip_compat', '-Imaya/third_party/ggml',
+                 '-include', 'maya/include/maya/hip_compat/cuda_runtime.h', '-isystem', str(rocm / 'include')]
+    if target in ('maya-ds4', 'maya_kernels_cpu'):
+        args += ['-DMAYA_NATIVE_EXPERTS=1', '-Illama.cpp/ggml/include', '-Imaya/third_party/ggml']
+    if target == 'maya-ds4':
+        args += ['-Imaya/src/ds4', '-Igenerated', '-march=broadwell'] if not hip else ['-Imaya/src/ds4']
+    if target == 'maya_mmq':
+        args += ['-DGGML_USE_HIP=1', '-D__HIP_PLATFORM_AMD__=1', '-Illama.cpp/ggml/include', '-Illama.cpp/ggml/src',
+                 '-Illama.cpp/ggml/src/ggml-cuda', '-isystem', str(rocm / 'include')]
+    if target.startswith('ggml-'):
+        args += ['-DGGML_SCHED_MAX_COPIES=4', '-D_GNU_SOURCE', '-D_XOPEN_SOURCE=600',
+                 '-Illama.cpp/ggml/src', '-Illama.cpp/ggml/include', '-Igenerated']
+    if target == 'ggml-cpu':
+        args += ['-DGGML_AVX', '-DGGML_AVX2', '-DGGML_BMI2', '-DGGML_F16C', '-DGGML_FMA',
+                 '-DGGML_USE_CPU_REPACK', '-Illama.cpp/ggml', '-Illama.cpp/ggml/src/ggml-cpu']
+    if mode == 'wave':
+        require(path.name == 'ds4_iq.cu', 'unexpected wave unit')
+        args.append('-DDS4_TEST_LANE145=1')
+    elif mode == 'observer':
+        require(path.name in OBS_UNITS, 'unexpected observer unit')
+        args += ['-DDS4_TEST_SAMPLE150=1', '-Werror=format']
+    else:
+        require(mode == 'block', 'unknown build')
+    print(f'{index+1:02d} {mode} {src}', file=sys.stderr, flush=True)
+    sp.run([*args, *r['options'].split(), '-c', src, '-o', obj], env=env, cwd=root, check=True)
+    return obj
+
+
+def seed(root, opt):
+    env = build_env(root)
+    # DS4 embeds __DATE__ and __TIME__ in a lane calibration key. Freeze only
+    # this disposable link check at the pinned Maya commit time.
+    env.update(SOURCE_DATE_EPOCH='1797813608', TZ='UTC', LC_ALL='C')
+    cc = Path(shutil.which(opt.clang) or opt.clang).absolute()
+    env['PATH'] = str(cc.parent) + os.pathsep + env['PATH']
+    require(shutil.which('ld.lld', path=env['PATH']), 'ld.lld missing')
+    print(sp.check_output([cc, '--version'], env=env, text=True).splitlines()[0], file=sys.stderr, flush=True)
+    headers(root, opt.inputs, env)
+    libraries(root, opt.link_inputs or opt.inputs, env)
+    export(root, opt.maya, opt.llama)
+    stamp = sp.check_output(['git', '-C', opt.maya, 'show', '-s', '--format=%ct', PIN],
+                            env=env, text=True).strip()
+    require(stamp == env['SOURCE_DATE_EPOCH'], 'Maya time mismatch')
+    overlay(root, TRIALS['lane145'])
+    require((root / 'maya/VERSION').read_text().strip() == '1.2.35' and
+            'project(maya VERSION 0.1.27 LANGUAGES CXX)' in (root / 'maya/CMakeLists.txt').read_text(), 'Maya version')
+    generated = root / 'generated'
+    generated.mkdir()
+    (generated / 'ggml-version.h').write_text('#pragma once\n#define GGML_VERSION "0.24.0"\n'
+                                               f'#define GGML_COMMIT "{LLAMA[:12]}"\n')
+    (generated / 'maya_build_id.h').write_text(f'#define MAYA_BUILD_ID "{PIN[:12]}-pilot-link-check"\n'
+                                                '#define MAYA_RELEASE "1.2.35"\n')
+    return cc, env
+
+
+def link(root, env, objects, name):
+    out = root / ('maya-ds4-' + name)
+    require(len(objects) == 96 and not out.exists(), 'unexpected object or output count')
+    lib = root / 'libs'
+    sp.run(['ld.lld', '-m', 'elf_x86_64', '-pie', '--no-undefined', '--threads=1', '--as-needed', '--gc-sections',
+            '-z', 'relro', '-z', 'now', '-z', 'noexecstack', '--dynamic-linker=/lib64/ld-linux-x86-64.so.2',
+            '--build-id', '-o', out, *(lib / x for x in START), *objects, *(lib / x for x in END)],
+           cwd=root, env=env, check=True)
+    return out
+
+
+def bundles(blob):
+    """Read the actual linked section. Accept exactly one gfx906 image per host bundle."""
+    magic = b'__CLANG_OFFLOAD_BUNDLE__'
+    pos = 0
+    while pos < len(blob):
+        require(blob.startswith(magic, pos) and len(blob) - pos >= 4096, 'offload signature or short header')
+        head = pos + len(magic)
+        require(struct.unpack_from('<Q', blob, head)[0] == 2, 'bundle entry count')
+        head += 8
+        entries = {}
+        for _ in range(2):
+            start, size, n = struct.unpack_from('<QQQ', blob, head)
+            head += 24
+            require(0 < n <= 128 and pos+start+size <= len(blob), 'bundle entry outside image')
+            entries[blob[head:head+n].decode('ascii')] = start, size
+            head += n
+        host, gpu = 'host-x86_64-unknown-linux-gnu-', 'hipv4-amdgcn-amd-amdhsa--' + TARGET
+        require(set(entries) == {host, gpu} and entries[host] == (4096, 0), 'unexpected target')
+        start, size = entries[gpu]
+        require(start == 4096 and not any(blob[head:pos+start]) and size > 64, 'bad device extent')
+        data = blob[pos+start:pos+start+size]
+        require(data.startswith(b'\x7fELF\x02\x01') and struct.unpack_from('<HH', data, 16) == (3, 224),
+                'expected ELF64 AMDGPU shared object')
+        yield data
+        end = pos+start+size
+        pos = (end+4095) & ~4095
+        require(not any(blob[end:pos]), 'nonzero bundle padding')
+
+
+def outside_iq(data, note, iq):
+    """Cover host code, data, headers, other images and padding. Mask only the GNU ID and IQ body."""
+    at, size = note
+    require(size == 36 and data[at:at+16] == struct.pack('<III4s', 4, 20, 3, b'GNU\0'), 'GNU build ID')
+    offset = data.find(iq)
+    require(offset >= at+size and data.find(iq, offset+1) < 0, 'missing or duplicated IQ image')
+    h = hashlib.sha256()
+    h.update(struct.pack('<QQQ', at, offset, len(iq)))
+    h.update(data[:at+16])
+    h.update(data[at+size:offset])
+    h.update(data[offset+len(iq):])
+    return h.hexdigest()
+
+
+def inspect(root, env, cc, path):
+    def tool(name, *args):
+        return sp.check_output([cc.with_name(name), *args], env=env, text=True, cwd=root)
+    data = path.read_bytes()
+    info = tool('llvm-readelf', '-h', '-lW', '-d', '-S', path)
+    for marker in ('X86-64', '/lib64/ld-linux-x86-64.so.2', 'NOW PIE', '.hip_fatbin', 'GNU_RELRO'):
+        require(marker in info, 'missing ELF marker ' + marker)
+    require(re.search(r'GNU_STACK\s+(?:0x\w+\s+){5}RW\s+', info), 'unexpected stack flags')
+    require(set(re.findall(r'\(NEEDED\).*?\[([^]]+)\]', info)) == LIBS, 'unexpected dynamic libraries')
+    require('RUNPATH' not in info and 'RPATH' not in info, 'embedded runtime search path')
+    require(re.search(r'^.* T main$', tool('llvm-nm', path), re.M), 'missing CLI entry')
+    require(os.fsencode(root) not in data and os.fsencode(HERE) not in data, 'build path in CLI')
+    for marker in (b'fixed planner 105', b'cache123 enabled', b'rank131 table', b'rounds142 calls',
+                   (PIN[:12] + '-pilot-link-check').encode()):
+        require(marker in data, 'missing feature marker')
+    off, length = (int(x, 16) for x in re.search(
+        r'\] \.hip_fatbin\s+PROGBITS\s+\w+ (\w+) (\w+)', info).groups())
+    note = tuple(int(x, 16) for x in re.search(
+        r'\] \.note\.gnu\.build-id\s+NOTE\s+\w+ (\w+) (\w+)', info).groups())
+    digests, kernels, iq = [], 0, None
+    with tempfile.TemporaryDirectory(dir=root) as folder:
+        co = Path(folder) / 'device.co'
+        for part in bundles(data[off:off+length]):
+            co.write_bytes(part)
+            require(not tool('llvm-nm', '-u', co).strip(), 'unresolved device symbol')
+            head = tool('llvm-readobj', '--file-header', co)
+            require(all(k in head for k in ('AMDGPU_HSA', 'AMDGCN_GFX906', 'SRAMECC_ON', 'XNACK_OFF')),
+                    'inconsistent device header')
+            syms = re.findall(r'^[a-f0-9]+ R (\S+)\.kd$', tool('llvm-nm', co), re.M)
+            kernels += len(syms)
+            if any('14gate_up_kernelILi19ELi4' in sym for sym in syms):
+                require(iq is None and len(syms) == 1445, 'unexpected IQ image')
+                iq = len(digests)
+                other = outside_iq(data, note, part)
+                (root / (path.name + '.co')).write_bytes(part)
+            digests.append(hashlib.sha256(part).hexdigest())
+    require(len(digests) == 33 and iq is not None and kernels == 4172, 'incomplete HIP payload')
+    print(f'PASS  {path.name} {len(data):,} bytes, {len(digests)} HIP images, {kernels:,} descriptors',
+          file=sys.stderr, flush=True)
+    return dict(binary_sha256=digest(path), binary_bytes=len(data), hip_bytes=length,
+                device_images=len(digests), descriptors=kernels, iq_index=iq, outside_iq_sha256=other), digests
+
+
+def compare(root, cc, env, observer=False):
+    from maya_lane145 import compare_images
+
+    def tool(name, *args):
+        return sp.check_output([cc.with_name(name), *args], env=env, text=True, cwd=root)
+    a, b = ('maya-ds4-' + arm for arm in ('block', 'wave'))
+    (left, ad), (right, bd) = [inspect(root, env, cc, root / name) for name in (a, b)]
+    changed = [i for i, (x, y) in enumerate(zip(ad, bd)) if x != y]
+    require(changed == [left['iq_index']] == [right['iq_index']], 'unexpected device differences')
+    require(left['outside_iq_sha256'] == right['outside_iq_sha256'], 'changes outside IQ and GNU build ID')
+    compare_images(tool, root, a, b, False)
+    if observer:
+        path = root / 'maya-ds4-observer'
+        check, images = inspect(root, env, cc, path)
+        require(b'sample150_end %llu' in path.read_bytes() and
+                b'sample150_end %llu' not in (root / a).read_bytes(), 'wrong observer state')
+        require(images == ad, 'observer changed device code')
+        print('PASS  observer compiled into host binary, 33 device images byte-identical', file=sys.stderr)
+        return left, right, check
+    return left, right
+
+
+def build(root, opt):
+    cc, env = seed(root, opt)
+    rows = units()
+    objects = [compile_one(root, env, cc, r, i, 'block') for i, r in enumerate(rows)]
+    link(root, env, objects, 'block')
+    # Only the IQ implementation reads the wave switch. Reuse 95 objects to isolate it.
+    i, = [j for j, r in enumerate(rows) if r['source'].endswith('/ds4_iq.cu')]
+    wave = objects.copy()
+    wave[i] = compile_one(root, env, cc, rows[i], i, 'wave')
+    link(root, env, wave, 'wave')
+    if opt.observer:
+        overlay(root, TRIALS['lane145'], True)
+        overlay(root, TRIALS['sample150'])
+        for i, row in enumerate(rows):
+            if Path(row['source']).name in OBS_UNITS:
+                objects[i] = compile_one(root, env, cc, row, i, 'observer')
+        link(root, env, objects, 'observer')
+    return compare(root, cc, env, opt.observer)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--maya', type=Path)
+    parser.add_argument('--llama', type=Path)
+    parser.add_argument('--clang', default='clang++')
+    parser.add_argument('--observer', action='store_true', help='also link sample150 and compare all device images')
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--inputs', type=Path)
+    group.add_argument('--fetch', action='store_true')
+    parser.add_argument('--link-inputs', type=Path, help='optional separate directory with six link packages')
+    opt = parser.parse_args()
+    inputs()
+    units()
+    if not any((opt.maya, opt.llama, opt.inputs, opt.fetch, opt.link_inputs, opt.observer)):
+        print('PASS  Maya Linux link manifests, 96 units and six additional inputs')
+        return
+    if not (opt.maya and opt.llama and (opt.inputs or opt.fetch)) or (opt.link_inputs and not opt.inputs):
+        parser.error('specify --maya, --llama, and --inputs or --fetch')
+    with tempfile.TemporaryDirectory(prefix='maya-linux-') as tmp:
+        result = build(Path(tmp).resolve(), opt)
+    writer = csv.DictWriter(sys.stdout, fieldnames=['arm', *result[0]], lineterminator='\n')
+    writer.writeheader()
+    for arm, row in zip(('block', 'wave', 'observer'), result):
+        writer.writerow(dict(arm=arm, **row))
+
+
+if __name__ == '__main__':
+    main()

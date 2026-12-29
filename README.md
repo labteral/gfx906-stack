@@ -77,7 +77,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
-**Testing after migration.** The [Radeon VII pilot guide](docs/maya-pilot.md) pairs each DeepSeek experiment with a control, lists the first correctness check and explains how to restore the previous setup.
+**Testing after migration.** The [Radeon VII pilot guide](docs/maya-pilot.md) pairs each DeepSeek experiment with a control and explains rollback. The [Linux link check](docs/maya-linux.md) covers three complete executables. The [stage observer](docs/maya-sample150.md) will help separate expert fetch and exposed CPU waits. Hardware validation is pending.
 
 **29 Dec · Expert synchronization.** [Sharing input indices within each wave](docs/maya-lane145.md) removes one barrier site in the four-entry IQ1_S gate/up kernel. [Compiler counts](docs/img/maya-lane145.svg) show fewer shared reads and more scalar registers. All 8,669,184 CPU comparisons matched before reduction. GPU timing is pending.
 

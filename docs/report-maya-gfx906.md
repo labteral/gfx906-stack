@@ -700,6 +700,12 @@ The six-pick kernel kept the same order of operations in 692,224 CPU comparisons
 
 The older [stage breakdown](img/maya-stages.svg) predates the rank131 policy. This optional diagnostic samples three of 40 layers every eighth eligible forward. It separates fetch, routed gate/up, down, exposed CPU wait, combination and postprocessing. It also records scheduled bytes and remaining CPU picks. Compare like widths and paths before changing expert placement. The CPU fixture exercised 640 eligible forwards with synthetic events. New Radeon measurements are pending.
 
+#### Experiment 151 · Link and inspect the complete Linux CLI
+
+[Build recipe and limits](maya-linux.md) · [SHA-256 digests](data/maya-linux.csv)
+
+The control, the wave index experiment and the stage observer each link with 33 gfx906 images and 4,172 kernel descriptors. One wave kernel changed. The observer leaves device images unchanged. The check does not execute the CLI or validate native runtime dependencies.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.

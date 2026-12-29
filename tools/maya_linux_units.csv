@@ -1,0 +1,97 @@
+target,source,options
+maya-ds4,maya/src/ds4/ds4_main.cpp,
+maya-ds4,maya/src/ds4/ds4_model.cu,
+maya-ds4,maya/src/ds4/ds4_kernels.cu,
+maya-ds4,maya/src/ds4/ds4_vision.cu,
+maya-ds4,maya/src/ds4/ds4_gguf.cu,
+maya-ds4,maya/src/ds4/ds4_gguf_cpu.cpp,-ffp-contract=off
+maya-ds4,maya/src/ds4/ds4_iq.cu,
+maya-ds4,maya/src/ds4/ds4_iq_cpu.cpp,
+maya-ds4,maya/src/ds4/ds4_fitq_cpu.cpp,
+maya-ds4,maya/src/ds4/ds4_lane_parity.cpp,-ffp-contract=off
+maya-ds4,maya/src/ds4/ds4_lt.cu,
+maya-ds4,maya/src/ds4/ds4_host_ar.cpp,
+maya-ds4,maya/src/ds4/ds4_packinfo.cpp,
+maya-ds4,maya/src/ds4/ds4_part_net.cpp,
+maya-ds4,maya/src/ds4/ds4_fitq_stub.cpp,
+maya-ds4,maya/src/ds4/ds4_peer_calibrate.cu,
+maya_spec,maya/src/spec/suffix_drafter.cpp,
+maya_spec,maya/src/spec/controller.cpp,
+maya_spec,maya/src/spec/draft_policy.cpp,
+maya_kernels_cpu,maya/src/kernels/cpu/pool.cpp,
+maya_kernels_cpu,maya/src/kernels/cpu/expert_layout.cpp,
+maya_kernels_cpu,maya/src/kernels/cpu/exl3_ref.cpp,
+maya_kernels_cpu,maya/src/kernels/cpu/expert.cpp,-mavx512f -mavx512bw -mavx512vl -mavx512dq -mavx512vnni -mavx512vbmi -mf16c -mfma
+maya_kernels_cpu,maya/src/kernels/cpu/q2_avx2.cpp,-mavx2 -mfma -mf16c
+maya_kernels_cpu,maya/src/kernels/cpu/exl3_cpu.cpp,
+maya_kernels_cpu,maya/src/kernels/cpu/native_expert.cpp,
+maya_kernels_cpu,maya/src/kernels/cpu/iq_avx512.cpp,-mavx512f -mavx512bw -mavx512vl -mavx512dq -mf16c -mfma -ffp-contract=off
+maya_kernels_cpu,maya/src/kernels/cpu/iq_avx2.cpp,-mavx2 -mfma -mf16c -ffp-contract=off
+maya_kernels_cpu,maya/src/kernels/cpu/kq_avx512.cpp,-mavx512f -mavx512bw -mavx512vl -mavx512dq -mf16c -mfma
+maya_kernels_cpu,maya/src/kernels/cpu/iq_avx512_one.cpp,-mavx512f -mavx512bw -mavx512vl -mavx512dq -mavx512vbmi -mbmi2 -mf16c -mfma -ffp-contract=off
+maya_kernels_cpu,maya/src/kernels/cpu/iq2v_rows.cpp,-ffp-contract=off
+maya_kernels_cpu,maya/src/kernels/cpu/iq3v_rows.cpp,-ffp-contract=off
+maya_kernels_cpu,maya/src/kernels/cpu/iq1v_rows.cpp,-ffp-contract=off
+maya_kernels_cpu,maya/src/kernels/cpu/iq_avx1.cpp,-mavx -msse4.1 -mssse3 -mf16c -ffp-contract=off
+maya_kernels_cpu,maya/src/kernels/cpu/glm_lane_row4.cpp,-DMAYA_GLM_LANE_ROW4_KERNELS=1 -ffp-contract=off
+maya_kernels_cpu,maya/src/kernels/cpu/glm_lane_row4_avx2.cpp,-DMAYA_GLM_LANE_ROW4_KERNELS=1 -mavx2 -mfma -mf16c -ffp-contract=off
+maya_core,maya/src/core/device.cu,
+maya_core,maya/src/core/pinned.cu,
+maya_core,maya/src/platform/memory.cpp,
+maya_core,maya/src/core/graph.cpp,
+maya_core,maya/src/core/weights.cpp,
+maya_core,maya/src/core/layout.cpp,
+maya_glm_v100,maya/src/kernels/cuda/glm_v100_stub.cpp,
+maya_mmq,maya/src/prefill/moe_mmq.cu,
+maya_mmq,maya/src/prefill/moe_fused_rdna4.cu,
+maya_mmq,maya/src/prefill/ggml_cuda_host.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/quantize.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/convert.cu,
+maya_mmq,maya/src/prefill/moe_rdna_f16.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q2_0.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq2_xxs.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq2_xs.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq2_s.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq3_xxs.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq3_s.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq4_nl.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq4_xs.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q8_0.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq1_s.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q2_k.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q3_k.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q4_k.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q5_k.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q6_k.cu,
+maya_mmq,llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q5_0.cu,
+maya_mmq,maya/src/prefill/moe_mmq_strata.cu,
+maya_kernels,maya/src/kernels/cuda/sampler.cu,
+maya_kernels,maya/src/kernels/cuda/glm_fast.cu,
+maya_kernels,maya/src/kernels/cuda/glm_batch.cu,
+maya_kernels,maya/src/kernels/cuda/exl3.cu,-ffp-contract=on
+maya_kernels,maya/src/kernels/cuda/exl3_legacy.cu,
+maya_kernels,maya/src/kernels/cuda/glm_hip_down.cu,
+ggml-base,llama.cpp/ggml/src/ggml.c,
+ggml-base,llama.cpp/ggml/src/ggml.cpp,
+ggml-base,llama.cpp/ggml/src/ggml-alloc.c,
+ggml-base,llama.cpp/ggml/src/ggml-backend.cpp,
+ggml-base,llama.cpp/ggml/src/ggml-backend-meta.cpp,
+ggml-base,llama.cpp/ggml/src/ggml-opt.cpp,
+ggml-base,llama.cpp/ggml/src/ggml-threading.cpp,
+ggml-base,llama.cpp/ggml/src/ggml-quants.c,
+ggml-base,llama.cpp/ggml/src/gguf.cpp,
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/ggml-cpu.c,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/ggml-cpu.cpp,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/repack.cpp,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/iqp.cpp,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/hbm.cpp,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/quants.c,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/traits.cpp,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/amx/amx.cpp,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/amx/mmq.cpp,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/binary-ops.cpp,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/unary-ops.cpp,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/vec.cpp,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/ops.cpp,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/arch/x86/quants.c,-mf16c -mfma -mbmi2 -mavx -mavx2
+ggml-cpu,llama.cpp/ggml/src/ggml-cpu/arch/x86/repack.cpp,-mf16c -mfma -mbmi2 -mavx -mavx2

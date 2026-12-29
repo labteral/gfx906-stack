@@ -77,6 +77,7 @@ python3 tools/maya_stream144_test.py || fail=1
 python3 tools/maya_visible146_test.py || fail=1
 python3 tools/maya_origin147_report.py || fail=1
 python3 tools/maya_prepare_test.py || fail=1
+python3 tools/maya_linux_test.py || fail=1
 python3 tools/maya_cache_replay.py > /dev/null || fail=1
 python3 tools/maya_cache_oracle.py > /dev/null || fail=1
 python3 tools/maya_layer_budget.py > /dev/null || fail=1

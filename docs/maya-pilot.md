@@ -37,6 +37,8 @@ Measure the [current stage split](maya-sample150.md) in a separate diagnostic ru
 
 ## Build on a Linux test host
 
+The [offline link check](maya-linux.md) can first inspect the complete x86-64 Linux command and its gfx906 images without a GPU. It uses a fixed dependency list and discards all executables. Follow the native build steps below for a hardware test.
+
 The explicit build mode requires x86-64 Linux, CMake, Ninja, a compatible ROCm toolchain and `readelf`. It builds only `maya-ds4` and never runs the result. Select an isolated host and directory. Keep the environment free of extra experiment flags. The default parallelism is two.
 
 ```sh
