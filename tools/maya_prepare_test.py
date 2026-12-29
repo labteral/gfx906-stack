@@ -139,12 +139,13 @@ class TrialTests(unittest.TestCase):
                         self.assertEqual(settings['DS4_TEST_ACK177'], value)
                         self.assertEqual(settings['DS4_TEST_ACK177_AUDIT'], '0')
                         self.assertEqual(settings['DS4_STREAM_TOKEN_AB'], '0')
-                if label == 'split193':
-                    self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': ['-DDS4_TEST_SPLIT193=1']})
+                if label in ('split193', 'resident209'):
+                    symbol = 'DS4_TEST_' + label.upper()
+                    self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': ['-D'+symbol+'=1']})
                     for arm, value in (('control', '0'), ('trial', '1')):
                         settings = spec['arms'][arm]['environment']
-                        self.assertEqual(settings['DS4_TEST_SPLIT193'], value)
-                        self.assertEqual(settings['DS4_TEST_SPLIT193_AUDIT'], '0')
+                        self.assertEqual(settings[symbol], value)
+                        self.assertEqual(settings[symbol+'_AUDIT'], '0')
                         self.assertEqual(settings['DS4_STREAM_TOKEN_AB'], '0')
                 if label == 'sample150':
                     self.assertEqual(spec['builds']['shared'],

@@ -986,6 +986,31 @@ def maya_halves_chart():
                 "Experiment 114 · One session per task · Widths 1–6 · A1 agent, 846 samples · B1 coding, 1,319 samples", out)
 
 
+def maya_resident_chart():
+    with open(os.path.join(DATA,"maya-bounds209.csv"), encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    out = [text(20,88,"Task / rows",13,weight="600"),text(151,88,"Share of sampled decode time",13,weight="600"),
+           text(694,88,"Experts",13,INK,"end","600"),text(839,88,"Expanded¹",13,INK,"end","600")]
+    for v in range(0,16,3):
+        x = 151+30*v
+        out.extend([text(x,111,f"{v}%",11,MUTED,"middle"),
+                    f'<path d="M{x} 119V319" stroke="{GRID}" stroke-dasharray="3 4"/>'])
+    for i, band in enumerate(("4-6","2-6")):
+        for j,r in enumerate(row for row in rows if row["width"]==band):
+            y = 131 + i*107 + j*44
+            a,b = float(r["expert_cap_pct"]),float(r["expert_router_shared_cap_pct"])
+            out.extend([text(20,y+16,r["task"]+" / "+band,15),
+                        f'<rect x="151" y="{y}" width="{30*b:.2f}" height="22" fill="{GRID}"/>',
+                        f'<rect x="151" y="{y}" width="{30*a:.2f}" height="22" fill="{BLUE}"/>',
+                        text(694,y+16,f"{a:.2f}%",15,BLUE,"end","600"),
+                        text(839,y+16,f"{b:.2f}%",15,INK,"end","600")])
+    out.extend([f'<path d="M20 219H840" stroke="{GRID}"/>',
+                text(20,346,"The pilot covers 4–6 rows. The wider range illustrates the most a future extension could hide.",13),
+                text(20,370,"¹ Includes the whole routing and shared expert interval, even though routing must run first.",13,MUTED)])
+    return page(860,390,"DeepSeek 1214 Maya-XS · How much work could overlap a transfer?",
+                "Optimistic limits from experiment 114 · One session per task · No speedup measured",out)
+
+
 def maya_mask_chart():
     with open(os.path.join(DATA, "maya-mask208-host.csv"), encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -1748,6 +1773,7 @@ def charts():
     yield "maya-calibration157.svg", maya_calibration_chart()
     yield "maya-second207.svg", maya_second_chart()
     yield "maya-mask208.svg", maya_mask_chart()
+    yield "maya-resident209.svg", maya_resident_chart()
     yield "maya-halves159.svg", maya_halves_chart()
     yield "maya-row162.svg", maya_row_chart()
     yield "maya-row165.svg", maya_query_chart()

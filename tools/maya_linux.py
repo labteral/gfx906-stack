@@ -28,7 +28,8 @@ OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
 PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
 FETCH = ('ack177', 'flags178', 'split193')
 KERNELS = ('route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203')
-ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', 'next184', 'rewrite186', *KERNELS, *FETCH)
+ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204',
+            'next184', 'rewrite186', 'resident209', *KERNELS, *FETCH)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -299,6 +300,8 @@ def inspect(root, env, cc, path, scoped=None, point=False):
             if any('stream_fetch_kernel' in s for s in syms) and path.name in {
                     'maya-ds4-' + label for label in ('block', *FETCH)}:
                 (root / (path.name + '.fetch.co')).write_bytes(part)
+            if any('mx_combine_kernel' in s for s in syms) and path.name in ('maya-ds4-block', 'maya-ds4-resident209'):
+                (root / (path.name + '.gguf.co')).write_bytes(part)
             if any('sampler_greedy_kernel' in sym for sym in syms):
                 require(len(syms) == 4 + point and sum('point167_kernel' in s for s in syms) == point,
                         'unexpected sampler kernels')
@@ -315,7 +318,7 @@ def inspect(root, env, cc, path, scoped=None, point=False):
                 if not scoped:
                     (root / (path.name + '.co')).write_bytes(part)
             digests.append(hashlib.sha256(part).hexdigest())
-    shape = path.name in ('maya-ds4-shape200', 'maya-ds4-hot202', 'maya-ds4-dual203')
+    shape = path.name in ('maya-ds4-shape200', 'maya-ds4-hot202', 'maya-ds4-dual203', 'maya-ds4-resident209')
     require(len(digests) == 33 and iq is not None and kernels == 4172 + extra + point + shape, 'incomplete HIP payload')
     print(f'PASS  {path.name} {len(data):,} bytes, {len(digests)} HIP images, {kernels:,} descriptors',
           file=sys.stderr, flush=True)
@@ -366,7 +369,7 @@ def build(root, opt):
             selected = {'ds4_main.cpp', 'suffix_drafter.cpp'}
         elif mode in KERNELS:
             selected = {'ds4_kernels.cu'}
-        elif mode == 'split193':
+        elif mode in ('split193', 'resident209'):
             selected = {'ds4_model.cu', 'ds4_gguf.cu'}
         targets = {Path(r['source']).name: i for i, r in enumerate(rows) if Path(r['source']).name in selected}
         require(targets.keys() == selected, 'isolated unit coverage')
@@ -382,6 +385,9 @@ def build(root, opt):
             from maya_route190 import verify_images
             verify_images(root, cc, env, original, candidate, left, right, mode=mode)
             return [base, trial]
+        elif mode == 'resident209':
+            from maya_resident209 import verify_images
+            verify_images(root, cc, env, original, candidate, left, right)
         elif mode in FETCH:
             from maya_ack177 import verify_images
             verify_images(root, cc, env, original, candidate, left, right)
@@ -395,6 +401,7 @@ def build(root, opt):
         message = {
             'ack177': 'ds4: ack177 on=%d launches=%llu selected=%llu',
             'split193': 'ds4: split193 end on=%d visits=%llu eligible=%llu split=%llu copied=%llu matrices=%llu',
+            'resident209': 'ds4: resident209 end on=%d visits=%llu eligible=%llu dual=%llu resident=%llu pulled=%llu paired=%llu',
             'queue169': 'ds4: queue169 on=%d batches=%llu entries=%llu changed=%llu moved=%llu first=%llu',
             'pair179': 'ds4: pair179 on=%d batches=%llu entries=%llu saved=%llu',
             'sum204': 'ds4: sum204 on=%d batches=%llu entries=%llu groups=%llu',

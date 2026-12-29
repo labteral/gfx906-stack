@@ -101,6 +101,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 
 **29 Dec · Parallel expert sums.** [Combining CPU contributions inside each worker](docs/maya-sum204.md) removed 56.2% of down jobs in eligible replay batches. On an M1 Max the trial won [371 of 720 CPU pairs](docs/img/maya-sum204.svg), with a median time change of −2.96% and four shapes slower. All three CPU trials await [exposed wait](docs/maya-sample150.md), quality and energy checks on the target machine.
 
+**29 Dec · Overlapping transfers and expert computation.** In [22,658 of 22,680 layer visits](docs/maya-resident209.md) with four to six rows, the replay assigned both resident and arriving experts. [Earlier timing samples](docs/img/maya-resident209.svg) bound the potential saving from overlapping GPU experts alone at 5.42% of sampled layer time in A1 and 4.42% in B1. The HIP pilot awaits device testing.
+
 **29 Dec · Expert cache.** [Reusing the current set of experts](docs/maya-mask208.md) saved a median [13.59 µs per window](docs/img/maya-mask208.svg) across 12 paired CPU replays on an M1 Max. All 175,811 planned transfers kept the same destinations. End-to-end performance on Radeon VII remains unmeasured for this change.
 
 **29 Dec · Sampling.** [Passing five proposals by value](docs/maya-point167.md) removes two input copies in eligible windows. It passed 12,480 synthetic cases. The [window counts](docs/img/maya-bonus166.svg) explain why this change alone is unlikely to close the gap to 30 tok/s.

@@ -29,6 +29,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [inline174](maya-inline174.md) | The service thread signals fully mapped matrices | 1 | Verify all landing bytes, check eligible and late counts, then disable the audit |
 | [ack177](maya-ack177.md) | Start each mapped copy early and wait for its final reader flag | 1 | Check mode counts, slot contents and timeouts with the original reader |
 | [split193](maya-split193.md) | Transfer mapped down weights while computing gate/up | 1 | Four to six positions, completed matrix receipts, exact landings and correct stream order |
+| [resident209](maya-resident209.md) | Run resident groups during fetch and combine once | 1 | Four to six positions, disjoint plans, exact partials, final order and event reuse |
 | [flags178](maya-flags178.md) | Give success and failure separate sequence fields | 2 | Check both channel boundaries in the isolated fetch fixture before timing |
 | [vote138](maya-policy.md) | Expert retention and transfer ties | 1 | No extra capacity or future route data |
 | [mask208](maya-mask208.md) | Reuse current expert membership during slot selection | 1 | Audit against the complete six-pick rows, check every transfer destination |

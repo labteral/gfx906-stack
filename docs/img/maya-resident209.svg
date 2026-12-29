@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 390" width="860" height="390" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek 1214 Maya-XS · How much work could overlap a transfer?</title>
+<rect x="0.5" y="0.5" width="859" height="389" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek 1214 Maya-XS · How much work could overlap a transfer?</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Optimistic limits from experiment 114 · One session per task · No speedup measured</text>
+<text x="20.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Task / rows</text>
+<text x="151.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Share of sampled decode time</text>
+<text x="694.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Experts</text>
+<text x="839.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Expanded¹</text>
+<text x="151.0" y="111.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">0%</text>
+<path d="M151 119V319" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="241.0" y="111.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">3%</text>
+<path d="M241 119V319" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="331.0" y="111.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">6%</text>
+<path d="M331 119V319" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="421.0" y="111.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">9%</text>
+<path d="M421 119V319" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="511.0" y="111.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">12%</text>
+<path d="M511 119V319" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="601.0" y="111.0" font-size="11" fill="#59636e" text-anchor="middle" font-weight="normal">15%</text>
+<path d="M601 119V319" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="20.0" y="147.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="normal">A1 / 4-6</text>
+<rect x="151" y="131" width="252.30" height="22" fill="#d8dee4"/>
+<rect x="151" y="131" width="162.64" height="22" fill="#0969da"/>
+<text x="694.0" y="147.0" font-size="15" fill="#0969da" text-anchor="end" font-weight="600">5.42%</text>
+<text x="839.0" y="147.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">8.41%</text>
+<text x="20.0" y="191.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="normal">B1 / 4-6</text>
+<rect x="151" y="175" width="205.95" height="22" fill="#d8dee4"/>
+<rect x="151" y="175" width="132.61" height="22" fill="#0969da"/>
+<text x="694.0" y="191.0" font-size="15" fill="#0969da" text-anchor="end" font-weight="600">4.42%</text>
+<text x="839.0" y="191.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">6.86%</text>
+<text x="20.0" y="254.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="normal">A1 / 2-6</text>
+<rect x="151" y="238" width="446.32" height="22" fill="#d8dee4"/>
+<rect x="151" y="238" width="273.56" height="22" fill="#0969da"/>
+<text x="694.0" y="254.0" font-size="15" fill="#0969da" text-anchor="end" font-weight="600">9.12%</text>
+<text x="839.0" y="254.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">14.88%</text>
+<text x="20.0" y="298.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="normal">B1 / 2-6</text>
+<rect x="151" y="282" width="412.79" height="22" fill="#d8dee4"/>
+<rect x="151" y="282" width="251.56" height="22" fill="#0969da"/>
+<text x="694.0" y="298.0" font-size="15" fill="#0969da" text-anchor="end" font-weight="600">8.39%</text>
+<text x="839.0" y="298.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">13.76%</text>
+<path d="M20 219H840" stroke="#d8dee4"/>
+<text x="20.0" y="346.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">The pilot covers 4–6 rows. The wider range illustrates the most a future extension could hide.</text>
+<text x="20.0" y="370.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">¹ Includes the whole routing and shared expert interval, even though routing must run first.</text>
+</svg>

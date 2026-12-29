@@ -77,8 +77,8 @@ def simulate(tmp, maya, sanitize, dpp=False):
     sp.run([tmp/'check'], cwd=tmp, check=True)
 
 
-def relocated(tool, co, name, size, descriptors=202):
-    """Match the four PC-relative users by instruction bytes and by exact target."""
+def relocated(tool, co, name, size, descriptors=202, table_bytes=64):
+    """Match PC-relative users by instruction bytes and exact target."""
     raw = co.read_bytes()
     secs = tool('llvm-readelf', '-WS', co)
     syms = tool('llvm-nm', '-S', co)
@@ -92,7 +92,6 @@ def relocated(tool, co, name, size, descriptors=202):
     ro, data = section('rodata')
     loc = int(re.search(r'^(\w+) \w+ T ' + re.escape(name) + '$', syms, re.M)[1], 16)
     body = bytearray(code[loc-addr:loc-addr+size])
-    flag = int(re.search(r'^(\w+) 0*8 B _ZN4maya3ds411g_widen_badE$', syms, re.M)[1], 16)
     asm = tool('llvm-objdump', '-d', '--disassemble-symbols='+name, co)
     entries = re.findall(r'^\s*s_getpc_b64\s+s\[(\d+):\d+\]\s+// [\dA-Fa-f]+: [\dA-Fa-f]+\n'
                          r'\s*s_add_u32 s\1, s\1, 0x([a-f0-9]+)\s+// ([\dA-Fa-f]+):', asm, re.M)
@@ -104,13 +103,14 @@ def relocated(tool, co, name, size, descriptors=202):
         require(0 < pos < len(body)-4 and body[pos:pos+4] == delta.to_bytes(4, 'little'),
                 'unexpected relocation')
         if 'widen_rows_f16_kernel' in name:
+            flag = int(re.search(r'^(\w+) 0*8 B _ZN4maya3ds411g_widen_badE$', syms, re.M)[1], 16)
             require(dest == flag, 'widen flag target')
             refs.append((pos, 'g_widen_bad'))
         else:
-            # Compare the same offset inside the 64-byte table after the descriptors.
+            # Compare the same offset inside the table after the descriptors.
             index = dest-ro-descriptors*64
-            require(len(data) == (descriptors+1)*64 and 0 <= index < 64, 'table target')
-            refs.append((pos, index, data[-64:]))
+            require(len(data) == descriptors*64+table_bytes and 0 <= index < table_bytes, 'table target')
+            refs.append((pos, index, data[-table_bytes:]))
         body[pos:pos+4] = bytes(4)
     return bytes(body), refs
 

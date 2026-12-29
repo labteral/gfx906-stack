@@ -1,0 +1,372 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -738,4 +738,9 @@
+     // (st -> st2), q's norm done (st -> st2, before the indexer's i_wq_b) and the chain's end (st2 -> st)
+     cudaEvent_t ol_go = nullptr, ol_q = nullptr, ol_done = nullptr;
++#if DS4_TEST_RESIDENT209 == 1 && defined(__HIP_PLATFORM_AMD__)
++    // Separate event generations by trunk layer. These events are never used by attention or calibration.
++    cudaEvent_t route209[40]{}, arrived209[40]{};
++    bool sent209[40]{};
++#endif
+     unsigned* hc_cnt = nullptr;   // (DS4_HC_MIX_SPLIT) hc_mix_split's counters: kWin for st, then kWin for st2
+     // (DS4_ATTN_PF) wait_seq_pf's stop word and sink (2 words), its launches' count (each launch's token) and its read
+@@ -3546,4 +3551,10 @@
+         quit.store(true);
+         if (service.joinable()) service.join();
++#if DS4_TEST_RESIDENT209 == 1 && defined(__HIP_PLATFORM_AMD__)
++        if ((armed209 || audit209) && ln_pool && ln_job.n > 0) lane_wait();
++        if (audit209 && launched209)
++            std::fprintf(stderr, "ds4: resident209 end on=%d visits=%llu eligible=%llu dual=%llu resident=%llu pulled=%llu paired=%llu\n",
++                         (int) armed209, launched209, eligible209, resident209, residentPicks209, pulledPicks209, paired209);
++#endif
+         rh_lead_end();
+         {
+@@ -3610,4 +3621,10 @@
+             for (void* p : d.allocs) cudaFree(p);
+             if (d.st) cudaStreamDestroy(d.st);
++#if DS4_TEST_RESIDENT209 == 1 && defined(__HIP_PLATFORM_AMD__)
++            for (int i = 0; i < 40; ++i) {
++                if (d.route209[i]) cudaEventDestroy(d.route209[i]);
++                if (d.arrived209[i]) cudaEventDestroy(d.arrived209[i]);
++            }
++#endif
+             if (d.ev) cudaEventDestroy(d.ev);
+         }
+@@ -5587,4 +5604,10 @@
+             CK(cudaEventCreateWithFlags(&d.ol_q, cudaEventDisableTiming));
+             CK(cudaEventCreateWithFlags(&d.ol_done, cudaEventDisableTiming));
++#if DS4_TEST_RESIDENT209 == 1 && defined(__HIP_PLATFORM_AMD__)
++            for (int i = 0; i < 40; ++i) {
++                CK(cudaEventCreateWithFlags(&d.route209[i], cudaEventDisableTiming));
++                CK(cudaEventCreateWithFlags(&d.arrived209[i], cudaEventDisableTiming));
++            }
++#endif
+             {   // what other programs hold on it (this process: its context only, so far) - the plan below works around
+                 // it, so the experts it would have held go to the CPU lane: said loudly, not only in the placement lines
+@@ -22363,4 +22386,7 @@
+         int dev = 0, il = -1;      // its device; the layer of it with the most CPU-lane experts (the calibration's)
+         bool stream = false;       // its split streams for some request
++#if DS4_TEST_RESIDENT209 == 1 && defined(__HIP_PLATFORM_AMD__)
++        bool fixed209 = false;
++#endif
+         bool win = false;          // the unforced split's original verify-window eligibility
+         bool cold = false;         // a pick of it can be cold: some expert of its layers in neither VRAM nor the RAM tier
+@@ -22430,4 +22456,67 @@
+         return v != nullptr && std::atoi(v) == 0;
+     }
++#if DS4_TEST_RESIDENT209 == 1 && defined(__HIP_PLATFORM_AMD__)
++    bool armed209 = false, audit209 = false;
++    unsigned long long launched209 = 0, eligible209 = 0, resident209 = 0;
++    unsigned long long residentPicks209 = 0, pulledPicks209 = 0, paired209 = 0;
++    struct Snapshot209 {
++        unsigned long long before[kWin * kPicks], arrived[kWin * kPicks], after[kWin * kPicks];
++        bool check(int T, int& resident, int& pulled) const {
++            resident = pulled = 0;
++            for (int i = 0; i < T * kPicks; ++i) {
++                if (i % kPicks >= 6) {
++                    if (arrived[i]) return false;
++                    continue;
++                }
++                if ((before[i] && arrived[i]) || after[i] != (before[i] | arrived[i])) return false;
++                if (arrived[i])
++                    for (int j = 0; j < T * kPicks; ++j)
++                        if (j % kPicks < 6 && before[j] == arrived[i]) return false;
++                resident += before[i] != 0;
++                pulled += arrived[i] != 0;
++            }
++            return true;
++        }
++    };
++    struct Drain209 {
++        cudaStream_t main = nullptr, side = nullptr;
++        ChunkDrainFlags* flags = nullptr;
++        int ggStart = 0, gfStart = 0;
++        bool clean() const { return ggStart == gg::launch_errors() && gfStart == gf::launch_errors(); }
++        ~Drain209() {
++            if (!side) return;
++            // Window reservations and pending landings can no longer be replayed safely.
++            flags->mark_drain_broken();
++            // An error left the two queues unjoined. Never recycle live buffers.
++            std::fprintf(stderr, "ds4: resident209 incomplete launch, draining streams\n");
++            const auto one = cudaStreamSynchronize(side);
++            const auto two = cudaStreamSynchronize(main);
++            if ((one != cudaSuccess || two != cudaSuccess) && cudaDeviceSynchronize() != cudaSuccess) {
++                std::fprintf(stderr, "ds4: resident209 stream drain failed, stopping pilot\n");
++                std::abort();
++            }
++        }
++    };
++    static bool switch209(const char* key, char value) {
++        const auto* v = std::getenv(key);
++        return v && v[0] == value && !v[1];
++    }
++    bool use209(const Layer& l, const LaneDev& D, int lc, int width, unsigned seq,
++                cudaStream_t main, bool ordinary) {
++        const bool ok = width >= 4 && width <= 6 && seq && seq < 0x7fffffffu &&
++                        ordinary && D.slots > 0 && ln_win_max > 0 && !graphs_on && !D.integrated && !D.direct && !store && ln_zc &&
++                        !ln_zc_all_live && !ln_zc_nowait && !ln_no_done.load() &&
++                        lc >= 0 && (size_t) lc < ln_cls.size() && ln_cls[(size_t) lc].fixed209 &&
++                        D.vram && D.plan2 && D.cs && D.cs != main && main && D.dflag && D.blocks > 0 &&
++                        !l.mtp && l.nm == 1 && l.k_exp == 6 && l.n_exp == 384 && !l.helper_tab &&
++                        l.n_cls <= 1 && !lane_picks && devs.size() == 1 && gg::supports209(l.lay);
++        if (audit209) {
++            ++launched209;
++            eligible209 += ok;
++            resident209 += ok && armed209;
++        }
++        return ok && armed209;
++    }
++#endif
+     int lane_class(int li) const { return li >= 0 && li < (int) ln_layer.size() ? ln_layer[(size_t) li] : -1; }
+     int lane_win_class(int li) const {
+@@ -22513,5 +22602,11 @@
+             ln_stride = std::max(ln_stride, stride);
+             CK(cudaStreamCreateWithFlags(&D.cs, cudaStreamNonBlocking));
+-            if (!dalloc(d, D.plan2, kPicks, err) || !dalloc(d, D.dflag, pcie::kPullFlags, err) ||
++#if DS4_TEST_RESIDENT209 == 1 && defined(__HIP_PLATFORM_AMD__)
++            // One plan for arrivals. The single-token path still uses only its first eight entries.
++            constexpr int plan209 = kWin * kPicks;
++#else
++            constexpr int plan209 = kPicks;
++#endif
++            if (!dalloc(d, D.plan2, plan209, err) || !dalloc(d, D.dflag, pcie::kPullFlags, err) ||
+                 !dalloc(d, D.cflag, pcie::kPullFlags, err))
+                 return false;
+@@ -23494,4 +23589,10 @@
+                     C.rc.changes = C.rs.changes = 4;
+                     C.ab[0].verdict = 1;
++#if DS4_TEST_RESIDENT209 == 1 && defined(__HIP_PLATFORM_AMD__)
++                    C.fixed209 = cache123 && !rank131.empty() && ln_readers == 1 && o.seqs == 1 &&
++                                 g.nl == 40 && g.n_mtp == 3 && switch209("DS4_STREAM_TOKEN_AB", '0');
++                    armed209 = switch209("DS4_TEST_RESIDENT209", '1');
++                    audit209 = switch209("DS4_TEST_RESIDENT209_AUDIT", '1');
++#endif
+                     std::fprintf(stderr, "ds4: fixed planner 105: %s\n", C.fmt.c_str());
+                 }
+@@ -35225,4 +35326,40 @@
+             }
+             if (rh_mir() && lead && !rh_req_out(slot, T, s, err)) return false;
++#if DS4_TEST_RESIDENT209 == 1 && defined(__HIP_PLATFORM_AMD__)
++            // The original plan stays immutable until the resident down kernels have consumed its groups.
++            const LaneDev* side209 = nullptr;
++            std::unique_ptr<Snapshot209> snapshot209;
++            Drain209 drain209;
++            if ((armed209 || audit209) && ln_win && T > 1 && T <= kWin && lead && nm == 1 &&
++                l.lay.fmt == gg::kFmtMXFP4) {
++                const int cap209 = lane_win_class(l.il);
++                if (cap209 >= 0 && l.il >= 0 && l.il < 40) {
++                    const LaneDev& LD = ln_dev[(size_t) l.dev];
++                    if (use209(l, LD, cap209, T, sq, s, &wp == &wplan && wp.async &&
++                               !rh_mir() && !helper_direct_on(l) && d.route209[l.il] && d.arrived209[l.il] &&
++                               d.plan_ptr && d.plan_ptr != LD.plan2 && D == 5120 && FF == 2304)) {
++                        if (audit209) snapshot209 = std::make_unique<Snapshot209>();
++                        side209 = &LD;
++                        drain209.main = s;
++                        drain209.side = LD.cs;
++                        drain209.flags = &drain_flags;
++                        drain209.ggStart = gg::launch_errors();
++                        drain209.gfStart = gf::launch_errors();
++                        CK(cudaGetLastError());
++                        // HIP forbids recording an event again while its previous record is outstanding.
++                        // The arrival follows the route on the side stream. Only wait across visits to this layer.
++                        if (d.sent209[l.il]) CK(cudaEventSynchronize(d.arrived209[l.il]));
++                        CK(cudaEventRecord(d.route209[l.il], s));
++                        CK(cudaStreamWaitEvent(LD.cs, d.route209[l.il], 0));
++                        CK(cudaMemsetAsync(LD.plan2, 0, T * kPicks * sizeof(*LD.plan2), LD.cs));
++                        pcie::stream_fetch_win(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l),
++                                               true, LD.plan2, T, LD.blocks, LD.cs);
++                        CK(cudaGetLastError());
++                        CK(cudaEventRecord(d.arrived209[l.il], LD.cs));
++                        d.sent209[l.il] = true;
++                    }
++                }
++            }
++#endif
+             {
+                 x3::MvJob js[2] = {job(l.s1, d.x, d.sg, T, D, FF), job(l.s3, d.x, d.su, T, D, FF)};
+@@ -35336,4 +35473,7 @@
+                 // GPU's slots, their entries into the plan - the grouping below takes them as VRAM ones
+                 const int lc = ln_win && T <= kWin && lead && nm == 1 && lay.fmt == gg::kFmtMXFP4 ? lane_win_class(l.il) : -1;
++#if DS4_TEST_RESIDENT209 == 1 && defined(__HIP_PLATFORM_AMD__)
++                if (!side209)
++#endif
+                 if (lc >= 0) {
+                     const LaneDev& LD = ln_dev[(size_t) l.dev];
+@@ -35455,4 +35595,42 @@
+                 } else {
+                     bool ok_win = false;
++#if DS4_TEST_RESIDENT209 == 1 && defined(__HIP_PLATFORM_AMD__)
++                    if (side209) {
++                        // Only the resident groups run before the join. Keep their unweighted partials at t*8+i.
++                        if (!drain209.clean() || !gg::win_experts209(wa, s, true, d.plan_ptr, nullptr) ||
++                            !drain209.clean()) {
++                            err = "resident209 first pass failed";
++                            return false;
++                        }
++                        CK(cudaGetLastError());
++                        CK(cudaStreamWaitEvent(s, d.arrived209[l.il], 0));
++                        const size_t bytes209 = T * kPicks * sizeof(*d.plan_ptr);
++                        if (snapshot209) {
++                            CK(cudaMemcpyAsync(snapshot209->before, d.plan_ptr, bytes209, cudaMemcpyDeviceToHost, s));
++                            CK(cudaMemcpyAsync(snapshot209->arrived, side209->plan2, bytes209, cudaMemcpyDeviceToHost, s));
++                        }
++                        // Reuse group storage only after the resident down launch, on the same stream.
++                        mw.plan_ptr = side209->plan2;
++                        gf::moe_win_group(mw, s);
++                        CK(cudaGetLastError());
++                        ok_win = drain209.clean() && gg::win_experts209(wa, s, false, side209->plan2, d.plan_ptr) &&
++                                 drain209.clean();
++                        CK(cudaGetLastError());
++                        if (snapshot209 && ok_win) {
++                            CK(cudaMemcpyAsync(snapshot209->after, d.plan_ptr, bytes209, cudaMemcpyDeviceToHost, s));
++                            CK(cudaStreamSynchronize(s));
++                            int resident = 0, pulled = 0;
++                            if (!snapshot209->check(T, resident, pulled)) {
++                                std::fprintf(stderr, "ds4: resident209 plan mismatch\n");
++                                err = "resident209 plan mismatch";
++                                return false;
++                            }
++                            residentPicks209 += resident;
++                            pulledPicks209 += pulled;
++                            paired209 += resident > 0 && pulled > 0;
++                        }
++                        if (ok_win) drain209.side = nullptr;
++                    } else
++#endif
+                     if (lay.fmt == gg::kFmtMXFP4) ok_win = gg::win_experts(wa, s);
+                     else {
+--- a/src/ds4/ds4_gguf.cuh
++++ b/src/ds4/ds4_gguf.cuh
+@@ -98,4 +98,9 @@
+ void moe_down(const x3::MoeArgs& a, const float* h, const float* sh_out, float* out, cudaStream_t s);
+ bool win_experts(const x3::WinArgs& a, cudaStream_t s, bool skip_combine = false);
++#if DS4_TEST_RESIDENT209 == 1 && defined(__HIP_PLATFORM_AMD__)
++bool supports209(const x3::ExpertLayout& lay);
++bool win_experts209(const x3::WinArgs& a, cudaStream_t s, bool skip_combine,
++                    const unsigned long long* live209, unsigned long long* merge209);
++#endif
+ bool win_experts_combine(const x3::WinArgs& a, cudaStream_t s);
+ void set_gate_up(const x3::SetArgs& a, const float* x, int ldx, const int* row_idx, uint16_t* h16, int ldh,
+--- a/src/ds4/ds4_gguf.cu
++++ b/src/ds4/ds4_gguf.cu
+@@ -474,11 +474,27 @@
+     return (i & 0x007fffff) - 0x00400000;
+ }
++#if defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS) && \
++    defined(DS4_TEST_RESIDENT209) && DS4_TEST_RESIDENT209 == 1
++#define DS4_RESIDENT209
++// The HIP host sees Maya's target list. Require a single gfx906 image.
++constexpr bool kResident209 = __builtin_strcmp(MAYA_HIP_ARCHS, "gfx906") == 0;
++#if defined(__HIP_DEVICE_COMPILE__) && !defined(__gfx906__)
++static_assert(!kResident209, "Maya HIP target list disagrees with device target");
++#endif
++__device__ __forceinline__ void q8k_row209(const float* __restrict__ x, size_t ldx, int k,
++                                           int8_t* __restrict__ q, float* __restrict__ d, int r) {
++#else
+ __global__ void __launch_bounds__(256) q8k_quant_kernel(const float* __restrict__ x, size_t ldx, int k,
+                                                         int8_t* __restrict__ q, float* __restrict__ d) {
+     pdl_wait();
+     pdl_trigger();
++#endif
+     __shared__ float s_am[8];
+     __shared__ int s_at[8];
++#ifdef DS4_RESIDENT209
++    const int j = (int) threadIdx.x, lane = j & 31, w = j >> 5;
++#else
+     const int r = blockIdx.y, j = (int) threadIdx.x, lane = j & 31, w = j >> 5;
++#endif
+     const size_t at = (size_t) blockIdx.x * 256 + (size_t) j;
+     const float v = x[(size_t) r * ldx + at];
+@@ -510,4 +526,26 @@
+     if (lane == 0) d[(size_t) r * (k / 32) + at / 32] = dv;
+ }
++#ifdef DS4_RESIDENT209
++__global__ void __launch_bounds__(256) q8k_quant_kernel(const float* __restrict__ x, size_t ldx, int k,
++                                                        int8_t* __restrict__ q, float* __restrict__ d) {
++    pdl_wait();
++    pdl_trigger();
++    q8k_row209(x, ldx, k, q, d, blockIdx.y);
++}
++template <int K>
++__global__ void __launch_bounds__(256) q8k_part209(const float* __restrict__ x, int8_t* __restrict__ q,
++                                                 float* __restrict__ d, const unsigned long long* __restrict__ plan,
++                                                 unsigned long long* __restrict__ merge) {
++    pdl_wait();
++    pdl_trigger();
++    // Same device plan as moe_win_group. All threads in the block agree before either barrier.
++    const int r = (int) blockIdx.z * 8 + (int) blockIdx.y;
++    const unsigned long long ptr = plan[r];
++    if (ptr == 0ull) return;
++    // Exactly one writer per arriving entry. The combine reads the joined plan later on this stream.
++    if (merge && blockIdx.x == 0 && threadIdx.x == 0) merge[r] = ptr;
++    q8k_row209(x, K, K, q, d, r);
++}
++#endif
+ void q8k_quant(const float* x, size_t ldx, int rows, int k, int8_t* q, float* d, cudaStream_t s) {
+     pdl_launch(q8k_quant_kernel, dim3((unsigned) (k / 256), (unsigned) rows), 256, 0, s, x, ldx, k, q, d);
+@@ -2231,4 +2269,25 @@
+
+ bool win_experts(const x3::WinArgs& a, cudaStream_t s, bool skip_combine) {
++#if DS4_TEST_RESIDENT209 == 1 && defined(__HIP_PLATFORM_AMD__)
++    return win_experts209(a, s, skip_combine, nullptr, nullptr);
++}
++bool supports209(const x3::ExpertLayout& lay) {
++#ifdef DS4_RESIDENT209
++    const int down = expert_type(lay, 2);
++    return kResident209 && lay.fmt == kFmtMXFP4 && expert_type(lay, 0) == iq::kIQ1_S &&
++           expert_type(lay, 1) == iq::kIQ1_S && (down == iq::kIQ1_S || down == iq::kIQ2_XXS) && iq_q8k();
++#else
++    (void) lay;
++    return false;
++#endif
++}
++bool win_experts209(const x3::WinArgs& a, cudaStream_t s, bool skip_combine,
++                    const unsigned long long* live209, unsigned long long* merge209) {
++    if (live209 && (!supports209(a.lay) || a.T < 4 || a.T > 6 || a.k != 6 || a.n_embd != 5120 ||
++                    a.n_ff != 2304 || a.mix.n || !a.grp_ptr || !a.grp_start || !a.grp_ent || !a.n_groups ||
++                    !a.plan_ptr || a.cpu_pmask || (skip_combine ? merge209 || live209 != a.plan_ptr
++                                                 : !merge209 || merge209 != a.plan_ptr || live209 == merge209)))
++        return false;
++#endif
+     graphs::Dyn dyn;   // (MAYA_DS4_GRAPHS: the wait / the answer's ring slot, both inside a)
+     if (a.T < 1 || a.T > kMaxEnt || !mx_geometry("win_experts", a.k, a.n_embd, a.n_ff) || a.h == nullptr ||
+@@ -2270,10 +2329,29 @@
+         ia.hd = sc->hd;
+     }
+-    (mx_gu ? q8_quant : iq_act_quant)(a.x, a.x_stride, a.T, a.n_embd, sc->xq, sc->xd, s);
++#ifdef DS4_RESIDENT209
++    // Resident and arriving experts share one per-stream input. Neither down launch writes xq or xd.
++    if (!merge209)
++#endif
++        (mx_gu ? q8_quant : iq_act_quant)(a.x, a.x_stride, a.T, a.n_embd, sc->xq, sc->xd, s);
+     if (mx_gu) launch_groups<GateUpK>(m, a.n_ff, groups, a.T, s);
++#ifdef DS4_RESIDENT209
++    else if (live209) {
++        if (!iq::gate_up(ia, groups, a.T, s) || cudaGetLastError() != cudaSuccess) return false;
++    }
++#endif
+     else iq::gate_up(ia, groups, a.T, s);
+     // (rows of picks not on the device: unused)
+-    (mx_d ? q8_quant : iq_act_quant)(a.h, (size_t) a.n_ff, a.T * 8, a.n_ff, sc->hq, sc->hd, s);
++#ifdef DS4_RESIDENT209
++    if (live209)
++        pdl_launch(q8k_part209<2304>, dim3(9, 6, (unsigned) a.T), 256, 0, s, a.h, sc->hq, sc->hd, live209, merge209);
++    else
++#endif
++        (mx_d ? q8_quant : iq_act_quant)(a.h, (size_t) a.n_ff, a.T * 8, a.n_ff, sc->hq, sc->hd, s);
+     if (mx_d) launch_groups<DownK>(m, a.n_embd, groups, a.T, s);
++#ifdef DS4_RESIDENT209
++    else if (live209) {
++        if (!iq::down(ia, groups, a.T, s) || cudaGetLastError() != cudaSuccess) return false;
++    }
++#endif
+     else iq::down(ia, groups, a.T, s);
+     if (skip_combine) {
+@@ -2284,4 +2362,7 @@
+     return win_experts_combine(a, s);
+ }
++#ifdef DS4_RESIDENT209
++#undef DS4_RESIDENT209
++#endif
+
+ namespace {
