@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 475" width="860" height="475" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · Expert kernels for short windows</title>
+<rect x="0.5" y="0.5" width="859" height="474" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Expert kernels for short windows</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · Wave64 · Persistent IQ1_S · Paired down projections · Hardware timing pending</text>
+<text x="20.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Projection</text>
+<text x="209.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">Capacity</text>
+<text x="393.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">Vector registers</text>
+<text x="595.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">Code bytes</text>
+<text x="704.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">Wait sites</text>
+<text x="799.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">Spills</text>
+<path d="M20 98H840" stroke="#d8dee4"/>
+<text x="20.0" y="135.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Gate + up</text>
+<text x="20.0" y="156.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">IQ1_S</text>
+<text x="209.0" y="120.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">4 · base</text>
+<rect x="270" y="109" width="222" height="12" rx="2" fill="#59636e"/>
+<text x="501.0" y="120.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">74</text>
+<text x="595.0" y="120.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">6,440</text>
+<text x="704.0" y="120.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">60</text>
+<text x="799.0" y="120.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<text x="209.0" y="150.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">3</text>
+<rect x="270" y="139" width="216" height="12" rx="2" fill="#0969da"/>
+<text x="495.0" y="150.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">72</text>
+<text x="595.0" y="150.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">5,316</text>
+<text x="704.0" y="150.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">48</text>
+<text x="799.0" y="150.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<text x="209.0" y="180.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<rect x="270" y="169" width="216" height="12" rx="2" fill="#0969da"/>
+<text x="495.0" y="180.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">72</text>
+<text x="595.0" y="180.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">4,240</text>
+<text x="704.0" y="180.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">38</text>
+<text x="799.0" y="180.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<path d="M20 205H840" stroke="#d8dee4"/>
+<text x="20.0" y="242.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Down</text>
+<text x="20.0" y="263.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">IQ1_S</text>
+<text x="209.0" y="227.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">4 · base</text>
+<rect x="270" y="216" width="141" height="12" rx="2" fill="#59636e"/>
+<text x="420.0" y="227.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">47</text>
+<text x="595.0" y="227.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">3,432</text>
+<text x="704.0" y="227.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">44</text>
+<text x="799.0" y="227.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<text x="209.0" y="257.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">3</text>
+<rect x="270" y="246" width="144" height="12" rx="2" fill="#cf222e"/>
+<text x="423.0" y="257.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="600">48</text>
+<text x="595.0" y="257.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">2,904</text>
+<text x="704.0" y="257.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">38</text>
+<text x="799.0" y="257.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<text x="209.0" y="287.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<rect x="270" y="276" width="186" height="12" rx="2" fill="#cf222e"/>
+<text x="465.0" y="287.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="600">62</text>
+<text x="595.0" y="287.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">2,448</text>
+<text x="704.0" y="287.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">31</text>
+<text x="799.0" y="287.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<path d="M20 312H840" stroke="#d8dee4"/>
+<text x="20.0" y="349.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Down</text>
+<text x="20.0" y="370.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">IQ2_XXS</text>
+<text x="209.0" y="334.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">4 · base</text>
+<rect x="270" y="323" width="141" height="12" rx="2" fill="#59636e"/>
+<text x="420.0" y="334.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">47</text>
+<text x="595.0" y="334.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">3,292</text>
+<text x="704.0" y="334.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">43</text>
+<text x="799.0" y="334.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<text x="209.0" y="364.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">3</text>
+<rect x="270" y="353" width="147" height="12" rx="2" fill="#cf222e"/>
+<text x="426.0" y="364.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="600">49</text>
+<text x="595.0" y="364.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">2,764</text>
+<text x="704.0" y="364.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">38</text>
+<text x="799.0" y="364.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<text x="209.0" y="394.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<rect x="270" y="383" width="147" height="12" rx="2" fill="#cf222e"/>
+<text x="426.0" y="394.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="600">49</text>
+<text x="595.0" y="394.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">2,288</text>
+<text x="704.0" y="394.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">30</text>
+<text x="799.0" y="394.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<text x="20.0" y="433.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Gray is the 4-entry control. Blue uses fewer registers and red uses more. All nine have zero spills.</text>
+<text x="20.0" y="455.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Static compiler counts. Shorter code can remove branches that were already skipped at runtime.</text>
+</svg>

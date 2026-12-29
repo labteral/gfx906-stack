@@ -538,6 +538,40 @@ def policy_chart():
                 "6,255 held-out rows · Prompt and verification mixed · 767 dynamic slots · Same 5.45 GB · CPU replay", out)
 
 
+def ne143_chart():
+    with open(os.path.join(DATA, "maya-ne143.csv"), encoding="utf-8") as f:
+        rows143 = list(csv.DictReader(f))
+    out = [text(x, 85, s, 13, weight="600", anchor="start" if x == 20 else "middle")
+           for x, s in ((20, "Projection"), (209, "Capacity"), (393, "Vector registers"),
+                        (595, "Code bytes"), (704, "Wait sites"), (799, "Spills"))]
+    for i, (projection, fmt, rw, ps, pair) in enumerate((
+            ("gate_up", "IQ1_S", "1", "1", "0"), ("down", "IQ1_S", "4", "1", "1"),
+            ("down", "IQ2_XXS", "4", "0", "1"))):
+        group = [r for r in rows143 if (r["projection"], r["format"], r["rw"], r["persistent"], r["pair"]) ==
+                 (projection, fmt, rw, ps, pair) and r["rp"] == "1" and r["ahead"] == "0"]
+        top = 120 + 107 * i
+        out += [f'<path d="M20 {top-22}H840" stroke="{GRID}"/>',
+                text(20, top+15, ("Gate + up" if not i else "Down"), 14, weight="600"),
+                text(20, top+36, fmt, 13, MUTED)]
+        ref = int(group[2]["vgpr_count"])
+        for j, r in enumerate(reversed(group)):
+            y = top + j*30
+            regs = int(r["vgpr_count"])
+            color = MUTED if not j else (BLUE if regs <= ref else RED)
+            w = regs*3
+            spill = int(r["vgpr_spill_count"]) + int(r["sgpr_spill_count"])
+            out += [text(209, y, r["capacity"] if j else "4 · base", 13, MUTED if not j else INK, "middle"),
+                    f'<rect x="270" y="{y-11}" width="{w}" height="12" rx="2" fill="{color}"/>',
+                    text(279+w, y, str(regs), 13, color, weight="600"),
+                    text(595, y, f'{int(r["code_bytes"]):,}', 13, anchor="middle"),
+                    text(704, y, r["waits"], 13, anchor="middle"),
+                    text(799, y, str(spill), 13, anchor="middle")]
+    out += [text(20, 433, "Gray is the 4-entry control. Blue uses fewer registers and red uses more. All nine have zero spills.", 13, MUTED),
+            text(20, 455, "Static compiler counts. Shorter code can remove branches that were already skipped at runtime.", 13, MUTED)]
+    return page(860, 475, "DeepSeek V4.1 Flash 1214 · Expert kernels for short windows",
+                "gfx906 · Wave64 · Persistent IQ1_S · Paired down projections · Hardware timing pending", out)
+
+
 def rounds142_chart():
     with open(os.path.join(DATA, "maya-rounds142.csv"), encoding="utf-8") as f:
         data = [r for r in csv.DictReader(f) if r["turn"] == "0"]
@@ -690,6 +724,7 @@ def charts():
     yield "maya-q6.svg", q6_chart()
     yield "maya-fetch-hip.svg", fetch_hip_chart()
     yield "maya-rounds142.svg", rounds142_chart()
+    yield "maya-ne143.svg", ne143_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()

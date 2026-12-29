@@ -1,0 +1,42 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -2369,6 +2369,28 @@
+     return on;
+ }
++#if defined(MAYA_USE_HIP) && defined(DS4_TEST_NE143) && DS4_TEST_NE143 == 1
++// Only select the additional capacities on grouped DeepSeek verify windows.
++// Report once per selected format, projection and capacity before dispatch.
++template <int T, int NE, bool Down>
++static bool select_ne143(const Args& a) {
++    if (a.n_embd != 5120 || a.n_ff != 2304 || a.grp_ptr == nullptr) return false;
++    static const bool enabled = [] {
++        const char* p = std::getenv(Down ? "DS4_TEST_NE143_DOWN" : "DS4_TEST_NE143");
++        if (!p || p[0] != '1' || p[1] != 0) return false;
++        std::fprintf(stderr, "maya ds4 ne143 selected projection=%s type=%d capacity=%d\n",
++                     Down ? "down" : "gate_up", T, NE);
++        return true;
++    }();
++    return enabled;
++}
++#endif
+ template <int T, int EPI = 0>
+ void gu_ne(const Args& a, dim3 grid, int ne, cudaStream_t s) {
++#if defined(MAYA_USE_HIP) && defined(DS4_TEST_NE143) && DS4_TEST_NE143 == 1
++    if constexpr (T == kIQ1_S && EPI == 0) {
++        if (ne == 2 && select_ne143<T, 2, false>(a)) return launch_gu<T, 2, EPI>(a, grid, s);
++        if (ne == 3 && select_ne143<T, 3, false>(a)) return launch_gu<T, 3, EPI>(a, grid, s);
++    }
++#endif
+     if (ne <= 1) launch_gu<T, 1, EPI>(a, grid, s);
+     else if (ne <= 4) launch_gu<T, 4, EPI>(a, grid, s);
+@@ -2380,4 +2402,10 @@
+ template <int T>
+ void dn_ne(const Args& a, dim3 grid, int ne, cudaStream_t s) {
++#if defined(MAYA_USE_HIP) && defined(DS4_TEST_NE143) && DS4_TEST_NE143 == 1
++    if constexpr (T == kIQ1_S || T == kIQ2_XXS) {
++        if (ne == 2 && select_ne143<T, 2, true>(a)) return launch_dn<T, 2>(a, grid, s);
++        if (ne == 3 && select_ne143<T, 3, true>(a)) return launch_dn<T, 3>(a, grid, s);
++    }
++#endif
+     if (ne <= 1) launch_dn<T, 1>(a, grid, s);
+     else if (ne <= 4) launch_dn<T, 4>(a, grid, s);

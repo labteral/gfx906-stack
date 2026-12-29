@@ -666,6 +666,14 @@ Compiling the complete model for gfx906 gives the three-read loop 22 vector regi
 
 ![Compiler resources and coverage by group size](img/maya-fetch-hip.svg)
 
+#### Experiment 143 · Match expert capacity to short windows
+
+[Compiler results and rollback](maya-ne143.md) · [All 45 kernels](data/maya-ne143.csv) · [Logged widths](data/maya-xq134.csv)
+
+A two-position window now has an optional two-entry kernel. The paired IQ1_S down projection rises from 47 to 62 vector registers while gate/up falls from 74 to 72. The two paths are independently selectable. The CPU simulation matched over ten million pre-reduction values. The effect on live performance and quality remains unknown.
+
+![Short-window HIP resource comparison](img/maya-ne143.svg)
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.
