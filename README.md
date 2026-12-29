@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**29 Dec · Repeated edits.** With the original file already located, [learning a rename from two confirmed edits](docs/maya-rewrite185.md) reduced simulated verification rounds from 177 to 165 on the exact B1 file. Stopping a rename after just two changes increased work on the public code set.
+
 **29 Dec · Predicting the next layer.** The [RAM lookahead diagnostic](docs/maya-next184.md) checks whether an expert predicted by the next router would already be among the planned PCIe transfers. The Linux executable links with all 33 original GPU images. The hit rate and cost on Radeon VII are pending.
 
 **29 Dec · Expert reservations.** [Locking 25% or 50% of replaceable slots](docs/maya-reserve183.md) to the most frequent experts in an earlier prefix increased planned PCIe traffic by 2.03% and 6.11% with rank 131. Both sizes also left more work for the CPU. The pilot stays offline.

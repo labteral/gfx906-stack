@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 498" width="860" height="498" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek · Guessing a repeated edit after two examples</title>
+<rect x="0.5" y="0.5" width="859" height="497" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek · Guessing a repeated edit after two examples</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">CPU replay · One exact B1 rename, then 95 public files per task · Up to 16 positions per round</text>
+<rect x="20" y="74" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="37.0" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Fewer rounds</text>
+<rect x="134.4" y="74" width="12" height="12" rx="2" fill="#1a7f37"/>
+<text x="151.4" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Fewer positions</text>
+<rect x="268.9" y="74" width="12" height="12" rx="2" fill="#cf222e"/>
+<text x="285.9" y="84.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Extra work</text>
+<text x="840.0" y="84.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">Change vs. the same index</text>
+<text x="20.0" y="129.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">B1 · one file</text>
+<rect x="205.00" y="109" width="142.37" height="12" rx="1" fill="#0969da"/>
+<text x="604.0" y="119.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">6.78%</text>
+<text x="839.0" y="119.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">177 to 165</text>
+<rect x="205.00" y="127" width="61.17" height="12" rx="1" fill="#1a7f37"/>
+<text x="604.0" y="137.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">2.91%</text>
+<text x="839.0" y="137.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">2,369 to 2,300</text>
+<text x="20.0" y="180.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Append to a name</text>
+<rect x="205.00" y="160" width="320.51" height="12" rx="1" fill="#0969da"/>
+<text x="604.0" y="170.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">15.26%</text>
+<text x="839.0" y="170.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">26,896 to 22,791</text>
+<rect x="205.00" y="178" width="44.35" height="12" rx="1" fill="#1a7f37"/>
+<text x="604.0" y="188.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">2.11%</text>
+<text x="839.0" y="188.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">272,479 to 266,724</text>
+<text x="20.0" y="231.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Replace a name</text>
+<rect x="205.00" y="211" width="310.31" height="12" rx="1" fill="#0969da"/>
+<text x="604.0" y="221.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">14.78%</text>
+<text x="839.0" y="221.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">28,234 to 24,062</text>
+<rect x="205.00" y="229" width="48.70" height="12" rx="1" fill="#1a7f37"/>
+<text x="604.0" y="239.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">2.32%</text>
+<text x="839.0" y="239.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">274,190 to 267,832</text>
+<text x="20.0" y="282.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Change first half</text>
+<rect x="205.00" y="262" width="156.43" height="12" rx="1" fill="#0969da"/>
+<text x="604.0" y="272.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">7.45%</text>
+<text x="839.0" y="272.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">21,331 to 19,742</text>
+<rect x="205.00" y="280" width="14.31" height="12" rx="1" fill="#1a7f37"/>
+<text x="604.0" y="290.0" font-size="13" fill="#1a7f37" text-anchor="end" font-weight="normal">0.68%</text>
+<text x="839.0" y="290.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">262,805 to 261,014</text>
+<text x="20.0" y="333.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Stop after two</text>
+<rect x="199.25" y="313" width="5.75" height="12" rx="1" fill="#cf222e"/>
+<text x="604.0" y="323.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="normal">-0.27%</text>
+<text x="839.0" y="323.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">16,796 to 16,842</text>
+<rect x="200.93" y="331" width="4.07" height="12" rx="1" fill="#cf222e"/>
+<text x="604.0" y="341.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="normal">-0.19%</text>
+<text x="839.0" y="341.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">255,335 to 255,830</text>
+<text x="20.0" y="384.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Stop after three</text>
+<rect x="205.00" y="364" width="9.55" height="12" rx="1" fill="#0969da"/>
+<text x="604.0" y="374.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.45%</text>
+<text x="839.0" y="374.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">18,032 to 17,950</text>
+<rect x="202.71" y="382" width="2.29" height="12" rx="1" fill="#cf222e"/>
+<text x="604.0" y="392.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="normal">-0.11%</text>
+<text x="839.0" y="392.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">256,216 to 256,496</text>
+<text x="20.0" y="435.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Continue code</text>
+<rect x="205.00" y="415" width="0.00" height="12" rx="1" fill="#59636e"/>
+<text x="604.0" y="425.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">0.00%</text>
+<text x="839.0" y="425.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">41,677 to 41,677</text>
+<rect x="205.00" y="433" width="0.00" height="12" rx="1" fill="#59636e"/>
+<text x="604.0" y="443.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">0.00%</text>
+<text x="839.0" y="443.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">129,701 to 129,701</text>
+<path d="M205 100V451 M20 149H840" stroke="#d8dee4"/>
+<text x="20.0" y="478.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya lookup with remembered offset · Three-token fallback · Fixed answers · No speed or energy measurement</text>
+</svg>

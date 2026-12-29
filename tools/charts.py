@@ -1338,6 +1338,34 @@ def qwen4_suffix_chart():
                 "CPU simulation on 95 files per task · Fixed output text · No model, timing or energy measurement", out)
 
 
+def maya_rewrite_chart():
+    with open(os.path.join(DATA, "maya-rewrite185.csv"), encoding="utf-8") as f:
+        rows = {(r["group"], r["threshold"]): r for r in csv.DictReader(f)
+                if r["fallback"] == "3" and r["mode"] == "anchor"}
+    out = legend([("Fewer rounds", BLUE), ("Fewer positions", GREEN), ("Extra work", RED)], 20, 84)
+    out.append(text(840, 84, "Change vs. the same index", 12, MUTED, "end"))
+    labels = [("B1-file", "B1 · one file"), ("substitution", "Append to a name"), ("rename", "Replace a name"),
+              ("partial", "Change first half"), ("twice", "Stop after two"), ("thrice", "Stop after three"),
+              ("continuation", "Continue code")]
+    for i, (key, name) in enumerate(labels):
+        y = 124 + 51*i
+        out.append(text(20, y+5, name, 14))
+        for field, dy, shade in (("rounds", -9, BLUE), ("rows", 9, GREEN)):
+            before, after = (int(rows[key, level][field]) for level in ("0", "2"))
+            delta = 100 * (1 - after / before)
+            if not -1 < delta < 16:
+                raise ValueError("update rewrite chart scale")
+            color = RED if delta < 0 else shade if delta else MUTED
+            start = 205 + min(0, delta*21)
+            out += [f'<rect x="{start:.2f}" y="{y+dy-6}" width="{abs(delta)*21:.2f}" height="12" rx="1" fill="{color}"/>',
+                    text(604, y+dy+4, f"{delta:.2f}%", 13, color, "end"),
+                    text(839, y+dy+4, f"{before:,} to {after:,}", 13, MUTED, "end")]
+    out += [f'<path d="M205 100V451 M20 149H840" stroke="{GRID}"/>',
+            text(20, 478, "Maya lookup with remembered offset · Three-token fallback · Fixed answers · No speed or energy measurement", 12, MUTED)]
+    return page(860, 498, "DeepSeek · Guessing a repeated edit after two examples",
+                "CPU replay · One exact B1 rename, then 95 public files per task · Up to 16 positions per round", out)
+
+
 def anchor_chart():
     with open(os.path.join(DATA, "maya-anchor135.csv"), encoding="utf-8") as f:
         rows135 = {(r["group"], r["mode"]): r for r in csv.DictReader(f)
@@ -1383,6 +1411,7 @@ def charts():
     yield "maya-groups176.svg", maya_groups176_chart()
     yield "maya-pair179.svg", maya_pair179_chart()
     yield "maya-reserve183.svg", maya_reserve_chart()
+    yield "maya-rewrite185.svg", maya_rewrite_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()
