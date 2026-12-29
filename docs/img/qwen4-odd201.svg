@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 355" width="860" height="355" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · Projection work per eligible verifier call</title>
+<rect x="0.5" y="0.5" width="859" height="354" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · Projection work per eligible verifier call</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · One session · Blocks in a single launch · Numbers inside bars count blocks</text>
+<text x="22.0" y="89.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Window</text>
+<text x="836.0" y="89.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Total blocks</text>
+<rect x="192" y="77" width="13" height="13" rx="2" fill="#7755ac"/>
+<text x="212.0" y="89.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Normalize</text>
+<rect x="358" y="77" width="13" height="13" rx="2" fill="#0969da"/>
+<text x="378.0" y="89.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Down and injection</text>
+<rect x="592" y="77" width="13" height="13" rx="2" fill="#576778"/>
+<text x="612.0" y="89.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Up</text>
+<text x="22.0" y="128.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">5 positions</text>
+<text x="112.0" y="128.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Original</text>
+<text x="836.0" y="128.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">313</text>
+<rect x="192.00" y="110" width="28.60" height="27" fill="#7755ac"/>
+<text x="206.3" y="128.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">20</text>
+<rect x="220.60" y="110" width="235.95" height="27" fill="#0969da"/>
+<text x="338.6" y="128.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">165</text>
+<rect x="456.55" y="110" width="183.04" height="27" fill="#576778"/>
+<text x="548.1" y="128.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">128</text>
+<text x="22.0" y="167.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">5 positions</text>
+<text x="112.0" y="167.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Paired</text>
+<text x="836.0" y="167.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">247</text>
+<rect x="192.00" y="149" width="28.60" height="27" fill="#7755ac"/>
+<text x="206.3" y="167.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">20</text>
+<rect x="220.60" y="149" width="141.57" height="27" fill="#0969da"/>
+<text x="291.4" y="167.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">99</text>
+<rect x="362.17" y="149" width="183.04" height="27" fill="#576778"/>
+<text x="453.7" y="167.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">128</text>
+<text x="22.0" y="231.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">7 positions</text>
+<text x="112.0" y="231.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Original</text>
+<text x="836.0" y="231.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">387</text>
+<rect x="192.00" y="213" width="40.04" height="27" fill="#7755ac"/>
+<text x="212.0" y="231.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">28</text>
+<rect x="232.04" y="213" width="330.33" height="27" fill="#0969da"/>
+<text x="397.2" y="231.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">231</text>
+<rect x="562.37" y="213" width="183.04" height="27" fill="#576778"/>
+<text x="653.9" y="231.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">128</text>
+<text x="22.0" y="270.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">7 positions</text>
+<text x="112.0" y="270.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Paired</text>
+<text x="836.0" y="270.0" font-size="15" fill="#1f2328" text-anchor="end" font-weight="600">288</text>
+<rect x="192.00" y="252" width="40.04" height="27" fill="#7755ac"/>
+<text x="212.0" y="270.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">28</text>
+<rect x="232.04" y="252" width="188.76" height="27" fill="#0969da"/>
+<text x="326.4" y="270.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">132</text>
+<rect x="420.80" y="252" width="183.04" height="27" fill="#576778"/>
+<text x="512.3" y="270.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">128</text>
+<text x="22.0" y="316.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Each pair shares one weight read. A final unpaired position runs alone. All positions are verified.</text>
+<text x="22.0" y="337.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Dynamic shared memory rises from 10 to 16 KiB per block. Device timing and energy remain unmeasured.</text>
+</svg>

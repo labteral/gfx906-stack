@@ -1355,6 +1355,34 @@ def qwen4_pair_chart():
                 "Static instruction sites on gfx906 · The number of global loads stays the same · GPU timing pending", out)
 
 
+def qwen4_odd_chart():
+    stages = ("Normalize", "Down and injection", "Up")
+    colors = ("#7755ac", BLUE, "#576778")
+    out = [text(22, 89, "Window", 13, weight="600"),
+           text(836, 89, "Total blocks", 13, anchor="end", weight="600")]
+    for x, name, color in zip((192, 358, 592), stages, colors):
+        out += [f'<rect x="{x}" y="77" width="13" height="13" rx="2" fill="{color}"/>',
+                text(x+20, 89, name, 13)]
+    for idx, t in enumerate((5, 7)):
+        for paired in (0, 1):
+            y = 110 + 103*idx + paired*39
+            blocks = (4*t, 33*((t+1)//2 if paired else t), 128)
+            label = "Paired" if paired else "Original"
+            out += [text(22, y+18, f"{t} positions", 14, weight="600"),
+                    text(112, y+18, label, 13, MUTED),
+                    text(836, y+18, str(sum(blocks)), 15, anchor="end", weight="600")]
+            x = 192
+            for count, color in zip(blocks, colors):
+                w = 1.43*count
+                out += [f'<rect x="{x:.2f}" y="{y}" width="{w:.2f}" height="27" fill="{color}"/>',
+                        text(x+w/2, y+18, str(count), 13, "#fff", "middle", "600")]
+                x += w
+    out += [text(22, 316, "Each pair shares one weight read. A final unpaired position runs alone. All positions are verified.", 13, MUTED),
+            text(22, 337, "Dynamic shared memory rises from 10 to 16 KiB per block. Device timing and energy remain unmeasured.", 13, MUTED)]
+    return page(860, 355, "Qwen4-35B-A3B · Projection work per eligible verifier call",
+                "gfx906 · One session · Blocks in a single launch · Numbers inside bars count blocks", out)
+
+
 def qwen4_narrow_chart():
     with open(os.path.join(DATA, "qwen4-isa.csv"), encoding="utf-8") as f:
         cells = {(r["format"], r["n_in"], r["variant"]): r for r in csv.DictReader(f) if r["case"] == "three"}
@@ -1587,6 +1615,7 @@ def charts():
     yield "qwen4-suffix181.svg", qwen4_suffix_chart()
     yield "qwen4-reset182.svg", qwen4_reset_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
+    yield "qwen4-odd201.svg", qwen4_odd_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
     yield "maya-policy.svg", policy_chart()

@@ -1,0 +1,182 @@
+diff --git a/engine/include/strata/kernels/fused_gr.hpp b/engine/include/strata/kernels/fused_gr.hpp
+--- a/engine/include/strata/kernels/fused_gr.hpp
++++ b/engine/include/strata/kernels/fused_gr.hpp
+@@ -78,6 +78,12 @@
+ bool fused_gr_read_multi(const FusedGrArgs* a, int n_tok, float* xn_scratch, void* stream,
+                          unsigned long long* stamp_buf = nullptr, int stamp_i0 = 0);
+
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_ODD201 == 1
++/// Only for an unsplit 5/7-token verifier window from one session.
++bool fused_gr_read_odd201(const FusedGrArgs* a, int n_tok, float* xn_scratch, void* stream,
++                          unsigned long long* stamp_buf, int stamp_i0);
++#endif
++
+ /// The bench only: the AMD latency-hidden kernels on (1) or off (0); -1 = STRATA_GR_FAST.
+ void fused_gr_set_fast(int on);
+ /// The bench only: the v3 read's weight-prefetch kernels (STRATA_GR_V3_PF, bit 0 down / bit 1 up) for every read; -1 = the environment.
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -1850,6 +1850,15 @@
+     // a batch window is one group; a window past kVerifyMaxT tokens is always two (--lookup-max-t: each group holds
+     // at most kVerifyMaxT, what the per-group kernels and the CPU experts take)
+     const int G = ((split_ && T >= 2) || T > kVerifyMaxT) && !batch_rec_ && !tree_rec_ ? 2 : 1;
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_ODD201 == 1
++    static const bool enable_odd201 = [] {
++        const char* v = std::getenv("STRATA_GFX906_ODD201");
++        return v && v[0] == '1' && !v[1] && !std::getenv("STRATA_GR_DOWN_TG");
++    }();
++    const bool solo_odd201 = enable_odd201 && !batch_rec_ && !tree_rec_ && G == 1 && (T == 5 || T == 7) &&
++        N == 2048 && HC == 4 && g.hc_lr == 256 && g.n_layers == 40 && g.n_expert == 256 &&
++        g.n_expert_used == 8 && g.n_ff == 512 && qcnt_ != nullptr;
++#endif
+     // Pipelined windows must wait for the host verdict/snapshot fence before mutating state.
+     const bool self_commit = T == 1 && !always_publish_ && !batch_rec_ && !STRATA_QFUSE_BLOCKS_SELF_COMMIT() && one_token_self_commit();   // see Verifier::commit
+     static const bool dec_batch = [] { const char* v = std::getenv("STRATA_DEC_BATCH"); return v == nullptr || std::atoi(v) != 0; }();
+@@ -2334,6 +2343,14 @@
+                 }
+             }
+             if (strata::kernels::fused_gr_read_persist(fa, n, cs)) return false;   // STRATA_HC_PERSIST=1; q8_mixed is never set there
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_ODD201 == 1
++            if (solo_odd201 && n == T && wn[half]->kind == WeightKind::F32 &&
++                wd[half]->kind == WeightKind::Bf16InF32 && wu[half]->kind == WeightKind::Bf16InF32 &&
++                wi[half]->kind == WeightKind::Bf16InF32)
++                return fused_gr_read_odd201(fa, n, xn_ + (size_t) tb * HC * N, cs,
++                                            (prof_on_ && grp == 0) ? prof_ : nullptr,
++                                            (int) (l * kProfPer + (half == 0 ? 27 : 30)));
++#endif
+             return fused_gr_read_multi(fa, n, xn_ + (size_t) tb * HC * N, cs, (prof_on_ && grp == 0) ? prof_ : nullptr,
+                                 (int) (l * kProfPer + (half == 0 ? 27 : 30)));
+         };
+diff --git a/engine/src/kernels/cuda/fused_gr.cu b/engine/src/kernels/cuda/fused_gr.cu
+--- a/engine/src/kernels/cuda/fused_gr.cu
++++ b/engine/src/kernels/cuda/fused_gr.cu
+@@ -1417,7 +1417,7 @@
+ // gfx906: gr_down_staged_kernel<MAX_T, true>'s body for block (bx, by), the same text with the block coordinates as
+ // parameters and the inactive warps' early return turned into a branch (gr_read_one_kernel needs every thread at its
+ // counter): the same tiles, dots, order and epilogue.
+-template <int MAX_T>
++template <int MAX_T, bool LANE_ZERO = false>
+ __device__ __forceinline__ void gr_down_staged_body(const GrMulti& m, const int bx, const int by, float4* hbuf,
+                                                     unsigned* wait_cnt = nullptr, unsigned wait_target = 0) {
+     const int t = threadIdx.x, lane = t & 31, warp = t >> 5;
+@@ -1483,7 +1483,7 @@
+         for (int k = 0; k < MAX_T; ++k) s[k] = warp_sum(acc[k]);
+ #pragma unroll
+         for (int k = 0; k < MAX_T; ++k) {
+-            if (lane != k) continue;
++            if (lane != (LANE_ZERO ? 0 : k)) continue;
+             if (inject_block) {
+                 m.a[k0 + k].inject_out[row] = s[k];
+             } else {
+@@ -1888,9 +1888,30 @@
+     }
+ }
+ #endif
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_ODD201 == 1
++// The slice has already checked shared weight identity, outputs and pending inputs.
++static bool odd201_ready(const GrMulti& m) {
++    if (N != 2048 || HC != 4 || LR != 256 || (m.T != 5 && m.T != 7)) return false;
++    const auto aligned = [](const void* p) { return p && (reinterpret_cast<uintptr_t>(p) & 15u) == 0; };
++    const auto& z = m.a[0];
++    if (!aligned(m.xn) || !aligned(z.w_norm) || !aligned(z.w_down) || !aligned(z.w_up) || !aligned(z.w_inject) ||
++        !z.q8_cnt || !z.one_cnt || reinterpret_cast<uintptr_t>(z.one_cnt) % alignof(unsigned) ||
++        z.one_cnt != z.q8_cnt + N / 32 + 8 || z.q8_down || z.q8_up || z.q8_inject) return false;
++    for (int k = 0; k < m.T; ++k) {
++        const auto& a = m.a[k];
++        if (a.s_down || a.s_up || a.one_cnt != z.one_cnt || a.q8_cnt != z.q8_cnt ||
++            !aligned(a.R) || (a.apply && !aligned(a.bo_prev))) return false;
++    }
++    return true;
++}
++#endif
+ // v70 = false: never the STRATA_GR_V70 read (fused_gr_selftest's default-read sets)
+ void launch_multi(const GrMulti& m, int variant, cudaStream_t st, unsigned long long* stamp_buf, int stamp_i0,
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_ODD201 == 1
++                  bool v70 = true, bool solo_odd201 = false) {
++#else
+                   bool v70 = true) {
++#endif
+     const int n_tok = m.T;
+     const bool q8w = m.a[0].s_down != nullptr;   // STRATA_HC_REQ8: w_down / w_up hold int8 codes
+ #if defined(STRATA_HIP_GFX906)
+@@ -1907,11 +1928,22 @@
+     }
+     if (ndt > 0) {
+         const int n_norm = n_tok * HC;   // the norm's (token, stream) blocks ride in the same launch
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_ODD201 == 1
++        const bool odd201 = solo_odd201 && ndt == 1 && variant == kHcStaged && odd201_ready(m);
++        const int groups = odd201 ? (n_tok + 1) / 2 : n_tok / ndt;
++        const int n_down = (DOWN_BLOCKS + 1) * groups, n_up = UPM_BLOCKS;
++        if (odd201) ndt = 2;   // two double-buffered half streams, including the tail block
++#else
+         const int n_down = (DOWN_BLOCKS + 1) * (n_tok / ndt), n_up = UPM_BLOCKS;
++#endif
+         size_t sm = (size_t) ndt * 2 * H_TILE * sizeof(float);
+         const size_t sm_up = (size_t) (kFusedGrMaxT * LR + kFusedGrMaxT * HC * UPM_COLS) * sizeof(float);
+         if (sm < sm_up) sm = sm_up;
+         unsigned* cnt = m.a[0].one_cnt;   // four zeroed counters (each launch leaves them zero)
++#if STRATA_TEST_ODD201 == 1
++        if (odd201) gr_read_one_kernel<0><<<n_norm + n_down + n_up, THREADS, sm, st>>>(m, cnt, n_norm, n_down, n_up);
++        else
++#endif
+         if (ndt == 1) gr_read_one_kernel<1><<<n_norm + n_down + n_up, THREADS, sm, st>>>(m, cnt, n_norm, n_down, n_up);
+         else if (ndt == 2) gr_read_one_kernel<2><<<n_norm + n_down + n_up, THREADS, sm, st>>>(m, cnt, n_norm, n_down, n_up);
+         else gr_read_one_kernel<3><<<n_norm + n_down + n_up, THREADS, sm, st>>>(m, cnt, n_norm, n_down, n_up);
+@@ -2313,6 +2345,16 @@
+     }
+     tk -= n_norm;
+     if (tk < n_down) {
++#if STRATA_TEST_ODD201 == 1
++        // TG=0 only for 5/7. Keep lane zero's exact TG=1 butterfly for both tokens.
++        if constexpr (TG == 0) {
++            const int bx = tk % (DOWN_BLOCKS + 1), by = tk / (DOWN_BLOCKS + 1);
++            if (by == m.T / 2)
++                gr_down_staged_body<1>(m, bx, m.T - 1, dyn, &cnt[3], (unsigned) n_norm);
++            else
++                gr_down_staged_body<2, true>(m, bx, by, dyn, &cnt[3], (unsigned) n_norm);
++        } else
++#endif
+         gr_down_staged_body<TG>(m, tk % (DOWN_BLOCKS + 1), tk / (DOWN_BLOCKS + 1), dyn, &cnt[3], (unsigned) n_norm);
+         __threadfence();
+         __syncthreads();
+@@ -5431,7 +5473,11 @@
+ // One read of at most kFusedGrMaxT tokens: the kernels below are built for that many (the instantiations, the shared
+ // memory, the by-value launch argument), whatever the window is.
+ static bool fused_gr_read_multi_slice(const FusedGrArgs* a, int n_tok, float* xn_scratch, void* stream,
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_ODD201 == 1
++                                      unsigned long long* stamp_buf, int stamp_i0, bool solo_odd201 = false) {
++#else
+                                       unsigned long long* stamp_buf, int stamp_i0) {
++#endif
+     if (n_tok < 1 || n_tok > kFusedGrMaxT || xn_scratch == nullptr) {
+         std::fprintf(stderr, "fused_gr_read_multi: invalid arguments\n");
+         std::exit(1);
+@@ -5601,7 +5647,11 @@
+     }
+ #endif
+     // the default read (STRATA_GR_V3 unset): v1, or the bitwise-equal v2 / v3 this card's check accepted
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_ODD201 == 1
++    launch_multi(m, fused_gr_variant(), st, stamp_buf, stamp_i0, true, solo_odd201);
++#else
+     launch_multi(m, fused_gr_variant(), st, stamp_buf, stamp_i0);
++#endif
+     const cudaError_t e = cudaGetLastError();
+     if (e != cudaSuccess) {
+         std::fprintf(stderr, "fused_gr_read_multi: %s\n", cudaGetErrorString(e));
+@@ -5609,6 +5659,15 @@
+     }
+     return q8;
+ }
++
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_ODD201 == 1
++bool fused_gr_read_odd201(const FusedGrArgs* a, int n_tok, float* xn_scratch, void* stream,
++                          unsigned long long* stamp_buf, int stamp_i0) {
++    // At 5 and 7 the narrow reader (T <= 4) and the wide readers (T > 8) never run.
++    if (n_tok != 5 && n_tok != 7) return fused_gr_read_multi(a, n_tok, xn_scratch, stream, stamp_buf, stamp_i0);
++    return fused_gr_read_multi_slice(a, n_tok, xn_scratch, stream, stamp_buf, stamp_i0, true);
++}
++#endif
+
+ // The multi read for a window of up to kFusedGrWideT tokens.  Up to kFusedGrMaxT tokens it is the read above untouched
+ // (the same kernels, the same bits).  A wider window (9..16 rows: the batch groups of a four-card split) is read in
