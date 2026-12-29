@@ -136,6 +136,7 @@ if [ "${1:-}" = "--patches" ]; then
       fi
       if [ "$name" = strata ] && command -v clang++ >/dev/null; then
         python3 -B tools/qwen4_head.py --strata "$w" || bad "Qwen4 verifier head or CPU checks failed"
+        python3 -B tools/qwen4_staged154.py --strata "$w" || bad "Qwen4 staged expert grid check failed"
       fi
     else
       bad "$name: series does not apply on $short"

@@ -1,0 +1,58 @@
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+index 1c2b33aa2b060e30c6277f4e7d4f33e400ae6819..38915f074503f46a13acb6ec72c5d357d24d54d6 100644
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -3872,8 +3872,29 @@
+         auto grouped = [&](const unsigned long long* gp, const int32_t* gs, const int32_t* gn, int64_t gy, float* dst_buf,
+                            bool vram) {
+             if (lay.native) {
++                const auto& f = lay.fmt[(size_t) l];
++                int64_t cap_groups = cap;
++#if defined(STRATA_HIP_GFX906) && defined(STRATA_Q4_OPT)
++                // #154: the host pool admits at most set_plan_slot's staging_cap distinct
++                // fetches, including adaptive picks. start2 indexes ALL entries after the
++                // hits, so only bound grid Y. Mode 8 does not stride over kPcieGroupRows.
++                if (!vram && sink_.pcie_mode == 2 && gp == p_ptr2 && gs == p_start2 && gn == p_counts + 2 &&
++                    !batch_rec_ && !tree_rec_ && !always_publish_ && !device_plan_ && !device_hits_ &&
++                    !all_resident_ && !no_pcie_share_ && !peer_ && !remote_opt_ && !next_ && lb_ == 0 && le_ == 40 &&
++                    g.n_layers == 40 && N == 2048 && g.n_ff == 512 && NE == 256 && K == 8 &&
++                    f.gu_type == 23 && f.d_type == 12 && f.n_embd == N && f.n_ff == g.n_ff && !f.had_d &&
++                    (G == 1 || G == 2) && grp >= 0 && grp < G && n > 0 && n <= kVerifyMaxT && cap <= capx) {
++                    static const bool staged154 = [] {
++                        const char* on = std::getenv("STRATA_GFX906_STAGED154");
++                        const char* mode = std::getenv("STRATA_EXP_MODE");
++                        const char* v1 = std::getenv("STRATA_GROUPED_V1");
++                        return on && std::strcmp(on, "1") == 0 && mode && std::strcmp(mode, "8") == 0 &&
++                               (!v1 || std::strcmp(v1, "0") == 0);
++                    }();
++                    if (staged154) cap_groups = std::min(cap, G == 2 ? kStagingBlobs / 2 : kStagingBlobs);
++                }
++#endif
+ #if defined(STRATA_HAVE_Q4S)
+-                const auto& f = lay.fmt[(size_t) l];
+                 if (f.gu_type == strata::core::kNativeTypeQ4s && f.d_type == strata::core::kNativeTypeQ4s) {
+                     strata::kernels::q4s_expert_grouped(gp, gs, gn, p_dst, p_tok, cap, cap,
+                                                         nat_xr_ + (size_t) tb * N, hit_scratch_, dst_buf,
+@@ -3889,12 +3910,11 @@
+                     NativeExpertLayout L = native_expert_layout(f.gu_type, f.d_type, f.n_embd, f.n_ff);
+ #endif
+                     if (f.had_d) { L.had_block = f.had_block; L.d_signs = had_sh_; }   // APR: h is rotated in there
+-                    native_expert_grouped(L, gp, gs, gn, p_dst, p_tok, cap, cap,
++                    native_expert_grouped(L, gp, gs, gn, p_dst, p_tok, cap_groups, cap,
+                                           nat_xq_ + (size_t) tb * (N / 32) * 36, hit_scratch_, dst_buf, cs, gy);
+                 }
+ #else
+                 // the layer's GGUF formats (i-quant gate/up, Q2_0 / IQ4_NL down)
+-                const auto& f = lay.fmt[(size_t) l];
+ #if STRATA_EXPERT_NIBBLE_BUILT
+                 NativeExpertLayout L = vram && strata::core::nibble::layer(l).on
+                                            ? native_expert_layout_nib(f.gu_type, f.d_type, f.n_embd, f.n_ff)
+@@ -3904,7 +3924,7 @@
+                 NativeExpertLayout L = native_expert_layout(f.gu_type, f.d_type, f.n_embd, f.n_ff);
+ #endif
+                 if (f.had_d) { L.had_block = f.had_block; L.d_signs = had_sh_; }   // APR: h is rotated in there
+-                native_expert_grouped(L, gp, gs, gn, p_dst, p_tok, cap, cap,
++                native_expert_grouped(L, gp, gs, gn, p_dst, p_tok, cap_groups, cap,
+                                       nat_xq_ + (size_t) tb * (N / 32) * 36, hit_scratch_, dst_buf, cs, gy);
+ #endif
+             } else {

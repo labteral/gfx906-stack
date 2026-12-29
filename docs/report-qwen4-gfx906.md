@@ -6,6 +6,8 @@ lang: en
 
 # Executive summary
 
+[29 Dec · Bound the two staged expert launches by the available transfer slots](qwen4-staged154.md)
+
 [29 Dec · Read-only vocabulary head with independent CPU and HIP checks](qwen4-head.md)
 
 [29 Dec · Two verifier diagnostics corrected and checked in both builds](qwen4-head.md#two-independent-verifier-diagnostics)
