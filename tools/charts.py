@@ -538,6 +538,44 @@ def policy_chart():
                 "6,255 held-out rows · Prompt and verification mixed · 767 dynamic slots · Same 5.45 GB · CPU replay", out)
 
 
+def visible146_chart():
+    from maya_visible146 import GROUPS, OUT, read_public
+    with OUT.open(newline="") as src:
+        marks = read_public(src)
+    purple = "#8250df"
+    out = legend([("First payload", purple), ("Additional wait until first text or tool call", BLUE)], 20, 85)
+    out.append(text(839, 85, "Seconds from request start", 12, MUTED, "end"))
+    offset = 0
+    for j, (task, arm, n) in enumerate(GROUPS):
+        group = marks[offset:offset+n]
+        offset += n
+        if arm != "solo":
+            continue
+        x = 20 + j * 421
+        left = x + 34
+        med1 = statistics.median(float(a) for a, b, c in group)
+        med2 = statistics.median(float(b) for a, b, c in group)
+        name = "A1 agent" if task == "A1" else "B1 coding"
+        out += [text(x, 121, name, 15, weight="600"),
+                text(x+398, 121, f"Medians {med1:.2f} s / {med2:.2f} s", 13, MUTED, "end"),
+                text(x, 148, "Req.", 12, MUTED), text(x+398, 148, "Total", 12, MUTED, "end")]
+        for tick in range(0, 151, 50):
+            tx = left + 2*tick
+            out += [text(tx, 148, str(tick), 11, MUTED, "middle"),
+                    f'<path d="M{tx} 156V{156+20*n}" stroke="{GRID}"/>']
+        for k, (first, later, _) in enumerate(group):
+            y = 166 + 20*k
+            a, b = 2*float(first), 2*float(later-first)
+            out += [text(x+21, y+4, str(k+1), 12, MUTED, "end"),
+                    f'<rect x="{left}" y="{y-5}" width="{a:.3f}" height="10" fill="{purple}"/>',
+                    f'<rect x="{left+a:.3f}" y="{y-5}" width="{b:.3f}" height="10" fill="{BLUE}"/>',
+                    text(x+398, y+4, f"{later:.2f}", 12, INK, "end")]
+    out += [text(20, 565, "The first payload can contain reasoning. A tool-call fragment counts for the later mark.", 13, MUTED),
+            text(20, 585, "Totals end at the first text or tool call. Neither mark establishes when the user saw a completed answer.", 13, MUTED)]
+    return page(860, 605, "DeepSeek V4.1 Flash 1214 · How soon does the client get a response?",
+                "Radeon VII · Rank 131 · Two passing sessions · All 36 requests in order, including short replies", out)
+
+
 def stream144_chart():
     with open(os.path.join(DATA, "maya-stream144.csv"), encoding="utf-8") as f:
         valid = [r for r in csv.DictReader(f) if r["quality"] == "pass"]
@@ -795,6 +833,7 @@ def charts():
     yield "maya-rounds142.svg", rounds142_chart()
     yield "maya-ne143.svg", ne143_chart()
     yield "maya-stream144.svg", stream144_chart()
+    yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "maya-anchor135.svg", anchor_chart()

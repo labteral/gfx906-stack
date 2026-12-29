@@ -4,6 +4,8 @@
 
 [Public gap totals](data/maya-stream144.csv) · [Offline audit](../tools/maya_stream144_audit.py) · [Optional observer](../tools/maya_stream144.py) · [Tests](../tools/maya_stream144_test.py) · [Round accounting in 142](maya-rounds142.md)
 
+A [separate client field](maya-visible146.md) also preserves the first text or tool-call entry. It can arrive much later than the initial payload.
+
 ## What would 30 tok/s change?
 
 ![Observed task time and a scenario with 30 client tokens per second](img/maya-stream144.svg)

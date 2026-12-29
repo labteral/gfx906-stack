@@ -65,14 +65,14 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 **Best sessions passing live checks on one Radeon VII.** The target is 30 sustained tok/s per task. The [round and latency analysis](docs/maya-rounds142.md) compares the engine with client timestamps and explains why a faster coding repeat failed.
 
-| Rank 131 | Engine tok/s | Client interval tok/s | Requests ≥20 tok/s | Median TTFT | Task time | GPU energy |
-|---|---:|---:|---:|---:|---:|---:|
-| A1 · Four turns passed | 22.610 | 22.609 | 17/17 | 6.27 s | 702.4 s | 28.60 Wh |
-| B1 · Five turns and 16 tests passed | 23.923 | 23.921 | 17/18 | 3.82 s | 794.2 s | 32.82 Wh |
+| Rank 131 | Engine tok/s | Client tok/s | Requests ≥20 | Median first payload | Median text or tool | Task time | GPU energy |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A1 · Four turns passed | 22.610 | 22.609 | 17/17 | 6.27 s | 17.72 s | 702.4 s | 28.60 Wh |
+| B1 · Five turns and 16 tests passed | 23.923 | 23.921 | 17/18 | 3.82 s | 11.31 s | 794.2 s | 32.82 Wh |
 
-Both rates cover decode on requests with at least 32 generated tokens. The first request waited 66.39 s in A1 and 59.17 s in B1. The coding repeat at 25.814 tok/s missed a required final newline. It is excluded from the table.
+Both rates cover decode on requests with at least 32 generated tokens. The first request waited 66.39 s in A1 and 59.17 s in B1 for the first payload. The coding repeat at 25.814 tok/s missed a required final newline. It is excluded from the table.
 
-**Time to first payload.** Initial waits across all requests took 239 s in A1 and 272 s in B1, about a third of task time. The [time breakdown](docs/maya-stream144.md) includes a [30 tok/s scenario](docs/img/maya-stream144.svg) with the same waits and output lengths.
+**When the client receives a response.** The first payload can contain reasoning. The later mark requires text or a tool-call entry. [All 36 request pairs](docs/img/maya-visible146.svg) and [the GPU energy breakdown](docs/maya-visible146.md) include short replies. Initial waits across all requests took 239 s in A1 and 272 s in B1, about a third of task time. The [time breakdown](docs/maya-stream144.md) includes a [30 tok/s scenario](docs/img/maya-stream144.svg) with the same waits and output lengths.
 
 <details>
 <summary>Offline work and earlier experimental results</summary>

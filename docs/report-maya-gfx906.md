@@ -522,6 +522,8 @@ The failed B1 repeat produced 22.16% more tokens per estimated round and took 13
 
 ![Why the coding repeat looked faster](img/maya-rounds142.svg)
 
+The [first text or tool-call audit](maya-visible146.md) matches all 60 client requests against these sessions. The median for a first text or tool-call entry was 17.72 s in A1 and 11.31 s in B1. The earlier first-payload medians of 6.27 s and 3.82 s include reasoning. [Paired timings for both passing sessions](img/maya-visible146.svg).
+
 The [client timing audit](maya-stream144.md) finds that three requests accounted for 68.5% of all initial waits in A1 and 76.6% in B1. The [task time chart](img/maya-stream144.svg) holds those waits fixed in a hypothetical 30 tok/s scenario. Endpoint and gap measurements are separate from engine timing.
 
 **Prompt lookup already contributes to both workloads.** Within measured requests, lookup supplied 716 of 6,847 accepted drafts for the agent (10.5%) and 2,440 of 8,639 for the verified coding session (28.2%). In the failed coding repeat it supplied 6,147 of 12,994 (47.3%). In turn two alone, lookup kept 4,553 of 4,653 proposals in that repeat, versus 1,559 of 1,657 originally. These shares describe accepted drafts. Measuring the speed benefit would require replaying identical requests with lookup disabled. [Counts by turn and source](data/maya-draft-sources.csv) sum to the kept and offered columns for the corresponding measured spans.
