@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 318" width="880" height="318" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · Moving expert slots between formats</title>
+<rect x="0.5" y="0.5" width="879" height="317" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Moving expert slots between formats</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Route replay · Change in planned PCIe MB per input row at the same memory limit · No device timing</text>
+<text x="20.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Prefix</text>
+<text x="90.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Predictor</text>
+<text x="281.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="600">Layers 0–19</text>
+<text x="525.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="600">Layers 20–39</text>
+<text x="726.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="600">Net PCIe</text>
+<text x="854.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="600">CPU picks</text>
+<text x="20.0" y="108.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">605</text>
+<text x="90.0" y="108.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Rank131</text>
+<text x="726.0" y="108.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="600">-0.102%</text>
+<text x="854.0" y="108.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+220</text>
+<rect x="226.74" y="96" width="176.26" height="16" fill="#0969da"/>
+<text x="220.7" y="108.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-2.26</text>
+<rect x="403.00" y="96" width="161.66" height="16" fill="#f0883e"/>
+<text x="570.7" y="108.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+2.07</text>
+<text x="20.0" y="140.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">605</text>
+<text x="90.0" y="140.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Voting</text>
+<text x="726.0" y="140.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="600">-0.190%</text>
+<text x="854.0" y="140.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+297</text>
+<rect x="216.51" y="128" width="186.49" height="16" fill="#0969da"/>
+<text x="210.5" y="140.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-2.39</text>
+<rect x="403.00" y="128" width="159.44" height="16" fill="#f0883e"/>
+<text x="568.4" y="140.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+2.04</text>
+<path d="M20 152h834" stroke="#d8dee4"/>
+<text x="20.0" y="172.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">1,210</text>
+<text x="90.0" y="172.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Rank131</text>
+<text x="726.0" y="172.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="600">+0.274%</text>
+<text x="854.0" y="172.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+472</text>
+<rect x="261.26" y="160" width="141.74" height="16" fill="#0969da"/>
+<text x="255.3" y="172.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-1.82</text>
+<rect x="403.00" y="160" width="187.12" height="16" fill="#f0883e"/>
+<text x="596.1" y="172.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+2.40</text>
+<text x="20.0" y="204.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">1,210</text>
+<text x="90.0" y="204.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Voting</text>
+<text x="726.0" y="204.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="600">+0.286%</text>
+<text x="854.0" y="204.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+504</text>
+<rect x="265.77" y="192" width="137.23" height="16" fill="#0969da"/>
+<text x="259.8" y="204.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-1.76</text>
+<rect x="403.00" y="192" width="183.98" height="16" fill="#f0883e"/>
+<text x="593.0" y="204.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+2.36</text>
+<path d="M20 216h834" stroke="#d8dee4"/>
+<text x="20.0" y="236.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">1,815</text>
+<text x="90.0" y="236.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Rank131</text>
+<text x="726.0" y="236.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="600">-0.091%</text>
+<text x="854.0" y="236.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+903</text>
+<rect x="248.28" y="224" width="154.72" height="16" fill="#0969da"/>
+<text x="242.3" y="236.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-1.98</text>
+<rect x="403.00" y="224" width="140.58" height="16" fill="#f0883e"/>
+<text x="549.6" y="236.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+1.80</text>
+<text x="20.0" y="268.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">1,815</text>
+<text x="90.0" y="268.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Voting</text>
+<text x="726.0" y="268.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="600">-0.031%</text>
+<text x="854.0" y="268.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">+634</text>
+<rect x="254.17" y="256" width="148.83" height="16" fill="#0969da"/>
+<text x="248.2" y="268.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-1.91</text>
+<rect x="403.00" y="256" width="144.03" height="16" fill="#f0883e"/>
+<text x="553.0" y="268.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+1.85</text>
+<path d="M403 89v190" stroke="#d8dee4"/>
+<text x="20.0" y="299.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Prefix counts training windows. CPU picks count extra expert assignments over each evaluation interval.</text>
+</svg>

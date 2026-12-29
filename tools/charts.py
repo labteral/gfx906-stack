@@ -959,6 +959,35 @@ def maya_query_chart():
                 "gfx906 · Same Q6_K codes and arithmetic · Modeled addresses and static instructions", out)
 
 
+def maya_capacity_chart():
+    from maya_capacity215 import DATA as trial_data, cap, load, summary
+    names = {"dev1": "605", "dev2": "1,210", "held": "1,815"}
+    predictors = {"rank131": "Rank131", "votes": "Voting"}
+    out = [text(x, 81, s, 12, INK, anchor, "600") for x, s, anchor in (
+        (20, "Prefix", "start"), (90, "Predictor", "start"), (281, "Layers 0–19", "middle"),
+        (525, "Layers 20–39", "middle"), (726, "Net PCIe", "end"), (854, "CPU picks", "end"))]
+    center, scale = 403, 78
+    for i, (name, policy, n, halves, ref, trial) in enumerate(summary(load(cap.COUNTS), load(trial_data))):
+        y = 104 + 32*i
+        if i in (2, 4):
+            out.append(f'<path d="M20 {y-16}h834" stroke="{GRID}"/>')
+        out += [text(20, y+4, names[name]), text(90, y+4, predictors[policy]),
+                text(726, y+4, f"{100*(trial[1]/ref[1]-1):+.3f}%", 12, INK, "end", "600"),
+                text(854, y+4, f"{trial[2]-ref[2]:+d}", 12, INK, "end")]
+        for delta, color in zip(halves, (BLUE, ORANGE)):
+            value = delta/n/1e6
+            width = abs(value)*scale
+            assert 0 < width < 194
+            x = center - width if delta < 0 else center
+            out += [f'<rect x="{x:.2f}" y="{y-8}" width="{width:.2f}" height="16" fill="{color}"/>',
+                    text(center+value*scale+(-6 if delta < 0 else 6), y+4, f"{value:+.2f}", 12,
+                         INK, "end" if delta < 0 else "start")]
+    out += [f'<path d="M{center} 89v190" stroke="{GRID}"/>',
+            text(20, 299, "Prefix counts training windows. CPU picks count extra expert assignments over each evaluation interval.", 12, MUTED)]
+    return page(880, 318, "DeepSeek V4.1 Flash 1214 · Moving expert slots between formats",
+                "Route replay · Change in planned PCIe MB per input row at the same memory limit · No device timing", out)
+
+
 def maya_halves_chart():
     with open(os.path.join(DATA, "maya-halves159.csv"), encoding="utf-8") as f:
         cells = {(r["stage"], r["session"]): r for r in csv.DictReader(f)
@@ -1797,6 +1826,7 @@ def charts():
     yield "maya-mask208.svg", maya_mask_chart()
     yield "maya-resident209.svg", maya_resident_chart()
     yield "maya-halves159.svg", maya_halves_chart()
+    yield "maya-capacity215.svg", maya_capacity_chart()
     yield "maya-row162.svg", maya_row_chart()
     yield "maya-row165.svg", maya_query_chart()
     yield "maya-ready169.svg", maya_ready_chart()

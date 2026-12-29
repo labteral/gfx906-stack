@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**29 Dec · Expert placement.** [Moving memory to the first 20 layers](docs/maya-halves159.md#moving-slots-across-formats) saved 0.09% of planned Rank131 traffic over the last 6,255 replay rows. [Later transfers](docs/img/maya-capacity215.svg) absorbed most of the savings. CPU work grew in all six comparisons. The live configuration stays unchanged.
+
 **29 Dec · HIP event safety.** The [prompt ring test](docs/maya-events213.md) reproduced reuse of pending events in a CPU simulation. With the optional fix, all 606 schedules passed. [A separate cleanup patch](docs/maya-events213.md#model-teardown) releases six handles per device on a clean model unload. Both require isolated hardware checks. Neither changes the published decode rates.
 
 **29 Dec · Sparse attention.** [Sharing KV rows across two heads](docs/maya-dual203.md) cut requested key and value bytes from 4,224 to 2,048 per row for two heads. All 458,752 simulated outputs matched. The [scope chart](docs/img/maya-dual203.svg) shows where this can help A1 and B1. Separate trials address [overlapping key reads](docs/maya-attn199.md), [register use](docs/maya-shape200.md) and [intermediate output traffic](docs/img/maya-hot202.svg). Hardware timing is pending.

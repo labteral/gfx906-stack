@@ -44,6 +44,24 @@ Under voting, fitting on the first 1,815 windows reduced planned PCIe traffic by
 
 The [even161 pilot](maya-even161.md) implements the simpler allocation with the original rank131 predictor. Its controls report all 40 original capacities, reserved bytes and any space lent to the prompt path.
 
+## Moving slots across formats
+
+Experiment 215 asks whether layers 0–19 benefit from holding more of the larger experts. It reuses the [training curves](data/maya-capacity160-curves.csv) and the evaluation boundaries above. The comparison starts from the **fitted** allocation in experiment 160, with the same predictor on both sides. The predictor never sees future routes.
+
+An IQ1_S expert occupies 6,912,000 bytes and one with an IQ2_XXS down projection occupies 7,649,280. Keeping the dynamic allocation exactly constant means exchanging 83 smaller slots for 75 larger ones at a time. With 8–32 slots per layer only four pairs of totals fit exactly. All three prefixes chose the previous 561 / 206 split under that constraint.
+
+The [optimizer](../tools/maya_capacity215.py) also allows any allocation under the same 5,453,383,680-byte ceiling. It minimizes planned transfer bytes on each prefix, then logical host bytes, unused capacity and the sum of squared slot counts. Ties use a deterministic order. The fixed expert and spare in each layer stay outside this budget. Each evaluation starts with cold dynamic slots.
+
+| Prefix windows | IQ1 / IQ2 slots | Unused bytes | Extra bytes in layers 0–19 | Rank131 PCIe MB/row | Voting PCIe MB/row |
+|---:|---:|---:|---:|---:|---:|
+| 605 | 530 / 234 | 92,160 | 158,883,840 | 184.384 → 184.197 | 182.222 → 181.875 |
+| 1,210 | 520 / 243 | 368,640 | 144,783,360 | 211.992 → 212.574 | 209.249 → 209.849 |
+| 1,815 | 530 / 234 | 92,160 | 124,323,840 | 200.262 → 200.081 | 197.404 → 197.343 |
+
+![Early transfer savings largely cancel out in the later layers. CPU assignments increase in all six comparisons.](img/maya-capacity215.svg)
+
+In the final 6,255 rows, Rank131 saved 1.984 MB/row in the first half and added 1.802 MB/row in the second. CPU assignments rose from 418,038 to 418,941. Voting saved 0.062 MB/row overall and added 634 CPU assignments. Both predictors increased traffic on the middle interval. The [per-layer replay](data/maya-capacity215.csv) gives little reason to change the current allocation on traffic alone. A timing-based decision needs matched measurements of exposed waits and overlapping work. These are mixed routing windows from a separate capture, with no A1 or B1 session speed or energy measurement.
+
 ## Reproduce
 
 ```sh
@@ -51,6 +69,8 @@ python3 -B tools/maya_halves159.py | cmp - docs/data/maya-halves159.csv
 python3 -B tools/maya_halves159_test.py
 python3 -B tools/maya_capacity160.py --verify
 python3 -B tools/maya_capacity160_test.py
+python3 -B tools/maya_capacity215_test.py
+python3 -B tools/maya_capacity215.py --csv | cmp - docs/data/maya-capacity215.csv
 ```
 
 The public checks recalculate the allocations and validate counts. Recomputing the routing decisions requires NumPy and the private original route archive.
@@ -58,6 +78,8 @@ The public checks recalculate the allocations and validate counts. Recomputing t
 ```sh
 VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
   python3 -B tools/maya_capacity160.py --trace "$ROUTE71" --verify
+VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
+  python3 -B tools/maya_capacity215.py --trace "$ROUTE71" --csv | cmp - docs/data/maya-capacity215.csv
 ```
 
 For a fresh [observer 150](maya-sample150.md) session, run `python3 -B tools/maya_halves159.py --log "$capture"`. This mode additionally matches the scheduled pulls and inferred bytes per pull. It requires all 40 layers and a complete capture. Review the counts, exclusions, unknown sizes and small cells. Observer 150 has different timing boundaries and omits the phase label. Its reader has been tested on synthetic data. Report it separately from experiment 114.
