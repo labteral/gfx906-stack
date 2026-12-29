@@ -5,7 +5,6 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
-#include <functional>
 #include <memory>
 #include <vector>
 
@@ -21,43 +20,65 @@ inline int count(const Bits &bits) {
 }
 
 struct Policy {
-    Bits past[layers][history]{};
+    // Matching needs one full mask per four layers. Votes at every layer
+    // use either a short ID list or the full mask in the same 48 bytes.
+    static constexpr int limit = 24;
+    static_assert(sizeof(Bits) <= limit * sizeof(uint16_t));
+    Bits anchors[layers / stride][history]{};
+    uint16_t ids[layers][history][limit]{};
+    uint8_t widths[layers][history]{};
+
     uint32_t seen[layers][experts]{};
     uint16_t context[history]{};
-    uint8_t sizes[layers / stride][history]{};
-    int keys[history]{};
     int used = 0, cursor = 0, matches = 0;
     uint64_t unit = 1;
     struct Vote { int index; uint64_t weight; };
-    Vote votes[neighbors]{};
+    Vote votes[3 * neighbors]{};
 
     void match(int layer, const Bits &query) {
         const int n = count(query);
-        auto &length = sizes[layer / stride];
-        int total = 0;
+        const auto &length = widths[layer];
+        int keys[neighbors];
+        uint16_t head[1025]{}, link[history];
+        int peak = 0;
         // A key must have three strictly earlier successors than this visit.
         for (int j = 0; j < used - 3; ++j) {
             const int index = (cursor + history - used + j) % history;
             Bits common;
             for (size_t w = 0; w < common.size(); ++w)
-                common[w] = query[w] & past[layer][index][w];
+                common[w] = query[w] & anchors[layer / stride][index][w];
             const int dice = 2048 * count(common) / (n + length[index]);
             const int score = layer ? (3 * context[j] + dice) / 4 : dice;
             context[j] = static_cast<uint16_t>(score);
-            if (score) keys[total++] = score * history + j;
+            link[j] = head[score];
+            head[score] = static_cast<uint16_t>(j + 1);
+            peak = std::max(peak, score);
         }
-        length[cursor] = static_cast<uint8_t>(n);
-        matches = std::min(total, neighbors);
-        if (total > matches)
-            std::nth_element(keys, keys + matches, keys + total, std::greater<int>());
-        uint64_t sum = 0;
+        anchors[layer / stride][cursor] = query;
+        // A linked bucket per exact integer score. Push oldest first so
+        // equal scores are consumed newest first. Score zero never votes.
+        matches = 0;
+        for (int score = peak; score > 0 && matches < neighbors; --score) {
+            for (int i = head[score]; i && matches < neighbors; i = link[i - 1])
+                keys[matches++] = score * history + i - 1;
+        }
+        // A completed visit can follow several of the nearest matches.
+        // Merge its integer weights once, then reuse the list for four layers.
+        uint64_t sum = 0, merged[history]{};
+        int total = 0;
         for (int k = 0; k < matches; ++k) {
             const int j = keys[k] % history;
             const uint64_t score = keys[k] / history;
             const uint64_t weight = score * score * score * score;
-            votes[k] = {(cursor + history - used + j) % history, weight};
             sum += weight;
+            for (int d = 1; d <= 3; ++d) {
+                const int ix = (cursor + history - used + j + d) % history;
+                if (!merged[ix]) votes[total++].index = ix;
+                merged[ix] += 256 * (5 - d) * weight;
+            }
         }
+        matches = total;
+        for (int k = 0; k < matches; ++k) votes[k].weight = merged[votes[k].index];
         unit = sum ? 9 * sum : 1;
     }
 
@@ -69,15 +90,31 @@ struct Policy {
             v = (v << 1) | ((query[e / 64] >> (e % 64)) & 1u);
         }
         for (int k = 0; k < matches; ++k) {
-            for (int d = 1; d <= 3; ++d) {
-                const auto &bits = past[layer][(votes[k].index + d) % history];
-                const uint64_t add = 256 * (5 - d) * votes[k].weight;
+            const int ix = votes[k].index;
+            const auto add = votes[k].weight;
+            const auto *list = ids[layer][ix];
+            const int n = widths[layer][ix];
+            if (n <= limit) {
+                for (int j = 0; j < n; ++j) out[list[j]] += add;
+            } else {
+                Bits bits;
+                std::memcpy(bits.data(), list, sizeof(bits));
                 for (size_t w = 0; w < bits.size(); ++w)
                     for (auto v = bits[w]; v; v &= v - 1)
                         out[64 * w + __builtin_ctzll(v)] += add;
             }
         }
-        past[layer][cursor] = query;
+        const int n = count(query);
+        widths[layer][cursor] = static_cast<uint8_t>(n);
+        auto *list = ids[layer][cursor];
+        if (n <= limit) {
+            int idx = 0;
+            for (size_t w = 0; w < query.size(); ++w)
+                for (auto v = query[w]; v; v &= v - 1)
+                    list[idx++] = static_cast<uint16_t>(64 * w + __builtin_ctzll(v));
+        } else {
+            std::memcpy(list, query.data(), sizeof(query));
+        }
         if (layer == layers - 1) {
             cursor = (cursor + 1) % history;
             used = std::min(history, used + 1);

@@ -630,6 +630,8 @@ A worker now has the option to quantize 256 hidden values as soon as its four ga
 
 A rolling history of similar routing windows supplies votes for transfer ties and eviction. With unchanged capacity in each layer, voting reduced planned bytes from 201.265 to 198.473 MB per evaluated row. All 40 layers required fewer planned transfers. Wide windows of 7–16 rows saw a 0.34% increase in bytes. Redistributing slots improved the overall result to 197.457 MB per row but increased transfers in 17 layers. Keep the two interventions separate. This replay uses mixed prompt and verification work with fixed routes. It cannot establish an answer-quality or timing change.
 
+[The standalone patch](../tools/maya-vote138.patch) uses the current slot layout. Its CPU harness matched the ordered transfers and resident sets after every layer of all 1,815 evaluation windows. [Interleaved CPU timing](maya-policy.md#cpu-cost) still shows a cost over rank 131 on the test host. The median paired difference is 19.60 µs per row, before any real transfers or expert computation.
+
 ![Simulated PCIe changes compared with rank 131](img/maya-policy.svg)
 
 [Weight reuse by window width and lane](maya-reuse.md) shows that 404,882 of 412,649 CPU groups serve a single row under rank 131. Only three groups exceed four rows. Moving from four to eight rows per CPU pass would save 3,433 logical bytes per evaluated row. Prioritize single-row work on CPU and preserve the device's grouped reads.

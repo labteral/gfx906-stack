@@ -74,6 +74,7 @@ python3 tools/maya_layer_budget.py > /dev/null || fail=1
 python3 tools/maya_predict.py > /dev/null || fail=1
 python3 tools/maya_retention.py > /dev/null || fail=1
 python3 tools/maya_policy_test.py || fail=1
+python3 tools/maya_vote138.py || fail=1
 python3 tools/maya_policy_replay.py > /dev/null || fail=1
 python3 tools/maya_reuse_test.py || fail=1
 python3 tools/maya_reuse.py > /dev/null || fail=1
@@ -125,6 +126,7 @@ if [ "${1:-}" = "--patches" ]; then
       git -C "$w" fetch -q --depth=1 https://github.com/mw00/project-maya.git "$sha" &&
       python3 tools/maya_anchor135.py --maya "$w" &&
       python3 tools/maya_cpu_offline.py --maya "$w" &&
+      python3 tools/maya_vote138.py --maya "$w" &&
       git init -q "$w/llama" &&
       git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&
       python3 tools/maya_cpu_offline.py --maya "$w" --native "$w/llama"

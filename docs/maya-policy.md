@@ -50,13 +50,35 @@ The first 1,815 windows were used for development. The two chronological checks 
 
 The three reserved blocks share one continuous cache and history. The benefit was smallest in the first block. Across widths 1–6 (5,601 rows), voting saved 1.54% of planned bytes and the combined policy saved 2.05%. Across widths 7–16 (654 rows), voting **increased** planned bytes by 0.34% and the combined policy saved just 0.11%. Width is not a phase label. The first reserved block has no wide windows. The block CSV omits empty groups and repeats the row count for each format and policy. Sum bytes over both formats and divide by rows counted once.
 
-## CPU cross-check and limitations
+## Native integration and decision checks
 
-The [C++17 scorer](../tools/maya_policy_cpu.hpp) uses a ring of 384-bit masks and a 32-bit history per expert. The [in-memory comparison](../tools/maya_policy_cpu_test.py) matched all 27,878,400 integer scores on the reserved half, including ring rollover. Native policy state occupied 2,044,440 bytes on the local arm64 Mac. The control's coefficient table alone uses 11,827,200 bytes. Python caches intermediate results for offline comparisons.
+[Opt-in Maya patch](../tools/maya-vote138.patch) · [Scoring header](../tools/maya_policy_cpu.hpp) · [Decision harness](../tools/maya_vote138.cpp) · [Reproduction](../tools/maya_vote138.py)
 
-With Apple Clang 15 and `-O3`, the standalone scoring pass took a median **262.0 µs per 40-layer window** (258.3–344.0 µs, seven timed passes after one warmup, fresh state per pass). Timing includes state initialization, mask checks and writing all scores. It excludes mask construction, planner and cache management, expert computation and transfers. A second local run after extracting the shared header matched all scores again and took 257.4 µs (253.9–266.6). No control timing was taken. This local cost cannot establish a net speedup or predict performance on another CPU.
+Only `DS4_TEST_VOTE138=1` enables the policy. Start from the [rank 131 configuration](report-maya-gfx906.md#predicting-which-transferred-experts-to-keep) with cache 123 enabled. Apply the patch to the model source and copy the header to `src/ds4/maya_policy_cpu.hpp` in a disposable tree. Rebuild the DS4 executable. The switch chooses both eviction and transfer tie breaking. It does not redistribute slots. Leaving the 131 coefficients loaded provides the original ranking on a rejected visit. Without the file the fallback is the 32-window frequency policy. Unset the switch and restart to restore the previous policy, or reverse the patch, remove the added header and rebuild. No production settings or binaries were changed.
 
-The simulation assumes warm, streamable experts. It omits synchronization, concurrent traffic, prompt borrowing and background swaps. Changing placement can change floating-point results and subsequent routes in a live engine. Frozen selections only establish equal routed work before placement. No model output was generated or evaluated.
+The service thread owns the history. It records all 40 trunk layers regardless of misses. A partial window, out-of-order sequence, changed width inside a window, invalid expert ID or duplicate within a row invalidates the history. Only layer zero can start over. Draft visits can separate complete windows. The per-layer vote vector is cleared immediately after synchronous admission decisions. Signed 64-bit comparisons retain negative control scores and full vote precision. Current hits, in-flight fills, pending landings, swap destinations, borrowed memory and direct-reading devices keep the original protections.
+
+The CPU harness extracts the model's actual setting, score lookup, service branch, both ordering rules, landing guard and destination selection. It simulates warm RAM with the existing integer cost model and immediate completion after each layer. For single rows it keeps router order. For wider windows it reconstructs a legal assignment from the observed multiplicities, which are sufficient for the extracted decisions. The oracle checks the ordered transfer list and the set of occupied experts after **every one of 72,600 layer visits per configuration**. Every decision matched for the original and redistributed layouts under both ranking policies, and for voting without a coefficient file. Reversal was byte-exact on both public and lab rank 131 sources.
+
+The synthetic control deliberately includes all-hit windows, repeated ties and small caches. The switch produced 10,410 planned transfers versus 10,401 with history alone. A synthetic regression case is useful for detecting mismatches even when its policy performs worse. Separate checks exercise incomplete histories, malformed inputs, sequence rollover, negative scores and wide score comparisons.
+
+## CPU cost
+
+[All timed passes](data/maya-vote138-cpu.csv) · [Initial implementation](https://github.com/labteral/gfx906-stack/blob/8ca0c233f0ef29619d04027c2acd0be96cae3833/tools/maya_policy_cpu.hpp)
+
+Each pass covers all 1,815 reserved windows. The local Apple M1 Max test used Apple Clang 15, C++20 and `-O3` on one thread. All six orderings ran twice after one untimed pass per policy. The harness times cache lookup, ranking, sorting, simulated placement, history updates and aggregate checks. Generating inputs, fitting the table, per-visit oracle checks and creating the fixture precede or sit outside the timed interval. Weight reads, GPU work, real PCIe traffic, model generation and tool execution are absent.
+
+| CPU replay | Median wall µs/window | Median thread µs/window | Planned pulls |
+|---|---:|---:|---:|
+| Rank 131 | 101.03 | 100.60 | 175,811 |
+| Initial voting | 322.19 | 320.81 | 173,351 |
+| Packed voting | 168.42 | 167.65 | 173,351 |
+
+Packed voting used **47.72% less wall time** than the initial implementation by median paired change. It won all 12 comparisons against that implementation, and lost all 12 to rank 131. Its additional median cost over rank 131 was **19.60 µs per evaluated row**. Earlier independent pairs estimated 65.00 µs per row for the initial version and 25.70 for packed voting, with a large change in control time between series. Use the interleaved comparison above for this host. Neither processor time nor transfer savings can be extrapolated to the Xeon or added directly to live decode.
+
+The packed implementation indexes integer similarity scores in 1,025 buckets. It visits equal scores newest first, merges weights from overlapping successor windows once per group of four layers, and stores each visit as up to 24 expert IDs or a 384-bit mask in the same 48 bytes. Sampled layers also retain masks for matching. All **27,878,400** packed scores matched the Python oracle on the reserved sequence, including ring rollover. The scorer alone takes 2,563,608 bytes on this host compared with 2,044,440 for the initial version. Per-layer score vectors take another 122,880 bytes of payload in the service. Keeping the optional 131 fallback table uses 11,827,200 additional bytes. No extra VRAM is required.
+
+The simulation omits synchronization, concurrent traffic, prompt borrowing and background swaps. A different placement can change floating-point results and subsequent routes. A target run must check the emitted window, reset and skip counters before interpreting results. Repeat A1 and B1 separately with fixed profiles, compare the unmodified schedule against voting and back, and record exact task checks, time to first token, task time, decode, energy and all failures.
 
 ## Reproduce
 
@@ -67,13 +89,18 @@ python3 -B tools/maya_policy_test.py -v
 python3 -B tools/maya_policy_replay.py | cmp - docs/data/maya-policy.csv
 python3 -B tools/maya_policy_replay.py --blocks | cmp - docs/data/maya-policy-blocks.csv
 python3 -B tools/maya_policy_cpu_test.py
+python3 -B tools/maya_vote138.py
+python3 -B tools/maya_vote138.py --maya "$maya"
 ```
 
-For the optional private checks, set `ROUTE71` locally to the archive. Both commands keep masks, scores and coefficients in memory and emit only aggregates.
+The decision harness uses a C++20 compiler and a [local Maya clone at the pinned revision](maya-cpu-offline.md#reproduce-offline). The default invocation checks the timing CSV with no external source. For the optional private checks set `ROUTE71` locally to the archive. The timing command also requires the stack Git history at `8ca0c23`. All commands keep masks, IDs, scores and coefficients in memory or an anonymous pipe. Only aggregate values are printed.
 
 ```sh
 python3 -B tools/maya_policy_replay.py --verify "$ROUTE71"
 python3 -B tools/maya_policy_cpu_test.py "$ROUTE71"
+python3 -B tools/maya_vote138.py --maya "$maya" --trace "$ROUTE71"
+CXX="$clang" python3 -B tools/maya_vote138.py --maya "$maya" --trace "$ROUTE71" --sanitize
+python3 -B tools/maya_vote138.py --maya "$maya" --trace "$ROUTE71" --timing > comparison.csv
 ```
 
 The replay compares both tables and checks the published [rank131](data/maya-retention.csv) and [half-weight](data/maya-admission.csv) counts in every layer. Public tables alone cannot reproduce private routing decisions.
