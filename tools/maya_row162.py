@@ -56,7 +56,7 @@ def footprint():
                        scales=touches[2], factors=touches[3], total=sum(touches), distinct_bytes=len(seen))
 
 
-def compare(block, row):
+def compare(block, row, labels=FAMILIES):
     for table in (block, row):
         check(table)
     require(block[::2] == row[::2], 'unmodified kernel metrics changed')
@@ -64,7 +64,7 @@ def compare(block, row):
         require(a['loads'] == b['loads'] and a['dot4'] == b['dot4'], 'changed load or dot count')
         for field in ('vgpr_spill_count', 'sgpr_spill_count', 'private_segment_fixed_size'):
             require(int(b[field]) <= int(a[field]), 'additional spills or private memory')
-        for label, item in zip(FAMILIES, (orig, a, b)):
+        for label, item in zip(labels, (orig, a, b), strict=True):
             yield dict(item, variant=label)
 
 

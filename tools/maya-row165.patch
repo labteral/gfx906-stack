@@ -1,0 +1,275 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -4026,31 +4026,37 @@
+         return true;
+     }
+ #if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140
+-    // Input is a private host staging buffer. Keep the 210-byte stride and place
+-    // d first or last so all low/high planes begin on device dword boundaries.
++    // Row165 is private to unsplit wq_b. Each 1050-byte row has 960 bytes of codes,
++    // 80 signed scales and five half factors. Use the device address for alignment.
+     static void pack_q6_140(uint8_t* data, size_t bytes, uintptr_t dest) {
+-        for (size_t off = 0; off < bytes; off += 210) {
+-            uint8_t tmp[210];
+-            std::memcpy(tmp, data + off, sizeof(tmp));
+-            const int lead = (int) ((dest + off) & 2u);
+-            uint8_t* b = data + off;
+-            uint8_t* plane = b + lead;
+-            std::memcpy(b + (lead ? 0 : 208), tmp + 208, 2);
+-            std::memcpy(plane + 192, tmp + 192, 16);
+-            for (int ib = 0; ib < 8; ++ib) {
+-                const int qt = ib & 3;
+-                const uint8_t* l = tmp + 64 * (ib >> 2) + 32 * (qt & 1);
+-                const uint8_t* h = tmp + 128 + 32 * (ib >> 2);
+-                for (int j = 0; j < 16; ++j) {
+-                    const int x = l[j] >> (4 * (qt >> 1)), y = l[j + 16] >> (4 * (qt >> 1));
+-                    plane[16 * ib + j] = (uint8_t) ((x & 15) | (y << 4));
+-                }
+-                for (int j = 0; j < 8; ++j) {
+-                    int hi = 0;
+-                    for (int i = 0; i < 4; ++i) hi |= ((h[j + 8 * i] >> (2 * qt)) & 3) << (2 * i);
+-                    plane[128 + 8 * ib + j] = (uint8_t) hi;
+-                }
+-            }
++        for (size_t off = 0; off < bytes; off += 1050) {
++            uint8_t src[1050], scales[80];
++            uint8_t* row = data + off;
++            std::memcpy(src, row, sizeof(src));
++            const int lead = (int) (-(dest + off) & 63u);
++            uint8_t* plane = row + lead;
++            for (int block = 0; block < 5; ++block) {
++                const uint8_t* tmp = src + block * 210;
++                std::memcpy(row + 1040 + block * 2, tmp + 208, 2);
++                std::memcpy(scales + block * 16, tmp + 192, 16);
++                for (int ib = 0; ib < 8; ++ib) {
++                    const int qt = ib & 3;
++                    const uint8_t* l = tmp + 64 * (ib >> 2) + 32 * (qt & 1);
++                    const uint8_t* h = tmp + 128 + 32 * (ib >> 2);
++                    for (int j = 0; j < 16; ++j) {
++                        const int x = l[j] >> (4 * (qt >> 1)), y = l[j + 16] >> (4 * (qt >> 1));
++                        plane[16 * (block * 8 + ib) + j] = (uint8_t) ((x & 15) | (y << 4));
++                    }
++                    for (int j = 0; j < 8; ++j) {
++                        int hi = 0;
++                        for (int i = 0; i < 4; ++i) hi |= ((h[j + 8 * i] >> (2 * qt)) & 3) << (2 * i);
++                        plane[640 + 8 * (block * 8 + ib) + j] = (uint8_t) hi;
++                    }
++                }
++            }
++            // The even prefix never splits a scale pair. No padding or cross-row reads.
++            std::memcpy(row, scales, lead);
++            std::memcpy(plane + 960, scales + lead, 80 - lead);
+         }
+     }
+ #endif
+@@ -4266,14 +4272,13 @@
+             w.size() == (size_t) n * (size_t) (k / 256) * 210 && dp && ((uintptr_t) dp & 1u) == 0) {
+             const char* setting = std::getenv("DS4_TEST_Q6140");
+             const char* scope = std::getenv("DS4_TEST_Q6140_SCOPE");
+-            const bool wo = !cols && k == 8192 && n == 5120 && scope && std::strcmp(scope, "wo_b") == 0;
+-            const bool wq = cols && k == 1280 && n == 32768 && scope && std::strcmp(scope, "wq_b") == 0;
+-            if (setting && std::strcmp(setting, "1") == 0 && (wo || wq)) {
++            if (setting && std::strcmp(setting, "1") == 0 && cols && k == 1280 && n == 32768 &&
++                scope && std::strcmp(scope, "wq_b_row165") == 0) {
+                 for (int il = 0; il < g.nl; ++il) {
+                     const Layer& l = L[(size_t) il];
+-                    if (&m != (wo ? &l.wo_b : &l.wq_b)) continue;
++                    if (&m != &l.wq_b) continue;
+                     if (l.il == il && !l.mtp && l.nm == 1 && l.k_exp == 6 &&
+-                        pre == "layers." + std::to_string(il) + ".attn." + scope && pk.get(pre + ".weight") == &t)
++                        pre == "layers." + std::to_string(il) + ".attn.wq_b" && pk.get(pre + ".weight") == &t)
+                         layer158 = il;
+                     break;
+                 }
+@@ -4295,7 +4300,7 @@
+         m.ld = req ? (int) ((size_t) gg::iq::block_bytes(rq) * (size_t) (k / 256))
+                    : is_q8 || lb > 0 ? (int) bytes_out((size_t) k) : k;
+ #if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140 == 1
+-        if (packed140) std::fprintf(stderr, "scope158 %d %d %d %zu\n", layer158, m.k, m.n, w.size());
++        if (packed140) std::fprintf(stderr, "row165 %d %d %d %zu\n", layer158, m.k, m.n, w.size());
+ #endif
+         return true;
+     }
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -190,14 +190,17 @@
+     float d, m0, m1;
+     int s0, s1;
+ };
+-// 16 low bytes, 8 high bytes and two scales per lane. Only d is shared.
++// The first lead bytes of scales precede both aligned code planes.
++__device__ __forceinline__ const uint8_t* row165_scales(const uint8_t* row, int lead, int kb) {
++    return row + 2 * kb + (2 * kb < lead ? 0 : 960);
++}
+ template <bool Signed>
+-__device__ __forceinline__ void unpack_q6_140(const uint8_t* b, int ib, Sub& s) {
+-    const int lead = (int) ((uintptr_t) b & 2u);
+-    const uint8_t* plane = b + lead;
++__device__ __forceinline__ void unpack_q6_140(const uint8_t* row, int kb, Sub& s) {
++    const int lead = (int) (-(uintptr_t) row & 63u);
++    const uint8_t* plane = row + lead;
+     uint32_t l[4], h[2];
+-    __builtin_memcpy(l, __builtin_assume_aligned(plane + 16 * ib, 4), 16);
+-    __builtin_memcpy(h, __builtin_assume_aligned(plane + 128 + 8 * ib, 4), 8);
++    __builtin_memcpy(l, __builtin_assume_aligned(plane + 16 * kb, 16), 16);
++    __builtin_memcpy(h, __builtin_assume_aligned(plane + 640 + 8 * kb, 8), 8);
+ #pragma unroll
+     for (int t = 0; t < 8; ++t) {
+         const uint32_t lo = (l[t & 3] >> (4 * (t >> 2))) & 0x0f0f0f0fu;
+@@ -209,10 +212,11 @@
+         }
+         s.q[t] = (int) v;
+     }
+-    const int8_t* sc = (const int8_t*) (plane + 192 + 2 * ib);
+-    s.s0 = sc[0];
+-    s.s1 = sc[1];
+-    s.d = h2f(b + (lead ? 0 : 208));
++    uint16_t sc;
++    __builtin_memcpy(&sc, __builtin_assume_aligned(row165_scales(row, lead, kb), 2), 2);
++    s.s0 = (int8_t) sc;
++    s.s1 = (int8_t) (sc >> 8);
++    s.d = h2f(row + 1040 + 2 * (kb >> 3));
+ }
+ // IQ1_S / IQ1_M: a sub-block's bytes as 4 words, apart from their decode (the token kernels load the next sub-block's
+ // while they decode this one's: a step of these small blocks is mostly the loads' latency) - IQ1_S: its qs word, its
+@@ -427,7 +431,7 @@
+         iq1_decode<T, CT>(r, kb, tab, s);
+         (void) b;
+     } else if constexpr (T == kQ6Packed140) {
+-        unpack_q6_140<true>(b, ib, s);
++        unpack_q6_140<true>(row, kb, s);
+     } else if constexpr (T == kQ6_K) {   // quarter ib & 3 of half ib >> 2: ggml's dequantize_row_q6_K's loop
+         const int hf = ib >> 2, qt = ib & 3;
+         const uint8_t* ql = b + 64 * hf + 32 * (qt & 1);
+@@ -684,7 +688,7 @@
+ template <int T>
+ __device__ __forceinline__ void decode_q6_u140(const uint8_t* row, int kb, Sub& s) {
+     if constexpr (T == kQ6Packed140)
+-        unpack_q6_140<false>(row + (size_t) (kb >> 3) * Ty<T>::B, kb & 7, s);
++        unpack_q6_140<false>(row, kb, s);
+     else
+         decode_q6k_u6(row, kb, s);
+ }
+@@ -825,12 +829,12 @@
+ #pragma unroll
+         for (int j = 0; j < 8; ++j) w[j] = dl * ((float) ((int) ((g >> (8 * (j & 3) + 4 * (j >> 2))) & 15u) - 1) + dt);
+     } else if constexpr (T == kQ6Packed140) {
+-        const int lead = (int) ((uintptr_t) b & 2u);
+-        const uint8_t* plane = b + lead;
+-        const uint8_t* l = plane + 16 * ib + 8 * (p & 1);
+-        const uint8_t* h = plane + 128 + 8 * ib;
+-        const int8_t scale = (int8_t) plane[192 + 2 * ib + (p >> 1)];
+-        const float dl = __fmul_rn(h2f(b + (lead ? 0 : 208)), (float) scale);
++        const int lead = (int) (-(uintptr_t) row & 63u);
++        const uint8_t* plane = row + lead;
++        const uint8_t* l = plane + 16 * kb + 8 * (p & 1);
++        const uint8_t* h = plane + 640 + 8 * kb;
++        const int8_t scale = (int8_t) row165_scales(row, lead, kb)[p >> 1];
++        const float dl = __fmul_rn(h2f(row + 1040 + 2 * (kb >> 3)), (float) scale);
+ #pragma unroll
+         for (int j = 0; j < 8; ++j) {
+             const int code = ((l[j] >> (4 * (p >> 1))) & 15) | (((h[j] >> (2 * p)) & 3) << 4);
+@@ -1616,7 +1620,9 @@
+ //  the columns' at once - Q6_K 3 blocks an SM with it (attn_output 16384 -> 3072, 5 columns 110 -> 94 us; attn_q_b
+ //  1024 -> 16384 51 -> 43 us; Q8_0 8192 -> 3072, 8 columns 83 -> 72 us).  3072-wide rows of 5-6 columns: as before)
+ template <int T, int NC, int R, bool WIDE = false, bool HOLD = (NC >= 8)>
+-__global__ void __launch_bounds__(kThreads, is_q6_140<T> && (NC <= 4 || HOLD) ? 3 : 1) mv_rows_kernel(const Jobs J) {
++__global__ void __launch_bounds__(kThreads,
++    T == kQ6Packed140 && R == 4 && (NC == 4 || NC == 8) ? 2 :
++    is_q6_140<T> && (NC <= 4 || HOLD) ? 3 : 1) mv_rows_kernel(const Jobs J) {
+     pdl_wait();
+     pdl_trigger();
+     const MvJob& b = J.j[blockIdx.y];
+@@ -1705,7 +1711,8 @@
+     const int lane32 = threadIdx.x & 31, lane = lane32 & 7;
+     const int row = (blockIdx.x * kWarps + (threadIdx.x >> 5)) * 4 + (lane32 >> 3);
+     if (row >= b.n) return;
+-    const int nsb = b.k / 32;
++    // The private row type has exactly 40 groups. Only the first phase loops twice.
++    const int nsb = T == kQ6Packed140 ? 40 : b.k / 32;
+     const uint8_t* w = b.w + (size_t) row * b.ld;
+     float a0[NC], a1[NC], a2[NC], a3[NC];
+ #pragma unroll
+@@ -1716,7 +1723,8 @@
+ #pragma unroll
+         for (int c = 0; c < NC; ++c)
+             if (c < b.ncol) {
+-                const int4* xp = (const int4*) (b.xq + (size_t) c * b.k + (size_t) kb * 32);
++                const int4* xp = (const int4*) (b.xq + (size_t) c * (T == kQ6Packed140 ? 1280 : b.k) +
++                                                   (size_t) kb * 32);
+                 const int4 xa = xp[0], xb = xp[1];
+                 acc[c] = fmaf(b.xd[(size_t) c * nsb + kb],
+                               sub_dot_q6k_u6(s, xa, xb, q6k_neg32_sum16(xa), q6k_neg32_sum16(xb)), acc[c]);
+@@ -3102,7 +3110,7 @@
+ const char* name(int t) {
+     switch (t) {
+ #if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140
+-        case kQ6Packed140: return "Q6_K_140";
++        case kQ6Packed140: return "Q6_K_ROW165";
+ #endif
+         case kQ6_K: return "Q6_K";
+         case kQ8_0: return "Q8_0";
+@@ -3698,6 +3706,12 @@
+     return true;
+ }
+
++#if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140
++// Full matrix or a view of complete rows at their original device address.
++static bool row165_ok(const uint8_t* w, int k, int n, size_t ld) {
++    return w && ((uintptr_t) w & 1u) == 0 && k == 1280 && n > 0 && n <= 32768 && ld == 1050;
++}
++#endif
+ bool mv(const MvJob* jobs, int n, cudaStream_t s) {
+     // the jobs by type, up to kMaxJobs a launch
+     bool done[64] = {};
+@@ -3710,6 +3724,9 @@
+             bool wide = t == kQ8_0 && q8_wide();   // (decode_q8_wide: every job on a 4-byte boundary, rows of an even
+             for (int k = i; k < n && nj < kMaxJobs; ++k) {   //  number of blocks)
+                 if (done[k] || jobs[k].type != t) continue;
++#if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140
++                if (t == kQ6Packed140 && !row165_ok(jobs[k].w, jobs[k].k, jobs[k].n, jobs[k].ld)) return false;
++#endif
+                 if (jobs[k].k % block_values(t) != 0 || jobs[k].ncol < 1 || jobs[k].ncol > 16) return false;
+                 wide = wide && ((uintptr_t) jobs[k].w & 3u) == 0 && jobs[k].k % 64 == 0 &&
+                        jobs[k].ld == (size_t) jobs[k].k / 32 * 34;
+@@ -3726,6 +3743,9 @@
+ }
+ bool mv_heads(const MvJob& b, int H, size_t w_stride, size_t xq_stride, size_t xd_stride, size_t y_stride,
+               cudaStream_t s) {
++#if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140
++    if (b.type == kQ6Packed140) return false;
++#endif
+     if (H <= 0 || b.n <= 0 || b.k % block_values(b.type) != 0 || b.ncol < 1 || b.ncol > 16) return false;
+     const bool wide = b.type == kQ8_0 && q8_wide() && ((uintptr_t) b.w & 3u) == 0 && w_stride % 4 == 0 && b.k % 64 == 0 &&
+                       b.ld == (size_t) b.k / 32 * 34;
+@@ -3789,6 +3809,9 @@
+     return (unsigned) std::max<long long>(1, std::min<long long>(4096, (items + kThreads - 1) / kThreads));
+ }
+ bool f16_rows(int type, const uint8_t* w, int k, int n, uint16_t* dst, int ldd, cudaStream_t s) {
++#if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140
++    if (type == kQ6Packed140 && (!row165_ok(w, k, n, 1050) || !dst || ldd < k)) return false;
++#endif
+     if (k % block_values(type) != 0 || k % 32 != 0 || n < 1 || ldd % 8 != 0 || ((uintptr_t) dst & 15) != 0)
+         return false;
+     const unsigned blocks = grid_for((long long) n * (k / 8));
+@@ -3805,6 +3828,9 @@
+ }
+
+ bool decode_values(int type, const uint8_t* w, int k, int n, float* sub, float* tile, cudaStream_t s) {
++#if defined(DS4_TEST_Q6140) && DS4_TEST_Q6140
++    if (type == kQ6Packed140 && (!row165_ok(w, k, n, 1050) || !sub || !tile)) return false;
++#endif
+     if (k % block_values(type) != 0 || k % 32 != 0 || n < 1) return false;
+     const unsigned blocks = (unsigned) std::min<int>(1024, (n * (k / 32) + kThreads - 1) / kThreads);
+ #if DS4_IQ_PERSIST_BUILD
+--- a/src/ds4/ds4_iq.cuh
++++ b/src/ds4/ds4_iq.cuh
+@@ -26,7 +26,7 @@
+ // (mv), the FP16 rows (f16_rows) and decode_values only - not the routed experts' kernels
+ constexpr int kQ8_0 = 8, kQ6_K = 14;
+ // Private dense GPU layout. Never serialize this tag or pass it to ggml.
+-constexpr int kQ6Packed140 = 0x140006;
++constexpr int kQ6Packed140 = 0x165006;   // row165 overlay, incompatible with 140, 158 and 162
+
+ /// The routed experts' activation between gate / up and down (Args::act, SetArgs::act):
+ ///   kActSwiglu  DeepSeek's clamped SwiGLU: g = min(g, limit), u = clamp(u, -limit, limit), silu(g) u (limit 0: none)

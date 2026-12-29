@@ -760,6 +760,12 @@ Each pilot changes the layout of 40 matrices, 1,376,256,000 bytes in total. The 
 
 The second output projection has 6,720 bytes per row. Grouping fields across a whole row reduces modeled visits to 64-byte regions from 420 to 224 per pair of rows. Both layouts read the same 13,440 distinct bytes. This counts addresses before caching. The selected one-row kernels have one fewer static VM wait instruction than the block layout at each tested width. No throughput or energy result is available yet.
 
+#### Experiment 165 · Align query reads within each row
+
+[Layout, checks and rollback](maya-row165.md) · [Address chart](img/maya-row165.svg) · [Compiler table](data/maya-row165.csv)
+
+The second query projection has 1,050 bytes per row. Splitting the scale bytes around two aligned code planes preserves all 32 starting offsets without padding. Modeled visits to 64-byte regions fall from 2,260 to 1,670 per 64 rows. Four of the five short kernels use fewer vector registers than block packing. The four-column kernel uses two more and adds a wait. Hardware validation is pending.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.

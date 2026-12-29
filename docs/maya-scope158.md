@@ -38,7 +38,7 @@ python3 -B tools/maya_linux.py --maya "$maya" --llama "$llama" \
 cmp scope158.csv docs/data/maya-scope158.csv
 ```
 
-The [whole-row experiment](maya-row162.md) keeps the output scope and changes how weights are grouped in each row. It requires its own executable. The layout tags, upload markers and runtime selectors are distinct.
+The [whole output row](maya-row162.md) and [whole query row](maya-row165.md) experiments keep one scope each and change how weights are grouped in each row. Each requires its own executable. The layout tags, upload markers and runtime selectors are distinct.
 
 ## Device procedure and rollback
 

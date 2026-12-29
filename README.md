@@ -79,7 +79,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
-**29 Dec · Expert placement and weight reads.** [Even placement](docs/maya-even161.md) moves 56 expert slots under the same memory budget. [Aligned output rows](docs/maya-row162.md) change the layout of 40 attention matrices while preserving their size. These independent trials have CPU and compiler checks. Both await hardware testing.
+**29 Dec · Expert placement and weight reads.** [Even placement](docs/maya-even161.md) moves 56 expert slots under the same memory budget. [Aligned output rows](docs/maya-row162.md) and [aligned query rows](docs/maya-row165.md) each change 40 attention matrices without adding padding. The [query chart](docs/img/maya-row165.svg) shows 26.1% fewer modeled visits to 64-byte regions and one extra wait site at four columns. All three trials await hardware testing.
 
 **29 Dec · Draft accuracy.** In the [70–80% confidence band](docs/img/maya-calibration157.svg), DeepSeek accepted 59.80% of first proposals on A1 and 61.18% on B1. The [round timer](docs/maya-width156.md) separates draft generation from other sources of proposals when comparing verification widths. The archived runs do not have these timings.
 

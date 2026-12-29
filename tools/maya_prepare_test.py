@@ -49,15 +49,17 @@ class TrialTests(unittest.TestCase):
                         self.assertEqual(settings['DS4_TEST_EVEN161'], value)
                         self.assertEqual(settings['DS4_TEST_EVEN161_AUDIT'], '1')
                         self.assertNotIn('DS4_TEST_VOTE138', settings)
-                if label.startswith('scope158-') or label == 'row162':
+                layouts = {'row162': 'wo_b_row162', 'row165': 'wq_b_row165'}
+                if label.startswith('scope158-') or label in layouts:
                     self.assertTrue({'maya-q6-140.patch', 'maya-scope158.patch'} <= spec['inputs'].keys())
                     self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': ['-DDS4_TEST_Q6140=1']})
                     for arm, value in (('control', '0'), ('trial', '1')):
                         settings = spec['arms'][arm]['environment']
                         self.assertEqual(settings['DS4_TEST_Q6140'], value)
-                        role = 'wo_b_row162' if label == 'row162' else label.split('-')[1]
+                        role = layouts[label] if label in layouts else label.split('-')[1]
                         self.assertEqual(settings['DS4_TEST_Q6140_SCOPE'], role)
-                    self.assertEqual('maya-row162.patch' in spec['inputs'], label == 'row162')
+                    for mode in layouts:
+                        self.assertEqual(f'maya-{mode}.patch' in spec['inputs'], label == mode)
                 if label == 'q6140':
                     self.assertNotIn('maya-scope158.patch', spec['inputs'])
                     self.assertNotIn('DS4_TEST_Q6140_SCOPE', spec['arms']['trial']['environment'])

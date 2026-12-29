@@ -30,6 +30,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [scope158-wo_b](maya-scope158.md) | Q6_K layout in the second output projection only | 1 | Exactly 40 output matrices packed |
 | [row162](maya-row162.md) | Whole rows in the same output projection | 1 | Exact 64-byte alignment and all 40 upload markers |
 | [scope158-wq_b](maya-scope158.md) | Q6_K layout in the second query projection only | 1 | Exactly 40 query matrices packed |
+| [row165](maya-row165.md) | Align query code planes within each 1,050-byte row | 1 | All 40 query markers with the correct layout and no padding |
 | [q6140](maya-q6.md) | All eligible dense Q6_K matrices | 1 | Same allocations and exact prefix scores |
 | [gate143](maya-ne143.md) | Two or three entries for gate/up | 1 | Gate selected, down switch off |
 | [lane145](maya-lane145.md) | Wave64 exchange of input indices | 2 | Persistent IQ1_S gate/up launch |

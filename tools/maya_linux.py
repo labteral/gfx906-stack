@@ -25,6 +25,7 @@ LINK_INPUTS = HERE / 'maya_linux_inputs.csv'
 FILES = HERE / 'maya_linux_units.csv'
 TARGET = 'gfx906:sramecc+:xnack-'
 OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
+PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -143,7 +144,7 @@ def compile_one(root, env, cc, r, index, mode):
     elif mode == 'observer':
         require(path.name in OBS_UNITS, 'unexpected observer unit')
         args += ['-DDS4_TEST_SAMPLE150=1', '-Werror=format']
-    elif mode in ('scope158', 'row162', 'bonus166'):
+    elif mode in PACKED_TAGS or mode == 'bonus166':
         args += TRIALS['scope158-wo_b' if mode == 'scope158' else mode].flags('trial', 'HIP' if hip else 'CXX')
     else:
         require(mode == 'block', 'unknown build')
@@ -168,7 +169,7 @@ def seed(root, opt):
                             env=env, text=True).strip()
     require(stamp == env['SOURCE_DATE_EPOCH'], 'Maya time mismatch')
     if not opt.bonus166:
-        overlay(root, TRIALS['scope158-wo_b' if opt.scope158 else 'row162' if opt.row162 else 'lane145'])
+        overlay(root, TRIALS['scope158-wo_b' if opt.scoped == 'scope158' else opt.scoped or 'lane145'])
     require((root / 'maya/VERSION').read_text().strip() == '1.2.35' and
             'project(maya VERSION 0.1.27 LANGUAGES CXX)' in (root / 'maya/CMakeLists.txt').read_text(), 'Maya version')
     generated = root / 'generated'
@@ -268,10 +269,11 @@ def inspect(root, env, cc, path, scoped=None):
                    (PIN[:12] + '-pilot-link-check').encode()):
         require(marker in data, 'missing feature marker')
     if scoped:
-        require(scoped in ('scope158', 'row162'), 'unknown packed build')
+        require(scoped in PACKED_TAGS, 'unknown packed build')
         for marker in (b'DS4_TEST_Q6140\0', b'DS4_TEST_Q6140_SCOPE\0', scoped.encode()+b' %d %d %d %zu'):
             require(marker in data, 'missing scoped upload path')
         require((b'wo_b_row162\0' in data) == (scoped == 'row162'), 'wrong row layout selector')
+        require((b'wq_b_row165\0' in data) == (scoped == 'row165'), 'wrong query layout selector')
     off, length = (int(x, 16) for x in re.search(
         r'\] \.hip_fatbin\s+PROGBITS\s+\w+ (\w+) (\w+)', info).groups())
     note = tuple(int(x, 16) for x in re.search(
@@ -291,7 +293,7 @@ def inspect(root, env, cc, path, scoped=None):
             if any('14gate_up_kernelILi19ELi4' in sym for sym in syms):
                 if scoped:
                     idx, = [j for j, r in enumerate(units()) if r['source'].endswith('/ds4_iq.cu')]
-                    tag = 0x162006 if scoped == 'row162' else 0x140006
+                    tag = PACKED_TAGS[scoped]
                     extra = packed_entries(syms, tool, root / f'unit-{idx:02d}-{scoped}.o', tag)
                 require(iq is None and len(syms) == 1445 + extra, 'unexpected IQ image')
                 iq = len(digests)
@@ -331,8 +333,8 @@ def compare(root, cc, env, observer=False):
 def build(root, opt):
     cc, env = seed(root, opt)
     rows = units()
-    if opt.scope158 or opt.row162:
-        mode = 'row162' if opt.row162 else 'scope158'
+    if opt.scoped:
+        mode = opt.scoped
         objects = [compile_one(root, env, cc, r, i, mode) for i, r in enumerate(rows)]
         cli = link(root, env, objects, mode)
         summary, _ = inspect(root, env, cc, cli, scoped=mode)
@@ -377,8 +379,9 @@ def main():
     parser.add_argument('--clang', default='clang++')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--observer', action='store_true', help='also link sample150 and compare all device images')
-    mode.add_argument('--scope158', action='store_true', help='only build the shared Q6_K projection executable')
-    mode.add_argument('--row162', action='store_true', help='only build the output projection with aligned Q6_K rows')
+    for label, role in zip(PACKED_TAGS, ('single-projection', 'aligned output', 'aligned query'), strict=True):
+        mode.add_argument('--'+label, action='store_const', dest='scoped', const=label,
+                          help='only build the ' + role + ' Q6_K executable')
     mode.add_argument('--bonus166', action='store_true', help='link baseline and single-launch sampler overlay')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--inputs', type=Path)
@@ -387,8 +390,7 @@ def main():
     opt = parser.parse_args()
     inputs()
     units()
-    if not any((opt.maya, opt.llama, opt.inputs, opt.fetch, opt.link_inputs, opt.observer, opt.scope158,
-                opt.row162, opt.bonus166)):
+    if not any((opt.maya, opt.llama, opt.inputs, opt.fetch, opt.link_inputs, opt.observer, opt.scoped, opt.bonus166)):
         print('PASS  Maya Linux link manifests, 96 units and six additional inputs')
         return
     if not (opt.maya and opt.llama and (opt.inputs or opt.fetch)) or (opt.link_inputs and not opt.inputs):
@@ -397,7 +399,7 @@ def main():
         result = build(Path(tmp).resolve(), opt)
     writer = csv.DictWriter(sys.stdout, fieldnames=['arm', *result[0]], lineterminator='\n')
     writer.writeheader()
-    arms = ('scope158',) if opt.scope158 else ('row162',) if opt.row162 else ('block', 'wave', 'observer')
+    arms = (opt.scoped,) if opt.scoped else ('block', 'wave', 'observer')
     if opt.bonus166:
         arms = ('block', 'bonus166')
     for arm, row in zip(arms, result):

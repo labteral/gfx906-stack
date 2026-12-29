@@ -38,7 +38,7 @@ def shape(name):
         if wide:  # wide loads are only selected at runtime for Q8_0
             return
         family = f'rows{rows}_' + ('hold' if hold else 'reload')
-    if kind == 0x162006:  # Whole-row variant. The loader uses a distinct private type.
+    if kind in (0x162006, 0x165006):  # Whole-row variants with distinct private types.
         return family, cols, 'packed'
     if kind in KIND:
         return family, cols, KIND[kind]

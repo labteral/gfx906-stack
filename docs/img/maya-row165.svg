@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 432" width="860" height="432" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek 1214 · Query projection reads across 1,050-byte rows</title>
+<rect x="0.5" y="0.5" width="859" height="431" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek 1214 · Query projection reads across 1,050-byte rows</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · Same Q6_K codes and arithmetic · Modeled addresses and static instructions</text>
+<rect x="20" y="69" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="37.0" y="79.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Low bits</text>
+<rect x="107.6" y="69" width="12" height="12" rx="2" fill="#6639ba"/>
+<text x="124.6" y="79.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">High bits</text>
+<rect x="201.9" y="69" width="12" height="12" rx="2" fill="#1a7f37"/>
+<text x="218.9" y="79.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Scales</text>
+<rect x="276.1" y="69" width="12" height="12" rx="2" fill="#59636e"/>
+<text x="293.1" y="79.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Factors</text>
+<text x="825.0" y="79.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">64-byte regions touched</text>
+<text x="20.0" y="109.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Block 158</text>
+<rect x="124.00" y="92" width="253.80" height="25" fill="#0969da"/>
+<text x="250.9" y="109.0" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">940</text>
+<rect x="377.80" y="92" width="167.40" height="25" fill="#6639ba"/>
+<text x="461.5" y="109.0" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">620</text>
+<rect x="545.20" y="92" width="102.60" height="25" fill="#1a7f37"/>
+<text x="596.5" y="109.0" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">380</text>
+<rect x="647.80" y="92" width="86.40" height="25" fill="#59636e"/>
+<text x="691.0" y="109.0" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">320</text>
+<text x="744.2" y="109.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">2,260</text>
+<text x="20.0" y="144.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Row 165</text>
+<rect x="124.00" y="127" width="172.80" height="25" fill="#0969da"/>
+<text x="210.4" y="144.0" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">640</text>
+<rect x="296.80" y="127" width="86.40" height="25" fill="#6639ba"/>
+<text x="340.0" y="144.0" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">320</text>
+<rect x="383.20" y="127" width="105.30" height="25" fill="#1a7f37"/>
+<text x="435.9" y="144.0" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">390</text>
+<rect x="488.50" y="127" width="86.40" height="25" fill="#59636e"/>
+<text x="531.7" y="144.0" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">320</text>
+<text x="584.9" y="144.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">1,670</text>
+<text x="20.0" y="178.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Both read 67,200 distinct bytes over 64 rows. Each field and wave step counts separately.</text>
+<path d="M20 194H838" stroke="#d8dee4"/>
+<text x="20.0" y="218.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Compiled kernels · 8 lanes per row · Block 158 to row 165</text>
+<text x="71.0" y="245.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="600">Columns</text>
+<text x="231.0" y="245.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="600">Vector registers</text>
+<text x="409.0" y="245.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="600">Load sites</text>
+<text x="586.0" y="245.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="600">VM wait sites</text>
+<text x="758.0" y="245.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="600">Code bytes</text>
+<text x="71.0" y="268.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">1</text>
+<text x="231.0" y="268.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">39 to 31</text>
+<text x="409.0" y="268.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">29 to 29</text>
+<text x="586.0" y="268.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">22 to 22</text>
+<text x="758.0" y="268.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">3,496 to 2,788</text>
+<text x="71.0" y="291.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<text x="231.0" y="291.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">57 to 51</text>
+<text x="409.0" y="291.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">42 to 42</text>
+<text x="586.0" y="291.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">40 to 39</text>
+<text x="758.0" y="291.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">4,948 to 4,076</text>
+<text x="71.0" y="314.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">3</text>
+<text x="231.0" y="314.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">64 to 47</text>
+<text x="409.0" y="314.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">55 to 55</text>
+<text x="586.0" y="314.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">54 to 50</text>
+<text x="758.0" y="314.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">5,996 to 5,088</text>
+<text x="71.0" y="337.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">4</text>
+<text x="231.0" y="337.0" font-size="13" fill="#cf222e" text-anchor="middle" font-weight="600">61 to 63</text>
+<text x="409.0" y="337.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">68 to 68</text>
+<text x="586.0" y="337.0" font-size="13" fill="#cf222e" text-anchor="middle" font-weight="600">66 to 67</text>
+<text x="758.0" y="337.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">7,336 to 6,476</text>
+<text x="71.0" y="360.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="normal">6</text>
+<text x="231.0" y="360.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">74 to 59</text>
+<text x="409.0" y="360.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">94 to 94</text>
+<text x="586.0" y="360.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">93 to 93</text>
+<text x="758.0" y="360.0" font-size="13" fill="#0969da" text-anchor="middle" font-weight="600">9,996 to 8,968</text>
+<text x="20.0" y="393.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Blue marks a decrease and red an increase. Five columns use the six-column kernel.</text>
+<text x="20.0" y="413.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">The address model and compiler counts cannot predict cache hits, latency or power.</text>
+</svg>

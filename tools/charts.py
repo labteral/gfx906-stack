@@ -664,6 +664,46 @@ def maya_row_chart():
                 "Address model · Two adjacent rows · Count each region once per weight instruction and loop iteration", out)
 
 
+def maya_query_chart():
+    with open(os.path.join(DATA, "maya-row165-loads.csv"), encoding="utf-8") as f:
+        rows64 = [r for r in csv.DictReader(f) if r["region_bytes"] == "64"]
+    with open(os.path.join(DATA, "maya-row165.csv"), encoding="utf-8") as f:
+        stats = {(int(r["columns"]), r["variant"]): r for r in csv.DictReader(f) if r["kernel"] == "lanes8"}
+    assert [r["layout"] for r in rows64] == ["block158", "row165"]
+    fields = [("low", "Low bits", BLUE), ("high", "High bits", "#6639ba"),
+              ("scales", "Scales", GREEN), ("factors", "Factors", MUTED)]
+    out = legend([(label, color) for _, label, color in fields], 20, 79)
+    out.append(text(825, 79, "64-byte regions touched", 12, MUTED, "end"))
+    for i, row in enumerate(rows64):
+        x, y = 124, 92 + i*35
+        out.append(text(20, y+17, ("Block 158", "Row 165")[i], 13, weight="600"))
+        for field, _, color in fields:
+            w = int(row[field]) * .27
+            out += [f'<rect x="{x:.2f}" y="{y}" width="{w:.2f}" height="25" fill="{color}"/>',
+                    text(x+w/2, y+17, row[field], 12, "#ffffff", "middle", "600")]
+            x += w
+        assert int(row["distinct_bytes"]) == 67200
+        out.append(text(x+10, y+17, f'{int(row["total"]):,}', 13, weight="600"))
+    out += [text(20, 178, "Both read 67,200 distinct bytes over 64 rows. Each field and wave step counts separately.", 12, MUTED),
+            f'<path d="M20 194H838" stroke="{GRID}"/>',
+            text(20, 218, "Compiled kernels · 8 lanes per row · Block 158 to row 165", 14, weight="600")]
+    cols = ((71, "Columns"), (231, "Vector registers"), (409, "Load sites"),
+            (586, "VM wait sites"), (758, "Code bytes"))
+    for x, label in cols:
+        out.append(text(x, 245, label, 12, MUTED, "middle", "600"))
+    for i, t in enumerate((1, 2, 3, 4, 6)):
+        y = 268 + 23*i
+        out.append(text(cols[0][0], y, str(t), 13, INK, "middle"))
+        for (x, _), key in zip(cols[1:], ("vgpr_count", "loads", "vm_waits", "code_bytes")):
+            a, b = [int(stats[t, r["layout"]][key]) for r in rows64]
+            color = BLUE if b < a else RED if b > a else MUTED
+            out.append(text(x, y, f"{a:,} to {b:,}", 13, color, "middle", "600" if b != a else "normal"))
+    out += [text(20, 393, "Blue marks a decrease and red an increase. Five columns use the six-column kernel.", 12, MUTED),
+            text(20, 413, "The address model and compiler counts cannot predict cache hits, latency or power.", 12, MUTED)]
+    return page(860, 432, "DeepSeek 1214 · Query projection reads across 1,050-byte rows",
+                "gfx906 · Same Q6_K codes and arithmetic · Modeled addresses and static instructions", out)
+
+
 def maya_halves_chart():
     with open(os.path.join(DATA, "maya-halves159.csv"), encoding="utf-8") as f:
         cells = {(r["stage"], r["session"]): r for r in csv.DictReader(f)
@@ -1058,6 +1098,7 @@ def charts():
     yield "maya-calibration157.svg", maya_calibration_chart()
     yield "maya-halves159.svg", maya_halves_chart()
     yield "maya-row162.svg", maya_row_chart()
+    yield "maya-row165.svg", maya_query_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()

@@ -38,7 +38,7 @@ def coverage(lines, scope, marker='scope158'):
         for layer in range(COUNT):
             expected.add(f'{marker} {layer} {k} {n} {TOTAL//COUNT}\n'.encode())
     for line in lines:
-        if b'scope158' in line or b'row162' in line:
+        if any(tag in line for tag in (b'scope158', b'row162', b'row165')):
             require(line in expected, 'malformed, duplicate or unexpected projection marker')
             expected.remove(line)
     require(not expected, f'missing {len(expected)} projection markers')
