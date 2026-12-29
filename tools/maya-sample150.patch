@@ -1,0 +1,427 @@
+diff --git a/src/ds4/ds4_sample150.cuh b/src/ds4/ds4_sample150.cuh
+new file mode 100644
+--- /dev/null
++++ b/src/ds4/ds4_sample150.cuh
+@@ -0,0 +1,145 @@
++// Optional serial rank131 diagnostic. Include after the runtime declarations.
++#pragma once
++#include <atomic>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++
++namespace maya::ds4::sample150 {
++
++enum Edge { Start, Attention, Shared, Resident, Fetch, Gate, Down, Wait, Combine, Post, Count };
++
++struct Row {
++    cudaEvent_t ev[Count]{};
++    Edge order[Count]{};
++    float ms[Count]{};
++    int layer = -1, n = 0;
++    unsigned seq = 0, pulls = 0, cpu = 0;
++    unsigned long long bytes = 0;
++
++    void mark(Edge edge, cudaStream_t s) {
++        if (n < 0 || n >= Count || cudaEventRecord(ev[n], s) != cudaSuccess) {
++            n = -1;
++            return;
++        }
++        order[n++] = edge;
++    }
++
++    // The caller has already selected the device. Allocate once, outside the intervals.
++    template<class Mats>
++    void start(cudaStream_t s, unsigned sq, const Mats& m) {
++        seq = sq;
++        bytes = 0;
++        for (auto size : m.bytes) bytes += ((size + 15) / 16) * 16;
++        for (auto& e : ev) {
++            if (e) continue;
++            cudaEvent_t created = nullptr;
++            if (cudaEventCreate(&created) != cudaSuccess) {
++                n = -1;
++                return;
++            }
++            e = created;
++        }
++        mark(Start, s);
++    }
++
++    bool read(int width, unsigned long long packed) {
++        // Only the token path has a separate resident gate/up before the fetch.
++        static constexpr Edge token[] = {Start, Attention, Shared, Resident, Fetch, Gate, Wait, Down, Combine, Post};
++        static constexpr Edge window[] = {Start, Attention, Shared, Fetch, Gate, Down, Wait, Combine, Post};
++        if ((packed >> 32) != seq || n != (width == 1 ? Count : Count - 1)) return false;
++        pulls = (packed >> 16) & 65535;
++        cpu = packed & 65535;
++        if (pulls > 16 || pulls + cpu > 6u * width || !bytes) return false;
++        bytes *= pulls;
++        const Edge* expected = width == 1 ? token : window;
++        ms[Resident] = 0;
++        float total = 0;
++        for (int i = 0; i < n; ++i) {
++            if (order[i] != expected[i]) return false;
++            if (!i) continue;
++            float& t = ms[order[i]];
++            if (cudaEventElapsedTime(&t, ev[i - 1], ev[i]) != cudaSuccess || !std::isfinite(t) || t < 0)
++                return false;
++            total += t;
++        }
++        return total > 0;
++    }
++};
++
++template<int Ring>
++struct Observer {
++    static_assert(std::atomic<unsigned long long>::is_always_lock_free);
++    static bool requested() {
++        const char* v = std::getenv("DS4_TEST_SAMPLE150");
++        return v && v[0] == '1' && !v[1];
++    }
++    const bool enabled = requested();
++    // The lane publishes before the ordinary handoff, even for zero pulls.
++    // Only this word crosses threads. No live job or mapped memory is read.
++    // Relaxed suffices because the full sequence and both counts travel together.
++    std::atomic<unsigned long long> lane[Ring]{};
++    void publish(unsigned seq, unsigned pulls, unsigned cpu) {
++        if (enabled)
++            lane[seq % Ring].store((1ull * seq << 32) | (pulls << 16) | cpu, std::memory_order_relaxed);
++    }
++
++    Row rows[3];
++    unsigned long long windows = 0;
++    int width = 0, device = -1;
++    bool active = false, failed = false;
++
++    void fail() {
++        if (!failed) std::fprintf(stderr, "sample150 0\n");
++        failed = true;
++        active = false;
++    }
++
++    void begin(bool eligible, int t) {
++        if (active) fail();   // the previous sampled forward exited early
++        if (!enabled || failed || !eligible) return;
++        if (++windows % 8 != 1) return;
++        active = true;
++        width = t;
++        constexpr int offsets[] = {0, 13, 27};
++        for (int j = 0; j < 3; ++j) {
++            Row& r = rows[j];
++            r.layer = ((windows - 1) / 8 + offsets[j]) % 40;
++            r.seq = 0;
++            r.n = 0;
++        }
++    }
++
++    Row* select(int il, int id) {
++        if (active)
++            for (auto& r : rows)
++                if (r.layer == il) {
++                    device = id;
++                    return &r;
++                }
++        return nullptr;
++    }
++
++    // After the ordinary forward sync. Emit complete triples in rotation order.
++    void collect() {
++        if (!active) return;
++        active = false;
++        for (auto& r : rows)
++            if (!r.seq || !r.read(width, lane[r.seq % Ring].load(std::memory_order_relaxed))) return fail();
++        for (const auto& r : rows)
++            std::fprintf(stderr, "sample150 %llu %d %d %d %u %llu %u %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f\n",
++                         windows, r.layer, width, width == 1 ? 1 : 2, r.pulls, r.bytes, r.cpu,
++                         r.ms[Attention], r.ms[Shared], r.ms[Resident], r.ms[Fetch], r.ms[Gate], r.ms[Down],
++                         r.ms[Wait], r.ms[Combine], r.ms[Post]);
++    }
++
++    void close() {
++        if (active) fail();
++        if (device >= 0 && cudaSetDevice(device) == cudaSuccess)
++            for (auto& r : rows)
++                for (auto e : r.ev)
++                    if (e) (void) cudaEventDestroy(e);
++        if (windows && !failed) std::fprintf(stderr, "sample150_end %llu\n", windows);
++    }
++};
++}  // namespace maya::ds4::sample150
+--- a/src/ds4/ds4_gguf.cuh
++++ b/src/ds4/ds4_gguf.cuh
+@@ -18,6 +18,9 @@
+ #include <cstdint>
+ #include <cuda_runtime.h>
+ #include <string>
++#if DS4_TEST_SAMPLE150 == 1
++#include "ds4_sample150.cuh"
++#endif
+
+ namespace maya::ds4::gguf {
+
+@@ -95,8 +98,14 @@
+ /// x3::moe_gate_up / moe_down / win_experts / set_gate_up / set_down for a GGUF's experts (lay.fmt == kFmtMXFP4; the
+ /// roles' types in lay.gg_type, see expert_type).
+ void moe_gate_up(const x3::MoeArgs& a, const float* x, float* h, cudaStream_t s);
++#if DS4_TEST_SAMPLE150 == 1
++void moe_down(const x3::MoeArgs& a, const float* h, const float* sh_out, float* out, cudaStream_t s,
++              sample150::Row* obs = nullptr);
++bool win_experts(const x3::WinArgs& a, cudaStream_t s, bool skip_combine = false, sample150::Row* obs = nullptr);
++#else
+ void moe_down(const x3::MoeArgs& a, const float* h, const float* sh_out, float* out, cudaStream_t s);
+ bool win_experts(const x3::WinArgs& a, cudaStream_t s, bool skip_combine = false);
++#endif
+ bool win_experts_combine(const x3::WinArgs& a, cudaStream_t s);
+ void set_gate_up(const x3::SetArgs& a, const float* x, int ldx, const int* row_idx, uint16_t* h16, int ldh,
+                  cudaStream_t s, const uint16_t* x16 = nullptr);   // (x16: x's rows_f16, ldx apart - the low-bit tiles read it)
+--- a/src/ds4/ds4_gguf.cu
++++ b/src/ds4/ds4_gguf.cu
+@@ -2164,7 +2164,12 @@
+     check("moe_gate_up");
+ }
+
++#if DS4_TEST_SAMPLE150 == 1
++void moe_down(const x3::MoeArgs& a, const float* h, const float* sh_out, float* out, cudaStream_t s,
++              sample150::Row* obs) {
++#else
+ void moe_down(const x3::MoeArgs& a, const float* h, const float* sh_out, float* out, cudaStream_t s) {
++#endif
+     graphs::Dyn dyn;   // (MAYA_DS4_GRAPHS: the combine's cpu_part / cpu_flag / cpu_picks - the answer's ring slot)
+     if (!mx_geometry("moe_down", a.k, a.n_embd, a.n_ff) || h == nullptr) return;
+     Scratch* sc = scratch(s);
+@@ -2188,6 +2193,9 @@
+     } else {
+         launch_groups<DownK>(m, a.n_embd, a.k, 1, s);
+     }
++#if DS4_TEST_SAMPLE150 == 1
++    if (obs) obs->mark(sample150::Down, s);
++#endif
+     CombArgs c{};
+     c.plan_ptr = a.plan_ptr;
+     c.plan_w = a.plan_w;
+@@ -2229,7 +2237,11 @@
+     return true;
+ }
+
++#if DS4_TEST_SAMPLE150 == 1
++bool win_experts(const x3::WinArgs& a, cudaStream_t s, bool skip_combine, sample150::Row* obs) {
++#else
+ bool win_experts(const x3::WinArgs& a, cudaStream_t s, bool skip_combine) {
++#endif
+     graphs::Dyn dyn;   // (MAYA_DS4_GRAPHS: the wait / the answer's ring slot, both inside a)
+     if (a.T < 1 || a.T > kMaxEnt || !mx_geometry("win_experts", a.k, a.n_embd, a.n_ff) || a.h == nullptr ||
+         a.part == nullptr || a.out == nullptr) {
+@@ -2272,15 +2284,24 @@
+     (mx_gu ? q8_quant : iq_act_quant)(a.x, a.x_stride, a.T, a.n_embd, sc->xq, sc->xd, s);
+     if (mx_gu) launch_groups<GateUpK>(m, a.n_ff, groups, a.T, s);
+     else iq::gate_up(ia, groups, a.T, s);
++#if DS4_TEST_SAMPLE150 == 1
++    if (obs) obs->mark(sample150::Gate, s);
++#endif
+     // (rows of picks not on the device: unused)
+     (mx_d ? q8_quant : iq_act_quant)(a.h, (size_t) a.n_ff, a.T * 8, a.n_ff, sc->hq, sc->hd, s);
+     if (mx_d) launch_groups<DownK>(m, a.n_embd, groups, a.T, s);
+     else iq::down(ia, groups, a.T, s);
++#if DS4_TEST_SAMPLE150 == 1
++    if (obs) obs->mark(sample150::Down, s);
++#endif
+     if (skip_combine) {
+         check("win_experts");
+         return true;
+     }
+     if (a.wait_ptr != nullptr) pdl_launch(mx_wait_kernel, 1, 32, 0, s, a.wait_ptr, a.wait_val);
++#if DS4_TEST_SAMPLE150 == 1
++    if (obs && a.wait_ptr) obs->mark(sample150::Wait, s);
++#endif
+     return win_experts_combine(a, s);
+ }
+
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -1837,6 +1837,9 @@
+     static constexpr double kPickRes = 0.9;  // (this share of the CPU-lane experts in RAM: windows if predicted faster)
+     std::atomic<int> lm_layers{0};           // (layer-major) the layers every chunk went through
+     WinPlan wplan;
++#if DS4_TEST_SAMPLE150 == 1
++    sample150::Observer<kRing> samples150;
++#endif
+     int head_dev = 0;
+     x3::Mat head;
+     float* norm_w = nullptr;          // on the head device
+@@ -3592,6 +3595,9 @@
+             if (i < zc_chunk.size() && zc_chunk[i]) cudaHostUnregister(ram_chunks[i]);
+             os::anon_free(ram_chunks[i], ram_chunk_bytes[i]);
+         }
++#if DS4_TEST_SAMPLE150 == 1
++        samples150.close();
++#endif
+         for (size_t di = 0; di < prof_pool.size(); ++di) {
+             if (cudaSetDevice((int) di) != cudaSuccess) continue;
+             for (cudaEvent_t e : prof_pool[di]) (void) cudaEventDestroy(e);
+@@ -22789,6 +22795,9 @@
+             }
+             picks.swap(keep);
+         }
++#if DS4_TEST_SAMPLE150 == 1
++        samples150.publish(seq, ns, (unsigned) picks.size());
++#endif
+         lane_publish(P, seq, D, lt.mask, &l, se, nullptr, dst);
+         lt.n_s = ns;
+         C.n_stream += ns;
+@@ -22943,6 +22952,9 @@
+                 dst[q] = land_dst(l, se[q], q, seq, ids, T);
+             }
+         }
++#if DS4_TEST_SAMPLE150 == 1
++        samples150.publish(seq, ns, (unsigned) picks.size());
++#endif
+         lane_publish(P, seq, D, lt.mask, &l, se, went, dst);
+         lt.n_s = ns;
+         C.n_stream += ns;
+@@ -32793,6 +32805,13 @@
+         prof_clear(false);   // (a window that failed midway leaves its marks: they would chain onto this one's)
+         prof_window = prof_on || (layout_probe && st.prof_rows < kWin);
+         prof_T = T;   // (DS4_PROF: the window's rows: Stats::prof_rows)
++#if DS4_TEST_SAMPLE150 == 1
++        if (samples150.enabled)
++            samples150.begin((graphs_step || spec_win) && wplan.async && o.seqs == 1 && devs.size() == 1 &&
++                             g.nl == 40 && g.n_exp == 384 && g.k_exp == 6 && cache123 && !rank131.empty() && ln_win &&
++                             ln_dev.size() == 1 && !ln_dev[0].direct && !ln_zc_nowait && moe_token_path &&
++                             !prof_on && !layout_probe && !graphs_on && helper_id < 0 && !rh_lead && !part_link(), T);
++#endif
+         n_logits = std::min(logits_rows, T);
+         const double tl = now_ms();
+         if (!tspec.active && graphs_want(p0, T)) {   // (MAYA_DS4_GRAPHS: a decode step's window as one replayed graph - one GPU or,
+@@ -32817,6 +32836,9 @@
+         CK(cudaStreamSynchronize(d.st));
+         st.head_ms += now_ms() - th;
+         prof_collect(false);
++#if DS4_TEST_SAMPLE150 == 1
++        samples150.collect();
++#endif
+         if (track_state) {
+             // Launch async drafter ring seeding on d_dev BEFORE cache_tick() so it overlaps with tick_flush() and sampling.
+             if (seed_rows != 0 && !part_link() && !seed_drafter(p0, seed_rows < 0 ? T : seed_rows, 0, err)) return false;
+@@ -34921,6 +34943,11 @@
+                         T <= kWin && d.st2 != nullptr;   // (DS4_HELPER's work is its own GPU's stream and host
+                                                           // queues, beside these streams: it may run beside this)
+         prof_mark(d, 0);
++#if DS4_TEST_SAMPLE150 == 1
++        auto* obs = samples150.active && &wp == &wplan && !l.mtp && mi == 0 && nm == 1 && wp.async && wp.seq[l.il]
++                        ? samples150.select(l.il, d.id) : nullptr;
++        if (obs) obs->start(s, wp.seq[l.il], lane_mats(l));
++#endif
+         // Engram
+         if (l.eg >= 0) {
+             const int cols = (pk.eg_ngram - 1) * pk.eg_heads, ehd = pk.eg_hd;
+@@ -35108,6 +35135,9 @@
+         std::swap(d.h, d.h2);
+         if (dump_l != nullptr && mi == 0) dump_layer(d, d.h, 1000 + l.il, p0, T);   // (DS4_DUMP_L: after the attention)
+         prof_mark(d, 1);
++#if DS4_TEST_SAMPLE150 == 1
++        if (obs) obs->mark(sample150::Attention, s);
++#endif
+         // the MoE
+         // (the same beside the MoE: f_post / f_comb / f_pre are read from its hc_post on)
+         if (hs) {
+@@ -35230,6 +35260,9 @@
+             }
+             if (!shared_down(d, l, T, FF, err)) return false;
+             prof_mark(d, 2);
++#if DS4_TEST_SAMPLE150 == 1
++            if (obs) obs->mark(sample150::Shared, s);
++#endif
+             const x3::ExpertLayout& lay = nm > 1 ? l.hlay : l.lay;
+             // (a tensor-parallel group: every member sums its own FF band, so every member adds its own part of the
+             //  lane's picks and every member waits for the answer - the lane writes a part a member)
+@@ -35283,6 +35316,9 @@
+                     x3::moe_gate_up(ma, d.x, d.xg, s);
+                 }
+                 prof_mark(d, 3);
++#if DS4_TEST_SAMPLE150 == 1
++                if (obs) obs->mark(sample150::Resident, s);
++#endif
+                 // the PCIe lane (a layer that streams): the experts the host reads for it pulled into this GPU's slots as
+                 // they land, into the plan, their gate / up - all while the CPU lane computes - their down with the VRAM
+                 // ones' below
+@@ -35290,9 +35326,15 @@
+                     const LaneDev& LD = ln_dev[(size_t) l.dev];
+                     pcie::stream_fetch(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,
+                                        d.plan_ptr, LD.plan2, l.k_exp, LD.blocks, s);
++#if DS4_TEST_SAMPLE150 == 1
++                    if (obs) obs->mark(sample150::Fetch, s);
++#endif
+                     x3::MoeArgs m2 = ma;
+                     m2.plan_ptr = LD.plan2;
+                     gg::moe_gate_up(m2, d.x, d.xg, s);
++#if DS4_TEST_SAMPLE150 == 1
++                    if (obs) obs->mark(sample150::Gate, s);
++#endif
+                 }
+                 const bool rhd = rh_mir() && lead && rh_direct_on(l);
+                 static const bool t1_ol_on = [] {
+@@ -35315,6 +35357,9 @@
+                                  D, s);
+                 } else {
+                     if ((lead || lane_m) && !zc_nowait && !rhd && !late) wait_seq(&resps[slot].seq, sq, s);
++#if DS4_TEST_SAMPLE150 == 1
++                    if (obs && lead && !zc_nowait && !rhd && !late) obs->mark(sample150::Wait, s);
++#endif
+                     if (rh_mir() && lead) {   // (MAYA_MIXED_HELPER's lead: the answer in by DMA, read from this GPU)
+                         if (!(rhd ? rh_help_in(slot, sq, T, s, err) : rh_resp_in(slot, T, s, err))) return false;
+                         ma.cpu_part = rh_dresp->part[0];
+@@ -35325,7 +35370,11 @@
+                         fma.cpu_part = ma.cpu_part;
+                         fma.cpu_flag = ma.cpu_flag;
+                         fq::moe_down(fma, d.xg, d.sh_out, d.moe_out, s);
++#if DS4_TEST_SAMPLE150 == 1
++                    } else if (mx) gg::moe_down(ma, d.xg, d.sh_out, d.moe_out, s, obs);
++#else
+                     } else if (mx) gg::moe_down(ma, d.xg, d.sh_out, d.moe_out, s);
++#endif
+                     else {
+                         graphs::Dyn dyn;   // (MAYA_DS4_GRAPHS: ma carries cpu_part/cpu_flag ring slot)
+                         x3::moe_down(ma, d.xg, d.sh_out, d.moe_out, s);
+@@ -35339,6 +35388,9 @@
+                     const LaneDev& LD = ln_dev[(size_t) l.dev];
+                     pcie::stream_fetch_win(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,
+                                            d.plan_ptr, T, LD.blocks, s);
++#if DS4_TEST_SAMPLE150 == 1
++                    if (obs) obs->mark(sample150::Fetch, s);
++#endif
+                 }
+                 gf::MoeWin mw;
+                 {
+@@ -35454,7 +35506,11 @@
+                     }
+                 } else {
+                     bool ok_win = false;
++#if DS4_TEST_SAMPLE150 == 1
++                    if (lay.fmt == gg::kFmtMXFP4) ok_win = gg::win_experts(wa, s, false, obs);
++#else
+                     if (lay.fmt == gg::kFmtMXFP4) ok_win = gg::win_experts(wa, s);
++#endif
+                     else {
+                         graphs::Dyn dyn;   // (MAYA_DS4_GRAPHS: wa carries wait_ptr/wait_val/cpu_part/cpu_flag ring slot)
+                         ok_win = x3::win_experts(wa, s);
+@@ -35465,6 +35521,9 @@
+                     }
+                 }
+             }
++#if DS4_TEST_SAMPLE150 == 1
++            if (obs) obs->mark(sample150::Combine, s);
++#endif
+             if (mi == 0) st.experts += (int64_t) T * l.k_exp;
+             if (mi == 0 && l.mtp) st.draft_experts += (int64_t) T * l.k_exp;
+             bool fp = false;   // (DS4_AR_POST: MoE hc_post done in the all-reduce)
+@@ -35520,6 +35579,9 @@
+             }
+             if (!fuse) CK(cudaMemcpyAsync(d.pre, d.f_pre, (size_t) T * 8 * 4, cudaMemcpyDeviceToDevice, s));
+             prof_mark(d, 5);
++#if DS4_TEST_SAMPLE150 == 1
++            if (obs) obs->mark(sample150::Post, s);
++#endif
+             return true;
+         }
+         if (nm > 1) {

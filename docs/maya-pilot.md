@@ -20,6 +20,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 
 | Name | What changes | Executables | First check |
 |---|---|---:|---|
+| [sample150](maya-sample150.md) | Sample three layers every eighth eligible forward | 1 | Diagnostic only, check complete triples and observer cost |
 | [triple141](maya-fetch-hip.md) | Three mapped reads per group | 2 | Same fetched matrix bytes and first landing |
 | [vote138](maya-policy.md) | Expert retention and transfer ties | 1 | No extra capacity or future route data |
 | [iq1](maya-iq1-single.md) | Single-token AVX2 IQ1_S dot product | 2 | AVX2 dispatch and exact row output |
@@ -32,7 +33,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [anchor135](report-maya-gfx906.md#experiment-135--recover-a-code-match-after-repeated-lines) | Recover a displaced code match | 1 | Exact original-file edits including the final newline |
 | [origin147](maya-origin147.md) | Count lookup positions by source | 1 | Diagnostic only, verify totals against the serial counters |
 
-Start with the three-read candidate because the [older stage sample](report-maya-gfx906.md) put about 55% of single-session layer time inside the fetch interval. That interval includes publication and readiness waits. Confirm its share again on the current system. Use the vote candidate to test fewer transfers independently. The [route replay](maya-policy.md) reduced planned bytes by only 1.39% under its fixed capacity. Neither result predicts the speedup of a hardware trial.
+Measure the [current stage split](maya-sample150.md) in a separate diagnostic run. If fetch still dominates, start with the three-read candidate. The [older stage sample](img/maya-stages.svg) put about 55% of single-session layer time inside the fetch interval. That interval includes publication and readiness waits. Compare layers with equal widths and scheduled bytes before attributing the delay to PCIe. Test the vote candidate separately for fewer transfers. The [route replay](maya-policy.md) reduced planned bytes by only 1.39% under its fixed capacity.
 
 ## Build on a Linux test host
 

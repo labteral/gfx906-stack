@@ -47,7 +47,7 @@ class Trial:
     include: str = ''
 
     def flags(self, arm, lang):
-        if self.language != lang or (arm == 'control' and not self.runtime):
+        if lang not in self.language.split('+') or (arm == 'control' and not self.runtime):
             return []
         return ['-D' + self.switch + '=1']
 
@@ -72,6 +72,7 @@ TRIALS = {
     'lane145': Trial('maya-lane145.patch', 'DS4_TEST_LANE145', 'HIP', False),
     'six149': Trial('maya-six149.patch', 'DS4_TEST_SIX149', 'HIP', False),
     'origin147': Trial('maya-origin147.patch', 'DS4_TEST_ORIGIN147', 'CXX'),
+    'sample150': Trial('maya-sample150.patch', 'DS4_TEST_SAMPLE150', 'CXX+HIP'),
 }
 
 
@@ -269,7 +270,7 @@ def check_plan(root, spec):
         require('-DFETCHCONTENT_FULLY_DISCONNECTED=ON' in cmd, 'offline build')
         for lang in ('CXX', 'HIP'):
             actual = next(x for x in cmd if str(x).startswith('-DCMAKE_' + lang + '_FLAGS='))
-            expected = [] if lang != trial.language or flavor == 'control' else ['-D' + trial.switch + '=1']
+            expected = [] if lang not in trial.language.split('+') or flavor == 'control' else ['-D' + trial.switch + '=1']
             require([v for v in shlex.split(actual.split('=', 1)[1]) if v.startswith('-D')] == expected == flags[lang],
                     'unexpected compiler definitions')
 
