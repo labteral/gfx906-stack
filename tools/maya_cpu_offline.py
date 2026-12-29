@@ -95,20 +95,63 @@ def public_tree(tmp, maya, env, full):
     return source, folder
 
 
+def prepare_iq_probe(tmp, env):
+    # Instrument a separate translation unit. Leave the regular kernel, its
+    # startup parity test and the pinned model sources intact.
+    root = tmp / "maya"
+    src = root / "src/ds4/ds4_iq_cpu.cpp"
+    before = src.read_bytes()
+    git = ["git", "apply", "--no-index", "--whitespace=error"]
+    patch = TOOLS / "maya_iq1_single.patch"
+    subprocess.run([*git, patch], cwd=root, env=env, check=True)
+    text = src.read_text()
+    subprocess.run([*git, "-R", patch], cwd=root, env=env, check=True)
+    require(src.read_bytes() == before, "IQ1 probe patch reversal")
+    marker = "if (nt == 1) {\n                    if (g_iq1_fma & 1)"
+    require(text.count(marker) == 1, "IQ1 dispatch changed")
+    modified = text.replace(marker, marker.replace("if (g_iq1_fma", "::iq1_record(nb, r1-r0);\n                    if (g_iq1_fma"))
+    (tmp / "iq_single_instrumented.cpp").write_text("void iq1_record(int, int);\n" + modified)
+
+
+def iq_probe(tmp, run, settings):
+    # Exercise the AVX2 selector on VNNI hosts too. Maya still verifies ggml parity.
+    flags = {**settings, "DS4_IQ_OWN": "1", "DS4_IQ_AVX2": "1", "DS4_FAST_IQ1S": "0"}
+    logs = []
+    for name in ("iq-check", "iq-single"):
+        logs.append(run([tmp / "build" / name, tmp / (name + ".bin")], flags).splitlines())
+    control, trial = logs
+    require(len(control) == len(trial) == 3 and control[:2] == trial[:2], "different scheduler cases")
+    require(control[2] in ("dispatch,0,0,0", "dispatch,1,0,0"), "unexpected reference")
+    # Per scheduler: four singleton entries at width 1 and two at mixed width.
+    # Both schedulers run at three worker counts and both down types need gate/up.
+    expected = "dispatch,1,331776,184320" if control[2] == "dispatch,1,0,0" else "dispatch,0,0,0"
+    require(trial[2] == expected, f"unexpected IQ1_S path: {trial[2]}, expected {expected}")
+    left, right = tmp / "iq-check.bin", tmp / "iq-single.bin"
+    require(left.stat().st_size == 258 * (5120 * 4 + 9 * 292) and
+            left.read_bytes() == right.read_bytes(), "IQ1_S projection bytes changed")
+    left.unlink()
+    right.unlink()
+    print("IQ1_S selector", trial[2], "queue", settings["DS4_LANE_XQ"],
+          "verified" if expected.startswith("dispatch,1,") else "fallback only", file=sys.stderr)
+
+
 def native_check(tmp, llama, run, env, emit):
+    prepare_iq_probe(tmp, env)
     unpack(llama, LLAMA, tmp / "llama", env, "ggml", "cmake")
     for f in ("maya_cpu_native.cpp", "maya_cpu_offline.cpp"):
         shutil.copyfile(TOOLS / f, tmp / f)
     shutil.copyfile(TOOLS / "maya_cpu_native.cmake", tmp / "CMakeLists.txt")
     for cmd in (["cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Release",
                  "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"],
-                ["cmake", "--build", "build", "--target", "iq-check", "-j", "4"]):
+                ["cmake", "--build", "build", "--target", "iq-check", "iq-single", "-j", "4"]):
         subprocess.run(cmd, cwd=tmp, env=env, check=True, stdout=sys.stderr, timeout=600)
     output = io.StringIO()
     writer = csv.writer(output, lineterminator="\n")
     writer.writerow(["mode", "down_type", "cases", "slots", "output_values", "jobs_saved"])
     for mode, flag in [("serial", "0"), ("queued", "1")]:
-        result = run([tmp / "build/iq-check"], {"DS4_TEST_CPU_HBLOCK": "1", "DS4_LANE_XQ": flag})
+        settings = {"DS4_TEST_CPU_HBLOCK": "1", "DS4_LANE_XQ": flag}
+        result = run([tmp / "build/iq-check"], settings)
+        iq_probe(tmp, run, settings)
         rows = [list(map(int, row)) for row in csv.reader(result.splitlines())]
         require([r[0] for r in rows] == [19, 16], "unexpected native formats")
         for td, cases, slots, values, saved in rows:

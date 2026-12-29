@@ -76,6 +76,18 @@ The CPU-only build links `ds4_iq_cpu.cpp`, Maya's native expert library and ggml
 
 Each row crosses 1, 4 and 15 workers with expert groups of one, mixed lengths from one to three, and eight slots. This isolates the arithmetic and scheduling contract. The fixture replaces affinity and storage, omits the model server, and never invokes the device. Rerun on the target architecture with its build flags before promotion.
 
+### Checking the single-token dispatch
+
+The native check also builds an instrumented copy of [experiment 139](maya-iq1-single.md). It counts active rows at entry to the new AVX2 branch. The eight-block startup fixture cannot contribute to either count. The commands below refer to the same `maya` and `llama` directories.
+
+```sh
+python3 -B tools/maya_cpu_offline.py --maya "$maya" --native "$llama"
+```
+
+For this additional comparison only, `DS4_IQ_OWN=1`, `DS4_IQ_AVX2=1` and `DS4_FAST_IQ1S=0` select the AVX2 candidate where Maya accepts its ggml parity check. The flags exclude a faster VNNI implementation that can bypass this code. They are test controls. Do not copy them into the serving configuration.
+
+For each input schedule the expected count is 331,776 gate and up rows and 184,320 down rows. There are four singleton entries in the one-token fixture and two in the mixed fixture, three worker counts and two schedules for hidden values. Gate and up apply to both down formats. Only one down format uses IQ1_S. The runner compares 258 output vectors and 258 quantized hidden vectors byte for byte per input schedule, then discards them. If Maya declines the AVX2 path, both counters must remain zero and the result is marked `fallback only`. This was the outcome on arm64. Only a separate [timed test](maya-iq1-bench.md) on the target CPU can establish a speed change.
+
 ### Scheduler stress tests
 
 The default harness substitutes small deterministic projections and a 292-byte block quantizer to cover more edge cases quickly. To test the lab source with the optional copy table, pass the path to the model source and the matching `src/ds4` directory as two positional arguments in place of `--maya`.

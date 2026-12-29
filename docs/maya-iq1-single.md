@@ -24,6 +24,12 @@ The candidate copies each scale into unsigned bytes with two shuffle masks and t
 
 The signed delta scales and Q8 block sums stay separate. The candidate selects the existing fused or separately rounded delta update once per call. This keeps the mode branch out of the block loop, where Apple Clang 15 otherwise spilled grid loads. The final delta mode, block order, vector FMAs and horizontal sum are unchanged. Each new specialization has its own thread-local pair-sum buffer.
 
+## Verifying which kernel ran
+
+[Worker checks and CPU timing procedure](maya-iq1-bench.md) · [End-to-end CPU projection comparison](maya-cpu-offline.md#checking-the-single-token-dispatch)
+
+A build flag alone cannot establish that the engine took the new branch. Maya can choose the native library, a VNNI kernel or the AVX2 rows. The comparison build counts the actual calls to the candidate after selection. A fallback-only result provides no AVX2 performance evidence.
+
 ## Static x86 evidence
 
 The [runner](../tools/maya_iq1_single.py) cross-compiled the extracted functions at `-O3 -march=broadwell -fno-fast-math -ffp-contract=off`. These counts cover a straight-line block loop through its back edge in MinGW GCC 16.2.0 assembly. The separate index loop, row setup and final reduction are excluded.

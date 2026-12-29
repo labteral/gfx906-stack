@@ -5,6 +5,15 @@
 #error "The parity checks require assertions."
 #endif
 
+// This counter is linked only into the comparison executable. Startup checks
+// use eight blocks and must not count as a real gate, up or down operation.
+static std::atomic<long long> gate_up_rows{0}, down_rows{0};
+static std::FILE* snapshot;
+void iq1_record(int blocks, int count) {
+    if (blocks == 20) gate_up_rows.fetch_add(count, std::memory_order_relaxed);
+    if (blocks == 9) down_rows.fetch_add(count, std::memory_order_relaxed);
+}
+
 namespace maya::ds4 {
 struct Native {
     static constexpr int stride = E0 + 16, ne = 4;
@@ -75,6 +84,14 @@ struct Native {
         }
         for (auto* buf : {&b.c_yd, &b.c_xh})
             assert(std::all_of(buf->end() - E0, buf->end(), [](float v) { return v == sentinel; }));
+        if (snapshot) {
+            const size_t count = (size_t)slots * E0;
+            assert(std::fwrite(b.c_yd.data(), sizeof(float), count, snapshot) == count);
+            for (int i = 0; i < slots; ++i) {
+                const auto* q = b.c_xh.data() + (kWin + i) * E0;
+                assert(std::fwrite(q, 292, 9, snapshot) == 9);
+            }
+        }
         ++cases;
         slots_checked += slots;
         outputs += slots * E0;
@@ -83,8 +100,16 @@ struct Native {
 };
 }  // namespace maya::ds4
 
-int main() {
+int main(int argc, char** argv) {
     using namespace maya::ds4;
+    assert(argc == 1 || argc == 2);
+    bool selected = false;
+    if (argc == 2) {
+        gg::iq_cpu_iq1s_rows(true);
+        selected = gg::iq_cpu_own_rows(19);
+        snapshot = std::fopen(argv[1], "wb");
+        assert(snapshot);
+    }
     for (int td : {19, 16}) {
         Native data(td);
         for (int workers : {1, 4, 15}) {
@@ -92,5 +117,9 @@ int main() {
             for (int width : {1, 3, 8}) data.test(td, width, primary);
         }
         std::printf("%d,%d,%d,%d,%d\n", td, data.cases, data.slots_checked, data.outputs, data.saved);
+    }
+    if (snapshot) {
+        assert(std::fclose(snapshot) == 0);
+        std::printf("dispatch,%d,%lld,%lld\n", int(selected), gate_up_rows.load(), down_rows.load());
     }
 }

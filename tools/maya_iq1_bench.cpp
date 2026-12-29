@@ -1,0 +1,164 @@
+// Built by maya_iq1_bench.py. The support includes Maya's real AVX2 dispatchers.
+#include <atomic>
+#include <barrier>
+#include <chrono>
+#include <mutex>
+#include <thread>
+#include "support.inc"
+
+namespace {
+using Kernel = decltype(&original::iq1s_rows_n);
+constexpr int band = 64;
+#ifdef MAYA_UNTIMED
+constexpr int passes = 2;
+#else
+constexpr int passes = 32;
+#endif
+
+struct Batch {
+    const int nb, rows;
+    std::vector<block_iq1_s> w;
+    std::vector<block_q8_K> y;
+    std::vector<float> expected, out;
+
+    explicit Batch(int blocks)
+        : nb(blocks), rows(nb == 9 ? 5120 : 2304), w(passes * rows * nb), y(passes * nb),
+          expected(passes * rows), out(expected.size()) {
+        // One deterministic RNG stream across the entire bank, including the activations.
+        const Case shape{"xs", 1, nb, 0, passes * rows, 0};
+        fill(shape, w, y);
+        for (int i = 0; i < passes * rows; ++i) {
+            expected[i] = reference(&w[i * nb], &y[(i / rows) * nb], nb, 3);
+            if (!std::isfinite(expected[i])) fail(shape, "nonfinite reference", 3, 0, i);
+        }
+    }
+
+    void job(Kernel kernel, bool rotate, int j) {
+        const int offset = j * band;
+        const int matrix = rotate ? offset / rows : 0;
+        const int first = offset % rows;
+        const void* input = &y[matrix * nb];
+        float* output = &out[offset];  // distinct even for repeated hot passes
+#ifdef MAYA_EMULATE
+        // The existing scalar shim has process-wide instrumentation.
+        static std::mutex lock;
+        std::lock_guard guard(lock);
+        emu::lanes.clear();
+        emu::widenings = 0;
+#endif
+        kernel(reinterpret_cast<const uint8_t*>(&w[matrix * rows * nb]), nb * sizeof(w[0]),
+               nb * QK_K, &input, 1, &output, first, first + band);
+#ifdef MAYA_EMULATE
+        if (emu::widenings != size_t(band * nb * (kernel == enabled::iq1s_rows_n ? 1 : 8)))
+            std::abort();
+#endif
+    }
+
+    void verify(Kernel kernel, bool rotate) const {
+        for (int pass = 0; pass < passes; ++pass) {
+            const float* ref = &expected[rotate ? pass * rows : 0];
+            const float* got = &out[pass * rows];
+            if (std::memcmp(ref, got, rows * sizeof(float)) != 0) {
+                int r = 0;
+                while (r < rows && std::memcmp(ref + r, got + r, sizeof(float)) == 0) ++r;
+                std::fprintf(stderr, "mismatch nb=%d rotating=%d scaled=%d pass=%d row=%d\n",
+                             nb, rotate, kernel == enabled::iq1s_rows_n, pass, r);
+                std::exit(1);
+            }
+        }
+    }
+};
+
+// The caller is worker zero. A first job per worker warms each specialization's
+// thread-local storage. The remaining jobs share one queue over all passes.
+class Team {
+    const int count;
+    std::barrier<> gate;
+    std::vector<std::thread> peers;
+    std::atomic<int> next{0};
+    Batch* batch = nullptr;
+    Kernel kernel = nullptr;
+    bool rotate = false;
+
+    bool work(int id) {
+        gate.arrive_and_wait();
+        if (!kernel) return false;
+        const int jobs = passes * batch->rows / band;
+        for (int j = id; j < jobs; j = next.fetch_add(1, std::memory_order_relaxed))
+            batch->job(kernel, rotate, j);
+        gate.arrive_and_wait();
+        return true;
+    }
+
+public:
+    explicit Team(int n) : count(n), gate(n) {
+        for (int id = 1; id < n; ++id)
+            peers.emplace_back([this, id] { while (work(id)) {} });
+    }
+    ~Team() {
+        kernel = nullptr;
+        gate.arrive_and_wait();
+        for (auto& t : peers) t.join();
+    }
+
+    long long leg(Batch& b, Kernel fn, bool rotating) {
+        batch = &b;
+        kernel = fn;
+        rotate = rotating;
+        next.store(count, std::memory_order_relaxed);
+        std::fill(b.out.begin(), b.out.end(), std::numeric_limits<float>::quiet_NaN());
+#ifndef MAYA_UNTIMED
+        using Clock = std::chrono::steady_clock;
+        const auto start = Clock::now();
+#endif
+        work(0);
+#ifndef MAYA_UNTIMED
+        const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start);
+#endif
+        b.verify(fn, rotating);
+#ifdef MAYA_UNTIMED
+        return 0;
+#else
+        return elapsed.count();
+#endif
+    }
+};
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 3 || (std::string_view(argv[2]) != "1" && std::string_view(argv[2]) != "15")) return 2;
+#ifdef MAYA_UNTIMED
+    if (std::string_view(argv[1]) != "--check") return 2;
+#else
+    if (std::string_view(argv[1]) != "--run-native") return 2;
+#endif
+#ifndef MAYA_EMULATE
+    if (!supported()) {
+        std::fprintf(stderr, "Requires AVX2, FMA, F16C and OS YMM support\n");
+        return 77;
+    }
+#endif
+    original::g_iq1_fma = enabled::g_iq1_fma = 3;
+    Team team(std::atoi(argv[2]));
+    for (int nb : {9, 20}) {
+        Batch data(nb);
+        for (bool rotate : {false, true}) {
+            auto control = [&] { return team.leg(data, original::iq1s_rows_n, rotate); };
+            auto candidate = [&] { return team.leg(data, enabled::iq1s_rows_n, rotate); };
+            control();
+            candidate();
+            control();
+#ifndef MAYA_UNTIMED
+            for (int round = 1; round <= 9; ++round) {
+                const auto before = control();
+                const auto trial = candidate();
+                const auto after = control();
+                std::printf("%d,%d,%d,%d,%d,%lld,%lld,%lld\n", nb, data.rows, rotate, passes,
+                            round, before, trial, after);
+            }
+#else
+            std::printf("%d,%d,%d,%d\n", nb, data.rows, rotate, passes);
+#endif
+        }
+    }
+}
