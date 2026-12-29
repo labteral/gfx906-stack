@@ -15,6 +15,8 @@
 | [Combined draft readback](maya-pack206.md) · [digests](data/maya-pack206-linux.csv) | 57,165,240 | 4,172 | 0 of 33 |
 | [Expert membership reuse](maya-mask208.md) · [digests](data/maya-mask208-linux.csv) | 57,163,352 | 4,172 | 0 of 33 |
 | [Resident expert overlap](maya-resident209.md) · [digests](data/maya-resident209-linux.csv) | 57,178,880 | 4,173 | 1 of 33 |
+| [Prefill event reuse](maya-events213.md#prefill-ring) · [digests](data/maya-ring213-linux.csv) | 57,164,376 | 4,172 | 0 of 33 |
+| [Model teardown](maya-events213.md#model-teardown) · [digests](data/maya-lifetime214-linux.csv) | 57,163,672 | 4,172 | 0 of 33 |
 
 [Full digests](data/maya-linux.csv) · [Source list and per-file flags](../tools/maya_linux_units.csv) · [Inspection tests](../tools/maya_linux_test.py)
 

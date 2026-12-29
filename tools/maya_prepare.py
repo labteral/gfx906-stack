@@ -82,6 +82,8 @@ TRIALS = {
     'resident209': Trial('maya-resident209.patch', 'DS4_TEST_RESIDENT209', 'HIP',
                          extra=(('DS4_TEST_RESIDENT209_AUDIT', '0'),)),
     'flags178': Trial('maya-flags178.patch', 'DS4_TEST_FLAGS178', 'HIP', False),
+    'ring213': Trial('maya-ring213.patch', 'DS4_TEST_RING213', 'HIP', False),
+    'lifetime214': Trial('maya-lifetime214.patch', 'DS4_TEST_LIFETIME214', 'HIP', False),
     'pair179': Trial('maya-pair179.patch', 'DS4_TEST_PAIR179',
                      extra=(('DS4_CPU_FLOW', '1'), ('DS4_TEST_PAIR179_AUDIT', '0'))),
     'sum204': Trial('maya-sum204.patch', 'DS4_TEST_SUM204',

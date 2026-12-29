@@ -1,0 +1,77 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -3524,6 +3524,21 @@
+             if (G.cpre) G.cpre->drain();
+         for (auto& G : groups)
+             if (G.hred) G.hred->drain();
++#if DS4_TEST_LIFETIME214 == 1 && defined(__HIP_PLATFORM_AMD__)
++        // A failed submission can miss the return wait on st. Check both queues on every device
++        // before any staging is released, while the CPU lane can still answer outstanding work.
++        const auto deadline214 = std::chrono::steady_clock::now() + std::chrono::seconds(5);
++        for (const Dev& d : devs) {
++            if (!d.ol_done) continue;   // creation stopped before either queue could receive work
++            const cudaStream_t pair214[] = {d.st, d.st2};
++            if (cudaSetDevice(d.id) != cudaSuccess ||
++                !drain_streams_bounded(pair214, poll_cuda_stream, [] {}, [] {}, deadline214, true)) {
++                std::fprintf(stderr, "ds4: lifetime214: CUDA%d stream state unknown, stopping before release (exit %d)\n",
++                             d.id, kExitUnknown);
++                std::_Exit(kExitUnknown);
++            }
++        }
++#endif
+         for (auto& G : groups) G.hred.reset();
+         for (auto& G : groups) G.cpre.reset();
+         for (size_t i = 0; i < chunks.size(); ++i)
+@@ -3606,7 +3621,21 @@
+         rc_cv.notify_all();
+         if (rc_th.joinable()) rc_th.join();
+         for (Dev& d : devs) {
++#if DS4_TEST_LIFETIME214 == 1 && defined(__HIP_PLATFORM_AMD__)
++            if (!d.st) continue;   // untouched device or first create failed
++            if (cudaSetDevice(d.id) != cudaSuccess) {
++                std::fprintf(stderr, "ds4: lifetime214: cannot reselect CUDA%d, keeping device resources\n", d.id);
++                continue;
++            }
++            // Only st and st2 use these events. All submitters are gone and both queues were checked above.
++            for (cudaEvent_t e : {d.ol_done, d.ol_q, d.ol_go, d.hc_done, d.hc_go})
++                if (e && cudaEventDestroy(e) != cudaSuccess)
++                    std::fprintf(stderr, "ds4: lifetime214: CUDA%d event destroy failed\n", d.id);
++            if (d.st2 && cudaStreamDestroy(d.st2) != cudaSuccess)
++                std::fprintf(stderr, "ds4: lifetime214: CUDA%d st2 destroy failed\n", d.id);
++#else
+             cudaSetDevice(d.id);
++#endif
+             for (void* p : d.allocs) cudaFree(p);
+             if (d.st) cudaStreamDestroy(d.st);
+             if (d.ev) cudaEventDestroy(d.ev);
+@@ -5578,6 +5607,22 @@
+                 cudaGetLastError();
+                 greatest = 0;
+             }
++#if DS4_TEST_LIFETIME214 == 1 && defined(__HIP_PLATFORM_AMD__)
++            // A failed create may still write its output. Publish each handle only after success.
++            cudaStream_t main214 = nullptr, side214 = nullptr;
++            cudaEvent_t ev214 = nullptr;
++            CK(cudaStreamCreateWithPriority(&main214, cudaStreamNonBlocking, greatest));
++            d.st = main214;
++            CK(cudaEventCreateWithFlags(&ev214, cudaEventDisableTiming));
++            d.ev = ev214;
++            CK(cudaStreamCreateWithPriority(&side214, cudaStreamNonBlocking, greatest));
++            d.st2 = side214;
++            for (cudaEvent_t* slot : {&d.hc_go, &d.hc_done, &d.ol_go, &d.ol_q, &d.ol_done}) {
++                cudaEvent_t e = nullptr;
++                CK(cudaEventCreateWithFlags(&e, cudaEventDisableTiming));
++                *slot = e;
++            }
++#else
+             CK(cudaStreamCreateWithPriority(&d.st, cudaStreamNonBlocking, greatest));
+             CK(cudaEventCreateWithFlags(&d.ev, cudaEventDisableTiming));
+             CK(cudaStreamCreateWithPriority(&d.st2, cudaStreamNonBlocking, greatest));
+@@ -5586,6 +5631,7 @@
+             CK(cudaEventCreateWithFlags(&d.ol_go, cudaEventDisableTiming));
+             CK(cudaEventCreateWithFlags(&d.ol_q, cudaEventDisableTiming));
+             CK(cudaEventCreateWithFlags(&d.ol_done, cudaEventDisableTiming));
++#endif
+             {   // what other programs hold on it (this process: its context only, so far) - the plan below works around
+                 // it, so the experts it would have held go to the CPU lane: said loudly, not only in the placement lines
+                 int integ = 0;

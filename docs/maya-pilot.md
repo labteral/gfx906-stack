@@ -31,6 +31,8 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [split193](maya-split193.md) | Transfer mapped down weights while computing gate/up | 1 | Four to six positions, completed matrix receipts, exact landings and correct stream order |
 | [resident209](maya-resident209.md) | Run resident groups during fetch and combine once | 1 | Four to six positions, disjoint plans, exact partials, final order and event reuse |
 | [flags178](maya-flags178.md) | Give success and failure separate sequence fields | 2 | Check both channel boundaries in the isolated fetch fixture before timing |
+| [ring213](maya-events213.md#prefill-ring) | Check event completion before reusing a prefill slot | 2 | Exercise a wrap in one layer, inspect the counters and compare prefix scores |
+| [lifetime214](maya-events213.md#model-teardown) | Release the auxiliary stream and five events during teardown | 2 | Isolated load and unload cycles only. An unknown stream state stops the process |
 | [vote138](maya-policy.md) | Expert retention and transfer ties | 1 | No extra capacity or future route data |
 | [mask208](maya-mask208.md) | Reuse current expert membership during slot selection | 1 | Audit against the complete six-pick rows, check every transfer destination |
 | [even161](maya-even161.md) | Redistribute 56 recent slots within their original formats | 1 | Audit all three allocations, pinned RAM and borrowed prompt space |

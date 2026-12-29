@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**29 Dec · HIP event safety.** The [prompt ring test](docs/maya-events213.md) reproduced reuse of pending events in a CPU simulation. With the optional fix, all 606 schedules passed. [A separate cleanup patch](docs/maya-events213.md#model-teardown) releases six handles per device on a clean model unload. Both require isolated hardware checks. Neither changes the published decode rates.
+
 **29 Dec · Sparse attention.** [Sharing KV rows across two heads](docs/maya-dual203.md) cut requested key and value bytes from 4,224 to 2,048 per row for two heads. All 458,752 simulated outputs matched. The [scope chart](docs/img/maya-dual203.svg) shows where this can help A1 and B1. Separate trials address [overlapping key reads](docs/maya-attn199.md), [register use](docs/maya-shape200.md) and [intermediate output traffic](docs/img/maya-hot202.svg). Hardware timing is pending.
 
 **29 Dec · Overlapping PCIe copies with expert work.** The [two-stream pilot](docs/maya-split193.md) passed 253 simulated transfers. [Revision 211](docs/maya-split193.md#event-lifetime-and-recovery-revision-211) fixes event reuse and tests 22 submission failures. A [calculation on 2,220 layer samples](docs/maya-overlap192.md) favors a first test at four to six positions per window. [The sensitivity chart](docs/img/maya-overlap192.svg) shows how a 5% transfer penalty can erase the modeled saving in A1 and B1. Radeon timing is pending.

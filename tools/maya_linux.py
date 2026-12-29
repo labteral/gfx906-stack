@@ -27,9 +27,11 @@ TARGET = 'gfx906:sramecc+:xnack-'
 OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
 PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
 FETCH = ('ack177', 'flags178', 'split193')
+HOST_ONLY = {'ring213': b'ds4: ring213 device=%d slots=%d',
+             'lifetime214': b'ds4: lifetime214: CUDA%d stream state unknown'}
 KERNELS = ('route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203')
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204',
-            'next184', 'rewrite186', 'resident209', *KERNELS, *FETCH)
+            'next184', 'rewrite186', 'resident209', *KERNELS, *FETCH, *HOST_ONLY)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -397,6 +399,11 @@ def build(root, opt):
         else:
             require(left == right, 'host trial changed device images')
             print('PASS  all device images identical across builds', file=sys.stderr)
+            if mode in HOST_ONLY:
+                marker = HOST_ONLY[mode]
+                require(not TRIALS[mode].runtime and marker not in original.read_bytes() and
+                        marker in candidate.read_bytes(), 'wrong isolated host build')
+                return [base, trial]
         switch = TRIALS[mode].switch
         message = {
             'ack177': 'ds4: ack177 on=%d launches=%llu selected=%llu',
