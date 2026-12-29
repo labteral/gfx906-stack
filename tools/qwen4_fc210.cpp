@@ -115,11 +115,15 @@ struct Q80Block;
 void count_load(const Q80Block*, int);
 #include "primitives.inc"
 #include "math.inc"
+#if STRATA_TEST_FC212 == 1
+#include "tile212.inc"
+#endif
 #include "routes.inc"
 static_assert(sizeof(Q80Block) == 34 && sizeof(Q81Block) == 36 && sizeof(int) == 4);
 using Q8 = SmallTraits<Q80Block, 8>;
 constexpr int N = 2048, count = N * 16;
 struct Run {
+    int tile = 0;
     std::vector<int> launches;  // quantizer negative, wave positive
     std::vector<Q81Block> image;
     std::vector<float> output = std::vector<float>(count + 2, -1234567.0f);
@@ -163,6 +167,19 @@ bool q8_packed_mmvq(const void* weights, const void*, float*, int, int, int, voi
     return false;
 }
 #include "dispatch.inc"
+#if STRATA_TEST_FC212 == 1
+#include "kernel212.inc"
+template<int Tile>
+void record212(int blocks, int threads, int smem, cudaStream_t s,
+               const Q80Block* w, const Q81Block* x, float* y) {
+    assert(w == weights_begin && s && !smem && blocks == 512 && threads == 128);
+    assert(active->launches == std::vector<int>{-16});
+    active->launches.push_back(16);
+    active->tile = Tile;
+    replay<64>(blocks, threads, 16 * 2 * 6, [&] { return fc212_kernel<Tile>(w, x, y); });
+}
+#include "launch212.inc"
+#endif
 }  // namespace strata::kernels
 
 struct Fixture {
@@ -280,6 +297,9 @@ struct Fixture {
         project(baseline, hn.data(), nullptr, true);
         project(trial, hn.data(), probe(), false);
         project(fallback, hn.data(), dense_ + 4, false);  // changed weight pointer after selection
+#if STRATA_TEST_FC212 == 1
+        assert(!baseline.tile && !fallback.tile && trial.tile == fc212_tile());
+#endif
         assert(fallback.launches == baseline.launches && fallback.loads == baseline.loads);
         assert(!std::memcmp(baseline.output.data(), fallback.output.data(), (count + 2) * sizeof(float)));
         assert((baseline.launches == std::vector<int>{-8,8,-8,8}));
@@ -291,6 +311,7 @@ struct Fixture {
             max_t_ = cap;
             Run widened;
             project(widened, hn.data(), probe(), false);
+            assert(widened.tile == trial.tile);
             assert(widened.launches == trial.launches && widened.loads == trial.loads);
             assert(widened.image.size() == trial.image.size());
             assert(!std::memcmp(widened.image.data(), baseline.image.data(), 36864));
@@ -309,11 +330,22 @@ int main(int argc, char** argv) {
     assert(argc == 2);
     Fixture f;
     std::string mode(argv[1]);
-    if (mode == "math") {
+    if (mode == "math" || mode == "math2" || mode == "math8") {
+#if STRATA_TEST_FC212 == 1
+        const int expected = mode == "math" ? 0 : mode.back() - '0';
+        assert(f.probe());
+        setenv("STRATA_GFX906_FC212", expected == 2 ? "8" : "2", 1);
+        assert(fc212_tile() == expected);
+        std::cout << "PASS  projection tile " << expected << " cached before capture\n";
+#endif
         assert(!gfx906_narrow_mmvq(8, nullptr, nullptr, nullptr, N, N, 8, nullptr));
         assert(!gfx906_wide_mmvq(8, nullptr, nullptr, nullptr, N, N, 8, nullptr));
         assert(gfx906_wide_mmvq(8, nullptr, nullptr, nullptr, N, N, 16, nullptr));
         f.math();
+#if STRATA_TEST_FC212 == 1
+    } else if (mode == "reject212") {
+        assert(f.probe() && fc212_tile() == 0);
+#endif
     } else if (mode == "cached-wide") {
         assert(gfx906_wide_mmvq(8, nullptr, nullptr, nullptr, N, N, 8, nullptr));
         unsetenv("STRATA_GFX906_WIDE_DENSE_MIN_T");

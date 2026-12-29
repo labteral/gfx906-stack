@@ -1537,6 +1537,28 @@ def qwen4_odd_chart():
                 "gfx906 · One session · Blocks in a single launch · Numbers inside bars count blocks", out)
 
 
+def qwen4_wave_chart():
+    with open(os.path.join(DATA, "qwen4-wave212.csv"), encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    out = [text(20,88,"Projection",13,weight="600"), text(191,88,"Weights per round",13,weight="600"),
+           text(415,88,"VGPRs per thread",13,weight="600"), text(636,88,"VM waits in code",13,weight="600")]
+    for i, (row, label, color) in enumerate(zip(rows, ("Original, 8 + 8", "210, all 16", "212, pairs", "212, groups of 8"),
+                                                 (GREY, MUTED, BLUE, "#7956ad"))):
+        y = 116 + 39*i
+        out.append(text(20,y+4,label,14))
+        mb = int(row["weight_bytes"]) / 1048576
+        for x, scale, value, caption in [(191,8.5,mb,f"{mb:.2f} MiB"),
+                                         (415,127,int(row["vgpr"]),row["vgpr"]),
+                                         (636,17,int(row["vm_waits"]),row["vm_waits"])]:
+            length = (129 if x == 191 else 155) * value / scale
+            out.extend([f'<rect x="{x}" y="{y-8}" width="{length:.2f}" height="15" rx="2" fill="{color}"/>',
+                        text(x+length+7,y+4,caption,13,weight="600")])
+    out.extend([text(20,274,"Weight reads are logical bytes for one four-row round. Registers and wait instructions refer to one kernel.",13),
+                text(20,295,"The original launches the projection twice. The other paths launch it once. Device timing is pending.",13,MUTED)])
+    return page(860,314,"Qwen4-35B-A3B · Sharing inputs across two output rows",
+                "MTP hidden projection · One session · Compiled for Radeon VII with LLVM 23.1.8",out)
+
+
 def qwen4_mapped_chart():
     with open(os.path.join(DATA, "qwen4-mapped205.csv"), encoding="utf-8") as f:
         cases = [r for r in csv.DictReader(f) if int(r["capacity"])==4]
@@ -1801,6 +1823,7 @@ def charts():
     yield "qwen4-narrow.svg", qwen4_narrow_chart()
     yield "qwen4-odd201.svg", qwen4_odd_chart()
     yield "qwen4-mapped205.svg", qwen4_mapped_chart()
+    yield "qwen4-wave212.svg", qwen4_wave_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
     yield "maya-policy.svg", policy_chart()

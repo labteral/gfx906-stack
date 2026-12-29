@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 314" width="860" height="314" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · Sharing inputs across two output rows</title>
+<rect x="0.5" y="0.5" width="859" height="313" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · Sharing inputs across two output rows</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">MTP hidden projection · One session · Compiled for Radeon VII with LLVM 23.1.8</text>
+<text x="20.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Projection</text>
+<text x="191.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Weights per round</text>
+<text x="415.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">VGPRs per thread</text>
+<text x="636.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">VM waits in code</text>
+<text x="20.0" y="120.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Original, 8 + 8</text>
+<rect x="191" y="108" width="129.00" height="15" rx="2" fill="#9aa4af"/>
+<text x="327.0" y="120.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">8.50 MiB</text>
+<rect x="415" y="108" width="76.89" height="15" rx="2" fill="#9aa4af"/>
+<text x="498.9" y="120.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">63</text>
+<rect x="636" y="108" width="118.53" height="15" rx="2" fill="#9aa4af"/>
+<text x="761.5" y="120.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">13</text>
+<text x="20.0" y="159.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">210, all 16</text>
+<rect x="191" y="147" width="64.50" height="15" rx="2" fill="#59636e"/>
+<text x="262.5" y="159.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">4.25 MiB</text>
+<rect x="415" y="147" width="155.00" height="15" rx="2" fill="#59636e"/>
+<text x="577.0" y="159.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">127</text>
+<rect x="636" y="147" width="155.00" height="15" rx="2" fill="#59636e"/>
+<text x="798.0" y="159.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">17</text>
+<text x="20.0" y="198.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">212, pairs</text>
+<rect x="191" y="186" width="64.50" height="15" rx="2" fill="#0969da"/>
+<text x="262.5" y="198.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">4.25 MiB</text>
+<rect x="415" y="186" width="75.67" height="15" rx="2" fill="#0969da"/>
+<text x="497.7" y="198.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">62</text>
+<rect x="636" y="186" width="145.88" height="15" rx="2" fill="#0969da"/>
+<text x="788.9" y="198.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">16</text>
+<text x="20.0" y="237.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">212, groups of 8</text>
+<rect x="191" y="225" width="64.50" height="15" rx="2" fill="#7956ad"/>
+<text x="262.5" y="237.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">4.25 MiB</text>
+<rect x="415" y="225" width="100.08" height="15" rx="2" fill="#7956ad"/>
+<text x="522.1" y="237.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">82</text>
+<rect x="636" y="225" width="72.94" height="15" rx="2" fill="#7956ad"/>
+<text x="715.9" y="237.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">8</text>
+<text x="20.0" y="274.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Weight reads are logical bytes for one four-row round. Registers and wait instructions refer to one kernel.</text>
+<text x="20.0" y="295.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">The original launches the projection twice. The other paths launch it once. Device timing is pending.</text>
+</svg>

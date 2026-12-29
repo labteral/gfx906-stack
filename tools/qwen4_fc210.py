@@ -182,7 +182,7 @@ def extract(work, old, new):
          fn(m, 'void native_q8_0_mmvq('), common, fn(m, 'void native_quantize_q8_1('))
 
 
-def run(work, env, compiler, sanitize, old, new, width_limit):
+def run(work, env, compiler, sanitize, old, new, width_limit, paired=False):
     flags = ['-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-g'] if sanitize else []
     cmd = [compiler, '-std=c++20', '-ffp-contract=off', '-fno-strict-aliasing', '-UNDEBUG',
            '-I.', '-Igeo', '-Iengine/include', '-Wno-pass-failed']
@@ -208,6 +208,7 @@ def run(work, env, compiler, sanitize, old, new, width_limit):
                 check(tokens(old[p], defs) == trial, 'compiled-out drift: ' + p)
     print('PASS  nine build-gate configurations and disabled implementation bodies', flush=True)
     call([*cmd, '-DSTRATA_HIP_GFX906=1', '-DSTRATA_TEST_FC210=1', '-DSTRATA_VERIFY_MAX_T=' + str(width_limit),
+          *(['-DSTRATA_TEST_FC212=1'] if paired else []),
           '-O2', *flags, ROOT/'qwen4_fc210.cpp', '-o', 'check'])
     cases = [({} if v is None else {FLAG: v}, 'yes' if v == '1' else 'no')
              for v in (None, '', '0', '01', '10', '1 ', 'true', '1')]
@@ -222,6 +223,11 @@ def run(work, env, compiler, sanitize, old, new, width_limit):
         sp.run(['./check', mode], cwd=work, env={**env, **settings}, check=True, timeout=30)
     print(f'PASS  {len(cases)} independent environments including cached overrides', flush=True)
     sp.run(['./check', 'math'], cwd=work, env={**env, FLAG: '1'}, check=True, timeout=180)
+    if paired:
+        for value in ('', '0', '1', '3', '4', '02', '8 ', '2', '8'):
+            mode = 'math' + value if value in ('2', '8') else 'reject212'
+            sp.run(['./check', mode], cwd=work, env={**env, FLAG: '1', 'STRATA_GFX906_FC212': value},
+                   check=True, timeout=180)
 
 
 RESOURCES = {
@@ -242,7 +248,7 @@ def check_table():
     print('PASS  four-row projection sizes and recorded wave64 resources', flush=True)
 
 
-def build(tmp, work, env, cc, inputs, apply):
+def build(tmp, work, env, cc, inputs, apply, verify_pair=None):
     from maya_ack177 import fetch_records
 
     def tool(name, *args):
@@ -272,18 +278,25 @@ def build(tmp, work, env, cc, inputs, apply):
 
     def make(mode):
         trial = mode == 'trial'
+        parent = trial or verify_pair is not None
+        pair = trial and verify_pair is not None
+        defines = ['-DSTRATA_TEST_FC210=1'] if parent else []
+        if pair:
+            defines.append('-DSTRATA_TEST_FC212=1')
         names = {}
         for label, path in [('mtp', MTP), ('wide', WIDE), ('wave', MM)]:
             obj = tmp / f'{mode}-{label}.o'
             print('compile', mode, label, flush=True)
             args = host if label == 'mtp' else [*device, '-cuid=qwen4_fc210_' + label]
-            sp.run([cc, *args, *common, *(['-DSTRATA_TEST_FC210=1'] if trial else []),
+            sp.run([cc, *args, *common, *defines,
                     '-c', 'engine/' + path, '-o', obj], check=True, env=env, cwd=work)
             names[label] = tool('llvm-nm', obj)
             raw = obj.read_bytes()
             check('elf64-x86-64' in tool('llvm-readobj', '-h', obj), 'wrong host')
-            check(('fc210' in names[label].lower()) == trial, 'unexpected symbols')
-            check((FLAG.encode() + b'\0' in raw) == (trial and label == 'mtp'), 'runtime gate')
+            check(('fc210' in names[label].lower()) == parent, 'unexpected symbols')
+            check((FLAG.encode() + b'\0' in raw) == (parent and label == 'mtp'), 'runtime gate')
+            check(('fc212' in names[label].lower()) == (pair and label != 'wide'), 'paired symbols')
+            check((b'STRATA_GFX906_FC212\0' in raw) == (pair and label == 'wave'), 'paired runtime gate')
             if mode == 'off':
                 check((tmp / f'control-{label}.o').read_bytes() == raw, 'compiled-out object drift')
             if label == 'mtp':
@@ -297,16 +310,18 @@ def build(tmp, work, env, cc, inputs, apply):
             check('AMDGCN_GFX906' in tool('llvm-readobj', '-h', co) and not tool('llvm-nm', '-u', co).strip(),
                   'wrong target or unresolved GPU symbols')
             image = co.read_bytes()
-            if not trial:
+            if not trial and (verify_pair is None or label == 'wide'):
                 check((tmp / f'trial-{label}.co').read_bytes() == image, 'device code changed')
             records = fetch_records(tool, co)
-            check(len(records) == (19 if label == 'wide' else 2152), 'kernel coverage')
+            check(len(records) == (19 if label == 'wide' else 2152 + 2 * pair), 'kernel coverage')
             if label == 'wave':
                 verify_wave(records)
             print(label, hashlib.sha256(image).hexdigest(), len(records), flush=True)
-        if trial:
-            for caller, provider, key in [('mtp', 'wave', 'native_fc210_wave_ready'),
-                                          ('wave', 'wide', 'gfx906_fc210_dense_min_t')]:
+        if parent:
+            edges = [('mtp', 'wave', 'native_fc210_wave_ready'), ('wave', 'wide', 'gfx906_fc210_dense_min_t')]
+            if pair:
+                edges.append(('mtp', 'wave', 'native_fc212_hidden'))
+            for caller, provider, key in edges:
                 sym, = re.findall(r' U (\w+' + key + r'\w+)', names[caller])
                 check(' T ' + sym + '\n' in names[provider], 'unmatched symbol ' + key)
 
@@ -315,7 +330,10 @@ def build(tmp, work, env, cc, inputs, apply):
     make('control')
     apply()
     make('off')
-    print('PASS  three original objects reproduced with trial disabled, both GPU images identical across all arms')
+    if verify_pair:
+        verify_pair(tool, tmp / 'control-wave.co', tmp / 'trial-wave.co')
+    else:
+        print('PASS  three original objects reproduced with trial disabled, both GPU images identical across all arms')
 
 
 def main():
