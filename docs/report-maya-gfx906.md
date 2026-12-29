@@ -1,10 +1,12 @@
 ---
 title: "Project Maya on a Radeon VII: DeepSeek-V4.1-Flash-1214 with the DSpark drafter"
-date: "2026-12-28"
+date: "2026-12-29"
 lang: en
 ---
 
 # Summary
+
+**29 Dec · Request budgets.** The [breakdown by turn](maya-requests164.md) shows where the passing sessions spend the most time below 30 tok/s. [A1 turn three and B1 turn four](img/maya-requests164.svg) have the largest deficits. These figures reuse the existing serial runs.
 
 **28 Dec · One user with live tools.** Best verified decode was **22.61 tok/s for A1** and **23.92 for B1**. Only 11 of 28 A1 and 4 of 9 B1 sessions passed live checks at ≥20 tok/s in the later series. Two more B1 results needed offline review. The next sustained target is 30 tok/s per task, with 50 as a longer-term goal.
 

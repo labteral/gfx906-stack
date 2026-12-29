@@ -72,10 +72,14 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 Both rates cover decode on requests with at least 32 generated tokens. The first request waited 66.39 s in A1 and 59.17 s in B1 for the first payload. The coding repeat at 25.814 tok/s missed a required final newline. It is excluded from the table.
 
+**Progress toward 30 tok/s.** In the passing runs, 0 of 17 agent requests and 3 of 18 coding requests reached 30. The [request analysis](docs/maya-requests164.md) estimates how much faster each round must become even if every proposed token were useful. The [breakdown by turn](docs/img/maya-requests164.svg) puts the largest gaps in A1 turn three and B1 turn four.
+
 **When the client receives a response.** The first payload can contain reasoning. The later mark requires text or a tool-call entry. [All 36 request pairs](docs/img/maya-visible146.svg) and [the GPU energy breakdown](docs/maya-visible146.md) include short replies. Initial waits across all requests took 239 s in A1 and 272 s in B1, about a third of task time. The [time breakdown](docs/maya-stream144.md) includes a [30 tok/s scenario](docs/img/maya-stream144.svg) with the same waits and output lengths.
 
 <details>
 <summary>Offline work and earlier experimental results</summary>
+
+**29 Dec · Expert placement and weight reads.** [Even placement](docs/maya-even161.md) moves 56 expert slots under the same memory budget. [Aligned output rows](docs/maya-row162.md) change the layout of 40 attention matrices while preserving their size. These independent trials have CPU and compiler checks. Both await hardware testing.
 
 **29 Dec · Draft accuracy.** In the [70–80% confidence band](docs/img/maya-calibration157.svg), DeepSeek accepted 59.80% of first proposals on A1 and 61.18% on B1. The [round timer](docs/maya-width156.md) separates draft generation from other sources of proposals when comparing verification widths. The archived runs do not have these timings.
 

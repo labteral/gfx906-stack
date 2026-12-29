@@ -46,6 +46,8 @@ At constant tokens per round the passing runs would require 24.63% and 20.26% le
 
 ## Direct counts for future runs
 
+The [request audit](maya-requests164.md) separates paired gains from session averages and estimates the remaining gap to 30 tok/s if every proposed draft position contributed a token at the same cost.
+
 The [pinned CLI](https://github.com/mw00/project-maya/blob/51748ca0ee993e970e7dd15f06bbac624531e102/src/ds4/ds4_main.cpp#L4874-L4881) printed zero verification windows in its standalone DSpark summary because both sides of a conditional returned zero. The normal server's DP field counts lookup windows. Its STAT drafter counter counts calls to the drafter. Neither field provides the total number of serial target calls.
 
 Apply the optional patch to a disposable public rank 131 tree. Rebuild the CLI. It counts every completed serial call once, including plain steps, and counts a verification window only if that call offered drafts. The standalone summary now prints the window count. With `DS4_TEST_ROUNDS142=1` the serial server writes one numeric stderr line per span after the end timestamp. No routing choices, text, token IDs, sampling or protocol output change. The counters still increment when the diagnostic line is disabled. Compare timings with the same instrumentation on both sides. Unset the variable to silence it. Reverse the patch and rebuild to remove the instrumentation.

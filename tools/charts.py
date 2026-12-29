@@ -787,6 +787,31 @@ def lane145_chart():
                 "gfx906 · Persistent IQ1_S gate and up · Static compiler counts · Hardware timing pending", out)
 
 
+def requests164_chart():
+    with open(os.path.join(DATA, "maya-requests164.csv"), encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["quality"] == "pass" and r["turn"] != "0"]
+    out = legend([("Current output", BLUE), ("If every rejected draft added a token in the same time", "#8250df")], 20, 84)
+    out += [text(20, 119, "Task and turn", 13, weight="600"),
+            text(158, 119, "Effective decode seconds to save", 13, weight="600"),
+            text(682, 119, "Current", 13, anchor="end", weight="600"),
+            text(820, 119, "Hypothetical", 13, anchor="end", weight="600")]
+    for j in range(0, 71, 10):
+        x = 158 + 6*j
+        out += [f'<path d="M{x} 138V496" stroke="{GRID}" stroke-dasharray="3 4"/>',
+                text(x, 512, str(j), 12, MUTED, "middle")]
+    for i, row in enumerate(rows):
+        y = 154 + 39*i + (13 if i >= 4 else 0)
+        out += [text(20, y+5, f"{row['task']}  ·  Turn {row['turn']}", 14, weight="600")]
+        for field, dy, x, color in (("each_cut_s", -12, 682, BLUE), ("fixed_each_cut_s", 2, 820, "#8250df")):
+            v = float(row[field])
+            out += [f'<rect x="158" y="{y+dy}" width="{v*6:.2f}" height="10" rx="2" fill="{color}"/>',
+                    text(x, y+5, f"{v:.2f} s", 14, color, "end", "600")]
+    out += [f'<path d="M20 297H840" stroke="{GRID}"/>',
+            text(20, 542, "Each request must reach 30 independently. Faster requests give no credit toward slower ones.", 13, MUTED)]
+    return page(860, 562, "DeepSeek V4.1 Flash 1214 · Where is the gap to 30 tok/s?",
+                "Radeon VII · One session at a time · Passing agent (A1) and coding (B1) runs · Fixed-round estimates", out)
+
+
 def rounds142_chart():
     with open(os.path.join(DATA, "maya-rounds142.csv"), encoding="utf-8") as f:
         data = [r for r in csv.DictReader(f) if r["turn"] == "0"]
@@ -998,6 +1023,7 @@ def charts():
     yield "maya-q6.svg", q6_chart()
     yield "maya-fetch-hip.svg", fetch_hip_chart()
     yield "maya-rounds142.svg", rounds142_chart()
+    yield "maya-requests164.svg", requests164_chart()
     yield "maya-ne143.svg", ne143_chart()
     yield "maya-lane145.svg", lane145_chart()
     yield "maya-slots.svg", maya_slots_chart()

@@ -70,6 +70,8 @@ note "charts: checked"
 python3 tools/check_deepseek.py || fail=1
 python3 tools/maya_rounds142.py || fail=1
 python3 tools/maya_rounds142_test.py || fail=1
+python3 -B tools/maya_requests164.py || fail=1
+python3 -B tools/maya_requests164_test.py || fail=1
 python3 tools/maya_ne143.py || fail=1
 python3 tools/maya_lane145.py || fail=1
 python3 tools/maya_stream144_audit.py || fail=1
