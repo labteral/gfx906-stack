@@ -1,5 +1,7 @@
 # Qwen4 narrow GEMV load alignment on gfx906
 
+The [full HIP build](qwen4-hip.md) found changes in 6 of 33 instruction bodies, all IQ4_XS. The matching bodies in the isolated probe below apply only to that probe.
+
 [Standalone patch](../tools/qwen4_alignment.patch) · [Offline runner](../tools/qwen4_alignment.py) · [CPU and compiler results](data/qwen4-alignment.csv)
 
 **Strata 0066 reads Q8_0 and IQ4_XS weights through misaligned `uint4` pointers even when each row starts on a 16-byte boundary.** Clang 23.1.8 UBSan diagnosed both loads on CPU. Three quarters of the Q8_1 payload addresses also miss a 16-byte boundary. Clang retained four-byte alignment for those particular casts in the device IR and gave no host UBSan diagnostic for them.

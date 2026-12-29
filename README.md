@@ -151,7 +151,7 @@ When an answer copies text from the prompt, the engine now checks up to 64 token
 
 Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of three rounds. [Method, model correction and output differences](docs/report-phase13-gfx906.md). These timings do not establish equal answer quality.
 
-**29 Dec · Qwen4 offline tests.** [The three-row candidate](docs/qwen4-offline.md) cut dot products by 25% on matching shapes and addressed a Q5_K barrier hazard in the emulator. [The compiler probe](docs/qwen4-offline.md#device-only-compiler-probe) also found a way to avoid spills for one four-row Q4_K layout. A [separate fix for unaligned weight reads](docs/qwen4-alignment.md) preserved all 24 tested assembly bodies. The [Q6_K vocabulary head](docs/qwen4-q6.md) uses a different path in 0012. Its layout experiment preserved 1,000,040 synthetic results but added wait sites in 19 of 24 compiler probes. These changes remain experimental. The hardware table uses 0065–0066 only.
+**29 Dec · Qwen4 offline tests.** [Four full HIP builds of the narrow kernels](docs/qwen4-hip.md) confirmed that [the three-column candidate](docs/qwen4-offline.md) cuts static dot instructions by 25% on matching shapes. In a separate four-column Q4_K case, the compiler reported 114 vector registers instead of 128 and zero spills. The [alignment fix](docs/qwen4-alignment.md) changed instruction bytes only for IQ4_XS. The [Q6_K vocabulary head](docs/qwen4-q6.md) uses a separate path. Its layout experiment preserved 1,000,040 synthetic results but added wait sites in 19 of 24 compiler probes. None of these experimental changes contributed to the hardware table above.
 
 ### Several agents at once (patch 0067, off by default)
 

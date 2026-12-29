@@ -1,5 +1,7 @@
 # Qwen4 offline check for Strata narrow dense windows
 
+The [full HIP build](qwen4-hip.md) confirms the Q4_K spill reduction. Its four-column VM wait count drops from 16 to 14. The isolated compiler probe below uses different vector declarations and its wait counts differ.
+
 [Optional patch](../tools/qwen4_narrow_rows.patch) · [CPU runner](../tools/qwen4_offline.py) · [Wave emulator](../tools/qwen4_narrow_check.cpp) · [Aggregate results](data/qwen4-offline.csv)
 
 At stack revision `4648c2a`, Strata patch 0066 computes a fourth dense column whenever the verify window has three rows. It reads the third activation column twice and drops the fourth result. The candidate removes that duplicate column from the dot products. It also handles a block barrier hazard in one Q5_K layout.

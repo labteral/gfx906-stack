@@ -6,6 +6,8 @@ lang: en
 
 # Executive summary
 
+[29 Dec · Full HIP compilation and host launch checks for the optional narrow kernels](qwen4-hip.md)
+
 [28 Dec · Experimental Strata refill synchronization on Radeon VII](#experimental-queued-refills-on-radeon-vii-28-dec)
 
 Goal: understand where the time goes in a speculative decoding round (MTP, `--spec 4`) and in the prefill of Qwen4-35B-A3B (UD-IQ4_XS) on a Radeon Pro VII (gfx906) with Strata, and improve it with configuration and code changes, always with verified output parity.
@@ -295,13 +297,13 @@ With three streams the event reduced enqueue time in all six warm pairs. The com
 
 Three-row verification currently computes a duplicate fourth column in patch 0066. Removing that work cut signed dot products by 25% on matching shapes. A separate Q5_K tail case reached the block barriers unevenly in the emulator. The candidate kept participation equal throughout the shape sweep. The output check compared 253,304 FP32 values across 50 cases with no bit differences.
 
-A separate four-row Q4_K variant removed two register spills in a gfx906 compiler probe. It issues fewer loads in advance and may expose more latency. Neither variant has live single-session, concurrent, energy or first-token results. Both remain disabled in the standalone experiment. The published hardware measurements above are unchanged.
+The [full gfx906 HIP build](qwen4-hip.md) confirms the four-column Q4_K variant uses 114 vector registers instead of 128 and removes two spills. It issues fewer loads in advance and may expose more latency. Neither variant has live single-session, concurrent, energy or first-token results. Both remain disabled in the standalone experiment. The published hardware measurements above are unchanged.
 
 ### Packed weight alignment
 
 [Alignment analysis and standalone fix](qwen4-alignment.md) · [Raw counts](data/qwen4-alignment.csv)
 
-Even with aligned buffers, seven out of eight Q8_0 and half of IQ4_XS 16-byte weight accesses can fall off a 16-byte boundary. Host UBSan confirmed both invalid aligned dereferences. The candidate copies each field into an aligned value. It preserved all 2,454,528 checked bytes and all 24 assembly bodies in the Clang 23.1.8 device-only probe. The evidence identifies a C++ source issue. There is no demonstrated GPU fault or performance improvement.
+Even with aligned buffers, seven out of eight Q8_0 and half of IQ4_XS 16-byte weight accesses can fall off a 16-byte boundary. Host UBSan confirmed both invalid aligned dereferences. The candidate copies each field into an aligned value. It preserved all 2,454,528 checked bytes and all 24 assembly bodies in the Clang 23.1.8 device-only probe. In the full HIP build, 6 of 33 kernel bodies changed, all IQ4_XS. The evidence identifies a C++ source issue. There is no demonstrated GPU fault or performance improvement.
 
 ### Q6_K vocabulary head
 
