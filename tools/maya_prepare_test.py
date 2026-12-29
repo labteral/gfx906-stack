@@ -42,6 +42,12 @@ class TrialTests(unittest.TestCase):
                 p.check_plan(self.root, spec)
                 self.assertEqual(spec['order'], ['control', 'trial', 'control'])
                 self.assertEqual(spec['required_local_file'], {'DS4_TEST_RANK131': 11827200})
+                if label == 'width156':
+                    self.assertEqual(spec['builds']['shared'], {'CXX': ['-DDS4_TEST_WIDTH156=1'], 'HIP': []})
+                    for arm, value in (('control', '0'), ('trial', '1')):
+                        settings = spec['arms'][arm]['environment']
+                        self.assertEqual(settings['DS4_TEST_WIDTH156'], value)
+                        self.assertEqual(settings['MAYA_DS4_DRAFT_COST'], '0')
                 if label == 'sample150':
                     self.assertEqual(spec['builds']['shared'],
                                      {lang: ['-DDS4_TEST_SAMPLE150=1'] for lang in ('CXX', 'HIP')})

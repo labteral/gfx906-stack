@@ -1,0 +1,147 @@
+--- a/src/ds4/ds4_main.cpp
++++ b/src/ds4/ds4_main.cpp
+@@ -472,4 +472,63 @@
+ };
+
++#if defined(DS4_TEST_WIDTH156) && DS4_TEST_WIDTH156 == 1
++// Optional serial timing. Track the real elapsed time of the successful path,
++// including a draft only when it actually ran. No device calls or token data.
++struct Width156 {
++    enum Source { Step, Dropped, DSpark, Beside, Trusted, Alone };
++    struct Time {
++        long long calls = 0, kept = 0, full = 0;
++        double ms = 0;
++    } by[3][6][16]{};
++    struct Odds { long long seen = 0, kept = 0; } odds[15][10]{};
++    bool valid = true;
++
++    static std::unique_ptr<Width156> make() {
++        const char* p = std::getenv("DS4_TEST_WIDTH156");
++        return p && p[0] == '1' && !p[1] ? std::make_unique<Width156>() : nullptr;
++    }
++    void note(double start, long long pos, Source source, int width, int offered, int kept, bool nonlinear,
++              const std::vector<float>* conf = nullptr) {
++        const double ms = now_ms() - start;
++        if (nonlinear || pos < 0 || !std::isfinite(ms) || ms <= 0 || width < 1 || width > 16 ||
++            width != offered + 1 || kept < 0 || kept > offered || ((source <= Dropped) != (width == 1))) {
++            valid = false;
++            return;
++        }
++        auto& t = by[pos < 8192 ? 0 : pos < 65536 ? 1 : 2][source][width - 1];
++        ++t.calls;
++        t.kept += kept;
++        t.full += kept == offered;
++        t.ms += ms;
++        if (source != DSpark) return;
++        if (!conf || conf->size() < (size_t) offered) { valid = false; return; }
++        // Only a draft whose entire prefix held had a chance to be accepted.
++        for (int i = 0; i < offered && i <= kept; ++i) {
++            const double c = (*conf)[(size_t) i];
++            if (!(c >= 0 && c <= 1)) { valid = false; return; }
++            auto& o = odds[i][std::min(9, (int) (c * 10))];
++            ++o.seen;
++            o.kept += i < kept;
++        }
++    }
++    void report(const char* finish, long long windows, long long offered, long long kept, long long trusted) const {
++        if (valid && std::strcmp(finish, "cancel") != 0) {
++            for (int b = 0; b < 3; ++b) for (int s = 0; s < 6; ++s) for (int w = 1; w <= 16; ++w) {
++                const auto& t = by[b][s][w - 1];
++                if (t.calls) std::fprintf(stderr, "maya ds4 serve: width156 time %d %d %d %lld %lld %lld %.6f\n",
++                                          b, s, w, t.calls, t.kept, t.full, t.ms);
++            }
++            for (int p = 0; p < 15; ++p) for (int b = 0; b < 10; ++b) {
++                const auto& o = odds[p][b];
++                if (o.seen) std::fprintf(stderr, "maya ds4 serve: width156 odds %d %d %lld %lld\n",
++                                         p + 1, b, o.seen, o.kept);
++            }
++            std::fprintf(stderr, "maya ds4 serve: width156 end %lld %lld %lld %lld\n", windows, offered, kept, trusted);
++        } else {
++            std::fprintf(stderr, "maya ds4 serve: width156 invalid\n");
++        }
++    }
++};
++#endif
+ // One round of decoding after `tok` (the token at pos(), not fed yet): with the drafter, its drafts while their
+ // confidence holds (at most `room` - 1 of them) - or the lookup's (lk, above) - verified together; else a plain step.
+@@ -478,5 +537,9 @@
+ bool round(maya::ds4::Model& m, int tok, int room, bool spec, float conf_min, float temperature, float top_p, int top_k,
+            float min_p, unsigned long long seed, unsigned long long& counter, std::vector<int>& out, int& offered,
+-           int& accepted, std::string& err, float cum_min = -1.0f, Lookup* lk = nullptr, DraftCost* dc = nullptr) {
++           int& accepted, std::string& err, float cum_min = -1.0f, Lookup* lk = nullptr, DraftCost* dc = nullptr
++#if defined(DS4_TEST_WIDTH156) && DS4_TEST_WIDTH156 == 1
++           , Width156* cost156 = nullptr
++#endif
++) {
+     out.clear();
+     offered = accepted = 0;
+@@ -486,4 +549,7 @@
+     RoundLog& rl = round_log();   // (DS4_ROUND_LOG, --spec-eval)
+     const long long pos0 = rl.on() ? (long long) m.pos() : 0;
++#if defined(DS4_TEST_WIDTH156) && DS4_TEST_WIDTH156 == 1
++    const long long pos156 = cost156 ? (long long) m.pos() : 0;
++#endif
+     if (rl.on()) rl.made = -1;
+     if (drafter) {
+@@ -519,4 +585,8 @@
+             lk->offered += t - 1;
+             lk->accepted += acc;
++#if defined(DS4_TEST_WIDTH156) && DS4_TEST_WIDTH156 == 1
++            if (cost156) cost156->note(t0, pos156, Width156::Trusted, m.last_verify_T(), offered, accepted,
++                                       m.last_verify_was_tree());
++#endif
+             return true;
+         }
+@@ -614,4 +684,8 @@
+                 }
+             }
++#if defined(DS4_TEST_WIDTH156) && DS4_TEST_WIDTH156 == 1
++            if (cost156) cost156->note(t0, pos156, from_lk ? Width156::Beside : Width156::DSpark,
++                                       m.last_verify_T(), offered, accepted, sfx_extended || m.last_verify_was_tree(), &conf);
++#endif
+             return true;
+         }
+@@ -640,4 +714,8 @@
+             lk->offered += offered;
+             lk->accepted += acc;
++#if defined(DS4_TEST_WIDTH156) && DS4_TEST_WIDTH156 == 1
++            if (cost156) cost156->note(t0, pos156, Width156::Alone, m.last_verify_T(), offered, accepted,
++                                       m.last_verify_was_tree());
++#endif
+             return true;
+         }
+@@ -647,4 +725,7 @@
+     if (lk != nullptr) lk->policy.observe(false, 1, 0, match, now_ms() - t0);
+     if (dc != nullptr && drafter) dc->alone.observe_cost(1, now_ms() - t0);   // (drafted, none verified)
++#if defined(DS4_TEST_WIDTH156) && DS4_TEST_WIDTH156 == 1
++    if (cost156) cost156->note(t0, pos156, drafter ? Width156::Dropped : Width156::Step, 1, 0, 0, false);
++#endif
+     return true;
+ }
+@@ -2184,4 +2265,7 @@
+         const size_t from = P.from;
+         std::string err;
++#if defined(DS4_TEST_WIDTH156) && DS4_TEST_WIDTH156 == 1
++        auto width156 = Width156::make();
++#endif
+         const double t1 = now_ms();
+         const maya::ds4::Stats sd = m.stats();   // (the decode's own counters: STAT lines, DONE's hit fields)
+@@ -2265,5 +2349,9 @@
+                 if (!round(m, tok, room, try_spec, r.conf >= 0 ? r.conf : conf_min, r.temperature, r.top_p, r.top_k,
+                            r.min_p, r.seed, counter, got,
+-                           off, acc, err, r.cum, r.lookup == 0 ? nullptr : lk, dc)) {
++                           off, acc, err, r.cum, r.lookup == 0 ? nullptr : lk, dc
++#if defined(DS4_TEST_WIDTH156) && DS4_TEST_WIDTH156 == 1
++                           , width156.get()
++#endif
++                           )) {
+                     std::fprintf(stderr, "ds4: %s\n", err.c_str());
+                     fault_why = err + " - after " + std::to_string(produced) + " tokens, at position " +
+@@ -2349,4 +2437,7 @@
+             std::fprintf(stderr, "maya ds4 serve: draft cost (DS4_DRAFT_COST), ms a round by its rows: %s\n", dc->text().c_str());
+         prof_line(s_dec, s);   // DS4_PROF: this request's decode (the CLI's line, a request at a time)
++#if defined(DS4_TEST_WIDTH156) && DS4_TEST_WIDTH156 == 1
++        if (width156) width156->report(finish, lk_w, lk_o, lk_a, lk ? lk->trusted - lk_t0 : 0);
++#endif
+         m.save_profile();
+     }

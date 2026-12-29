@@ -78,6 +78,8 @@ python3 tools/maya_visible146_test.py || fail=1
 python3 tools/maya_origin147_report.py || fail=1
 python3 tools/maya_prepare_test.py || fail=1
 python3 tools/maya_startup155_test.py || fail=1
+python3 tools/maya_width156_test.py || fail=1
+python3 tools/maya_calibration157.py || fail=1
 python3 tools/maya_linux_test.py || fail=1
 python3 tools/maya_slots.py --check || fail=1
 python3 tools/maya_groups153.py || fail=1
@@ -158,6 +160,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_q6.py --maya "$w" &&
       python3 tools/maya_rounds142.py --maya "$w" &&
       python3 tools/maya_origin147.py --maya "$w" &&
+      python3 tools/maya_width156.py --maya "$w" &&
       python3 tools/maya_ne143.py --maya "$w" &&
       python3 tools/maya_ne143_math.py --maya "$w" &&
       python3 tools/maya_lane145_math.py --maya "$w" &&

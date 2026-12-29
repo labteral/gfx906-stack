@@ -726,6 +726,12 @@ The original down projection on 12 of 40 layers can launch 36 groups at width si
 
 The three archived rank131 processes reported the same pin coverage, planner classes, reader count and CPU/GPU check values. The valid A1 process also reported one host timeout. Subsequent stream completion timing was incomplete. A1's end-to-end timing and task checks remain usable. One B1 run failed the final file check despite matching the successful B1 startup. Keep both tests independent.
 
+#### Experiments 156–157 · Compare draft confidence with acceptance and round cost
+
+[Raw round timer and protocol](maya-width156.md) · [First-token chart](img/maya-calibration157.svg) · [All 50 cells](data/maya-calibration157.csv)
+
+The first DSpark proposal fell 6.38 percentage points below mean confidence on A1 and 6.90 points below on B1. At the fifth position, 518 of 557 reached proposals held on A1 and 548 of 579 on B1. Reaching that position requires four earlier matches. A blanket cap would also remove successful long windows. Measure the actual cost of each window size and source before changing the draft policy.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.

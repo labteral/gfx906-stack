@@ -77,6 +77,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**29 Dec · Draft accuracy.** In the [70–80% confidence band](docs/img/maya-calibration157.svg), DeepSeek accepted 59.80% of first proposals on A1 and 61.18% on B1. The [round timer](docs/maya-width156.md) separates draft generation from other sources of proposals when comparing verification widths. The archived runs do not have these timings.
+
 **Testing after migration.** The [Radeon VII pilot guide](docs/maya-pilot.md) pairs each DeepSeek experiment with a control and explains rollback. The [Linux link check](docs/maya-linux.md) covers three complete executables. The [stage observer](docs/maya-sample150.md) will help separate expert fetch and exposed CPU waits. Hardware validation is pending.
 
 **29 Dec · Expert work.** [Skipping unused activation rows](docs/maya-live152.md) removes two padded slots per position and skips CPU assignments. [The work breakdown](docs/img/maya-slots.svg) uses a replay that mixes prompt and decode. [Sharing input indices within each wave](docs/maya-lane145.md) separately removes one barrier site from the four-entry IQ1_S gate/up kernel. Both experiments await hardware timing.

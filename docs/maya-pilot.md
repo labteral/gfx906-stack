@@ -21,6 +21,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | Name | What changes | Executables | First check |
 |---|---|---:|---|
 | [sample150](maya-sample150.md) | Sample three layers every eighth eligible forward | 1 | Diagnostic only, check complete triples and observer cost |
+| [width156](maya-width156.md) | Measure serial round time by width, context band and draft source | 1 | Diagnostic only, reconcile each span with the round counters |
 | [triple141](maya-fetch-hip.md) | Three mapped reads per group | 2 | Same fetched matrix bytes and first landing |
 | [vote138](maya-policy.md) | Expert retention and transfer ties | 1 | No extra capacity or future route data |
 | [iq1](maya-iq1-single.md) | Single-token AVX2 IQ1_S dot product | 2 | AVX2 dispatch and exact row output |
@@ -39,7 +40,7 @@ Measure the [current stage split](maya-sample150.md) in a separate diagnostic ru
 
 ## Keep the control comparable
 
-The [startup check](maya-startup155.md) documents the shared settings for all 14 plans. One loading thread and one reader for streamed experts have different jobs. Both counts are independent of the 15 CPU workers. Each launch calibrates from scratch. Pinning by need and CPU/GPU lane checks are explicit. Regenerate older trial directories at a fresh path because the plan includes the preparation script's digest.
+The [startup check](maya-startup155.md) documents the shared settings for these plans. One loading thread and one reader for streamed experts have different jobs. Both counts are independent of the 15 CPU workers. Each launch calibrates from scratch. Pinning by need and CPU/GPU lane checks are explicit. Regenerate older trial directories at a fresh path because the plan includes the preparation script's digest.
 
 ## Build on a Linux test host
 

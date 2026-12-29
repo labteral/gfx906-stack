@@ -646,6 +646,44 @@ def ne143_chart():
                 "gfx906 · Wave64 · Persistent IQ1_S · Paired down projections · Hardware timing pending", out)
 
 
+def maya_calibration_chart():
+    with open(os.path.join(DATA, "maya-calibration157.csv"), encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["position"] == "1"]
+    out = [text(20, 85, "Task", 13, weight="600"), text(118, 85, "Score", 13, weight="600"),
+           text(245, 85, "Reached", 13, anchor="end", weight="600"),
+           text(702, 85, "Mean score", 13, BLUE, "end", "600"), text(790, 85, "Kept", 13, GREEN, "end", "600"),
+           text(900, 85, "Gap (pp)", 13, anchor="end", weight="600")]
+
+    def x(rate):
+        return 277 + (rate - .4) * 552
+
+    for pct in range(40, 101, 10):
+        px = x(pct / 100)
+        out += [text(px, 85, f"{pct}%", 12, MUTED, "middle"),
+                f'<path d="M{px:.1f} 95V454" stroke="{GRID}" stroke-dasharray="3 4"/>']
+    for i, row in enumerate(rows):
+        y = 116 + 34*i + (16 if i >= 5 else 0)
+        if i in (0, 5):
+            task = {"A1": "A1 agent", "B1": "B1 coding"}[row["task"]]
+            out += [text(20, y+5, task, 14, weight="600"), f'<path d="M20 {y-20}H902" stroke="{GRID}"/>']
+        d = int(row["decile"])
+        confidence = float(row["confidence_sum"]) / int(row["reached"])
+        kept = int(row["kept"]) / int(row["reached"])
+        a, b = x(confidence), x(kept)
+        out += [text(118, y+5, f"{10*d}–{10*d+10}%", 14),
+                text(245, y+5, f"{int(row['reached']):,}", 14, MUTED, "end"),
+                f'<path d="M{a:.2f} {y}H{b:.2f}" stroke="{GREY}" stroke-width="3"/>',
+                f'<circle cx="{a:.2f}" cy="{y}" r="6.3" stroke="{BLUE}" stroke-width="2.2" fill="white"/>',
+                f'<circle cx="{b:.2f}" cy="{y}" r="4.3" fill="{GREEN}"/>',
+                text(702, y+5, f"{confidence:.2%}", 14, BLUE, "end"),
+                text(790, y+5, f"{kept:.2%}", 14, GREEN, "end"),
+                text(900, y+5, f"{100 * (kept - confidence):+.2f}", 14, INK, "end", "600")]
+    out += [text(20, 478, "The gap is the observed acceptance rate minus the mean logged confidence, in percentage points.", 13, MUTED),
+            text(20, 499, "Only verified DSpark proposals are included. The results describe these sessions and cannot predict a speedup.", 13, MUTED)]
+    return page(924, 520, "DeepSeek V4.1 Flash 1214 · How often was the first draft token accepted?",
+                "Radeon VII · One validated rank131 session per task · Requests with at least 32 generated tokens", out)
+
+
 def maya_slots_chart():
     with open(os.path.join(DATA, "maya-slots.csv"), encoding="utf-8") as f:
         rows = [{k: int(v) for k, v in r.items()} for r in csv.DictReader(f) if int(r["width"]) <= 6]
@@ -892,6 +930,7 @@ def charts():
     yield "maya-ne143.svg", ne143_chart()
     yield "maya-lane145.svg", lane145_chart()
     yield "maya-slots.svg", maya_slots_chart()
+    yield "maya-calibration157.svg", maya_calibration_chart()
     yield "maya-stream144.svg", stream144_chart()
     yield "maya-visible146.svg", visible146_chart()
     yield "qwen4-head.svg", qwen4_head_chart()
