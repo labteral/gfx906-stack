@@ -618,6 +618,12 @@ diff -u docs/data/maya-fetch-isa.csv probe.csv
 
 For the hardware test, apply the 136 patch directly to the original PCIe header on rank 131. Leave 133 unapplied. Rebuild the model with `-DDS4_TEST_PAIR136=1` for the first candidate. Omit the define and rebuild for the original. Only compare mode 2 against mode 1 once paired copies pass. Inspect the actual code object, compare fixed placements and output hashes and retain all stalls. Measure the full task, TTFT and GPU energy on A1 and B1 separately before changing any default. Reverse the patch with `git apply -R` and rebuild to remove it.
 
+#### Experiment 137 · Quantize each hidden block on its producer
+
+[Patch and reproduction](maya-cpu-offline.md) · [Native CPU checks](data/maya-cpu-native.csv) · [Scheduler stress tests](data/maya-cpu-offline.csv)
+
+A worker now has the option to quantize 256 hidden values as soon as its four gate and up calls finish. This reduces jobs per eligible entry from 117 to 89 and completion increments from 36 to 9, at the cost of eight additional quantizer calls per slot. The CPU test with real operators on arm64 matched every output and quantized byte in 36 cases with generated weights. The broader synthetic test exercised 546 cases, including 134 fallbacks. The switch defaults off. Keep the hardware comparison separate from input scheduling. Physical traffic and wall time remain open questions.
+
 #### Should a streamed expert always stay in VRAM?
 
 The rank 131 replay starts with 767 empty dynamic slots and 6,255 evaluation rows. All variants keep the same learned coefficients and charge every planned transfer. A bypass sends a streamed expert to staging when its score plus the margin falls below the eviction candidate's score. The incumbent then remains available for the next comparison. Free slots are always filled. The frequency weight multiplies the number of appearances in the previous 32 windows, in the same fixed-point units as the learned score.

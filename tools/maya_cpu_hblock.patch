@@ -1,0 +1,124 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -16814,65 +16814,112 @@
+         //  default, bit for bit; MAYA_DS4_LANE_LPT=0 the entry order as it was.  A lookahead's own
+         //  order keeps precedence: its early entries compute while their SSD reads land.)
+         int lpt[kSlots];
+         if (ord == nullptr && ne > 1 && ne <= kSlots) {
+             static const bool lpt_on = [] {
+                 const char* v = ds4_env("DS4_LANE_LPT");
+                 return v == nullptr || std::atoi(v) != 0;
+             }();
+             if (lpt_on) {
+                 for (int j = 0; j < ne; ++j) lpt[j] = j;
+                 std::stable_sort(lpt, lpt + ne, [&](int a, int b) { return ents[(size_t) a].n > ents[(size_t) b].n; });
+                 ord = lpt;
+             }
+         }
++        // XS IQ flow only. Keep at least two producer jobs per worker after grouping.
++        static const bool hblock_on = [] {
++            const char* v = std::getenv("DS4_TEST_CPU_HBLOCK");
++            return v && v[0] == '1' && !v[1];
++        }();
++        constexpr int HB = 256;   // one independent Q8_K block
++        const int blocks = FF / HB;
++        // The optional recoded-copy table is absent on the public upstream build.
++        const auto plain = [](const auto& layer) {
++            if constexpr (requires { layer.fast.empty(); }) return layer.fast.empty();
++            else return true;
++        };
++        bool hblock = hblock_on && NH == 1 && E == 5120 && FF == 2304 && RB == 64 && RD == 64 &&
++                      fm.tg == 19 && gg::expert_type(l.lay, 1) == 19 && (fm.td == 19 || fm.td == 16) &&
++                      fm.gu_row == 1000 && fm.d_blk == HB && fm.d_blk_bytes == 292 &&
++                      fm.h_bytes == blocks * fm.d_blk_bytes && plain(l) && ne * blocks >= 2 * pools[0]->size();
++        // Outside the window, x and h can share a slot. Never overwrite an input still being read.
++        if (hblock)
++            for (const Ent& en : ents)
++                for (int i = 0; i < en.n; ++i)
++                    if (en.tok[i] >= kWin) hblock = false;
++        const int producers = hblock ? blocks : GB, whole_h = hblock ? 0 : ne;
++        auto produce_block = [&](const Ent& en, int b) {
++            alignas(64) float tile[gg::kMxCpuMaxN][HB];
++            const void* ap[gg::kMxCpuMaxN];
++            float* hp[gg::kMxCpuMaxN];
++            for (int i = 0; i < en.n; ++i) {
++                ap[i] = x_act(en, i);
++                hp[i] = tile[i];
++            }
++            // Rebase both matrices, preserving the original four 64-row kernel calls.
++            const size_t off = (size_t) b * HB * fm.gu_row;
++            const uint8_t* gate = ent_part(l, en, 0, 0) + off;
++            const uint8_t* up = ent_part(l, en, 1, 0) + off;
++            for (int r = 0; r < HB; r += RB)
++                gg::iq_cpu_gate_up(fm, gate, up, ap, en.n, hp, r, r + RB, lim);
++            for (int i = 0; i < en.n; ++i)
++                gg::iq_cpu_quant(fm.d_act, tile[i], HB, aq + (size_t) (kWin + en.slot0 + i) * E * 4 +
++                                                        (size_t) b * fm.d_blk_bytes);
++        };
+         alignas(64) FlowCnt fc[kSlots];
+         for (int j = 0; j < ne; ++j) fc[j].gu.store(0, std::memory_order_relaxed), fc[j].q.store(0, std::memory_order_relaxed);
+         std::function<void(int)> f[4];
+         const int xq_n = xq_tickets ? nq : 0;   // (the rows' own tickets ahead of the wave, DS4_LANE_XQ)
+         for (int X = 0; X < NH; ++X)
+             f[X] = [&, X](int j) {
+                 if (j < xq_n) {   // (a window row's activation quantized: node 0's pool alone, as the h-quants)
+                     if (X == 0) {
+                         gg::iq_cpu_quant(fm.gu_act, x + (size_t) xq_tok[j] * ldx, E, x_act_of(xq_tok[j]));
+                         xq_flag[xq_tok[j]].store(1, std::memory_order_release);
+                     }
+                     return;
+                 }
+                 j -= xq_n;
+-                if (j < J0) {
+-                    const Ent& en = ents[(size_t) (ord != nullptr ? ord[j / GB] : j / GB)];
++                if (j < ne * producers) {
++                    const int entry = j / producers;
++                    const Ent& en = ents[(size_t) (ord != nullptr ? ord[entry] : entry)];
+                     if (xq_n > 0)   // (its rows' quantizations first - the serial loop ran them before the batch)
+                         for (int i = 0; i < en.n; ++i)
+                             if (en.tok[i] < kWin)
+                                 flow_until(xq_flag[en.tok[i]], 1);
+-                    step0(X, j);
+-                    fc[j / GB].gu.fetch_add(1, std::memory_order_release);
++                    if (hblock) {
++                        produce_block(en, j % producers);
++                        // All updates are release RMWs. The final acquire sees every block.
++                        fc[entry].q.fetch_add(1, std::memory_order_release);
++                    } else {
++                        step0(X, j);
++                        fc[entry].gu.fetch_add(1, std::memory_order_release);
++                    }
+                     return;
+                 }
+-                j -= J0;
+-                if (j < ne) {   // (the entry's h quantized once, node 0's pool alone: the serial loop's one entry)
++                j -= ne * producers;
++                if (j < whole_h) {   // (the entry's h quantized once, node 0's pool alone: the serial loop's one entry)
+                     if (X == 0) {
+                         flow_until(fc[j].gu, NH * GB);
+                         step1(j);
+                         fc[j].q.store(1, std::memory_order_release);
+                     }
+                     return;
+                 }
+-                j -= ne;   // (a down job: its entry's h quantized, which took its gate / up jobs all done)
+-                flow_until(fc[j / DB].q, 1);
++                j -= whole_h;
++                flow_until(fc[j / DB].q, hblock ? blocks : 1);
+                 step2(X, j);
+             };
+-        run_nodes(xq_n + J0 + ne + J2, f);
++        run_nodes(xq_n + ne * producers + whole_h + J2, f);
+         if (flow_check) {   // (the flow's outputs against the steps', bit for bit - twice the time)
+             int rows = 0;
+             for (const Ent& en : ents) rows = std::max(rows, en.slot0 + en.n);
+             const std::vector<float> y0(c_yd.begin(), c_yd.begin() + (size_t) rows * E);
+             run_steps();
+             const bool bad = std::memcmp(y0.data(), c_yd.data(), y0.size() * 4) != 0;
+             static std::atomic<long long> calls{0}, diffs{0};
+             if (bad) ++diffs;
+             const long long nc = ++calls;
+             if (nc % 256 == 0 || bad)
+                 std::fprintf(stderr, "ds4: CPU flow check (iq): %lld calls, %lld differed\n", nc, diffs.load());
+         }
+     }

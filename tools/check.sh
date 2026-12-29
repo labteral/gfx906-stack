@@ -103,17 +103,22 @@ if [ "${1:-}" = "--patches" ]; then
     fi
     rm -rf "$w"
   }
-  # Compile the suffix drafter and its real DS4 wrapper from pinned upstream blobs.
+  # Compile the suffix drafter, IQ planner and native CPU arithmetic from pinned blobs.
   maya_check() (
-    local w sha
+    local w sha llama
     w=$(mktemp -d) || exit 1
     trap 'rm -rf -- "$w"' EXIT
     sha=$(PYTHONPATH=tools python3 -c 'from maya_anchor135 import PIN; print(PIN)') || exit 1
+    llama=$(PYTHONPATH=tools python3 -c 'from maya_cpu_offline import LLAMA; print(LLAMA)') || exit 1
     git init -q "$w" &&
       git -C "$w" fetch -q --depth=1 https://github.com/mw00/project-maya.git "$sha" &&
-      python3 tools/maya_anchor135.py --maya "$w"
+      python3 tools/maya_anchor135.py --maya "$w" &&
+      python3 tools/maya_cpu_offline.py --maya "$w" &&
+      git init -q "$w/llama" &&
+      git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&
+      python3 tools/maya_cpu_offline.py --maya "$w" --native "$w/llama"
   )
-  maya_check || bad "Maya lookup patch or host checks failed"
+  maya_check || bad "Maya patch or host checks failed"
   root=$PWD
   series strata Niko1221/Strata "$(pin engines/strata/UPSTREAM)" "$root"/engines/strata/patches/*.patch
   series strata-dsv41 Niko1221/Strata "$(pin engines/strata-dsv41/UPSTREAM)" "$root"/engines/strata-dsv41/*.patch

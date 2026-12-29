@@ -1,0 +1,7 @@
+mode,cases,fused_cases,fused_entries,fused_slots,original_jobs,variant_jobs,original_gu_calls,variant_gu_calls,original_quant_calls,variant_quant_calls
+queued,136,103,815,2209,111847,89027,33924,33924,4059,21731
+serial,136,103,815,2209,110343,87523,33924,33924,4059,21731
+parallel,136,103,815,2209,110343,87523,33924,33924,4383,22055
+steps,1,0,0,0,464,464,144,144,30,30
+small_bands,1,0,0,0,2436,2436,1152,1152,30,30
+flow_check,136,103,815,2209,221231,198411,67848,67848,6659,24331
