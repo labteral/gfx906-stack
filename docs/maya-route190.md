@@ -26,6 +26,8 @@ The harness extracts both publisher bodies, `route_keep` and the request layout 
 * An independent sort checked 864 ordinary rows with 516 CPU activation copies and 348 skips. The remaining cases exercise exceptional scores.
 * **Known issue in both arms.** In 72 deliberately constructed rows only one expert had a finite biased score. Both selectors repeated it. A selected value becomes `-FLT_MAX` and is still eligible in a tie against the initial maximum. This test preserves the control's behavior to isolate the performance change. It gives no evidence that malformed scores occurred in A1 or B1.
 
+The [separate finite-score repair](maya-finite191.md) exercises the issue in four router entry points. Keep it out of this comparison.
+
 Both x86-64 executables linked at 57,162,040 bytes using the [pinned build inputs](maya-linux.md). The control matched the published digest. The trial used the same 95 unaffected objects and rebuilt `ds4_kernels.cu`. Of 33 HIP images, 32 matched byte for byte. In the changed image the other 201 entry points matched after verifying nine PC-relative references to the original tables and flag. Three paired shared reads load the six values per lane in the trial.
 
 | Linked publisher, Clang 23.1.8 | Control | Trial |

@@ -120,7 +120,7 @@ class TrialTests(unittest.TestCase):
                         self.assertEqual(settings['DS4_TEST_NEXT184_AUDIT'], '1')
                         self.assertEqual(settings['DS4_AHEAD'], '1')
                         self.assertEqual(settings['DS4_AHEAD_EXTRA'], '0')
-                if label in ('flags178', 'route190'):
+                if label in ('flags178', 'route190', 'finite191'):
                     symbol = 'DS4_TEST_' + label.upper()
                     self.assertEqual(spec['builds']['trial'], {'CXX': [], 'HIP': ['-D' + symbol + '=1']})
                     self.assertEqual(spec['builds']['control'], {'CXX': [], 'HIP': []})
@@ -148,7 +148,7 @@ class TrialTests(unittest.TestCase):
                     self.assertIn('-DCMAKE_HIP_ARCHITECTURES=gfx906', cmd)
                     self.assertIn('-DMAYA_PORTABLE=ON', cmd)
                     self.assertIn('-DMAYA_ENABLE_CUDA=OFF', cmd)
-                if label in ('lane145', 'triple141', 'iq1', 'six149', 'live152', 'flags178', 'route190'):
+                if label in ('lane145', 'triple141', 'iq1', 'six149', 'live152', 'flags178', 'route190', 'finite191'):
                     self.assertEqual(set(spec['builds']), {'control', 'trial'})
                 else:
                     self.assertEqual(set(spec['builds']), {'shared'})

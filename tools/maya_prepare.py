@@ -101,6 +101,7 @@ TRIALS = {
     'gate143': Trial('maya-ne143.patch', 'DS4_TEST_NE143', 'HIP', extra=(('DS4_TEST_NE143_DOWN', '0'),)),
     'lane145': Trial('maya-lane145.patch', 'DS4_TEST_LANE145', 'HIP', False),
     'route190': Trial('maya-route190.patch', 'DS4_TEST_ROUTE190', 'HIP', False),
+    'finite191': Trial('maya-finite191.patch', 'DS4_TEST_FINITE191', 'HIP', False),
     'six149': Trial('maya-six149.patch', 'DS4_TEST_SIX149', 'HIP', False),
     'live152': Trial('maya-live152.patch', 'DS4_TEST_LIVE152', 'HIP', False),
     'groups153': Trial('maya-groups153.patch', 'DS4_TEST_GROUPS153', 'HIP'),

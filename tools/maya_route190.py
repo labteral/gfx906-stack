@@ -107,7 +107,7 @@ def relocated(tool, co, name, size):
     return bytes(body), refs
 
 
-def verify_images(root, cc, env, original, candidate, left, right):
+def verify_images(root, cc, env, original, candidate, left, right, mode='route190'):
     from maya_ack177 import fetch_records
 
     def tool(name, *args):
@@ -119,8 +119,21 @@ def verify_images(root, cc, env, original, candidate, left, right):
             'changed a device image outside the router unit')
     a, b = [fetch_records(tool, path) for path in paths]
     require(len(a) == 202 and a.keys() == b.keys(), 'unexpected symbol inventory')
-    key, = [name for name in a if 'route_publish_kernel' in name]
-    require(a[key]['sha256'] != b[key]['sha256'], 'missing activation')
+    require(mode in ('route190', 'finite191'), 'unknown routing variant')
+    labels = ['route_publish_kernel']
+    if mode == 'finite191':
+        labels.extend(['route_kernel', 'route_ahead_kernel', 'route_pair_kernel'])
+    changed = set()
+    for label in labels:
+        key, = [name for name in a if label in name]
+        changed.add(key)
+        require(a[key]['sha256'] != b[key]['sha256'], 'missing activation')
+        for field in ('group_segment_fixed_size', 'kernarg_segment_size', 'private_segment_fixed_size',
+                      'vgpr_spill_count', 'sgpr_spill_count'):
+            require(a[key][field] == b[key][field], 'router resource or ABI drift')
+        require(not any(b[key][field] for field in ('private_segment_fixed_size', 'vgpr_spill_count',
+                                                    'sgpr_spill_count')), 'router spills')
+    key, = [name for name in changed if 'route_publish_kernel' in name]
     for records, path in zip((a, b), paths):
         r = records[key]
         require(r['group_segment_fixed_size'] == 8644 and
@@ -128,18 +141,19 @@ def verify_images(root, cc, env, original, candidate, left, right):
                 r['private_segment_fixed_size'] == r['vgpr_spill_count'] == r['sgpr_spill_count'] == 0,
                 'unexpected publisher workspace or ABI')
         asm = tool('llvm-objdump', '-d', '--disassemble-symbols='+key, path)
-        require(asm.count('ds_read2st64_b32') == (0 if records is a else 3), 'check paired wave reads')
+        require(asm.count('ds_read2st64_b32') == (3 if mode == 'route190' and records is b else 0),
+                'check paired wave reads')
         print(path.name, r, file=sys.stderr)
     moved = 0
     for name in a:
-        if name == key or a[name] == b[name]:
+        if name in changed or a[name] == b[name]:
             continue
         require(any(tag in name for tag in ('widen_rows_f16_kernel', 'engram_dequant_tok', 'index_score_sdot4'))
                 and dict(a[name], sha256='') == dict(b[name], sha256=''), 'check other kernel ' + name)
         x, y = [relocated(tool, path, name, a[name]['text_bytes']) for path in paths]
         require(x == y, 'other instructions or targets changed')
         moved += len(x[1])
-    print(f'PASS  32 exact images, 201 other kernels match after {moved} verified PC displacements',
+    print(f'PASS  32 exact images, {len(a)-len(changed)} other kernels match after {moved} verified PC displacements',
           file=sys.stderr)
 
 

@@ -1,0 +1,106 @@
+--- a/src/ds4/ds4_kernels.cu
++++ b/src/ds4/ds4_kernels.cu
+@@ -1572,2 +1572,11 @@
+ // ---------------------------------------------------------------- the router
++// A removed score must sort strictly below the lowest finite value.
++// Once the reduction finds no winner all following entries are padding.
++#if DS4_TEST_FINITE191 == 1 && defined(MAYA_USE_HIP) && defined(__gfx906__)
++#define MAYA_ROUTER_GONE191 (-__builtin_inff())
++#define MAYA_ROUTER_COUNT191(k, nf) ((k) - __builtin_popcount(nf))
++#else
++#define MAYA_ROUTER_GONE191 -FLT_MAX
++#define MAYA_ROUTER_COUNT191(k, nf) k
++#endif
+ __global__ void __launch_bounds__(512) route_kernel(const float* __restrict__ logits, const float* __restrict__ bias,
+@@ -1589,2 +1598,5 @@
+         bs[i] = sc[i] + bias[i];
++#if DS4_TEST_FINITE191 == 1 && defined(MAYA_USE_HIP) && defined(__gfx906__)
++        if (!(bs[i] <= FLT_MAX)) bs[i] = MAYA_ROUTER_GONE191;
++#endif
+     }
+@@ -1612,3 +1624,3 @@
+             pick[r] = ix;
+-            bs[ix] = -FLT_MAX;
++            bs[ix] = MAYA_ROUTER_GONE191;
+         }
+@@ -4905,2 +4917,5 @@
+         if (prior > 0.0f && vram[i] != 0ull) bs[i] += prior;   // (DS4_ROUTE_PRIOR: the selection only, sc stays)
++#if DS4_TEST_FINITE191 == 1 && defined(MAYA_USE_HIP) && defined(__gfx906__)
++        if (!(bs[i] <= FLT_MAX)) bs[i] = MAYA_ROUTER_GONE191;
++#endif
+     }
+@@ -4932,3 +4947,3 @@
+                     pick[r] = ix;
+-                    if (bix < n) bs[bix] = -FLT_MAX;
++                    if (bix < n) bs[bix] = MAYA_ROUTER_GONE191;
+                 }
+@@ -4957,3 +4972,3 @@
+                 pick[r] = ix;
+-                bs[ix] = -FLT_MAX;
++                bs[ix] = MAYA_ROUTER_GONE191;
+             }
+@@ -4967,3 +4982,3 @@
+         float sk;
+-        const unsigned keep = route_keep(sc, pick, k, s, rs_w, rs_k, sk) & ~nf;   // (a pick with no score: dropped)
++        const unsigned keep = route_keep(sc, pick, MAYA_ROUTER_COUNT191(k, nf), s, rs_w, rs_k, sk) & ~nf;   // (a pick with no score: dropped)
+         for (int r = 0; r < k; ++r) {
+@@ -5017,2 +5032,5 @@
+         bs[i] = sqrtf(sp) + bias[i];
++#if DS4_TEST_FINITE191 == 1 && defined(MAYA_USE_HIP) && defined(__gfx906__)
++        if (!(bs[i] <= FLT_MAX)) bs[i] = MAYA_ROUTER_GONE191;
++#endif
+     }
+@@ -5039,3 +5057,3 @@
+                     req->ahead[t][off + r] = bix < n ? bix : -1;
+-                    if (bix < n) bs[bix] = -FLT_MAX;
++                    if (bix < n) bs[bix] = MAYA_ROUTER_GONE191;
+                 }
+@@ -5064,3 +5082,3 @@
+             req->ahead[t][off + r] = ix < n ? ix : -1;
+-            if (ix < n) bs[ix] = -FLT_MAX;
++            if (ix < n) bs[ix] = MAYA_ROUTER_GONE191;
+         }
+@@ -5110,2 +5128,5 @@
+             if (a.prior > 0.0f && a.vram[i] != 0ull) bs[i] += a.prior;   // (route_publish_kernel's prior)
++#if DS4_TEST_FINITE191 == 1 && defined(MAYA_USE_HIP) && defined(__gfx906__)
++            if (!(bs[i] <= FLT_MAX)) bs[i] = MAYA_ROUTER_GONE191;
++#endif
+         }
+@@ -5130,3 +5151,3 @@
+                         pick[r] = ix;
+-                        bs[ix] = -FLT_MAX;
++                        bs[ix] = MAYA_ROUTER_GONE191;
+                     }
+@@ -5155,3 +5176,3 @@
+                 pick[r] = ix;
+-                bs[ix] = -FLT_MAX;
++                bs[ix] = MAYA_ROUTER_GONE191;
+             }
+@@ -5164,3 +5185,3 @@
+             float sk;
+-            const unsigned keep = route_keep(sc, pick, k, s, a.rs_w, a.rs_k, sk) & ~nf;   // (a pick with no score: dropped)
++            const unsigned keep = route_keep(sc, pick, MAYA_ROUTER_COUNT191(k, nf), s, a.rs_w, a.rs_k, sk) & ~nf;   // (a pick with no score: dropped)
+             for (int r = 0; r < k; ++r) {
+@@ -5196,2 +5217,5 @@
+         bs[i] = sqrtf(sp) + bias[i];
++#if DS4_TEST_FINITE191 == 1 && defined(MAYA_USE_HIP) && defined(__gfx906__)
++        if (!(bs[i] <= FLT_MAX)) bs[i] = MAYA_ROUTER_GONE191;
++#endif
+     }
+@@ -5213,3 +5237,3 @@
+                     req->ahead[t][off + r] = bix < n ? bix : -1;
+-                    if (bix < n) bs[bix] = -FLT_MAX;
++                    if (bix < n) bs[bix] = MAYA_ROUTER_GONE191;
+                 }
+@@ -5238,3 +5262,3 @@
+             req->ahead[t][off + r] = ix < n ? ix : -1;
+-            if (ix < n) bs[ix] = -FLT_MAX;
++            if (ix < n) bs[ix] = MAYA_ROUTER_GONE191;
+         }
+@@ -5244,3 +5268,5 @@
+ }
++#undef MAYA_ROUTER_GONE191
++#undef MAYA_ROUTER_COUNT191
+-
++
+ __global__ void publish_kernel(Req* req, int T, unsigned seq, int na0, int na1, Resp* resp, int* cpu_any,
