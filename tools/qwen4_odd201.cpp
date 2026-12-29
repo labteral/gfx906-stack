@@ -30,7 +30,9 @@ static float4 make_float4(float x, float y, float z, float w) { return {x,y,z,w}
 static float __uint_as_float(uint32_t x) { return std::bit_cast<float>(x); }
 static float __int_as_float(int x) { return std::bit_cast<float>(x); }
 static int __float_as_int(float x) { return std::bit_cast<int>(x); }
-static float rsqrtf(float x) { return 1.0f / sqrtf(x); }
+// Current Linux math headers can already declare rsqrtf. Keep the replay
+// substitution local to this translation unit, after all system headers.
+#define rsqrtf(x) (1.0f / sqrtf(x))
 
 #include "geometry.inc"
 static_assert(N == 2048 && HC == 4 && LR == 256 && H_TILE == 1024 && DOWN_BLOCKS == 32 && UPM_BLOCKS == 128);
