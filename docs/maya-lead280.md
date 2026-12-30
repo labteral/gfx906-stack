@@ -35,6 +35,35 @@ Changed cache contents also affected 141 picks in widths 7–16, where every rul
 4. After routing, price each allowed split with up to 16 transfers. The CPU cost is setup plus work per remaining distinct miss. Link cost includes debt and a second setup when any bytes remain. Round fractional microseconds up and credit early bytes only if that expert goes to the GPU. Add the GPU cost after the slower of CPU and link. A fully staged hit goes to the GPU under the whole-expert rules. A partial hit changes the original plan only for a strictly shorter estimate. Fixed rules keep every assignment and admission unchanged.
 5. Apply Rank131 eviction and protect current hits. Except for scratch-only hits, assume the staged data can land in the chosen slot at no extra cost. This optimistic assumption would require safe ownership across layers. Unused bytes are discarded. Total link bytes equal complete transfers plus unused early bytes.
 
+## CPU cost of predicting the next expert
+
+The [C++20 predictor](../tools/maya_forecast288.hpp) matched the Python decisions, vote totals and rank sums for every query in the fixed 4 KiB replay. It keeps the last 2,048 completed row pairs per transition in 5,751,096 bytes across 39 transitions. The query accepts the preceding layer's six expert IDs per position, resident flags and past counts. Only the subsequent update receives the target route. Widths 7–16 still update history.
+
+The control scans the circular history by overlap level and scores all 384 IDs. The candidate skips empty levels, reads two contiguous ranges in newest-first order and scores only experts with votes. Both select the same eight nearest rows when enough matches exist. Neither makes a transfer.
+
+![Nine paired timings in each interval, with the faster adjacent control shown above the candidate](img/maya-forecast288.svg)
+
+| Interval | Queries | Proposals | Control ms | Candidate ms | Paired time saved | µs per proposal | Wins | Spread |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| First | 15,411 | 15,295 | 22.731 | 19.998 | 11.06% | 1.307 | 9/9 | 14.91% |
+| Second | 18,116 | 17,951 | 22.558 | 18.418 | 16.18% | 1.026 | 9/9 | 11.12% |
+| Last | 53,242 | 53,043 | 70.053 | 61.683 | 12.95% | 1.163 | 9/9 | 13.68% |
+
+**All three comparisons are inconclusive under the 3% spread limit.** On an Apple M1 Max with Apple Clang 15 and `-O3`, each of nine comparisons ran control, candidate and control again, eight fresh passes each. The table shows median times for a full pass and the median paired reduction against the faster adjacent control. Spread is the larger relative range across the controls or candidates, divided by the respective minimum. See the [27 timing triples](data/maya-forecast288.csv) and [summary](data/maya-forecast288-summary.csv).
+
+Timing includes all history updates, queries and output writes. It excludes allocation, initialization, route decoding, building resident masks and counts, planning, parity checks and data movement. The per-proposal cost divides total pass time by all guesses. Only 23,929 of 53,043 guesses in the last interval contributed bytes. The Xeon still needs its own measurements before charging any of this against the modeled 16.15 µs margin. Decode speed, first-token latency, energy and task completion remain unmeasured for this predictor.
+
+The [test](../tools/maya_forecast288_test.py) covers generated routes through ring wrap, changes to future routes and malformed inputs. The [runner](../tools/maya_forecast288.py) uses generated routes by default. Local replay also checks ten totals against the published fixed policy for each width band and weight format.
+
+```sh
+python3 -B tools/maya_forecast288_test.py
+python3 -B tools/maya_forecast288.py --sanitize
+python3 -B tools/maya_forecast288.py --csv | cmp - docs/data/maya-forecast288-summary.csv
+# Optional original trace and NumPy, with an existing scratch directory
+python3 -B tools/maya_forecast288.py --trace "$trace" --time >"$work/times.csv"
+python3 -B tools/maya_forecast288.py --csv "$work/times.csv"
+```
+
 ## Reproduce and qualify
 
 The [aggregate table](data/maya-lead280.csv) separates both weight formats, all width bands, three intervals and nine policies. [Tests](../tools/maya_lead280_test.py) check future-route isolation, exact prefix thresholds, independent enumeration of the split, scratch bypass, malformed plans and corrupted totals. The public checker ties the control and the fixed rules to the earlier replay. Individual decisions require the original private capture.

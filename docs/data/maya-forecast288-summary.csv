@@ -1,0 +1,4 @@
+fold,visits,positions,queries,proposals,history_bytes,passes,before_ms,candidate_ms,paired_reduction_pct,candidate_us_per_proposal,wins,spread_pct,verdict
+dev1,23595,132795,15411,15295,5751096,8,22.731,19.998,11.06,1.307,9,14.91,inconclusive_noise
+dev2,23595,73827,18116,17951,5751096,8,22.558,18.418,16.18,1.026,9,11.12,inconclusive_noise
+held,70785,243945,53242,53043,5751096,8,70.053,61.683,12.95,1.163,9,13.68,inconclusive_noise

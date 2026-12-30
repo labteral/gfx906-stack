@@ -1011,6 +1011,35 @@ def maya_look_chart():
                 "Widths 1–6 · 161,389 planned pulls · Fixed assignments · Split savings assume free overlap · No device timing", out)
 
 
+def maya_forecast_chart():
+    from maya_forecast288 import load, audit
+    raw = load()
+    panels = audit(raw)
+    out = legend([("Faster adjacent control",MUTED),("Skip empty sets and score only experts with votes",BLUE)],20,78)
+    y = lambda us: 295-200*(us-0.9)
+    for i in range(10,19,2):
+        py = y(i/10)
+        out += [text(45,py+4,f"{i/10:.1f}",12,MUTED,"end"), f'<path d="M56 {py:.1f}H850" stroke="{GRID}"/>']
+    for panel,(label,stats) in enumerate(zip(("Development 1","Development 2","Final interval"),panels)):
+        x0 = 81 + 272*panel
+        out.append(text(x0+100,104,label,14,weight="600",anchor="middle"))
+        for r in (r for r in raw if r["fold"]==stats["fold"]):
+            x = x0+25*(r["bracket"]-1)
+            unit = 1000*r["passes"]*r["proposals"]
+            top = y(min(r["before_ns"],r["after_ns"])/unit)
+            bottom = y(r["candidate_ns"]/unit)
+            out += [f'<path d="M{x} {top:.2f}V{bottom:.2f}" stroke="{GREY}" stroke-width="2"/>',
+                    f'<circle cx="{x}" cy="{top:.2f}" r="4" fill="{MUTED}"/>',
+                    f'<circle cx="{x}" cy="{bottom:.2f}" r="4" fill="{BLUE}"/>',
+                    text(x,307,str(r["bracket"]),11,MUTED,"middle")]
+        out += [text(x0+100,331,f"Median {stats['candidate_us_per_proposal']} µs",14,BLUE,"middle","600"),
+                text(x0+100,351,f"{stats['proposals']:,} proposals per pass",12,MUTED,"middle")]
+    out += [f'<path d="M20 367 H850" stroke="{GRID}"/>',
+            text(20,390,"Includes updates to all 39 histories. Run spread exceeds 3% in every interval. No GPU work or transfers.",13)]
+    return page(870,409,"DeepSeek XS · CPU time to predict the next expert",
+                "Apple M1 Max · microseconds per proposal · eight passes per point · nine paired comparisons in each interval",out)
+
+
 def maya_lead_chart():
     from maya_lead280 import load, summaries
     data = {p: r for f, p, r in summaries(load()) if f == "held"}
@@ -3025,6 +3054,7 @@ def charts():
     yield "maya-room219.svg", maya_room_chart()
     yield "maya-look220.svg", maya_look_chart()
     yield "maya-lead280.svg", maya_lead_chart()
+    yield "maya-forecast288.svg", maya_forecast_chart()
     yield "maya-row162.svg", maya_row_chart()
     yield "maya-row165.svg", maya_query_chart()
     yield "maya-ready169.svg", maya_ready_chart()
