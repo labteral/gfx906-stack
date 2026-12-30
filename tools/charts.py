@@ -988,6 +988,33 @@ def maya_capacity_chart():
                 "Route replay · Change in planned PCIe MB per input row at the same memory limit · No device timing", out)
 
 
+def maya_room_chart():
+    from maya_room219 import DATA as measurements, envelope, reductions, reference
+    bounds = {n: (-hi[-1]/base[-1], -lo[-1]/base[-1]) for n, base, lo, hi in envelope(reference(measurements))}
+    out = [text(x, 81, s, 12, INK, anchor, "600") for x, s, anchor in (
+        (20, "Ring slots", "start"), (140, "Modeled split savings", "start"),
+        (555, "Batch count", "end"), (607, "Changed FP32 values out of 6,656", "start"))]
+    for i, row in enumerate(reductions()):
+        n, y = row['slots'], 105 + i*30
+        out += [text(20, y+4, str(n) if i else "52 (control)", 12, INK, weight="600"),
+                text(555, y+4, str(row["batches"]), 12, INK, "end")]
+        if i:
+            low, high = bounds[n]
+            a, b = 140 + 8800*low, 140 + 8800*high
+            out += [f'<path d="M{a:.2f} {y}H{b:.2f}" stroke="{BLUE}" stroke-width="4"/>',
+                    text(a-7, y+4, f"{low:.2%}", 12, INK, "end"),
+                    text(b+7, y+4, f"{high:.2%}", 12)]
+            out += [f'<circle cx="{x:.2f}" cy="{y}" r="4" fill="{BLUE}"/>' for x in (a, b)]
+        else:
+            out.append(text(140, y+4, "Reference", 12, MUTED))
+        width = row['fp32_changed']*.29
+        out += [f'<rect x="607" y="{y-7}" width="{width:.2f}" height="14" rx="2" fill="{ORANGE}"/>',
+                text(615+width, y+4, str(row['fp32_changed']), 12, INK, weight="600")]
+    out += [text(20, 319, "Left uses the 6,255-row routing replay. Right uses one synthetic 312-expert prompt layer with 32 input seeds.", 12, MUTED)]
+    return page(880, 337, "DeepSeek V4.1 Flash 1214 · Smaller prompt buffers change the order of sums",
+                "Possible cache savings at startup and a separate CPU arithmetic check · No device timing or task quality score", out)
+
+
 def maya_ring_chart():
     from maya_ring217 import groups, load
     arms = next(a for f, m, a in groups(load()) if f == "held" and m == "guarded")
@@ -1880,6 +1907,7 @@ def charts():
     yield "maya-halves159.svg", maya_halves_chart()
     yield "maya-capacity215.svg", maya_capacity_chart()
     yield "maya-ring217.svg", maya_ring_chart()
+    yield "maya-room219.svg", maya_room_chart()
     yield "maya-row162.svg", maya_row_chart()
     yield "maya-row165.svg", maya_query_chart()
     yield "maya-ready169.svg", maya_ready_chart()

@@ -120,6 +120,8 @@ struct Fixture {
     size_t wait_free = 0, wait_fill = 0, last_fill = 0, ready_stage = 0, copy_parts = 0;
     size_t busy_fill = 0, busy_free = 0, qfill = 0, qfree = 0, overlap = 0, prebounds = 0;
     size_t expected_used = 0;
+    int rows_per_chunk = 256;
+    std::vector<std::pair<int, int>> issued;
     bool routing = false, mixed_gap = false;
     uint32_t seed = 1;
     uint32_t draw() {
@@ -290,6 +292,7 @@ struct Fixture {
         size_t start = c.n_comp;
         check(last_fill == start + n - 1 && bc[n] > bc[0], "wrong batch dependency");
         check(ptr == c.ring + start % ring.size(), "wrong read address");
+        issued.emplace_back(bc[0], bc[n]);
         d.st->push([this, start, n] {
             for (size_t i = start; i < start + n; ++i)
                 check(contents.at(i % ring.size()) == i, "stale or overwritten device slot");
@@ -345,7 +348,8 @@ struct Fixture {
         cp_lay.resize(plan.size());
         prof.assign(plan.size() * g.n_exp, 0);
         c.fl_layers.clear();
-        c.fl_T.assign(chunks, 256);
+        c.fl_T.assign(chunks, rows_per_chunk);
+        issued.clear();
         c.lm = layer_major;
         c.it_file = c.it_ram = c.it_spec = c.it_spec_unused = 0;
         for (size_t j = 0; j < plan.size(); ++j) {
@@ -540,6 +544,10 @@ static void failures() {
 }
 #endif
 
+#if DS4_TEST_RING213 == 1
+#include "maya_room219.hpp"
+#endif
+
 int main() {
     try {
 #if DS4_TEST_RING213 == 0
@@ -548,6 +556,7 @@ int main() {
         examples();
         matrix();
         failures();
+        room219::test();
 #endif
     } catch (const std::exception& e) {
         std::cerr << "FAIL  " << e.what() << '\n';

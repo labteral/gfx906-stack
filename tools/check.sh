@@ -115,6 +115,8 @@ python3 -B tools/maya_capacity215_test.py || fail=1
 python3 -B tools/maya_capacity215.py --csv | cmp - docs/data/maya-capacity215.csv || fail=1
 python3 -B tools/maya_ring217_test.py || fail=1
 python3 -B tools/maya_ring217.py --csv | cmp - docs/data/maya-ring217.csv || fail=1
+python3 -B tools/maya_room219_test.py || fail=1
+python3 -B tools/maya_room219.py --csv | cmp - docs/data/maya-room219.csv || fail=1
 python3 -B tools/maya_even161_test.py || fail=1
 python3 -B tools/maya_query165.py || fail=1
 python3 tools/maya_predict.py > /dev/null || fail=1
@@ -234,6 +236,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_resident209.py --maya "$w" &&
       python3 -B tools/maya_flags178.py --maya "$w" &&
       python3 -B tools/maya_ring213.py --maya "$w" &&
+      python3 -B tools/maya_room219.py --maya "$w" &&
       python3 -B tools/maya_lifetime214.py --maya "$w" &&
       python3 -B tools/maya_route190.py --maya "$w" &&
       python3 -B tools/maya_route190.py --maya "$w" --dpp &&

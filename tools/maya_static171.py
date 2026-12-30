@@ -41,11 +41,15 @@ def first(train):
     return max(range(384), key=counts.__getitem__)
 
 
-def shipped_profile(maya):
+def shipped_counts(maya):
     raw = sp.check_output(['git', '--no-replace-objects', '-C', maya, 'show',
                            PIN + ':data/expert-profile-ds4.bin'], stderr=sp.DEVNULL)
     require(hashlib.sha256(raw).hexdigest() == SHIPPED, 'unexpected upstream profile')
-    return profile(raw)
+    return raw
+
+
+def shipped_profile(maya):
+    return profile(shipped_counts(maya))
 
 
 def replay(trace, maya):

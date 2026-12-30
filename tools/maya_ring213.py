@@ -119,6 +119,33 @@ def extract(src):
     return {'ck.inc': ck, 'chunk.inc': chunk, 'methods.inc': methods}
 
 
+def combine(tmp, maya, env):
+    def show(name):
+        return sp.check_output(['git', '-C', maya, 'show', '--no-textconv', '--no-ext-diff',
+                                f'{PIN}:src/ds4/ds4_{name}'], cwd=tmp, env=env, text=True)
+    src = show('kernels.cu')
+    require('constexpr int kThreads = 256;' in src and 'constexpr int kPicks = 8;' in show('kernels.cuh'),
+            'combine dimensions changed')
+    require('pdl_launch(moe_combine_f4_kernel, T, kThreads' in src and
+            'bool lane_parity_on() {\n#if defined(MAYA_USE_HIP)\n    return false;' in show('gguf.cu'),
+            'check the HIP accumulation path')
+    f4 = slice_code(src, '__global__ void __launch_bounds__(kThreads) moe_combine_f4_kernel',
+                    '__global__ void moe_combine_kernel')
+    exact = slice_code(src, '__global__ void moe_combine_x_kernel', 'void moe_combine_x(long long*')
+    (tmp / 'combine.inc').write_text(f4.replace('#pragma unroll\n', '') + exact)
+
+
+def verify_order(stdout):
+    from maya_room219 import reductions
+    pattern = (r'PASS  slots=(\d+) batches=(\d+) fp32_changed=(\d+)/(\d+) fixed_changed=(\d+) '
+               r'fixed_vs_original=(\d+) max_delta=(\S+)')
+    matches = re.findall(pattern, stdout)
+    require([tuple(map(int, row[:6])) for row in matches] ==
+            [tuple(r.values()) for r in reductions()], 'synthetic prompt order changed')
+    require(all(float.fromhex(r[6]) == (0 if i == 0 else 2**-22) for i, r in enumerate(matches)),
+            'maximum absolute shift changed')
+
+
 def tests(args):
     with tempfile.TemporaryDirectory(prefix='ring213-') as work:
         tmp = Path(work).resolve()
@@ -126,6 +153,7 @@ def tests(args):
         env.update(GIT_CEILING_DIRECTORIES=str(tmp.parent), GIT_OPTIONAL_LOCKS='0', GIT_NO_REPLACE_OBJECTS='1',
                    CLANG_MODULE_CACHE_PATH=str(tmp / 'modules'), OMP_NUM_THREADS='1')
         base, trial = (extract(x) for x in sources(tmp, args.maya.resolve(), env))
+        combine(tmp, args.maya.resolve(), env)
 
         def preprocess(files, *flags):
             return sp.check_output([args.cxx, '-E', '-P', '-x', 'c++', '-std=c++20', *flags, '-'],
@@ -154,6 +182,8 @@ def tests(args):
                     settings['DS4_FLOW_STATS'] = '1'
                 result = sp.run([exe], cwd=tmp, env=settings, capture_output=True, text=True, timeout=60)
                 require(not result.returncode, result.stdout + result.stderr)
+                if active:
+                    verify_order(result.stdout)
                 lines = result.stderr.splitlines()
                 require(len(lines) == int(active and stats), 'unexpected diagnostics: ' + result.stderr)
                 if lines:

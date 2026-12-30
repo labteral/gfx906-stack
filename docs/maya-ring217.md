@@ -39,6 +39,8 @@ In `guarded` mode every width outside 2–6 clears the borrowed tags before that
 
 ## Reproduce and qualify
 
+The [startup follow-up](maya-room219.md) tests the smaller ring separately. It finds limited potential savings and a change in prompt summation order.
+
 The [aggregate counters](data/maya-ring217.csv) group by interval, mode, policy, width and format. Visits and rows count each layer separately. The [checker](../tools/maya_ring217.py) validates input coverage, bounds and agreement with the [original blocks](data/maya-policy-blocks.csv). The [tests](../tools/maya_ring217_test.py) compare 1,024 small histories with an explicit array of physical slots. The optional private replay checks every aggregate and all 40 control layers on the final interval.
 
 ```sh

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 337" width="880" height="337" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · Smaller prompt buffers change the order of sums</title>
+<rect x="0.5" y="0.5" width="879" height="336" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Smaller prompt buffers change the order of sums</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Possible cache savings at startup and a separate CPU arithmetic check · No device timing or task quality score</text>
+<text x="20.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Ring slots</text>
+<text x="140.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Modeled split savings</text>
+<text x="555.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="600">Batch count</text>
+<text x="607.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Changed FP32 values out of 6,656</text>
+<text x="20.0" y="109.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">52 (control)</text>
+<text x="555.0" y="109.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">12</text>
+<text x="140.0" y="109.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Reference</text>
+<rect x="607" y="98" width="0.00" height="14" rx="2" fill="#f0883e"/>
+<text x="615.0" y="109.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">0</text>
+<text x="20.0" y="139.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">44</text>
+<text x="555.0" y="139.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">15</text>
+<path d="M156.60 135H194.42" stroke="#0969da" stroke-width="4"/>
+<text x="149.6" y="139.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">0.19%</text>
+<text x="201.4" y="139.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">0.62%</text>
+<circle cx="156.60" cy="135" r="4" fill="#0969da"/>
+<circle cx="194.42" cy="135" r="4" fill="#0969da"/>
+<rect x="607" y="128" width="132.82" height="14" rx="2" fill="#f0883e"/>
+<text x="747.8" y="139.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">458</text>
+<text x="20.0" y="169.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">36</text>
+<text x="555.0" y="169.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">18</text>
+<path d="M172.80 165H238.14" stroke="#0969da" stroke-width="4"/>
+<text x="165.8" y="169.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">0.37%</text>
+<text x="245.1" y="169.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">1.12%</text>
+<circle cx="172.80" cy="165" r="4" fill="#0969da"/>
+<circle cx="238.14" cy="165" r="4" fill="#0969da"/>
+<rect x="607" y="158" width="140.94" height="14" rx="2" fill="#f0883e"/>
+<text x="755.9" y="169.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">486</text>
+<text x="20.0" y="199.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">28</text>
+<text x="555.0" y="199.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">23</text>
+<path d="M186.05 195H282.13" stroke="#0969da" stroke-width="4"/>
+<text x="179.0" y="199.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">0.52%</text>
+<text x="289.1" y="199.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">1.62%</text>
+<circle cx="186.05" cy="195" r="4" fill="#0969da"/>
+<circle cx="282.13" cy="195" r="4" fill="#0969da"/>
+<rect x="607" y="188" width="143.84" height="14" rx="2" fill="#f0883e"/>
+<text x="758.8" y="199.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">496</text>
+<text x="20.0" y="229.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">20</text>
+<text x="555.0" y="229.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">32</text>
+<path d="M196.93 225H321.77" stroke="#0969da" stroke-width="4"/>
+<text x="189.9" y="229.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">0.65%</text>
+<text x="328.8" y="229.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">2.07%</text>
+<circle cx="196.93" cy="225" r="4" fill="#0969da"/>
+<circle cx="321.77" cy="225" r="4" fill="#0969da"/>
+<rect x="607" y="218" width="152.54" height="14" rx="2" fill="#f0883e"/>
+<text x="767.5" y="229.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">526</text>
+<text x="20.0" y="259.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">12</text>
+<text x="555.0" y="259.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">52</text>
+<path d="M205.52 255H361.36" stroke="#0969da" stroke-width="4"/>
+<text x="198.5" y="259.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">0.74%</text>
+<text x="368.4" y="259.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">2.52%</text>
+<circle cx="205.52" cy="255" r="4" fill="#0969da"/>
+<circle cx="361.36" cy="255" r="4" fill="#0969da"/>
+<rect x="607" y="248" width="166.46" height="14" rx="2" fill="#f0883e"/>
+<text x="781.5" y="259.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">574</text>
+<text x="20.0" y="289.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">4</text>
+<text x="555.0" y="289.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">156</text>
+<path d="M213.46 285H398.64" stroke="#0969da" stroke-width="4"/>
+<text x="206.5" y="289.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">0.83%</text>
+<text x="405.6" y="289.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">2.94%</text>
+<circle cx="213.46" cy="285" r="4" fill="#0969da"/>
+<circle cx="398.64" cy="285" r="4" fill="#0969da"/>
+<rect x="607" y="278" width="199.52" height="14" rx="2" fill="#f0883e"/>
+<text x="814.5" y="289.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">688</text>
+<text x="20.0" y="319.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Left uses the 6,255-row routing replay. Right uses one synthetic 312-expert prompt layer with 32 input seeds.</text>
+</svg>
