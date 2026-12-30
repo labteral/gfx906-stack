@@ -41,6 +41,8 @@ The [CPU test](../tools/maya_signs263.cpp) checked 65,536 sign masks, 227,700 we
 
 The [linked CPU check](../tools/maya_cpu_offline.py) exercises the original, disabled, existing v1, paired and conflicting-switch paths in separate processes. It compares 5,961,864 bytes per path and schedule across real Q8_K conversions and both down formats. On Apple silicon both schedules exercised the non-x86 fallback. The x86-64 test requires 184,320 selected output rows per active arm and schedule, across one, four and 15 workers. The other arms must select zero rows.
 
+The [native Linux AVX2 run](https://github.com/labteral/gfx906-stack/actions/runs/52750435472) passed the sign masks, 25,300 FP32 outputs and both schedules with 184,320 rows per active reader in each. The runner verifies the arithmetic and dispatch. Performance on the target Xeon is still open.
+
 Use the [pinned Linux build inputs](maya-linux.md). The optional compiler commands assume `llvm-mca` beside `clang++`.
 
 ```sh

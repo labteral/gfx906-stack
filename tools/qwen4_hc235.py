@@ -47,15 +47,19 @@ def adapter(source, *, three=True):
     # Inline the templated folds so every exchange suspends its lane. The first
     # five XORs remain within a half-wave. XOR 32 crosses the half-wave boundary.
     raw = source[HC.name].decode()
-    fold = fn(raw,'template <int M, int BIT>')
+    explicit = 'template <int M, int BIT, bool Reader = false>'
+    tagged = explicit in raw
+    fold = fn(raw,explicit if tagged else 'template <int M, int BIT>')
     inner = fold[fold.index('\n')+1:fold.rindex('}')]
     text = between(raw,'namespace nhc {','template <int BIT>') + between(
         raw,'__device__ __forceinline__ float dot8','template <int TP>\n__launch_bounds__')+'}\n'
     def inline(m):
-        return ('{ constexpr int M='+m[1]+', BIT='+m[2]+'; float* v=q;\n'+inner+' }')
-    text,n = re.subn(r'fold<([^,]+), (\d+)>\(q\);',inline,text)
+        reader = 'constexpr bool Reader=true; ' if tagged else ''
+        return ('{ '+reader+'constexpr int M='+m[1]+', BIT='+m[2]+'; float* v=q;\n'+inner+' }')
+    args = ', true' if tagged else ''
+    text,n = re.subn(r'fold<([^,]+), (\d+)'+args+r'>\(q\);',inline,text)
     check(n==(14 if three else 12),'unexpected fold count')
-    text = re.sub(r'xperm<(\w+)>\((\w+(?:\[\d+\])?)\)',r'SHUFFLE(\1,\2)',text)
+    text = re.sub(r'xperm<(\w+)>\((\w+(?:\[\w+\])?)\)',r'SHUFFLE(\1,\2)',text)
     check('xperm<' not in text and 'fold<' not in text,'missing collective')
     text = text.replace('__device__ __forceinline__ ','')
     text = replace(text,'void down_block(','Lane down_block(')

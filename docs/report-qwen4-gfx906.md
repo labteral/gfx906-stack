@@ -6,6 +6,8 @@ lang: en
 
 # Executive summary
 
+[30 Dec · Lane exchanges](qwen4-hcf266.md) and [Q8 packing](qwen4-hcq262.md) are separate offline trials for the hyper-connection reader. The device measurements below predate both changes.
+
 [30 Dec · Verifying three positions without repeating the last input](qwen4-hc235.md)
 
 [30 Dec · Temporary memory ownership in the narrow and wide HIP paths](qwen4-pools234.md)

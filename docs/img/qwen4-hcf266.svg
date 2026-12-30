@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 326" width="880" height="326" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · Lane exchanges in the hyper-connection reader</title>
+<rect x="0.5" y="0.5" width="879" height="325" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · Lane exchanges in the hyper-connection reader</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">One sequence · Static gfx906 instructions · Gray original, blue trial · No timing data</text>
+<text x="20.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Positions</text>
+<text x="130.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Wait instructions</text>
+<text x="536.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">FP32 adds</text>
+<text x="675.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">All instructions</text>
+<text x="815.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">VGPRs</text>
+<text x="50.0" y="129.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">1</text>
+<rect x="130" y="108" width="138.0" height="15" rx="2" fill="#59636e"/>
+<text x="275.0" y="120.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">89</text>
+<rect x="130" y="125" width="119.4" height="15" rx="2" fill="#0969da"/>
+<text x="256.4" y="137.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">77</text>
+<text x="536.0" y="129.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">53 to 65</text>
+<text x="675.0" y="129.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">1,469 to 1,447</text>
+<text x="815.0" y="129.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">94</text>
+<text x="50.0" y="181.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
+<rect x="130" y="160" width="186.0" height="15" rx="2" fill="#59636e"/>
+<text x="323.0" y="172.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">120</text>
+<rect x="130" y="177" width="142.6" height="15" rx="2" fill="#0969da"/>
+<text x="279.6" y="189.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">92</text>
+<text x="536.0" y="181.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">83 to 111</text>
+<text x="675.0" y="181.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">1,901 to 1,847</text>
+<text x="815.0" y="181.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">107</text>
+<text x="50.0" y="233.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">3 or 4</text>
+<rect x="130" y="212" width="294.5" height="15" rx="2" fill="#59636e"/>
+<text x="431.5" y="224.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">190</text>
+<rect x="130" y="229" width="133.3" height="15" rx="2" fill="#0969da"/>
+<text x="270.3" y="241.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">86</text>
+<text x="536.0" y="233.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">145 to 205</text>
+<text x="675.0" y="233.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2,740 to 2,526</text>
+<text x="815.0" y="233.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">125</text>
+<path d="M20 95 H860 M20 258 H860" stroke="#d8dee4"/>
+<text x="20.0" y="282.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">The trial computes two possible sums per lane and selects one. Four slots also interleave independent reductions.</text>
+<text x="20.0" y="305.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Three positions use four slots. Device latency and energy per token still need measurement.</text>
+</svg>
