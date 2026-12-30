@@ -127,7 +127,8 @@ def stats(tool, co, entry, label, *, target=TARGET):
         ops[op] += 1
     require(end == pc + len(code) and ops['s_endpgm'] == 1, 'incomplete kernel')
     # Each specialized position adds two reductions to the generic branches.
-    reductions = {'fold257': 20, 'fold278': 20, 'dest285': 20, 'slots291': 22, 'batch298': 40}.get(label, 0)
+    reductions = {'fold257': 20, 'fold278': 20, 'dest285': 20, 'slots291': 22, 'batch298': 40,
+                  'read299': 20, 'iq299': 20}.get(label, 0)
     for control in ('SWAP,16', 'row_ror:8', 'row_shl:4', 'quad_perm:[2,3,0,1]', 'quad_perm:[1,0,3,2]'):
         require(text.count(control) == reductions, 'unexpected lane control')
     require(text.count('row_mask:0xf bank_mask:0xf bound_ctrl:1') == 4 * reductions, 'DPP mask')
@@ -166,14 +167,20 @@ def compare(tool, first, second, *, label='fold257', offsets=(504, 153), target_
     relocations = []
     for name in a:
         left, right = a[name], b[name]
-        meta = left[2]
+        meta, kd = left[2], elf.descriptor(left)
         if name == target:
             for kind, change in [('sgpr', target_sgpr), ('vgpr', target_vgpr)]:
                 if change is not None:
                     old, new = change
                     meta, edits = re.subn(rf'^(    \.{kind}_count:\s+){old}$', rf'\g<1>{new}', meta, flags=re.M)
                     require(edits == 1, 'unexpected ' + kind + ' count')
-        require(left[1][0] == right[1][0] and elf.descriptor(left) == elf.descriptor(right) and meta == right[2],
+            if target_vgpr and (target_vgpr[0]-1)//4 != (target_vgpr[1]-1)//4:
+                # On gfx906 the low six bits of COMPUTE_PGM_RSRC1 encode
+                # VGPR groups of four minus one. Check every other bit.
+                before, after = ((n-1)//4 for n in target_vgpr)
+                require(kd[48] & 63 == before and 0 <= after < 64, 'VGPR allocation')
+                kd = kd[:48] + bytes([(kd[48] & 192) | after]) + kd[49:]
+        require(left[1][0] == right[1][0] and kd == elf.descriptor(right) and meta == right[2],
                 'descriptor or launch metadata changed')
         if name != target:
             relocations.append(elf.unchanged(left[0], right[0], addresses))
@@ -212,7 +219,7 @@ def cli(description, validate_table, restore, replay, rebuild):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument('--strata', type=Path, help='local Git checkout containing the pinned Strata commit')
     parser.add_argument('--sanitize', action='store_true')
-    parser.add_argument('--inputs', type=Path, help='cached Linux and ROCm headers for three offline builds')
+    parser.add_argument('--inputs', type=Path, help='cached Linux and ROCm headers for offline builds')
     parser.add_argument('--clang', default='clang++')
     args = parser.parse_args()
     validate_table()

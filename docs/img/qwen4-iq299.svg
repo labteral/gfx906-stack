@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 871 458" width="871" height="458" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B  ·  IQ4_XS gate and up projections</title>
+<rect x="0.5" y="0.5" width="870" height="457" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B  ·  IQ4_XS gate and up projections</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906  ·  Wave instructions per full block  ·  2,048 inputs  ·  32 output pairs</text>
+<rect x="119" y="75" width="12" height="12" rx="2" fill="#59636e"/>
+<text x="136.0" y="85.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">fold257</text>
+<rect x="199.9" y="75" width="12" height="12" rx="2" fill="#397c88"/>
+<text x="216.9" y="85.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">read299</text>
+<rect x="280.8" y="75" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="297.8" y="85.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">iq299</text>
+<text x="20.0" y="85.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Positions</text>
+<text x="711.0" y="85.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">vs 257</text>
+<text x="850.0" y="85.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">Waits</text>
+<text x="53.0" y="136.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">1</text>
+<rect x="119" y="107" width="282.71" height="12" rx="2" fill="#59636e"/>
+<text x="410.7" y="118.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">8,567</text>
+<text x="711.0" y="118.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">base</text>
+<text x="850.0" y="118.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">376</text>
+<rect x="119" y="125" width="264.10" height="12" rx="2" fill="#397c88"/>
+<text x="392.1" y="136.0" font-size="13" fill="#397c88" text-anchor="start" font-weight="600">8,003</text>
+<text x="711.0" y="136.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="normal">-6.6%</text>
+<text x="850.0" y="136.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="normal">312</text>
+<rect x="119" y="143" width="248.13" height="12" rx="2" fill="#0969da"/>
+<text x="376.1" y="154.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">7,519</text>
+<text x="711.0" y="154.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">-12.2%</text>
+<text x="850.0" y="154.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">312</text>
+<text x="53.0" y="208.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
+<rect x="119" y="179" width="333.63" height="12" rx="2" fill="#59636e"/>
+<text x="461.6" y="190.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">10,110</text>
+<text x="711.0" y="190.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">base</text>
+<text x="850.0" y="190.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">549</text>
+<rect x="119" y="197" width="313.96" height="12" rx="2" fill="#397c88"/>
+<text x="442.0" y="208.0" font-size="13" fill="#397c88" text-anchor="start" font-weight="600">9,514</text>
+<text x="711.0" y="208.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="normal">-5.9%</text>
+<text x="850.0" y="208.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="normal">485</text>
+<rect x="119" y="215" width="297.99" height="12" rx="2" fill="#0969da"/>
+<text x="426.0" y="226.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">9,030</text>
+<text x="711.0" y="226.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">-10.7%</text>
+<text x="850.0" y="226.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">485</text>
+<text x="53.0" y="280.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">3</text>
+<rect x="119" y="251" width="394.85" height="12" rx="2" fill="#59636e"/>
+<text x="522.8" y="262.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">11,965</text>
+<text x="711.0" y="262.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">base</text>
+<text x="850.0" y="262.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">765</text>
+<rect x="119" y="269" width="376.23" height="12" rx="2" fill="#397c88"/>
+<text x="504.2" y="280.0" font-size="13" fill="#397c88" text-anchor="start" font-weight="600">11,401</text>
+<text x="711.0" y="280.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="normal">-4.7%</text>
+<text x="850.0" y="280.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="normal">733</text>
+<rect x="119" y="287" width="360.26" height="12" rx="2" fill="#0969da"/>
+<text x="488.3" y="298.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">10,917</text>
+<text x="711.0" y="298.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">-8.8%</text>
+<text x="850.0" y="298.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">733</text>
+<text x="53.0" y="352.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">4</text>
+<rect x="119" y="323" width="446.82" height="12" rx="2" fill="#59636e"/>
+<text x="574.8" y="334.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">13,540</text>
+<text x="711.0" y="334.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">base</text>
+<text x="850.0" y="334.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">970</text>
+<rect x="119" y="341" width="429.26" height="12" rx="2" fill="#397c88"/>
+<text x="557.3" y="352.0" font-size="13" fill="#397c88" text-anchor="start" font-weight="600">13,008</text>
+<text x="711.0" y="352.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="normal">-3.9%</text>
+<text x="850.0" y="352.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="normal">938</text>
+<rect x="119" y="359" width="413.29" height="12" rx="2" fill="#0969da"/>
+<text x="541.3" y="370.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">12,524</text>
+<text x="711.0" y="370.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">-7.5%</text>
+<text x="850.0" y="370.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">938</text>
+<path d="M20 389 H851" stroke="#d8dee4"/>
+<text x="20.0" y="414.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">One group at one expert, four waves per block, nonzero maxima. Both trials request 24 bytes per lane instead of 21.</text>
+<text x="20.0" y="438.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Counts from compiled code. Wait duration, task quality, energy and speed on Radeon VII remain unmeasured.</text>
+</svg>

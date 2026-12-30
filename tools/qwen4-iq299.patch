@@ -1,0 +1,62 @@
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -7002,4 +7002,45 @@
+ #endif
+
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_FOLD257 == 1 && (STRATA_TEST_IQ299 == 1 || STRATA_TEST_IQ299 == 2)
++__device__ __forceinline__ uint32_t mask299(uint32_t q) {
++    // Bit 2 in each byte selects the upper half of the 16-entry table.
++#if STRATA_TEST_IQ299 == 2
++    uint32_t out;
++    asm("v_and_or_b32 %0, %1, %2, %3" : "=v"(out) : "s"(0x04040404u), "v"(q), "v"(0x03020100u));
++    return out;
++#else
++    return (q & 0x04040404u) | 0x03020100u;
++#endif
++}
++__device__ __forceinline__ int2 decode299(uint32_t q) {
++    const uint32_t* v = reinterpret_cast<const uint32_t*>(kvalues_iq4nl);
++    const uint32_t e = q & 0x07070707u, o = (q >> 4) & 0x07070707u;
++    const uint32_t el = __builtin_amdgcn_perm(v[1], v[0], e);
++    const uint32_t ol = __builtin_amdgcn_perm(v[1], v[0], o);
++    const uint32_t eh = __builtin_amdgcn_perm(v[3], v[2], e);
++    const uint32_t oh = __builtin_amdgcn_perm(v[3], v[2], o);
++    return make_int2((int) __builtin_amdgcn_perm(eh, el, mask299(q >> 1)),
++                     (int) __builtin_amdgcn_perm(oh, ol, mask299(q >> 5)));
++}
++struct IQ299 : Split<23> {
++    template<bool STAGE_GRID = false>
++    __device__ static W load(const void* __restrict__ vbq, int kbx, int iqs, const uint32_t* __restrict__ = nullptr) {
++        const block_iq4_xs* bq4 = (const block_iq4_xs*) vbq + kbx;
++        W r;
++        // The first eight bytes contain d, scales_h and all four scales_l.
++        static_assert(offsetof(block_iq4_xs, qs) == 8 && sizeof(block_iq4_xs) == 136);
++        uint32_t h[2];
++        __builtin_memcpy(h, bq4, sizeof(h));
++        int v[4];
++        __builtin_memcpy(v, bq4->qs + 4 * iqs, sizeof(v));
++#pragma unroll
++        for (int j = 0; j < 4; ++j) r.v[j] = decode299(v[j]);
++        r.ls = ((h[1] >> iqs) & 15u) | ((h[0] >> (12 + iqs / 2)) & 48u);
++        r.dw = __half2float(__ushort_as_half((unsigned short) h[0]));
++        return r;
++    }
++};
++#endif
++
+ // SKIP_HOT / NV64_SUB16: the NVIDIA paths of owner/gpu-rtxpro6000; SUB16_64: the STRATA_RDNA23 path of owner/gpu-rdna23
+ // (only the rdna23_active() launch sets it). Never both in one instantiation.
+@@ -7125,6 +7166,11 @@
+                         const int kbx = k / F::ipb, iqs = F::step * (k % F::ipb);
+                         if constexpr (kSplit<TG>) {
+-                            const auto rw0 = Split<TG>::template load<kStageSplit>(w0, kbx, iqs, (const uint32_t*) sgrid);
+-                            const auto rw1 = Split<TG>::template load<kStageSplit>(w1, kbx, iqs, (const uint32_t*) sgrid);
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_FOLD257 == 1 && (STRATA_TEST_IQ299 == 1 || STRATA_TEST_IQ299 == 2)
++                            using Reader = std::conditional_t<TG == 23 && NT == 256 && !SKIP_HOT && !NV64_SUB16 && !SUB16_64, IQ299, Split<TG>>;
++#else
++                            using Reader = Split<TG>;
++#endif
++                            const auto rw0 = Reader::template load<kStageSplit>(w0, kbx, iqs, (const uint32_t*) sgrid);
++                            const auto rw1 = Reader::template load<kStageSplit>(w1, kbx, iqs, (const uint32_t*) sgrid);
+ #pragma unroll
+                             for (int j = 0; j < NTC; ++j) {

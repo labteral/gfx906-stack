@@ -2840,6 +2840,32 @@ def qwen4_dest_chart():
                 "gfx906 · 2,048 output rows · Calculated for full row pairs · GPU timing pending", out)
 
 
+def qwen4_iq_chart():
+    from qwen4_iq299 import recorded
+    _, rows = recorded()
+    colors = (MUTED, "#397c88", BLUE)
+    out = legend(list(zip(("fold257", "read299", "iq299"), colors)), 119, 85)
+    out += [text(20, 85, "Positions", 14, weight="600"),
+            text(711, 85, "vs 257", 14, anchor="end", weight="600"),
+            text(850, 85, "Waits", 14, anchor="end", weight="600")]
+    for i, group in enumerate(zip(rows[:4], rows[4:8], rows[8:])):
+        y = 131 + i*72
+        out.append(text(53, y+5, str(i+1), 16, INK, "middle", "600"))
+        for r, color, dy in zip(group, colors, (-18, 0, 18)):
+            count = r["instructions"]
+            width = count*0.033
+            delta = 100*(count/group[0]["instructions"]-1)
+            out += [f'<rect x="119" y="{y+dy-6}" width="{width:.2f}" height="12" rx="2" fill="{color}"/>',
+                    text(128+width, y+dy+5, f"{count:,}", 13, color, weight="600"),
+                    text(711, y+dy+5, f"{delta:+.1f}%" if dy != -18 else "base", 13, color, "end"),
+                    text(850, y+dy+5, str(r["waits"]), 13, color, "end")]
+    out += [f'<path d="M20 389 H851" stroke="{GRID}"/>',
+            text(20, 414, "One group at one expert, four waves per block, nonzero maxima. Both trials request 24 bytes per lane instead of 21.", 13),
+            text(20, 438, "Counts from compiled code. Wait duration, task quality, energy and speed on Radeon VII remain unmeasured.", 13, MUTED)]
+    return page(871, 458, "Qwen4-35B-A3B  ·  IQ4_XS gate and up projections",
+                "gfx906  ·  Wave instructions per full block  ·  2,048 inputs  ·  32 output pairs", out)
+
+
 def qwen4_batch_chart():
     import qwen4_slots291 as slots
     import qwen4_batch298 as batch
@@ -3319,6 +3345,7 @@ def charts():
     yield "qwen4-dest285.svg", qwen4_dest_chart()
     yield "qwen4-slots291.svg", qwen4_slots_chart()
     yield "qwen4-batch298.svg", qwen4_batch_chart()
+    yield "qwen4-iq299.svg", qwen4_iq_chart()
     yield "qwen4-barrier274.svg", qwen4_barrier_chart()
     yield "qwen4-rows275.svg", qwen4_rows_chart()
     yield "qwen4-out277.svg", qwen4_out_chart()

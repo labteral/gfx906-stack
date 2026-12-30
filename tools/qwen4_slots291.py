@@ -161,15 +161,21 @@ def path(ops, jumps, candidate, n, wave):
 
 
 def follow(ops, jumps, choice, n):
+    count = walk_wave(ops, jumps, choice)
+    require(count['global_store_dword']==8*n and count['ds_swizzle_b32']==8*n and
+            count['v_add_f32_dpp']==24*n and count['v_mov_b32_dpp']==8*n,
+            'lost reduction or output')
+    return count
+
+
+def walk_wave(ops, jumps, choice):
+    """Follow reviewed branch decisions for one wave through the kernel exit."""
     count = Counter()
     i = 0
     for _ in range(4096):
         op = ops[i].split()[0]
         count[op] += 1
         if op=='s_endpgm':
-            require(count['global_store_dword']==8*n and count['ds_swizzle_b32']==8*n and
-                    count['v_add_f32_dpp']==24*n and count['v_mov_b32_dpp']==8*n,
-                    'lost reduction or output')
             return count
         if i in jumps:
             take = True if op=='s_branch' else choice.get(i)
