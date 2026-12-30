@@ -1697,9 +1697,13 @@ def maya_share_chart():
                 "One sequence · Final interval · 1 to 6 positions per window · Fixed expert placement · 64 rows per job",out)
 
 
-def maya_replace_chart():
-    with open(os.path.join(DATA,"maya-replace249-summary.csv"),encoding="utf-8") as f:
+def maya_replace_chart(block=64):
+    experiment = {64:249,58:283}[block]
+    with open(os.path.join(DATA,f"maya-replace{experiment}-summary.csv"),encoding="utf-8") as f:
         rows = {(r["fold"],r["policy"]):r for r in csv.DictReader(f) if r["gb"]=="4" and r["widths"]=="1-6"}
+    if block==58:
+        with open(os.path.join(DATA,"maya-replace283-overall.csv"),encoding="utf-8") as f:
+            overall = {r["fold"]:r for r in csv.DictReader(f) if r["gb"]=="4" and r["policy"]=="priced"}
     out=[text(20,84,"Policy",13,weight="600"),text(246,84,"CPU uses",13,anchor="end",weight="600"),
          text(387,84,"Extra PCIe GB",13,anchor="end",weight="600"),
          text(575,84,"Modeled saving",13,anchor="middle",weight="600"),
@@ -1709,7 +1713,7 @@ def maya_replace_chart():
         r=rows["held",policy]
         pct=float(r["saving_pct_125"])
         extra=float(r["saving_pct_125_plus25"])
-        x=593+49*pct
+        x=593+(49 if block==64 else 43)*pct
         color=RED if pct<0 else BLUE
         out.extend([text(20,y+4,title,14,weight="600"),text(246,y+4,f"{int(r['hits']):,}",14,anchor="end"),
                     text(387,y+4,f"{int(r['extra_link_bytes'])/1e9:.2f}",14,anchor="end"),
@@ -1721,13 +1725,24 @@ def maya_replace_chart():
                 text(20,235,"Last interval above. The 25 µs charge applies once per expanded pull, on top of the extra bytes.",13,MUTED),
                 text(20,273,"When does pricing transfers lose its advantage over keeping both?",15,weight="600"),
                 text(20,299,"First whole µs per expanded pull at which the saving falls to or below the duplicate policy",13,MUTED)])
+    if block==58:
+        out.extend([text(149,327,"Widths 1 to 6",13,MUTED,weight="600"),
+                    text(528,327,"Widths 1 to 16",13,BLUE,weight="600")])
     for i,(fold,title) in enumerate((("dev1","Earlier 1"),("dev2","Earlier 2"),("held","Last interval"))):
         y=327+28*i
         limit=int(rows[fold,"priced"]["first_loss_us"])
+        if block==58:
+            y+=28
+            out.append(text(20,y+4,title,14))
+            for x,us,c in ((149,limit,MUTED),(528,int(overall[fold]["first_loss_us"]),BLUE)):
+                out += [f'<rect x="{x}" y="{y-6}" height="12" width="{us*3.6:.1f}" fill="{c}" rx="2"/>',
+                        text(x+us*3.6+9,y+4,f"{us} µs",14,c,weight="600")]
+            continue
         out += [text(20,y+4,title,14),f'<rect x="149" y="{y-6}" height="12" width="{limit*9}" fill="{MUTED}" rx="2"/>',
                 text(158+limit*9,y+4,f"{limit} µs",14,weight="600")]
-    return page(890,408,"DeepSeek · Would replacing 50-byte weights with 64-byte records pay?",
-                "One sequence · Widths 1 to 6 · 4 GB extra RAM · Assume 25% faster selected IQ1_S projections",out)
+    widths = "Top rows at widths 1 to 6" if block==58 else "Widths 1 to 6"
+    return page(890,436 if block==58 else 408,f"DeepSeek · Would replacing 50-byte weights with {block}-byte records pay?",
+                f"One sequence · {widths} · 4 GB extra RAM · Assume 25% faster selected IQ1_S projections",out)
 
 
 def maya_cpu250_chart():
@@ -2941,6 +2956,7 @@ def charts():
     yield "maya-group261.svg", maya_group261_chart()
     yield "maya-signs263.svg", maya_signs263_chart()
     yield "maya-replace249.svg", maya_replace_chart()
+    yield "maya-replace283.svg", maya_replace_chart(58)
     yield "maya-cpu250.svg", maya_cpu250_chart()
     yield "maya-choice240.svg", maya_choice_chart()
     yield "maya-refresh241.svg", maya_refresh_chart()

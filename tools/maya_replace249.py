@@ -26,24 +26,27 @@ ARMS = tuple(product(BUDGETS,('duplicate','frequency','priced')))
 COLUMNS = {arm:f'{arm[1]}_{arm[0]}' for arm in ARMS}
 KEYS = ('fold','band','blob','misses','hits','expanded')
 SETTINGS = ('fold','gb','policy','full','mixed')
-EXTRA = 64-50
+BLOCK = 64
+EXTRA = BLOCK-50  # 250 reserves the one-line layout.
+LAYOUTS = {64:('line246','replace249'),58:('trit281','replace283')}
 UNIT = 74700  # integer units per us, divisible by 180, 150 and 166
 
 
-def delta(blob):
-    return units(blob)*EXTRA*PROJECTION
+def delta(blob,block=BLOCK):
+    require(block in LAYOUTS,'unsupported record size')
+    return units(blob)*(block-50)*PROJECTION
 
 
-def price(blob):
-    extra,rem = divmod(COSTS[blob][2]*delta(blob)*UNIT,blob)
+def price(blob,block=BLOCK):
+    extra,rem = divmod(COSTS[blob][2]*delta(blob,block)*UNIT,blob)
     require(not rem,'inexact link coefficient')
     return extra
 
 
-def score(blob,singles,transfers):
+def score(blob,singles,transfers,block=BLOCK):
     # 1.25x makes a projection's cost fall by a fifth. One IQ1_S
     # projection costs one third of the original full expert.
-    return max(0,COSTS[IQ1][0]*(UNIT//15)*units(blob)*singles-price(blob)*transfers)
+    return max(0,COSTS[IQ1][0]*(UNIT//15)*units(blob)*singles-price(blob,block)*transfers)
 
 
 class Census:
@@ -80,7 +83,7 @@ def observe(header,layer,windows,a,b,**options):
                  layout=Census(layer,group,**options))
 
 
-def train(headers,windows,start):
+def train(headers,windows,start,block=BLOCK):
     freq,priced = {},{}
     for layer,header in enumerate(headers):
         singles,transfers = Counter(),Counter()
@@ -89,26 +92,26 @@ def train(headers,windows,start):
         for e,n in singles.items():
             require(e!=header[0],'static expert was missing')
             freq[layer,e] = units(blob)*n
-            priced[layer,e] = score(blob,n,transfers[e])
+            priced[layer,e] = score(blob,n,transfers[e],block)
     return freq,priced
 
 
-def plan(profile,arm):
+def plan(profile,arm,block=BLOCK):
     freq,priced = profile
     gb,policy = arm
-    require(arm in ARMS,'bad replacement policy')
-    capacity = gb*10**9//((64 if policy=='duplicate' else EXTRA)*PROJECTION)
+    require(arm in ARMS and block in LAYOUTS,'bad replacement policy or record size')
+    capacity = gb*10**9//((block if policy=='duplicate' else block-50)*PROJECTION)
     return choose(priced if policy=='priced' else freq,capacity)
 
 
-def replay(trace):
+def replay(trace,block=BLOCK):
     headers,windows,_ = read_trace(trace.read_bytes())
     rows,placements = [],[]
     for fold,start,end in FOLDS:
-        profile = train(headers,windows,start)
+        profile = train(headers,windows,start,block)
         layers = [defaultdict(set) for _ in headers]
         for arm in ARMS:
-            selected,counts = plan(profile,arm)
+            selected,counts = plan(profile,arm,block)
             placements.append(dict(zip(SETTINGS,(fold,*arm,*counts))))
             for layer in layers:
                 layer[arm] = set()
@@ -123,22 +126,24 @@ def replay(trace):
     return rows,placements
 
 
-def payload(counts,policy):
-    return PROJECTION*(3*counts[0]+2*counts[1])*(64 if policy=='duplicate' else EXTRA)
+def payload(counts,policy,block=BLOCK):
+    require(block in LAYOUTS,'unsupported record size')
+    return PROJECTION*(3*counts[0]+2*counts[1])*(block if policy=='duplicate' else block-50)
 
 
-def audit(rows,placements):
+def audit(rows,placements,block=BLOCK):
     import maya_copies231 as previous
-    old = load(DATA.with_name('maya-line246-copies.csv'),previous.INDEX+tuple(previous.COLUMNS.values()))
-    limits = load(SLOTS.with_name('maya-line246-slots.csv'),SETTINGS)
-    base,original = previous.audit(old,limits,64)
+    reader = LAYOUTS[block][0]
+    old = load(DATA.with_name(f'maya-{reader}-copies.csv'),previous.INDEX+tuple(previous.COLUMNS.values()))
+    limits = load(SLOTS.with_name(f'maya-{reader}-slots.csv'),SETTINGS)
+    base,original = previous.audit(old,limits,block)
     slots = {}
     require([tuple(r[k] for k in SETTINGS[:3]) for r in placements]==[(f,*a) for f,_,_ in FOLDS for a in ARMS],
             'missing or repeated budget')
     for r in placements:
         f,gb,p = r['fold'],r['gb'],r['policy']
         counts = r['full'],r['mixed']
-        require(all(0<=n<=cap for n,cap in zip(counts,MAX_SLOTS)) and 0<payload(counts,p)<=gb*10**9,
+        require(all(0<=n<=cap for n,cap in zip(counts,MAX_SLOTS)) and 0<payload(counts,p,block)<=gb*10**9,
                 'invalid selection size')
         slots[f,gb,p] = counts
         if p=='duplicate':
@@ -168,7 +173,7 @@ def audit(rows,placements):
             if p=='duplicate':
                 require(x==0,'duplicate on the wire')
                 duplicates[key[:-1],gb] += v
-    require(duplicates==expected,'duplicate histogram differs from 246')
+    require(duplicates==expected,f'duplicate histogram differs from {reader}')
     for (visit,gb,p),hist in seen.items():
         require(sum(hist.values())<=base[visit],'too many visits')
         available = used = 0
@@ -180,46 +185,47 @@ def audit(rows,placements):
 
 
 @lru_cache(None)
-def terms(blob,n,h,x,rate):
+def terms(blob,n,h,x,rate,block=BLOCK):
     require(rate in (100,125,150,200) and 0<=x<=pulls(blob,n) and 0<=h<=n-pulls(blob,n),
             'invalid reprice')
     saved,rem = divmod(COSTS[IQ1][0]*UNIT*units(blob)*h*(rate-100),3*rate)
     require(not rem,'inexact CPU discount')
     # max(C,L) - max(C-saved,L+penalty) = min(saved, max(C-L,0)-penalty).
-    return saved,timing(blob,n)[2]*(UNIT//BASE_UNIT)-x*price(blob)
+    return saved,timing(blob,n)[2]*(UNIT//BASE_UNIT)-x*price(blob,block)
 
 
-def saving(hist,rate,us=0):
+def saving(hist,rate,us=0,block=BLOCK):
     require(type(us) is int and us>=0,'invalid conversion cost')
     total = 0
     for key,v in hist.items():
-        saved,room = terms(*key,rate)
+        saved,room = terms(*key,rate,block)
         total += v*min(saved,room-key[-1]*us*UNIT)
     return total
 
 
-def crossover(hist,reference):
+def crossover(hist,reference,block=BLOCK):
     """First whole extra us per expanded pull at which the advantage vanishes."""
-    if saving(hist,125)<=reference:
+    if saving(hist,125,0,block)<=reference:
         return 0
     if not any(k[-1] for k in hist):
         return None
     low,high = 0,1
-    while saving(hist,125,high)>reference:
+    while saving(hist,125,high,block)>reference:
         low,high = high,high*2
     while high-low>1:
         mid = (low+high)//2
-        if saving(hist,125,mid)>reference:
+        if saving(hist,125,mid,block)>reference:
             low = mid
         else:
             high = mid
     return high
 
 
-def all_singles():
+def all_singles(block=BLOCK):
     """Same fixed split. Charge the original 50-byte reader on every eligible group."""
     import maya_copies231 as previous
-    data = load(DATA.with_name('maya-line246-copies.csv'),previous.INDEX+tuple(previous.COLUMNS.values()))
+    reader = LAYOUTS[block][0]
+    data = load(DATA.with_name(f'maya-{reader}-copies.csv'),previous.INDEX+tuple(previous.COLUMNS.values()))
     hist = defaultdict(Counter)
     for r in data:
         if not r['all']:
@@ -251,9 +257,9 @@ def equal_rate(hist,goal):
     return high
 
 
-def summaries(rows,placements):
-    base,slots = audit(rows,placements)
-    original = all_singles()
+def summaries(rows,placements,block=BLOCK,overall=False):
+    base,slots = audit(rows,placements,block)
+    original = all_singles(block)
     grouped = defaultdict(Counter)
     for r in rows:
         key = tuple(r[k] for k in KEYS[2:])
@@ -261,8 +267,8 @@ def summaries(rows,placements):
             if r[col]:
                 grouped[r['fold'],r['band'],arm][key] += r[col]
     for fold,_,_ in FOLDS:
-        for widths in (*BANDS,'1-6'):
-            bands = BANDS[:2] if widths=='1-6' else (widths,)
+        for widths in (('1-16',) if overall else (*BANDS,'1-6')):
+            bands = {'1-16':BANDS, '1-6':BANDS[:2]}.get(widths,(widths,))
             eligible = Counter()
             for b in bands:
                 eligible.update(original[fold,b])
@@ -280,29 +286,33 @@ def summaries(rows,placements):
                 for (blob,n,h,x),v in hist.items():
                     hits += v*h
                     expanded += v*x
-                    wire += v*x*delta(blob)
-                    extra += v*h*delta(blob)
+                    wire += v*x*delta(blob,block)
+                    extra += v*h*delta(blob,block)
                 if policy=='duplicate':
-                    duplicate = saving(hist,125)
-                amount = {f'saving_pct_{r}':f'{100*saving(hist,r)/baseline:.4f}' for r in (100,125,150,200)}
+                    duplicate = saving(hist,125,0,block)
+                amount = {f'saving_pct_{r}':f'{100*saving(hist,r,0,block)/baseline:.4f}' for r in (100,125,150,200)}
                 yield dict(fold=fold,widths=widths,gb=gb,policy=policy,
-                           payload_bytes=payload(slots[fold,gb,policy],policy),visits=visits,
+                           payload_bytes=payload(slots[fold,gb,policy],policy,block),visits=visits,
                            hits=hits,extra_singleton_bytes=extra,pulls=pulls_total,expanded=expanded,
                            extra_link_bytes=wire,base_us=baseline//UNIT,**amount,
-                           saving_pct_125_plus25=f'{100*saving(hist,125,25)/baseline:.4f}',
-                           first_loss_us=crossover(hist,duplicate) if policy!='duplicate' else None,
-                           match_all_singletons_bp=equal_rate(eligible,saving(hist,125)))
+                           saving_pct_125_plus25=f'{100*saving(hist,125,25,block)/baseline:.4f}',
+                           first_loss_us=crossover(hist,duplicate,block) if policy!='duplicate' else None,
+                           match_all_singletons_bp=equal_rate(eligible,saving(hist,125,0,block)))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     parser.add_argument('--trace',type=Path,help='verify public counts with the original private route capture')
+    parser.add_argument('--trit281',action='store_true',help='use 58-byte records for experiment 283')
+    parser.add_argument('--overall',action='store_true',help='combine all widths before finding crossovers')
     opt = parser.parse_args()
-    rows = load(DATA,KEYS+tuple(COLUMNS.values()))
-    placements = load(SLOTS,SETTINGS)
+    block = 58 if opt.trit281 else BLOCK
+    tag = LAYOUTS[block][1]
+    rows = load(DATA.with_name(f'maya-{tag}.csv'),KEYS+tuple(COLUMNS.values()))
+    placements = load(SLOTS.with_name(f'maya-{tag}-slots.csv'),SETTINGS)
     if opt.trace:
-        require((rows,placements)==replay(opt.trace),'changed replacement replay')
-    write(list(summaries(rows,placements)))
+        require((rows,placements)==replay(opt.trace,block),'changed replacement replay')
+    write(list(summaries(rows,placements,block,opt.overall)))
 
 
 if __name__=='__main__':

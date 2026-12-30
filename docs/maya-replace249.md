@@ -1,6 +1,6 @@
 # Can one RAM representation serve the CPU and GPU?
 
-**Try the original-weight reader first.** In the last interval, improving all eligible IQ1_S projections by just **3.28% in rate** would match the modeled saving from 4 GB of carefully selected replacement records running 25% faster. The original weights would still fit the existing transfer and GPU formats. The [revised Linux reader](maya-pair248.md#linux-build) is a way to test this threshold. Its instruction counts do not establish its rate.
+**Try the original-weight reader first.** In the last interval at widths 1–6, improving all eligible IQ1_S projections by **3.28% in rate** would match 4 GB of transfer-aware 64-byte replacements running 25% faster. The [58-byte case](#replacing-with-58-byte-records) raises the threshold to **5.81%**. Both calculations assume free conversion after transfer. The [revised Linux reader](maya-pair248.md#linux-build) keeps the original weights and GPU format. Its instruction counts do not establish its rate.
 
 ![Host coverage and extra transfer cost for 4 GB and the conversion time each interval can afford](img/maya-replace249.svg)
 
@@ -49,6 +49,48 @@ python3 -B tools/maya_replace249.py | cmp - docs/data/maya-replace249-summary.cs
 # Optional with the original private capture
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
   python3 -B tools/maya_replace249.py --trace "$trace" > /dev/null
+```
+
+## Replacing with 58-byte records
+
+**Experiment 283 · Offline, 30 December.** If the [58-byte layout](maya-tile236.md#eight-ternary-weights-in-13-bits) replaced a 50-byte block, each block would add just eight bytes in RAM. At 4 GB the transfer-aware selection reaches 4,017 experts. The [working pilot](maya-tile236.md#one-activation-for-gate-and-up) holds both records for 562 experts and uses the originals for transfers. The following comparison keeps the routes and GPU assignments fixed and changes only the size and price of the copies.
+
+![Savings on the missing-expert split and allowance for conversion at two width ranges](img/maya-replace283.svg)
+
+In the last interval, widths 1–6 gave 70,920 visits. A positive percentage means less time in the modeled split. All three rows assume a 25% higher CPU rate on the selected single-position IQ1_S projections. The final column adds 25 µs to the transfer side for every expanded pull. The assumed rate, conversion time and savings have not been measured on the Radeon VII host.
+
+| Selection, 4 GB | Experts | CPU uses | Expanded pulls | Extra PCIe | Saving | Saving with 25 µs |
+|---|---:|---:|---:|---:|---:|---:|
+| Duplicate, CPU frequency | 562 | 48,795 | 0 | 0 GB | 1.280% | 1.280% |
+| Replace, CPU frequency | 4,038 | 241,641 | 108,940 | 106.53 GB | 0.200% | −1.562% |
+| Replace, price transfers | 4,017 | 203,517 | 43,254 | 42.62 GB | 2.756% | 2.106% |
+
+Pricing transfers avoids 63.90 GB compared with frequency alone. Even so, the selected CPU uses read 202.05 GB of extra weight payload, compared with 47.55 GB for duplicates. With the original CPU rate and free conversion the priced selection **adds 1.377%** to split time. A larger selection can be a net loss even if it fits comfortably in RAM. Power and energy remain unmeasured.
+
+The table gives the first whole extra µs per expanded transfer at which the priced selection loses its advantage over duplicates, for the same 25% CPU assumption. Each column recomputes the crossover from the combined visits before rounding.
+
+| Budget | Widths | Earlier 1 | Earlier 2 | Last |
+|---|---|---:|---:|---:|
+| 1 GB | 1–6 | 107 | 143 | 124 |
+| 1 GB | 1–16 | 94 | 142 | 122 |
+| 4 GB | 1–6 | 41 | 72 | 56 |
+| 4 GB | 1–16 | 18 | 70 | 50 |
+| 12 GB | 1–6 | 0 | 1 | 0 |
+| 12 GB | 1–16 | 0 | 0 | 0 |
+
+The wider visits matter most in the first interval. At 4 GB with the 25 µs charge, including them brings the priced saving down from 1.348% to **0.669%**, below the duplicate saving of **0.886%**. In the last interval the corresponding all-width values are 1.921% and 1.234%. These are three parts of the same captured sequence. Width counts positions within a call. No concurrent requests or new A1 or B1 sessions ran.
+
+Keep the originals for the initial test. To qualify a replacement, verify reconstruction of all 50 bytes, including scales, and charge every extra transfer, temporary buffer and repeated-position fallback. The [setup timer](maya-tile236.md#preparing-the-copies-with-a-table) measured the opposite conversion on another CPU. It cannot supply the cost here.
+
+The [public histogram](data/maya-replace283.csv) and [selection counts](data/maya-replace283-slots.csv) reproduce both the [per-width summary](data/maya-replace283-summary.csv) and [all widths](data/maya-replace283-overall.csv). The duplicate controls must match the [281 replay](data/maya-trit281-summary.csv).
+
+```sh
+python3 -B tools/maya_replace249_test.py
+python3 -B tools/maya_replace249.py --trit281 | cmp - docs/data/maya-replace283-summary.csv
+python3 -B tools/maya_replace249.py --trit281 --overall | cmp - docs/data/maya-replace283-overall.csv
+# Optional with the original private capture
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+  python3 -B tools/maya_replace249.py --trit281 --trace "$trace" > /dev/null
 ```
 
 ## Keeping selected experts on the CPU
