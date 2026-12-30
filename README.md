@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · DeepSeek block limits.** [The four-slot output kernel](docs/maya-grid296.md) uses 48 vector registers, down from 57, with zero spills. The [ROCm estimate](docs/img/maya-grid296.svg) rises from four to five blocks per compute unit. That costs 3% more dot-loop instructions and 25% more table fills in the replay. A Radeon test will show whether the extra parallelism helps.
+
 **30 Dec · DeepSeek expert output.** [Encoding two IQ1_S values in one byte](docs/maya-down293.md#two-ternary-values-in-one-byte) raises the modeled instruction saving at 8 KiB from **20.7% to 24.1%** at 120 blocks per launch. [The 16 KiB version saves 29.1%](docs/img/maya-down293.svg) and reserves more registers. These counts cover part of the output projection. All three builds await Radeon tests.
 
 **30 Dec · DeepSeek expert tables.** [Paired codes](docs/maya-perm292.md#paired-codes-in-gate-and-up-projections) keep the gate and up table at 8 KiB and remove 10 instructions per wave per pass. [Separate selectors](docs/maya-perm292.md) remove 24 at 16 KiB. [Three assumed grid sizes](docs/img/maya-perm292.svg) give 5.4–5.6% and about 13% fewer instructions in this section against the same control. Timing, energy and end-to-end quality await a Radeon test.

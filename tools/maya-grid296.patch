@@ -1,0 +1,48 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -1204,5 +1204,12 @@
+ // same bits as RW 2 with half the lanes a row (DS4 2304-wide down: 72 sub-blocks were 5 for lanes 0-7 and 4 for 8-15)
+ template <int T, int NE, int RP = 1, bool AH = false, int RW = kDnRW, bool PS = false, bool PAIR = false>
++#if defined(DS4_IQ_DOWN293) && DS4_TEST_DOWN293_8K == 1 && DS4_TEST_CODE294 == 1 && DS4_TEST_GRID296 == 1
++#define DS4_IQ_GRID296
++// Only the four-slot persistent IQ1_S path requests five waves per SIMD.
++__global__ void __launch_bounds__(kThreads, (T == kIQ1_S && PS && PAIR && !AH && RP == 1 && RW == 4 && NE == 4) ? 5 : 1)
++down_kernel(const Args a, int groups) {
++#else
+ __global__ void __launch_bounds__(kThreads) down_kernel(const Args a, int groups) {
++#endif
+ #if DS4_IQ_STRICT_FP
+ #pragma clang fp contract(off)
+@@ -1230,4 +1237,13 @@
+     const int items = PS ? live_groups(a, groups) * nbx : 1;
+     bool loaded = false;
++#ifdef DS4_IQ_GRID296
++    constexpr bool grid296 = fast293 && NE == 4;
++    // Finish the table loads before group traversal. The first existing
++    // block barrier still synchronizes the writers before any lookup.
++    if constexpr (grid296) {
++        if ((int) blockIdx.x < items) fill293(tab);
++        loaded = true;
++    }
++#endif
+     for (int it = PS ? (int) blockIdx.x : 0; it < items; it += PS ? (int) gridDim.x : 1) {
+         const int grp = PS ? it / nbx : (int) blockIdx.y, bx = PS ? it % nbx : (int) blockIdx.x;
+@@ -1262,5 +1278,10 @@
+                                        ((T == kIQ1_S && PS && (NE == 4 || NE == 5 || NE == 6)) ||
+                                         (T == kIQ2_XXS && !PS && NE == 4));
++#ifdef DS4_IQ_GRID296
++            // All lanes just synchronized and read the same slot.
++            const int first = grid296 ? __builtin_amdgcn_readfirstlane(es[0]) : (stop_here ? es[0] : 0);
++#else
+             const int first = stop_here ? es[0] : 0;
++#endif
+ #endif
+             for (int p = 0; p < RP; ++p) {
+@@ -1356,4 +1377,7 @@
+ #ifdef DS4_IQ_DOWN293
+ #undef DS4_IQ_DOWN293
++#endif
++#ifdef DS4_IQ_GRID296
++#undef DS4_IQ_GRID296
+ #endif
+ }

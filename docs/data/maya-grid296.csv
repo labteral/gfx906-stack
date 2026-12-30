@@ -1,0 +1,3 @@
+arm,format,capacity,instructions,waits,code_bytes,loop_instructions,loop_waits,branches,selects,fmac,dots,vector_loads,lds_reads,barriers,vgpr,sgpr,lds_bytes,private_bytes,spills,normalized_sha256
+code294,IQ1_S,4,555,30,3156,174,9,5,14,4,32,15,8,2,57,64,8272,0,0,d6d597f8f8669ee5d8dc31e564f0993cf2847e40155d5724b0eb0e47c13b7781
+grid296,IQ1_S,4,545,31,3112,177,9,5,14,4,32,15,8,2,48,63,8272,0,0,d4a237f91aa3e8648d45ac07063c2b60c509959eef23faa4e1a559b1a616ba83

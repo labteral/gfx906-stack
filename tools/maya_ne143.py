@@ -96,17 +96,21 @@ def host_check(tool, obj, wanted, enabled, switches=(ENV, ENV + '_DOWN')):
     require(launched == wanted, 'HIP launch reference mismatch ' + str(sorted(wanted - launched)[:2]))
 
 
-def normalized(blob, where, body, table):
-    """Exclude exactly one link-time displacement to the verified read-only table."""
+def normalized(blob, where, body, table, *, offsets=(0,)):
+    """Exclude only the expected link-time displacements into a verified table."""
     entries = re.findall(r'^\s*s_getpc_b64\s+s\[(\d+):\d+\]\s+// [\dA-Fa-f]+: [\dA-Fa-f]+\n'
                          r'\s*s_add_u32 s\1, s\1, 0x([a-f0-9]+)\s+// ([\dA-Fa-f]+):', body, re.M)
-    require(len(entries) == body.count('s_getpc_b64') == 1, 'unexpected table reference')
-    _, delta, pc = entries[0]
-    pc, delta = int(pc, 16), int(delta, 16)
-    pos = pc + 4 - where
-    require((pc + delta) % 2**32 == table, 'table reference target')
-    require(0 < pos < len(blob)-4 and blob[pos:pos+4] == delta.to_bytes(4, 'little'), 'table address literal')
-    return hashlib.sha256(blob[:pos] + bytes(4) + blob[pos+4:]).hexdigest()
+    require(offsets and len(entries) == body.count('s_getpc_b64') == len(offsets), 'unexpected table reference')
+    code = bytearray(blob)
+    last = -4
+    for (_, delta, pc), offset in zip(entries, offsets, strict=True):
+        pc, delta = int(pc, 16), int(delta, 16)
+        pos = pc + 4 - where
+        require((pc + delta) % 2**32 == table + offset, 'table reference target')
+        require(last+4 < pos < len(code)-4 and code[pos:pos+4] == delta.to_bytes(4, 'little'), 'table address literal')
+        code[pos:pos+4] = bytes(4)
+        last = pos
+    return hashlib.sha256(code).hexdigest()
 
 
 def inspect(tool, obj, enabled, *, selector=shape, expected=None, switches=(ENV, ENV + '_DOWN')):

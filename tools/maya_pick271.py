@@ -54,7 +54,7 @@ def ranges(arm, fmt, n, paths, *, projections=1):
         yield row
 
 
-def metrics(tool, co, kernels, arm, grids, targets=TARGETS, paths=None, *, inspect=None):
+def metrics(tool, co, kernels, arm, grids, targets=TARGETS, paths=None, *, inspect=None, offsets=(0,)):
     for name, pc, code, fields, body, ops in elf.disassemble(tool, co, kernels, targets):
         fmt, n = targets[name]
         grid = '_ZL13iq1s_grid_gpu' if fmt == 'IQ1_S' else '_ZL11iq2xxs_grid'
@@ -77,7 +77,7 @@ def metrics(tool, co, kernels, arm, grids, targets=TARGETS, paths=None, *, inspe
                    sgpr=int(fields['sgpr_count']), lds_bytes=int(fields['group_segment_fixed_size']),
                    private_bytes=int(fields['private_segment_fixed_size']),
                    spills=int(fields['vgpr_spill_count']) + int(fields['sgpr_spill_count']),
-                   normalized_sha256=elf.normalized(code, pc, body, grids[grid][0]))
+                   normalized_sha256=elf.normalized(code, pc, body, grids[grid][0], offsets=offsets))
 
 
 def compare_images(tool, first, second, arm, targets, registers, *, lds=None, rsrc=None, vgpr_field=None):

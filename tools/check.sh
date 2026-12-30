@@ -101,6 +101,7 @@ python3 -B tools/maya_addr276.py | cmp - docs/data/maya-addr276-work.csv || fail
 python3 -B tools/maya_addr276.py --window | cmp - docs/data/maya-addr276-window.csv || fail=1
 python3 -B tools/maya_perm292.py | cmp - docs/data/maya-perm292-work.csv || fail=1
 python3 -B tools/maya_down293.py | cmp - docs/data/maya-down293-work.csv || fail=1
+python3 -B tools/maya_grid296.py | cmp - docs/data/maya-grid296-work.csv || fail=1
 python3 -B tools/maya_fold258.py || fail=1
 python3 -B tools/maya_group261.py || fail=1
 python3 -B tools/maya_group261_counts.py | cmp - docs/data/maya-group261-work.csv || fail=1
@@ -370,6 +371,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_pick271_math.py --maya "$w" --down293-8k &&
       python3 -B tools/maya_pick271_math.py --maya "$w" --down293 &&
       python3 -B tools/maya_pick271_math.py --maya "$w" --code294 &&
+      python3 -B tools/maya_pick271_math.py --maya "$w" --grid296 &&
       python3 -B tools/maya_fold258_math.py --maya "$w" &&
       python3 -B tools/maya_group261_math.py --maya "$w" &&
       python3 tools/maya_six149.py --maya "$w" &&

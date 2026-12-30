@@ -1652,6 +1652,36 @@ def maya_perm292_chart():
                 "Modeled instructions for gate and up projections  ·  Four waves per item  ·  GPU timing pending", out)
 
 
+def maya_grid296_chart():
+    from maya_grid296 import scenarios, TRIAL
+    from maya_down293 import BASE, PACKED, CODE, WIDE
+    rows = {r["arm"]: r for r in scenarios() if r["projection"] == "down" and r["capacity"] == 4}
+    out = [text(20, 86, "Down kernel", 14, weight="600"),
+           text(195, 86, "Loop instructions per 32 rows", 14, weight="600"),
+           text(602, 86, "Blocks per CU", 14, weight="600"),
+           text(850, 86, "Fills", 14, anchor="end", weight="600")]
+    for j, (key, label, color) in enumerate((
+            (BASE, "Original early exit", MUTED), (PACKED, "Staged, 8 KiB", "#397c88"),
+            (WIDE, "Staged, 16 KiB", BLUE), (CODE, "Pair codes, 8 KiB", "#7b42a4"),
+            (TRIAL, "Pair codes, 48 VGPRs", "#a14c00"))):
+        y = 116 + 38*j
+        r = rows[key]
+        count = float(r["loop_per_item"])
+        out += [text(20, y+5, label, 14),
+                f'<rect x="195" y="{y-7}" width="{count*.06:.1f}" height="14" rx="2" fill="{color}"/>',
+                text(558, y+5, f"{count:,.0f}", 14, anchor="end"),
+                text(742, y+5, str(r["blocks_per_cu"]), 14, color, "end", "600"),
+                text(850, y+5, f'{r["table_fills"]/1e6:.2f} M', 14, anchor="end")]
+        for i in range(5):
+            fill = color if i < r["blocks_per_cu"] else GRID
+            out.append(f'<rect x="{602+i*23}" y="{y-8}" width="19" height="16" rx="2" fill="{fill}"/>')
+    out += [f'<path d="M20 299 H850" stroke="{GRID}"/>',
+            text(20, 326, "Same 8 KiB pair table. The fifth block costs 108 extra loop instructions per item and 25% more fills.", 14, weight="600"),
+            text(20, 351, "36,260 layer visits in one mixed sequence. The loop excludes setup, table loads, reductions and writes.", 13, MUTED)]
+    return page(870, 374, "DeepSeek V4.1 Flash 1214  ·  Four-slot IQ1_S output on Radeon VII",
+                "Modeled loop work and block limits  ·  60 compute units  ·  One fill per active block  ·  GPU timing pending", out)
+
+
 def maya_down293_chart():
     from maya_down293 import BASE, PACKED, CODE, WIDE, scenarios, load
     order = [BASE, PACKED, CODE, WIDE]
@@ -3191,6 +3221,7 @@ def charts():
     yield "maya-addr276.svg", maya_addr276_chart()
     yield "maya-perm292.svg", maya_perm292_chart()
     yield "maya-down293.svg", maya_down293_chart()
+    yield "maya-grid296.svg", maya_grid296_chart()
     yield "maya-fold258.svg", maya_fold_chart()
     yield "maya-group261.svg", maya_group261_chart()
     yield "maya-signs263.svg", maya_signs263_chart()

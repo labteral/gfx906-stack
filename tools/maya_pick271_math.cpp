@@ -4,6 +4,9 @@
 #include <cassert>
 
 static size_t cases, partials, merged, fmas, mutations;
+#ifdef TEST_GRID296
+static size_t grid_cases, broadcast_total, empty_fills;
+#endif
 
 #ifdef TEST_DOWN293
 #ifdef TEST_CODE294
@@ -46,7 +49,7 @@ static const uint32_t* grid293() {
 #endif
 
 template<int T, int NE, bool Pair>
-static Bits run(void (*fn)(Args, int), const Args& a, int live, bool changed) {
+static Bits run(void (*fn)(Args, int), const Args& a, int live, bool changed, int extra = 0) {
     constexpr int rw = Pair ? 4 : 2;
     const int blocks = a.n_embd / (kWarps * rw);
     const size_t lanes = size_t(a.n_embd) * (32 / rw);
@@ -60,13 +63,26 @@ static Bits run(void (*fn)(Args, int), const Args& a, int live, bool changed) {
     std::fill_n(a.part, size_t(128) * a.n_embd, 9.0f);
     // In persistent mode the first group is empty. The others have an
     // ordinary grid, and the same populated group is selected explicitly.
-    gridDim = {blocks, 2};
-    for (blockIdx = {0, 1}; blockIdx.x < blocks; ++blockIdx.x)
+    gridDim = {blocks + extra, 2};
+#ifdef TEST_GRID296
+    broadcasts296 = 0;
+#endif
+    for (blockIdx = {0, 1}; blockIdx.x < gridDim.x; ++blockIdx.x)
         for (threadIdx.x = 0; threadIdx.x < kThreads; ++threadIdx.x) fn(a, 2);
     const int padded = (live + NE - 1) / NE * NE;
 #ifdef TEST_DOWN293
     const size_t active = changed && T == kIQ1_S ? lanes : 0;
-    assert(table_calls == active && published293 == active * live);
+    size_t fills = active;
+#ifdef TEST_GRID296
+    const bool eager = active && NE == 4;
+    assert(broadcasts296 == (eager ? lanes * (padded / NE) : 0));
+    if (eager) {
+        fills = size_t(std::min(gridDim.x, 2 * blocks)) * kThreads;
+        broadcast_total += broadcasts296;
+        empty_fills += fills - active;
+    }
+#endif
+    assert(table_calls == fills && published293 == active * live);
     assert(permutations == active * (padded / NE) * (a.n_ff / 256) * perms_per_subblock);
 #endif
     assert(trace.size() == lanes * live && addends.size() == (Pair ? lanes * padded : 0));
@@ -130,6 +146,28 @@ static void exercise(int width, int rows, int live, int pattern, bool grouped = 
     total_published += published293;
 #endif
     assert(before == after && ordered == addends);
+    fmas += selected;
+#ifdef TEST_GRID296
+    if constexpr (ps && NE == 4) {
+        // A hole followed by a populated group. Exercise the exact end of
+        // the live range and a CTA beyond it. Rows can wrap at gridDim.x.
+        const int blocks = rows / (kWarps * 4);
+        for (int extra : {blocks, blocks + 1}) {
+            auto check = run<T,NE,true>(trial::down_kernel<T,NE,1,false,4,true,true>, a, live, true, extra);
+            assert(check == before && addends == ordered);
+            ++grid_cases;
+        }
+        if (grouped) {
+            groups = 0;
+            table_calls = published293 = broadcasts296 = selected = 0;
+            blockIdx = {0, 0};
+            for (threadIdx.x = 0; threadIdx.x < kThreads; ++threadIdx.x)
+                trial::down_kernel<T,NE,1,false,4,true,true>(a, 2);
+            assert(!table_calls && !published293 && !broadcasts296 && !selected && addends == ordered);
+            groups = 2;
+        }
+    }
+#endif
     // A matched final sum could still hide swapped partials. Compare both
     // positions with separate 16-lane chains and check every unused slot.
     for (int r = 0; r < rows; ++r)
@@ -143,7 +181,6 @@ static void exercise(int width, int rows, int live, int pattern, bool grouped = 
                 }
     ++cases;
     merged += after.size();
-    fmas += selected;
     if constexpr (change && (stop272 || NE == 6)) {
         if (width == 2304 && live == NE) {
             auto bad = run<T,NE,true>(mutant::down_kernel<T,NE,1,false,4,ps,true>, a, live, true);
@@ -183,6 +220,11 @@ int main() {
     matrix<kIQ2_XXS,4>(); matrix<kIQ2_XXS,5>(); matrix<kIQ2_XXS,6>();
     exercise<kIQ1_S,1>(2304, 64, 1, 1, false);
     exercise<kIQ2_XXS,8>(2304, 64, 7, 2);
+#ifdef TEST_GRID296
+    assert(grid_cases && broadcast_total && empty_fills);
+    std::printf("PASS  grid296 %zu additional grids, %zu first IDs, %zu empty lane fills\n",
+                grid_cases, broadcast_total, empty_fills);
+#endif
 #ifdef TEST_DOWN293
     assert(total_permutations > 0 && total_published > 0);
     std::printf("PASS  down %u KiB, %zu byte permutations, %zu staged rows in serial lanes\n",

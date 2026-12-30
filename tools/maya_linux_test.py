@@ -14,6 +14,7 @@ import maya_step273 as step
 import maya_addr276 as addr
 import maya_perm292 as grid
 import maya_down293 as down
+import maya_grid296 as occupancy
 
 
 def bundle():
@@ -206,6 +207,58 @@ class Linux(unittest.TestCase):
                 self.assertEqual(int(before[key]) - int(after[key]), -4096 if name == down.CODE else 4096)
             for key in ('device_images', 'descriptors', 'iq_index'):
                 self.assertEqual(before[key], after[key])
+
+    def test_persistent_grid_caps(self):
+        trial = occupancy.TRIAL
+        self.assertIn(trial, linux.ISOLATED)
+        self.assertEqual(linux.IQ_CONTROLS[trial], down.CODE)
+        with (perm.DATA / 'maya-code294-linux.csv').open() as f:
+            _, reference = csv.DictReader(f)
+        with (perm.DATA / 'maya-grid296-linux.csv').open() as f:
+            before, after = csv.DictReader(f)
+        self.assertEqual(before, reference)
+        self.assertRegex(after['binary_sha256'], r'^[0-9a-f]{64}$')
+        self.assertNotEqual(before['binary_sha256'], after['binary_sha256'])
+        self.assertEqual(after, dict(before, arm=trial, binary_sha256=after['binary_sha256']))
+        rows = list(occupancy.scenarios())
+        self.assertEqual(len(rows), 25)
+        for r in rows:
+            arm, n = r['arm'], r['capacity']
+            expected = 3 if arm in grid.ARMS or arm == down.WIDE else 4
+            if arm in (trial, down.BASE) and n == 4:
+                expected = 5
+            self.assertEqual(r['grid_blocks'], 60*expected)
+            self.assertEqual(r['table_fills'], r['visits']*60*expected)
+        a, b = [next(r for r in rows if r['arm'] == arm and r['capacity'] == 4) for arm in (down.CODE, trial)]
+        self.assertEqual((b['visits'], b['groups'], b['items']), (36260, 296321, 47411360))
+        self.assertEqual(b['table_fills'] - a['table_fills'], 2175600)
+        self.assertAlmostEqual(float(b['loop_per_item']) - float(a['loop_per_item']), 108)
+        self.assertEqual(occupancy.limits(49, 63, 8272)['blocks_per_cu'], 4)
+        self.assertEqual(occupancy.limits(48, 63, 16464)['blocks_per_cu'], 3)
+        with self.assertRaises(ValueError):
+            occupancy.limits(48, 63, 8272, reserved=52)
+        census = [dict(width=2, visits=1, groups=2)]
+        stream = bytes([2, 1, 2] + [0]*10)
+        occupancy.check_visits(stream, census)
+        for bad in (stream[:-1], bytes([2, 1, 3] + [0]*10), bytes([2, 1, 0] + [0]*10), b''):
+            with self.assertRaises(ValueError):
+                occupancy.check_visits(bad, census)
+
+    def test_split_table_reference(self):
+        # Two independent global loads into the low and high table halves.
+        data = bytearray(32)
+        asm = ''
+        for i, delta in [(4, 0x1ffc), (16, 0x2ff0)]:
+            struct.pack_into('<I', data, i+4, delta)
+            asm += f's_getpc_b64 s[0:1] // {i-4:X}: BE801C00\ns_add_u32 s0, s0, 0x{delta:x} // {i:X}:\n'
+        digest = perm.normalized(data, 0, asm, 0x2000, offsets=(0, 4096))
+        self.assertRegex(digest, r'^[0-9a-f]{64}$')
+        for offsets in ((0,), (0, 4092), (4096, 0)):
+            with self.assertRaises(ValueError):
+                perm.normalized(data, 0, asm, 0x2000, offsets=offsets)
+        data[20] ^= 1
+        with self.assertRaises(ValueError):
+            perm.normalized(data, 0, asm, 0x2000, offsets=(0, 4096))
 
     def test_gate_controls(self):
         with (perm.DATA / 'maya-perm255-linux.csv').open() as f:

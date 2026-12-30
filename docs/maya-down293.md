@@ -33,6 +33,8 @@ The [gate and up comparison](maya-perm292.md#paired-codes-in-gate-and-up-project
 
 ## How much work changes
 
+The [occupancy comparison](maya-grid296.md) applies the ROCm 7.2.4 grid calculation to each build. It also checks a four-slot kernel with 48 vector registers and a different first fill. The equal-grid scenarios below isolate the earlier table changes.
+
 The [held mix](data/maya-pick271-work.csv) contains **430,835** GPU groups and **661,938** active slots in the 28 layers with IQ1_S down weights at window widths two through six. One slot is active in 264,085 groups. These are positions in a single mixed prompt and verification sequence. They do not measure separate A1 or B1 sessions or concurrent clients. The [gate and up trial](maya-perm292.md) covers a different set of layers and has a different control. Its percentages cannot be added to these.
 
 Each group has 160 items of 32 output rows. Each item takes four waves through nine passes over 2,304 columns. Count the grouped path from the first barrier to the loop header separately for the wave that publishes addresses and its three followers. All nine passes reach the same exit test. Add first-use work once per wave per block across 45,976 nonempty layer visits. Divide by 68,933,600 items. The optional private replay checks the nonempty assumption. The public aggregates reproduce the estimates below.

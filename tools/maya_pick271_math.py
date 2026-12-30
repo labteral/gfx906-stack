@@ -16,7 +16,8 @@ FLAGS = ('MAYA_USE_HIP', '__HIP_DEVICE_COMPILE__', '__gfx906__', 'DS4_TEST_PICK2
 
 
 def staged(work, repo, cxx, control, flags, arm):
-    wide, coded = arm == 'down293', arm == 'code294'
+    grid = arm == 'grid296'
+    wide, coded = arm == 'down293', arm in ('code294', 'grid296')
     series = (HERE / 'maya-stop272.patch', HERE / 'maya-down293.patch')
     _, trial, preprocess = patched(work, repo, cxx, *series)
     start = '#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_STOP272'
@@ -47,16 +48,41 @@ def staged(work, repo, cxx, control, flags, arm):
     source = helper + after + '\n#ifdef DS4_IQ_DOWN293\n#error leaked scope\n#endif'
     for opts in guards:
         require(preprocess(source, opts).split() == preprocess(before, opts).split(), 'different staged fallback')
+    extra = []
+    if grid:
+        _, eager, preprocess = patched(work, repo, cxx, *series, HERE / 'maya-code294.patch',
+                                       HERE / 'maya-grid296.patch')
+        new = function(eager, marker)
+        require(eager.replace(new, after) == trial, 'unexpected edit outside down')
+        switch = 'DS4_TEST_GRID296'
+        candidate = source.replace(after, new) + '\n#ifdef DS4_IQ_GRID296\n#error leaked grid\n#endif'
+        extra = [active, (*active, switch+'=0'), (*active, switch+'=2'),
+                 (*flags, 'DS4_TEST_DOWN293', switch)]
+        extra += [(*opts, switch) for opts in guards]
+        extra += [tuple(x for x in active if x != macro) + (switch,)]
+        for opts in extra:
+            require(preprocess(candidate, opts).split() == preprocess(source, opts).split(), 'grid296 fallback')
+        source, active = candidate, (*active, switch)
     head, sep, body = preprocess(source, active).partition(marker)
     require(sep and head.count('__builtin_amdgcn_perm(') == (4 if coded else 2) and
             'constexpr bool wide293 = ' + str(wide).lower() + ';' in head, 'missing down decoder')
     body = sep + body
+    if grid:
+        require('constexpr bool grid296 = fast293 && NE == 4;' in body and
+                body.index('if ((int) blockIdx.x < items) fill293(tab);') < body.index('for (int it =') and
+                body.count('__syncthreads();') == 2 and
+                body.rindex('__syncthreads();') < body.index('__builtin_amdgcn_readfirstlane(es[0])') and
+                body.count('__builtin_amdgcn_readfirstlane') == 1, 'grid296 placement')
+        # Every simulated lane has already published the same slot zero.
+        # Verify its value against the independent group or plan source.
+        body = body.replace('__builtin_amdgcn_readfirstlane(es[0])',
+                            'first296(es[0], a.grp_ptr ? a.grp_ent[mm] : mm)')
     # Each serial lane receives all group entries. The simulator checks a
     # block-wide fill separately, using the original 256 thread indices.
     tab = '__shared__ __align__(16) uint32_t tab[fast293 && wide293 ? 2 * Ty<kIQ1_S>::TAB : kTabW<T, CT>];'
     for needle, count, new in [
             (tab, 1, 'const uint32_t* tab = nullptr;'),
-            ('fill293(tab);', 1, 'tab = grid293();'),
+            ('fill293(tab);', 1+grid, 'tab = grid293();'),
             ('if ((int) threadIdx.x < ne)', 2, 'for (Dim threadIdx{}; threadIdx.x < ne; ++threadIdx.x)'),
             ('rows293[threadIdx.x].d =', 1, '++published293; rows293[threadIdx.x].d =')]:
         require(body.count(needle) == count, 'row preparation marker ' + needle)
@@ -69,7 +95,11 @@ def staged(work, repo, cxx, control, flags, arm):
         emulator += '\n#define __builtin_amdgcn_perm perm255\n' + head + '\n#undef __builtin_amdgcn_perm'
     support = '\n'.join(('#include <cassert>', 'static void check(bool ok, const char*) { assert(ok); }',
                          emulator, 'static size_t published293;', 'static const uint32_t* grid293();'))
-    print(f'PASS  {arm} {len(guards) + 7*coded} fallbacks and reversal', file=sys.stderr)
+    if grid:
+        support += ('\nstatic size_t broadcasts296;\n'
+                    'static int first296(int id, int expected) {\n'
+                    '    assert(id == expected); ++broadcasts296; return id;\n}')
+    print(f'PASS  {arm} {len(guards) + 7*coded + len(extra)} fallbacks and reversal', file=sys.stderr)
     return support, body
 
 
@@ -139,7 +169,7 @@ def main():
     parser.add_argument('--sanitize', action='store_true')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--stop272', action='store_true')
-    for arm in ('down293-8k', 'down293', 'code294'):
+    for arm in ('down293-8k', 'down293', 'code294', 'grid296'):
         mode.add_argument('--'+arm, action='store_const', dest='down', const=arm)
     args = parser.parse_args()
     label = args.down or ('stop272' if args.stop272 else 'pick271')
@@ -157,8 +187,10 @@ def main():
         flags = ['-std=c++20', '-O2', '-fno-fast-math', '-ffp-contract=off']
         if args.down:
             flags.append('-DTEST_DOWN293=1')
-        if args.down == 'code294':
+        if args.down in ('code294', 'grid296'):
             flags += ['-DTEST_CODE294=1', '-I', HERE]
+        if args.down == 'grid296':
+            flags.append('-DTEST_GRID296=1')
         if args.sanitize:
             flags += ['-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-fno-omit-frame-pointer']
         exe = work / 'cpu'

@@ -37,9 +37,20 @@ def setup(arm, n):
     return 55 + 5*(n-4) + int(n == 6 and arm == PACKED), 34 + 5*(n-4)
 
 
-def inspect(arm, n, body, pc, length, loop, ops):
+def inspect(arm, n, body, pc, length, loop, ops, *, eager=False):
     code, edges, inside, head = _dot_graph(body, pc, length)
-    grid.verify_table(LAYOUT[arm], code, edges)
+    if eager:
+        require(arm == CODE and n == 4, 'unexpected eager kernel')
+        # The two table pointers are dead before group traversal begins.
+        # Prologue and table work interleave, so count those reads and
+        # writes directly, without assuming the old first-use branch size.
+        end = next(i for i, (op, _, _) in enumerate(code) if op == 's_branch')
+        pre = [op for op, _, _ in code[:end]]
+        require(end < head and pre.count('s_getpc_b64') == pre.count('global_load_dwordx4') == 2 and
+                pre.count('ds_write_b128') == 2 and pre.count('v_perm_b32') == 8 and
+                's_barrier' not in pre, 'eager selector fill')
+    else:
+        grid.verify_table(LAYOUT[arm], code, edges)
     staged = arm != BASE
     require(loop['v_perm_b32'] == 8*staged + 4*(arm == CODE) and
             ops['v_perm_b32'] == loop['v_perm_b32'] + 8*(arm == CODE) and
@@ -54,6 +65,9 @@ def inspect(arm, n, body, pc, length, loop, ops):
             'down loop exit')
     bars = [i for i, (op, _, _) in enumerate(code) if op == 's_barrier']
     require(len(bars) == 2 and bars[-1] < head, 'missing publication barriers')
+    if eager:
+        require([entry[0] for entry in code[bars[1]+1:bars[1]+4]] ==
+                ['ds_read_b32', 's_waitcnt', 'v_readfirstlane_b32'], 'first entry broadcast')
     for follower, expected in enumerate(setup(arm, n)):
         i, seen, path = bars[0], set(), []
         while i != head:
@@ -69,7 +83,7 @@ def inspect(arm, n, body, pc, length, loop, ops):
                 require(i+1 in edges[i], 'grouped fallthrough')
                 i += 1
         writes = [] if follower else ['ds_write_b32'] + ['ds_write_b128']*staged
-        require(len(path) == expected and path.count('s_waitcnt') == 3-follower-staged and
+        require(len(path) == expected + 2*eager and path.count('s_waitcnt') == 3-follower-staged+eager and
                 path.count('s_barrier') == 2 and path.count('global_load_dword') == 1-follower and
                 path.count('ds_read_b32') == 1 and [op for op in path if op.startswith('ds_write')] == writes,
                 'grouped row setup')

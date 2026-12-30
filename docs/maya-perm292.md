@@ -25,6 +25,8 @@ The [control](maya-addr276.md) already stops at the last active entry, uses byte
 
 ## How much does the first fill matter?
 
+The [ROCm 7.2.4 calculation](maya-grid296.md#how-the-cap-is-estimated) gives **180 blocks** on a 60-CU gfx906 for all four gate/up builds under the stated assumptions. The other scenarios show sensitivity to smaller launch sizes.
+
 The [held replay](maya-group261.md) has 65,680 layer visits at widths two through six. Each visit had at least one group assigned to the GPU. Across the 605,668 groups, 365,896 have one active input. This is one mixed prompt and verification sequence. It provides no separate A1, B1 or concurrent-client timings. A width-one launch uses a different, unchanged kernel.
 
 The [pinned kernel](https://github.com/mw00/project-maya/blob/51748ca0ee993e970e7dd15f06bbac624531e102/src/ds4/ds4_iq.cu#L1055-L1074) distributes 2,304 rows in sets of eight. Each group yields 288 items, enough to reach every block in each scenario. The [launcher](https://github.com/mw00/project-maya/blob/51748ca0ee993e970e7dd15f06bbac624531e102/src/ds4/ds4_iq.cu#L2238-L2258) queries occupancy. Actual grids can differ across builds. The model assumes one nonempty grouped launch per visit and equal grid sizes for each comparison.
