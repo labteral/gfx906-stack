@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 528" width="800" height="528" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek XS · Faster scale decoding has a RAM cost</title>
+<rect x="0.5" y="0.5" width="799" height="527" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek XS · Faster scale decoding has a RAM cost</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Equal extra RAM · The larger formats must recover the work lost when fewer experts fit in memory</text>
+<text x="20.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">RAM</text>
+<text x="93.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Block</text>
+<text x="229.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Experts</text>
+<text x="353.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Groups hit</text>
+<text x="395.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Required projection rate gain over 70 B</text>
+<text x="395.0" y="105.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0%</text>
+<path d="M395 112 V460" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="457.0" y="105.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">1%</text>
+<path d="M457 112 V460" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="519.0" y="105.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">2%</text>
+<path d="M519 112 V460" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="581.0" y="105.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">3%</text>
+<path d="M581 112 V460" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="643.0" y="105.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">4%</text>
+<path d="M643 112 V460" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="705.0" y="105.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">5%</text>
+<path d="M705 112 V460" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="20.0" y="132.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">1 GB</text>
+<text x="395.0" y="132.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Control</text>
+<text x="93.0" y="132.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">70 B</text>
+<text x="229.0" y="132.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">116</text>
+<text x="353.0" y="132.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">11,186</text>
+<rect x="395" y="147" width="174.56" height="14" rx="2" fill="#0969da"/>
+<text x="580.6" y="158.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">2.82%</text>
+<text x="93.0" y="158.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">74 B</text>
+<text x="229.0" y="158.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">109</text>
+<text x="353.0" y="158.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10,594</text>
+<rect x="395" y="173" width="281.59" height="14" rx="2" fill="#6945af"/>
+<text x="687.6" y="184.0" font-size="13" fill="#6945af" text-anchor="start" font-weight="600">4.54%</text>
+<text x="93.0" y="184.0" font-size="14" fill="#6945af" text-anchor="start" font-weight="600">76 B</text>
+<text x="229.0" y="184.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">106</text>
+<text x="353.0" y="184.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10,287</text>
+<path d="M20 197 H777" stroke="#d8dee4"/>
+<text x="20.0" y="219.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">4 GB</text>
+<text x="395.0" y="219.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Control</text>
+<text x="93.0" y="219.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">70 B</text>
+<text x="229.0" y="219.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">466</text>
+<text x="353.0" y="219.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">40,862</text>
+<rect x="395" y="234" width="203.19" height="14" rx="2" fill="#0969da"/>
+<text x="609.2" y="245.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">3.28%</text>
+<text x="93.0" y="245.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">74 B</text>
+<text x="229.0" y="245.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">440</text>
+<text x="353.0" y="245.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">38,574</text>
+<rect x="395" y="260" width="302.50" height="14" rx="2" fill="#6945af"/>
+<text x="708.5" y="271.0" font-size="13" fill="#6945af" text-anchor="start" font-weight="600">4.88%</text>
+<text x="93.0" y="271.0" font-size="14" fill="#6945af" text-anchor="start" font-weight="600">76 B</text>
+<text x="229.0" y="271.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">426</text>
+<text x="353.0" y="271.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">37,390</text>
+<path d="M20 284 H777" stroke="#d8dee4"/>
+<text x="20.0" y="306.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">12 GB</text>
+<text x="395.0" y="306.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Control</text>
+<text x="93.0" y="306.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">70 B</text>
+<text x="229.0" y="306.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">1,379</text>
+<text x="353.0" y="306.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">106,775</text>
+<rect x="395" y="321" width="173.09" height="14" rx="2" fill="#0969da"/>
+<text x="579.1" y="332.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">2.79%</text>
+<text x="93.0" y="332.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">74 B</text>
+<text x="229.0" y="332.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">1,305</text>
+<text x="353.0" y="332.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">102,052</text>
+<rect x="395" y="347" width="264.15" height="14" rx="2" fill="#6945af"/>
+<text x="670.2" y="358.0" font-size="13" fill="#6945af" text-anchor="start" font-weight="600">4.26%</text>
+<text x="93.0" y="358.0" font-size="14" fill="#6945af" text-anchor="start" font-weight="600">76 B</text>
+<text x="229.0" y="358.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">1,274</text>
+<text x="353.0" y="358.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">100,010</text>
+<path d="M20 371 H777" stroke="#d8dee4"/>
+<text x="20.0" y="393.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">24 GB</text>
+<text x="395.0" y="393.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Control</text>
+<text x="93.0" y="393.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">70 B</text>
+<text x="229.0" y="393.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">2,755</text>
+<text x="353.0" y="393.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">186,774</text>
+<rect x="395" y="408" width="155.81" height="14" rx="2" fill="#0969da"/>
+<text x="561.8" y="419.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">2.51%</text>
+<text x="93.0" y="419.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">74 B</text>
+<text x="229.0" y="419.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">2,606</text>
+<text x="353.0" y="419.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">179,209</text>
+<rect x="395" y="434" width="227.78" height="14" rx="2" fill="#6945af"/>
+<text x="633.8" y="445.0" font-size="13" fill="#6945af" text-anchor="start" font-weight="600">3.67%</text>
+<text x="93.0" y="445.0" font-size="14" fill="#6945af" text-anchor="start" font-weight="600">76 B</text>
+<text x="229.0" y="445.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">2,532</text>
+<text x="353.0" y="445.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">175,512</text>
+<path d="M20 464 H777" stroke="#d8dee4"/>
+<text x="20.0" y="487.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">The model assumes the 70 B copy already processes eligible IQ1_S projections at 1.5× the original rate.</text>
+<text x="20.0" y="509.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">One sequence, final interval, widths 1–6. Bars show what would break even. No generation timings.</text>
+</svg>

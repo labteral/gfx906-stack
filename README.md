@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · CPU scale decoding.** [Storing scales in advance](docs/maya-scales303.md) reduces modeled loop work but leaves room for 1,274 experts instead of 1,379 at 12 GB. The [break-even chart](docs/img/maya-scales303.svg) shows how much faster complete projections would have to run. The 70-byte layout stays first in the test queue.
+
 **30 Dec · Expert copies from RAM.** The [new HIP copy](docs/maya-burst302.md) groups the same bytes into [two groups of reads per wave](docs/img/maya-burst302.svg). The compiler uses 39 vector registers per thread, up from 26 with the same readiness flags. All 777 host cases passed. The impact on PCIe bandwidth, session speed and energy still needs a Radeon VII run.
 
 **30 Dec · Checking block limits before timing.** The [HIP module check](docs/gfx906-occupancy300.md) compares nine verified code objects with the [resource estimates](docs/img/gfx906-occupancy300.svg). The Qwen 4 readers retain the same modeled block limits. Two DeepSeek kernels could each keep one more block per compute unit. The device query remains pending.

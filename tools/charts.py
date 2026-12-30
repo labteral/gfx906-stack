@@ -1414,6 +1414,39 @@ def maya_duo290_chart():
                 "Modeled cycles for two outputs · Broadwell · fused correction · single rows (tile286) and paired rows (duo290)",out)
 
 
+def maya_scales303_chart():
+    with open(os.path.join(DATA, "maya-scales303-budget.csv"), encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["fold"]=="held"]
+    out = [text(20,83,"RAM",13,weight="600"), text(93,83,"Block",13,weight="600"),
+           text(229,83,"Experts",13,INK,"end","600"), text(353,83,"Groups hit",13,INK,"end","600"),
+           text(395,83,"Required projection rate gain over 70 B",13,weight="600")]
+    for k in range(6):
+        x = 395+62*k
+        out += [text(x,105,f"{k}%",12,MUTED,"middle"),
+                f'<path d="M{x} 112 V460" stroke="{GRID}" stroke-dasharray="3 4"/>']
+    for i,r in enumerate(rows):
+        b, g = int(r["block_bytes"]), int(r["gb"])
+        y = 128+26*i+9*(i//3)
+        val = float(r["needed_pct_150"])
+        col = {70:MUTED,74:BLUE,76:"#6945af"}[b]
+        if b==70:
+            if i:
+                out.append(f'<path d="M20 {y-18} H777" stroke="{GRID}"/>')
+            out.append(text(20,y+4,f"{g} GB",14,weight="600"))
+            out.append(text(395,y+4,"Control",13,MUTED))
+        else:
+            out += [f'<rect x="395" y="{y-7}" width="{62*val:.2f}" height="14" rx="2" fill="{col}"/>',
+                    text(406+62*val,y+4,f"{val:.2f}%",13,col,weight="600")]
+        out += [text(93,y+4,f"{b} B",14,col,weight="600"),
+                text(229,y+4,f"{int(r['full'])+int(r['mixed']):,}",14,INK,"end"),
+                text(353,y+4,f"{int(r['hits']):,}",14,INK,"end")]
+    out += [f'<path d="M20 464 H777" stroke="{GRID}"/>',
+            text(20,487,"The model assumes the 70 B copy already processes eligible IQ1_S projections at 1.5× the original rate.",13),
+            text(20,509,"One sequence, final interval, widths 1–6. Bars show what would break even. No generation timings.",13,MUTED)]
+    return page(800,528,"DeepSeek XS · Faster scale decoding has a RAM cost",
+                "Equal extra RAM · The larger formats must recover the work lost when fewer experts fit in memory",out)
+
+
 def maya_tile_chart():
     def data(name):
         with open(os.path.join(DATA, "maya-" + name + ".csv"), encoding="utf-8") as f:
@@ -3335,6 +3368,7 @@ def charts():
     yield "maya-tile236.svg", maya_tile_chart()
     yield "maya-read286.svg", maya_read286_chart()
     yield "maya-duo290.svg", maya_duo290_chart()
+    yield "maya-scales303.svg", maya_scales303_chart()
     yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-share253.svg", maya_share_chart()

@@ -26,7 +26,7 @@ FIELDS = ('build', 'arm', 'rows', 'insns', 'uops', 'loads', 'stores', 'cycles9',
           'cycles20', 'ordered20', 'loop_sha256')
 
 
-def inner(asm, paired, clang):
+def inner(asm, paired, clang, metadata=6):
     """Select the fused specialization, omitting the fallback for odd row counts."""
     if clang:
         body, = re.findall(r'^_ZN4maya3ds44gguf9planes2324rowsILb1E\w*:[^\n]*\n(.*?)^\.Lfunc_end\d+:',
@@ -49,9 +49,9 @@ def inner(asm, paired, clang):
     ops = opcodes(code)
     require(not any(x.startswith(('j','call')) for x in code[:-1]), 'branch inside fused block')
     steps = sorted(int(o.split()[1][1:-1]) for o in code if o.startswith('addq'))
-    require(steps==[6,64,288], 'wrong metadata, weight or input stride')
+    require(metadata in (6,10,12) and steps==[metadata,64,288], 'wrong metadata, weight or input stride')
     for op, total in [('vpmaddubsw',8*count),('vpmaddwd',count+1),('vpaddw',7*count),
-                      ('vcvtph2ps',1),('vcvtdq2ps',count+1),('vpsraw',1)]:
+                      ('vcvtph2ps',int(metadata!=12)),('vcvtdq2ps',count+1),('vpsraw',int(metadata==6))]:
         require(ops[op]==total, 'unexpected '+op)
     updates = [s for s in code if s.startswith('vfmadd')]
     require(len(updates)==count+1 and sum('%ymm' in x for x in updates)==count and
@@ -59,9 +59,9 @@ def inner(asm, paired, clang):
     return code
 
 
-def measure(build, arm, asm, exe, env):
-    paired = arm=='duo290'
-    code = inner(asm, paired, build=='linux-clang')
+def measure(build, arm, asm, exe, env, metadata=6):
+    paired = arm=='duo290' or metadata!=6
+    code = inner(asm, paired, build=='linux-clang', metadata)
     # Model 18 and 40 weight blocks in both arms. A control iteration handles
     # one output, a paired iteration two. Neither includes the row epilogue.
     rows = 2 if paired else 1

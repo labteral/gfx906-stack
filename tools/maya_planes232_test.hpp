@@ -36,6 +36,16 @@ inline auto _mm_cvtepi8_epi16(__m128i a) {return make<int16_t,16>([&](int i){ret
 inline auto _mm_srai_epi16(__m128i a,int n) {return make<int16_t,16>([&](int i){return as<int16_t>(a)[i]>>n;});}
 inline auto _mm_abs_epi16(__m128i a) {return make<int16_t,16>([&](int i){return std::abs(int(as<int16_t>(a)[i]));});}
 #if DS4_TEST_DUO290 == 1
+#if DS4_TEST_SCALES303
+inline auto _mm256_cvtepi8_epi16(__m128i x) {
+    return make<int16_t,32>([&](int i){return int8_t(x[i]);});
+}
+inline auto _mm_unpacklo_epi64(__m128i a,__m128i b) {
+    std::copy(b.begin(),b.begin()+8,a.begin()+8);
+    return a;
+}
+inline __m128 _mm_setr_ps(float a,float b,float c,float d) { return {a,b,c,d}; }
+#endif
 // Test-only helpers for the paired 70-byte IQ1_S loop.
 inline __m128 _mm_setzero_ps() { return {}; }
 inline __m128 _mm_set1_ps(float v) { return {v,v,v,v}; }
@@ -111,12 +121,14 @@ inline auto _mm256_set1_epi32(int x) {return make<int32_t,32>([&](int){return x;
 inline auto _mm256_blend_epi32(__m256i a,__m256i b,int x) {
     return make<uint8_t,32>([&](int i){return (x&(1<<(i/4))?b:a)[i];});
 }
+inline auto _mm256_broadcastq_epi64(__m128i a) {return make<uint8_t,32>([&](int i){return a[i%8];});}
+#endif
+#if defined(MAYA_PACK237) || defined(MAYA_TRIT281) || DS4_TEST_SCALES303
 inline auto _mm_loadl_epi64(const void* p) {
     __m128i v{};
     std::memcpy(v.data(),p,8);
     return v;
 }
-inline auto _mm256_broadcastq_epi64(__m128i a) {return make<uint8_t,32>([&](int i){return a[i%8];});}
 #endif
 #endif
 #include "maya_tile236.hpp"
@@ -133,7 +145,12 @@ struct View {
 };
 
 inline void validate(const block_iq1_s& x, const Codes& a, const Meta& m) {
+#if DS4_TEST_SCALES303 == 76
+    // Checked independently against all finite factors in the fixture.
+    if (!std::isfinite(m.d)) std::abort();
+#else
     if (m.d!=x.d) std::abort();
+#endif
 #ifdef MAYA_TRIT281
     if (std::memcmp(m.nibbles,a.q+38,4) || std::memcmp(&x.d,a.q+52,2)) std::abort();
 #endif
@@ -144,9 +161,15 @@ inline void validate(const block_iq1_s& x, const Codes& a, const Meta& m) {
     }
 #endif
     for (int c=0; c<8; ++c) {
+#if !DS4_TEST_SCALES303
         const unsigned nibble=(m.nibbles[c/2]>>((c&1)*4))&15;
+#endif
 #ifdef MAYA_TILE236
+#if DS4_TEST_SCALES303
+        const int signed_scale=m.scales[c];
+#else
         const int signed_scale=2*(nibble<8 ? int(nibble) : int(nibble)-16)+1;
+#endif
         const int original_scale=1+2*((x.qh[c]>>12)&7);
         if (signed_scale!=((x.qh[c]&0x8000) ? -original_scale : original_scale)) std::abort();
 #else

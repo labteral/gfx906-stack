@@ -374,6 +374,30 @@ int main() {
 #if defined(MAYA_TRIT281) && defined(MAYA_PLANES_CHECK)
     planes232::check281();
 #endif
+#if DS4_TEST_SCALES303 && defined(MAYA_PLANES_CHECK)
+    unsigned checked = 0;
+    for (unsigned h=0; h<65536; ++h) {
+        if ((h & 0x7c00)==0x7c00) continue;
+        block_iq1_s x{};
+        x.d=uint16_t(h);
+        for (int c=0; c<8; ++c) x.qh[c]=uint16_t(h+8191*c);
+        planes232::Meta m{};
+        planes232::Codes code{};
+        planes232::encode(x,code,m);
+        planes232::validate(x,code,m);
+#if DS4_TEST_BUILD242 == 1
+        planes232::Meta alt{};
+        planes232::Codes fast{};
+        planes232::encode242(planes232::grid242(),x,fast,alt);
+        if (std::memcmp(&m,&alt,sizeof(m)) || std::memcmp(&code,&fast,sizeof(code))) std::abort();
+#endif
+#if DS4_TEST_SCALES303 == 76
+        if (std::bit_cast<uint32_t>(m.d)!=std::bit_cast<uint32_t>(half(x.d))) std::abort();
+#endif
+        ++checked;
+    }
+    if (checked!=63488) std::abort();
+#endif
     std::puts("fixture,tokens,blocks,first_row,rows,pad_blocks,modes,outputs,block_results,mode0_vs1,mode0_vs2");
     for (int nt : {1, 2, 3, 5, 9}) check({"startup_shape", nt, 8, 0, 13, 0});
     for (int nb : {9, 20}) {

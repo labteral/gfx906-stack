@@ -88,6 +88,8 @@ The [native x86 dispatch check](https://github.com/labteral/gfx906-stack/actions
 
 ## Pairing adjacent outputs
 
+The [scale storage comparison](maya-scales303.md) tests spending four or six more bytes per block to simplify this loop under the same RAM limits.
+
 **Experiment 290 · 30 December.** The [paired reader](../tools/maya-duo290.patch) uses the same 70-byte copies as `tile286`. One Q8 input feeds two adjacent rows. Gate and up weights alternate in memory, so each pair produces both projections for one neuron. Down pairs two adjacent output neurons. The lookup, weight bytes and copy budget stay fixed. Only selected single-position IQ1_S calls with fused block correction (modes 1 and 3) qualify. Odd tails and separately rounded corrections keep the single-row loop.
 
 ![Estimated cycles to compute two outputs, with and without pairing, in the two builds](img/maya-duo290.svg)
