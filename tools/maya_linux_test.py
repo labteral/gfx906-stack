@@ -11,6 +11,7 @@ import maya_linux as linux
 import maya_perm255 as perm
 import maya_fold258 as fold
 import maya_step273 as step
+import maya_addr276 as addr
 
 
 def bundle():
@@ -90,6 +91,35 @@ class Linux(unittest.TestCase):
             for scope in (0,1):
                 for field in ('instructions', 'waits', 'branches'):
                     self.assertLess(float(mix[trial+scope][field+'_max']), float(mix[ref+scope][field+'_min']))
+
+    def test_gate_addresses(self):
+        rows, paths = addr.load()
+        for field in ('capacity', 'spills', 'lds_bytes', 'barriers', 'waits', 'loop_waits', 'vgpr', 'vector_loads'):
+            self.assertRaises(ValueError, addr.check, rows[:-1]+[dict(rows[-1], **{field: 9999})], paths)
+        self.assertRaises(ValueError, addr.check, [dict(rows[0], code_bytes=1)]+rows[1:], paths)
+        self.assertRaises(ValueError, addr.check, rows, paths[:-1])
+        self.assertRaises(ValueError, addr.check, rows, paths[:-1]+[dict(paths[-1], signatures=2)])
+        data = {(r['arm'],r['scope']): r for r in addr.windows()}
+        self.assertEqual(len(data), 12)
+        for arm, ctrl in addr.CONTROLS.items():
+            self.assertIn(arm, linux.ISOLATED)
+            with (perm.DATA / f'maya-{ctrl}-linux.csv').open() as f:
+                _, baseline = csv.DictReader(f)
+            with (perm.DATA / f'maya-{arm}-linux.csv').open() as f:
+                before, after = csv.DictReader(f)
+            self.assertEqual(before, baseline)
+            self.assertEqual(after['arm'], arm)
+            self.assertNotEqual(before['binary_sha256'], after['binary_sha256'])
+            for key in ('binary_bytes', 'hip_bytes', 'device_images', 'descriptors', 'iq_index'):
+                self.assertEqual(before[key], after[key])
+            for scope, groups in [('one', 365896), ('full', 6506), ('all', 605668)]:
+                a, b = data[ctrl,scope], data[arm,scope]
+                self.assertEqual((a['groups'], b['groups']), (groups, groups))
+                self.assertAlmostEqual(float(b['setup']) - float(a['setup']), 8)
+                self.assertLess(float(b['instructions']), float(a['instructions']))
+        # Five passes on four waves save eight instructions each, minus eight for setup.
+        self.assertAlmostEqual(float(data['perm273','one']['instructions']) -
+                               float(data['perm276','one']['instructions']), 152)
 
     def test_gate_controls(self):
         with (perm.DATA / 'maya-perm255-linux.csv').open() as f:

@@ -6,6 +6,8 @@
 
 [Early exit patch](../tools/maya-step273.patch) · [Byte decoder](../tools/maya-perm255.patch) · [Compiled kernels](data/maya-step273.csv) · [Path counts](data/maya-step273-paths.csv) · [Weighted results](data/maya-step273-work.csv)
 
+[Experiment 276](maya-addr276.md) reuses both early-exit builds as controls and includes the cost of preparing each group in a separate estimate.
+
 ## Where this could help
 
 All 40 layers use [IQ1_S for both gate and up](maya-fetch-hip.md). The two projections read the same input but different weights. Each expert handles a contiguous list of active positions. A kernel with six slots can have just one active input. Previously the unrolled loop checked the remaining slots individually. Now both the calculation and output loops stop at the first unused slot. Weight access, the input row for each expert, accumulation order, wave reductions, activation, barriers and routing stay the same.

@@ -97,6 +97,8 @@ python3 -B tools/maya_pick271_test.py || fail=1
 python3 -B tools/maya_pick271.py --work | cmp - docs/data/maya-pick271-work.csv || fail=1
 python3 -B tools/maya_stop272.py | cmp - docs/data/maya-stop272-work.csv || fail=1
 python3 -B tools/maya_step273.py | cmp - docs/data/maya-step273-work.csv || fail=1
+python3 -B tools/maya_addr276.py | cmp - docs/data/maya-addr276-work.csv || fail=1
+python3 -B tools/maya_addr276.py --window | cmp - docs/data/maya-addr276-window.csv || fail=1
 python3 -B tools/maya_fold258.py || fail=1
 python3 -B tools/maya_group261.py || fail=1
 python3 -B tools/maya_group261_counts.py | cmp - docs/data/maya-group261-work.csv || fail=1
@@ -331,6 +333,8 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_lane145_math.py --maya "$w" --perm255 &&
       python3 tools/maya_lane145_math.py --maya "$w" --step273 &&
       python3 tools/maya_lane145_math.py --maya "$w" --step273 --perm255 &&
+      python3 tools/maya_lane145_math.py --maya "$w" --addr276 &&
+      python3 tools/maya_lane145_math.py --maya "$w" --addr276 --perm255 &&
       python3 -B tools/maya_sign269_math.py --maya "$w" &&
       python3 -B tools/maya_pick271_math.py --maya "$w" &&
       python3 -B tools/maya_pick271_math.py --maya "$w" --stop272 &&

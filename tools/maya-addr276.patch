@@ -1,0 +1,46 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -1057,4 +1057,9 @@
+     constexpr bool step273 = T == kIQ1_S && PS && !PAIR && !AH && RP == 1 && RW == 1 && EPI == 0 &&
+                              (NE == 4 || NE == 5 || NE == 6);
++#if DS4_TEST_ADDR276 == 1
++#define DS4_Q8_ROWS276
++    struct alignas(16) Rows276 { const float* d; const int8_t* q; };
++    __shared__ Rows276 rows276[NE];
++#endif
+ #endif
+     const int lane32 = threadIdx.x & 31, lane = lane32 % LPR;
+@@ -1080,4 +1085,11 @@
+                 es[threadIdx.x] = e;
+                 xr[threadIdx.x] = a.grp_ptr != nullptr ? e >> 3 : 0;
++#ifdef DS4_Q8_ROWS276
++                if constexpr (step273) {
++                    const size_t z = (size_t) xr[threadIdx.x];
++                    rows276[threadIdx.x].d = a.xd + z * nsb;
++                    rows276[threadIdx.x].q = a.xq + z * a.n_embd;
++                }
++#endif
+             }
+             __syncthreads();
+@@ -1113,7 +1125,14 @@
+                         if (i < ne) {
+ #endif
++#ifdef DS4_Q8_ROWS276
++                            const int8_t* q = step273 ? rows276[i].q : a.xq + (size_t) xr[i] * a.n_embd;
++                            const int4* xp = (const int4*) (q + (size_t) kb * 32);
++                            const int4 xa = xp[0], xb = xp[1];
++                            const float dx = step273 ? rows276[i].d[kb] : a.xd[(size_t) xr[i] * nsb + kb];
++#else
+                             const int4* xp = (const int4*) (a.xq + (size_t) xr[i] * a.n_embd + (size_t) kb * 32);
+                             const int4 xa = xp[0], xb = xp[1];
+                             const float dx = a.xd[(size_t) xr[i] * nsb + kb];
++#endif
+                             if (PAIR && odd) {
+                                 bg[i] = fma_no_contract(dx, sub_dot<T, EPI == 3 ? kMinU : kMinG>(sg, xa, xb), bg[i]);
+@@ -1155,3 +1174,6 @@
+         }
+     }
++#ifdef DS4_Q8_ROWS276
++#undef DS4_Q8_ROWS276
++#endif
+ }

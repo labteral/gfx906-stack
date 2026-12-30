@@ -43,7 +43,7 @@ GROUP = ('group261', 'parallel261')
 SIGNS = ('signs263', 'iq2v263', *AUTO265)
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', *PAIRED,
             'next184', 'rewrite186', 'resident209', 'cost230', 'perm255', 'sign269', 'pick271', 'stop272',
-            'step273', 'perm273', *FOLD, *COPY_TRIALS, *QUANT, *KERNELS,
+            'step273', 'perm273', 'addr276', 'perm276', *FOLD, *COPY_TRIALS, *QUANT, *KERNELS,
             *FETCH, *HOST_ONLY, *BUFFERS, *GROUP, *SIGNS)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
@@ -420,7 +420,7 @@ def build(root, opt):
                 overlay(root, TRIALS[label], reverse=True)
                 print('PASS ', label, 'isolated build, all device images identical', file=sys.stderr)
             return results
-        if mode in ('perm255', 'sign269', 'pick271', 'stop272', 'step273', 'perm273', *FOLD):
+        if mode in ('perm255', 'sign269', 'pick271', 'stop272', 'step273', 'perm273', 'addr276', 'perm276', *FOLD):
             if mode == 'perm255':
                 from maya_perm255 import verify_images
             elif mode == 'sign269':
@@ -429,6 +429,8 @@ def build(root, opt):
                 from maya_pick271 import verify_images
             elif mode in ('step273', 'perm273'):
                 from maya_step273 import verify_images
+            elif mode in ('addr276', 'perm276'):
+                from maya_addr276 import verify_images
             else:
                 from maya_fold258 import verify_images
             base, left = inspect(root, env, cc, original)
@@ -442,13 +444,18 @@ def build(root, opt):
                 base, prior = inspect(root, env, cc, control)
                 maya_perm255.verify_images(root, cc, env, original, control, left, prior, objects[i])
                 original, left = control, prior
+            elif mode in ('addr276', 'perm276'):
+                label = 'perm273' if mode == 'perm276' else 'step273'
+                objects[i] = compile_one(root, env, cc, rows[i], i, label)
+                original = link(root, env, objects, label)
+                base, left = inspect(root, env, cc, original)
             else:
                 off = compile_one(root, env, cc, rows[i], i, 'iq-off')
                 require(off.read_bytes() == objects[i].read_bytes(), mode + ' changed control')
             objects[i] = compile_one(root, env, cc, rows[i], i, mode)
             candidate = link(root, env, objects, mode)
             trial, right = inspect(root, env, cc, candidate)
-            options = {'arm': mode} if mode in ('pick271', 'stop272', 'step273', 'perm273') else {}
+            options = {'arm': mode} if mode in ('pick271', 'stop272', 'step273', 'perm273', 'addr276', 'perm276') else {}
             verify_images(root, cc, env, original, candidate, left, right, objects[i], **options)
             overlay(root, TRIALS[mode], reverse=True)
             return [base, trial]
@@ -649,6 +656,8 @@ def main():
         arms = ('block', *BUFFERS)
     elif opt.isolated == 'perm273':
         arms = ('perm255', 'perm273')
+    elif opt.isolated in ('addr276', 'perm276'):
+        arms = ('perm273' if opt.isolated == 'perm276' else 'step273', opt.isolated)
     elif opt.isolated in POLL or opt.isolated in QUANT:
         arms = ('block', *series_for(opt.isolated))
     elif opt.isolated:

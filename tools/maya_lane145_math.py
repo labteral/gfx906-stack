@@ -117,7 +117,7 @@ def patched(work, repo, cxx, patch, *extra):
     return src, changed, preprocess
 
 
-def early_exit(work, repo, cxx, perm):
+def early_exit(work, repo, cxx, perm, addresses=False):
     decoder = HERE / 'maya-perm255.patch'
     series = [decoder] if perm else []
     series.append(HERE / 'maya-step273.patch')
@@ -142,6 +142,25 @@ def early_exit(work, repo, cxx, perm):
         require(preprocess(before, options).split() == preprocess(after, options).split(),
                 'different gate fallback')
     active = preprocess(after, (*base, *flags))
+    if addresses:
+        _, prepared, _ = patched(work, repo, cxx, *series, HERE / 'maya-addr276.patch')
+        body = gate(prepared)
+        require(prepared.replace(body, after) == changed, 'address setup scope')
+        knob = 'DS4_TEST_ADDR276'
+        extra = [(), (knob+'=0',), (knob+'=2',)]
+        for values in extra:
+            require(preprocess(body, (*base, *flags, *values)).split() == active.split(), 'address fallback')
+        for opts in guards:
+            require(preprocess(body, (*base, *opts, knob)).split() == preprocess(before, (*base, *opts)).split(),
+                    'active addresses on another target')
+        active = preprocess(body + '\n#ifdef DS4_Q8_ROWS276\n#error rows macro leaked\n#endif',
+                            (*base, *flags, knob))
+        store = 'rows276[threadIdx.x].d ='
+        rows = 'for (int p = 0; p < RP; ++p)'
+        require(active.count(store) == active.count(rows) == 1, 'address markers')
+        active = active.replace(store, '++writes276; ' + store)
+        active = active.replace(rows, 'if constexpr (step273) check276(a, ne, rows276); ' + rows)
+        print(f'PASS  {len(guards)+len(extra)} addr276 fallbacks and patch reversal', file=sys.stderr)
     condition = part(active, 'constexpr bool step273 =', ';')
     test = 'if (step273 && i == ne) break;'
     require(active.count(test) == active.count('else if (step273 || i < ne)') == 2, 'missing exits')
@@ -155,9 +174,9 @@ def early_exit(work, repo, cxx, perm):
     print(f'PASS  {len(guards)} step273 fallbacks and patch reversal', file=sys.stderr)
 
 
-def prepare(work, repo, cxx, perm=False, step=False):
-    if step:
-        return early_exit(work, repo, cxx, perm)
+def prepare(work, repo, cxx, perm=False, step=False, addresses=False):
+    if step or addresses:
+        return early_exit(work, repo, cxx, perm, addresses)
     src, changed, preprocess = patched(work, repo, cxx, HERE / 'maya-perm255.patch' if perm else PATCH)
     if perm:
         return permutation(work, src, changed, preprocess)
@@ -197,6 +216,7 @@ def main():
     parser.add_argument('--sanitize', action='store_true', help='enable ASan and UBSan')
     parser.add_argument('--perm255', action='store_true', help='exercise the byte permutation decoder')
     parser.add_argument('--step273', action='store_true', help='stop at the active count, optionally with --perm255')
+    parser.add_argument('--addr276', action='store_true', help='prepare row addresses with the early exit')
     opt = parser.parse_args()
     require(not Path(tempfile.gettempdir()).resolve().is_relative_to(HERE.parent), 'set TMPDIR outside checkout')
     with tempfile.TemporaryDirectory(prefix='maya-lane145-') as directory:
@@ -208,12 +228,14 @@ def main():
                           GIT_CONFIG_NOSYSTEM='1', GIT_CEILING_DIRECTORIES=str(work.parent),
                           TMPDIR=str(work), CLANG_MODULE_CACHE_PATH=str(work / 'cache'))
         cxx = shlex.split(os.environ.get('CXX', 'c++'))
-        prepare(work, opt.maya.resolve(), cxx, opt.perm255, opt.step273)
+        prepare(work, opt.maya.resolve(), cxx, opt.perm255, opt.step273, opt.addr276)
         flags = ['-std=c++20', '-O2', '-fno-fast-math', '-ffp-contract=off']
         if opt.perm255:
             flags.append('-DTEST_PERM255=1')
-        if opt.step273:
+        if opt.step273 or opt.addr276:
             flags.append('-DTEST_STEP273=1')
+        if opt.addr276:
+            flags.append('-DTEST_ADDR276=1')
         if opt.sanitize:
             flags += ['-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-fno-omit-frame-pointer']
         sp.run([*cxx, *flags, '-I', work, HERE / 'maya_lane145_math.cpp', '-o', 'cpu'], check=True, cwd=work)

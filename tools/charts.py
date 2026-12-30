@@ -1470,6 +1470,31 @@ def maya_fold_chart():
                 "Maya-XS · Compiled wave64 code · Gray original, blue trial · Device timing pending",out)
 
 
+def maya_addr276_chart():
+    from maya_addr276 import windows
+    data = {(r["arm"],r["scope"]): r for r in windows()}
+    out = [text(20,86,"Active inputs",13,weight="600"), text(215,86,"Instructions across four waves",13,weight="600")]
+    for x,label in ((620,"Control"),(733,"Staged"),(850,"Change")):
+        out.append(text(x,86,label,13,anchor="end",weight="600"))
+    for i, (ctrl, arm, title) in enumerate((("step273","addr276","Original decoder"),
+                                            ("perm273","perm276","Byte selection"))):
+        y = 124+164*i
+        out.append(text(20,y,f"{title}  ·  {ctrl} and {arm}",14,weight="600"))
+        for j, (scope, label) in enumerate((("all","All groups"), ("one","One input"), ("full","At capacity"))):
+            line = y + 34 + j*38
+            a,b = (float(data[key,scope]["instructions"]) for key in (ctrl,arm))
+            out.append(text(20,line+4,f'{label}  ·  {data[ctrl,scope]["groups"]:,}',14))
+            for cost,dy,color,x in ((a,-9,MUTED,620),(b,1,BLUE,733)):
+                out.append(f'<rect x="215" y="{line+dy}" width="{cost*.042:.1f}" height="8" fill="{color}"/>')
+                out.append(text(x,line+5,f"{cost:,.0f}",14,color,anchor="end"))
+            out.append(text(850,line+5,f"{100*(b/a-1):.1f}%",14,BLUE,anchor="end",weight="600"))
+    out.extend([f'<path d="M20 97H860 M20 258H860 M20 422H860" stroke="{GRID}"/>',
+                text(20,449,"Counts include row setup and five passes through the dot loop. Output and scheduling are excluded.",13),
+                text(20,471,"One mixed sequence. The subsets overlap with the total. GPU timing and energy are pending.",13)])
+    return page(880,493,"DeepSeek V4.1 Flash 1214  ·  Preparing input addresses once per group",
+                "Maya-XS on gfx906  ·  Estimated wave instructions per block  ·  Gray control and blue staged pointers",out)
+
+
 def maya_expert_paths_chart(gate=False):
     if gate:
         import maya_step273 as step
@@ -2846,6 +2871,7 @@ def charts():
     yield "maya-pick271.svg", maya_pick271_chart()
     yield "maya-stop272.svg", maya_expert_paths_chart()
     yield "maya-step273.svg", maya_expert_paths_chart(gate=True)
+    yield "maya-addr276.svg", maya_addr276_chart()
     yield "maya-fold258.svg", maya_fold_chart()
     yield "maya-group261.svg", maya_group261_chart()
     yield "maya-signs263.svg", maya_signs263_chart()

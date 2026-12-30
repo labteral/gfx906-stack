@@ -151,6 +151,18 @@ static Stop publish(int site, int word, int source) {
 #ifdef TEST_STEP273
 static size_t seen273, exits273, total273;
 #endif
+#ifdef TEST_ADDR276
+static size_t writes276, total276;
+template<class Row> static void check276(const Args& a, int ne, const Row* rows) {
+    const auto& s = current();
+    check(block.barriers == 2 * (block.lane[threadIdx.x].step + 1), "rows not published");
+    for (int i = 0; i < ne; ++i) {
+        const size_t token = a.grp_ptr ? entry(s, i) / 8 : 0;
+        check(rows[i].q == a.xq + token * a.n_embd, "wrong Q8 row");
+        check(rows[i].d == a.xd + token * (a.n_embd / 32), "wrong scale row");
+    }
+}
+#endif
 #include "gate.inc"
 
 #ifdef TEST_STEP273
@@ -292,6 +304,12 @@ static void compare(Counts& counts, const Args& a, int groups, int blocks, bool 
             }
             check(seen273 == tests && exits273 == exits, "unexpected gate exit count");
             total273 += exits273;
+#ifdef TEST_ADDR276
+            const size_t expected = PS && !Off && NE >= 4 && NE <= 6 ? block.pitch/2 : 0;
+            check(writes276 == expected, "address setup count");
+            total276 += writes276;
+            writes276 = 0;
+#endif
 #endif
 #ifdef TEST_PERM255
             constexpr bool active = PS && !Off && (NE == 1 || NE == 4 || NE == 5 || NE == 6);
@@ -411,6 +429,10 @@ int main() {
     compare<4>(holes, a, 1, 4, true);
 
     std::puts("lane145 CPU simulation, wave-wide broadcasts, bitwise FP32 comparisons before lanes_sum");
+#endif
+#ifdef TEST_ADDR276
+    check(total276 != 0, "missing address setup");
+    std::printf("addr276 CPU simulation, %zu row pairs checked in every lane\n", total276);
 #endif
     full.print("grouped");
     holes.print("empty/plan");

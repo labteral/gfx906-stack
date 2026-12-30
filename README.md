@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · DeepSeek input rows.** [Preparing addresses once per expert group](docs/maya-addr276.md) costs eight extra instructions on the first wave. Across all four waves, [the estimated count including setup](docs/img/maya-addr276.svg) falls from 3,939 to 3,744 with byte selection. Wider shared memory reads may offset that saving. GPU speed and energy remain unmeasured.
+
 **30 Dec · DeepSeek gate and up projections.** [Four builds isolate byte selection and early exit](docs/maya-step273.md). Together they keep the original vector register counts at four, five and six slots. The [weighted instruction count](docs/img/maya-step273.svg) falls from 233.5–235.4 to 188.6 per interior iteration. Both new builds matched 11,206,656 grouped CPU values. Hardware validation is pending.
 
 **30 Dec · DeepSeek groups with unused slots.** [Stopping at the last active position](docs/maya-stop272.md) gives **137.1 instructions per interior iteration**, compared with a range of 161.6–186.3 for the original code. The [path estimates](docs/img/maya-stop272.svg) weight four compiled gfx906 kernels by 551,257 groups from one sequence. The CPU check matched 3,624,960 partial sums. GPU timing, energy and task quality remain unmeasured.

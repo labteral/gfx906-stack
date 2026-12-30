@@ -72,6 +72,7 @@ The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changin
 | [lane145](maya-lane145.md) | Wave64 exchange of input indices | 2 | Persistent IQ1_S gate/up launch |
 | [perm255](maya-perm255.md) | Select four IQ1_S weights per byte permutation | 2 | Verify persistent gate/up launches and check single-position waits separately |
 | [step273, perm273](maya-step273.md) | End the two gate/up loops at the first unused position | 2 each | Use the original decoder for step273. Both perm273 builds use perm255. Check the five-slot allocation and the one-position launch separately. |
+| [addr276, perm276](maya-addr276.md) | Stage input and scale pointers once per group | 2 each | Compare against step273 and perm273 respectively. Check the wider shared reads and the change to flat loads, especially with just one active input. |
 | [sign269](maya-sign269.md) | Select four signed IQ2_XXS weights per byte permutation | 2 | Check the down projection at capacity four, then extra waits at one, five and six |
 | [pick271](maya-pick271.md) | Select the running sum before the FMA in paired down projections | 2 | Check grouped IQ1_S and IQ2_XXS separately. Watch the extra register at IQ2_XXS capacity five |
 | [stop272](maya-stop272.md) | Stop at the last active entry in four grouped down kernels | 2 | Compare one live entry with a full group at fixed capacity. Keep pick271 separate. Check IQ1_S at six slots and verify that the two larger IQ2_XXS kernels stay unchanged. |

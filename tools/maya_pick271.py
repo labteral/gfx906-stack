@@ -78,7 +78,7 @@ def metrics(tool, co, kernels, arm, grids, targets=TARGETS, paths=None):
                    normalized_sha256=elf.normalized(code, pc, body, grids[grid][0]))
 
 
-def compare_images(tool, first, second, arm, targets, registers):
+def compare_images(tool, first, second, arm, targets, registers, *, lds=None):
     a, b = [elf.image(tool, co, False) for co in (first, second)]
     require(a.keys() == b.keys() and targets.keys() <= a.keys(), 'IQ image inventory')
     grids = elf.constants(tool, first)
@@ -89,6 +89,13 @@ def compare_images(tool, first, second, arm, targets, registers):
         right = b[name]
         kd, notes = elf.descriptor(left), left[2]
         if name in targets:
+            if lds is not None:
+                # The first kernel descriptor word is GROUP_SEGMENT_FIXED_SIZE.
+                old, new = lds[targets[name]]
+                token = f'.group_segment_fixed_size: {old}'
+                require(kd[:4] == old.to_bytes(4, 'little') and notes.count(token) == 1, 'LDS field')
+                kd = new.to_bytes(4, 'little') + kd[4:]
+                notes = notes.replace(token, f'.group_segment_fixed_size: {new}')
             va, vb, sa, sb = registers[targets[name]]
             for key, old, new in (('vgpr_count', va, vb), ('sgpr_count', sa, sb)):
                 token = f'.{key}:     {old}'
