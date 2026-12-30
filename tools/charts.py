@@ -1239,6 +1239,37 @@ def maya_slots_chart():
                 "Modeled rank131 placement · Mixed prompt and decode windows · Width counts positions in one session", out)
 
 
+def maya_copies_chart():
+    with open(os.path.join(DATA, "maya-copies231-summary.csv"), encoding="utf-8") as f:
+        rows = {(r["gb"], r["policy"]): r for r in csv.DictReader(f)
+                if r["widths"] == "1-6" and r["fold"] == "held"}
+    eligible = int(rows["0", "all"]["hits"])
+    out = legend([("All routes", MUTED), ("CPU use after placement", BLUE)], 142, 83)
+    out.extend([text(20, 83, "Extra RAM", 13, weight="600"),
+                text(690, 83, "Groups", 13, anchor="end", weight="600"),
+                text(836, 83, "Extra reads*", 13, anchor="end", weight="600")])
+    for pct in range(0,51,10):
+        x = 142 + 8.25*pct
+        out.extend([f'<path d="M{x} 98V311" stroke="{GRID}" stroke-dasharray="3 3"/>',
+                    text(x, 329, f"{pct}%", 12, MUTED, "middle")])
+    for i, gb in enumerate(("1", "4", "12", "24")):
+        y = 124+53*i
+        out.append(text(20, y+5, f"{gb} GB", 14, weight="600"))
+        for policy, offset, color in (("routes", -16, MUTED), ("cpu", 3, BLUE)):
+            r = rows[gb, policy]
+            count = int(r["hits"])
+            pct = 100*count/eligible
+            width = 8.25*pct
+            out.append(f'<rect x="142" y="{y+offset}" width="{width:.3f}" height="13" rx="1" fill="{color}"/>')
+            out.extend([text(149+width, y+offset+11, f"{pct:.2f}%", 12, color),
+                        text(690, y+offset+11, f"{count:,}", 13, color, "end"),
+                        text(836, y+offset+11, f"{int(r['extra_weight_bytes'])/1e9:.2f} GB", 13, color, "end")])
+    out.append(text(20, 359, "*Additional logical weight bytes across the interval for 70-byte blocks in place of 50-byte blocks.", 13, MUTED))
+    out.append(text(20, 380, "The replay keeps all assignments fixed. Actual memory traffic, energy and generation speed remain unmeasured.", 13, MUTED))
+    return page(860, 400, "DeepSeek · Which experts should get a second copy in RAM?",
+                f"Offline replay · Share of {eligible:,} CPU groups serving one position · Last interval, widths 1 to 6", out)
+
+
 def maya_balance_chart():
     with open(os.path.join(DATA, "maya-balance229-summary.csv"), encoding="utf-8") as f:
         rows = {r["policy"]: r for r in csv.DictReader(f) if r["widths"] == "1-6" and r["fold"] == "held"}
@@ -2058,6 +2089,7 @@ def charts():
     yield "maya-buffers.svg", maya_buffers_chart()
     yield "maya-bank228.svg", maya_poll_chart()
     yield "maya-balance229.svg", maya_balance_chart()
+    yield "maya-copies231.svg", maya_copies_chart()
     yield "maya-calibration157.svg", maya_calibration_chart()
     yield "maya-second207.svg", maya_second_chart()
     yield "maya-mask208.svg", maya_mask_chart()

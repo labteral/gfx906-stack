@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 400" width="860" height="400" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek · Which experts should get a second copy in RAM?</title>
+<rect x="0.5" y="0.5" width="859" height="399" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek · Which experts should get a second copy in RAM?</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Offline replay · Share of 373,987 CPU groups serving one position · Last interval, widths 1 to 6</text>
+<rect x="142" y="73" width="12" height="12" rx="2" fill="#59636e"/>
+<text x="159.0" y="83.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">All routes</text>
+<rect x="243.0" y="73" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="260.0" y="83.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">CPU use after placement</text>
+<text x="20.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Extra RAM</text>
+<text x="690.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Groups</text>
+<text x="836.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Extra reads*</text>
+<path d="M142.0 98V311" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="142.0" y="329.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0%</text>
+<path d="M224.5 98V311" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="224.5" y="329.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">10%</text>
+<path d="M307.0 98V311" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="307.0" y="329.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">20%</text>
+<path d="M389.5 98V311" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="389.5" y="329.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">30%</text>
+<path d="M472.0 98V311" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="472.0" y="329.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">40%</text>
+<path d="M554.5 98V311" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="554.5" y="329.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">50%</text>
+<text x="20.0" y="129.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">1 GB</text>
+<rect x="142" y="108" width="0.979" height="13" rx="1" fill="#59636e"/>
+<text x="150.0" y="119.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">0.12%</text>
+<text x="690.0" y="119.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">444</text>
+<text x="836.0" y="119.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">1.15 GB</text>
+<rect x="142" y="127" width="24.676" height="13" rx="1" fill="#0969da"/>
+<text x="173.7" y="138.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="normal">2.99%</text>
+<text x="690.0" y="138.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">11,186</text>
+<text x="836.0" y="138.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">27.20 GB</text>
+<text x="20.0" y="182.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">4 GB</text>
+<rect x="142" y="161" width="13.609" height="13" rx="1" fill="#59636e"/>
+<text x="162.6" y="172.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">1.65%</text>
+<text x="690.0" y="172.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">6,169</text>
+<text x="836.0" y="172.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">15.08 GB</text>
+<rect x="142" y="180" width="90.140" height="13" rx="1" fill="#0969da"/>
+<text x="239.1" y="191.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="normal">10.93%</text>
+<text x="690.0" y="191.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">40,862</text>
+<text x="836.0" y="191.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">99.67 GB</text>
+<text x="20.0" y="235.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">12 GB</text>
+<rect x="142" y="214" width="109.131" height="13" rx="1" fill="#59636e"/>
+<text x="258.1" y="225.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">13.23%</text>
+<text x="690.0" y="225.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">49,471</text>
+<text x="836.0" y="225.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">120.08 GB</text>
+<rect x="142" y="233" width="235.541" height="13" rx="1" fill="#0969da"/>
+<text x="384.5" y="244.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="normal">28.55%</text>
+<text x="690.0" y="244.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">106,775</text>
+<text x="836.0" y="244.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">263.74 GB</text>
+<text x="20.0" y="288.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">24 GB</text>
+<rect x="142" y="267" width="310.645" height="13" rx="1" fill="#59636e"/>
+<text x="459.6" y="278.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">37.65%</text>
+<text x="690.0" y="278.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">140,821</text>
+<text x="836.0" y="278.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">346.60 GB</text>
+<rect x="142" y="286" width="412.016" height="13" rx="1" fill="#0969da"/>
+<text x="561.0" y="297.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="normal">49.94%</text>
+<text x="690.0" y="297.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">186,774</text>
+<text x="836.0" y="297.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">463.03 GB</text>
+<text x="20.0" y="359.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">*Additional logical weight bytes across the interval for 70-byte blocks in place of 50-byte blocks.</text>
+<text x="20.0" y="380.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">The replay keeps all assignments fixed. Actual memory traffic, energy and generation speed remain unmeasured.</text>
+</svg>

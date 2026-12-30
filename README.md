@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · Choosing CPU copies in RAM.** With the same 12 GB budget, [profiling CPU work after GPU placement](docs/maya-copies231.md) covered 28.55% of eligible groups versus 13.23% for total route frequency. The [chart](docs/img/maya-copies231.svg) also shows the cost in extra weight reads. This is a replay of one sequence.
+
 **30 Dec · CPU or PCIe first?** A [replay with independent cache histories](docs/maya-balance229.md) estimates that 25% more CPU throughput would cut the cost of serving missing experts by 13.13%. The same transfer improvement would cut it by 6.68%. Changing only the planner made both cases worse. The [chart](docs/img/maya-balance229.svg) shows the estimates. A new [host diagnostic](docs/maya-balance229.md#measure-the-two-lanes-together) is ready to check which path finishes later under load.
 
 **30 Dec · Waiting for expert weights.** The [gfx906 clock observer](docs/maya-sample150.md#separating-two-waits-inside-fetch) separates two waits inside fetch. Two [independent polling trials](docs/maya-flags178.md#what-peers-do-while-they-wait) target energy and flag traffic. In a [CPU simulation](docs/img/maya-bank228.svg), one flag per matrix cut reads by 48.24% on delayed transfers and saved none on immediate success. Radeon speed and energy remain unmeasured.

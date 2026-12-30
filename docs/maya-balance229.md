@@ -37,6 +37,8 @@ Percentages are reductions in the summed split cost relative to the original rat
 
 The [summary](data/maya-balance229-summary.csv) also gives the two earlier intervals, widths 1, 2–6 and 7–16 separately, slower hosts and more aggressive hypothetical rates. The CPU +25% case saved 13.31%, 13.18% and 13.13% across the three intervals at widths 1–6. Transfer +25% saved 6.72%, 6.61% and 6.68%. `settings_only_us` reprices the changed assignments and cache history at the original costs. That is the risk of tuning the numbers before measuring the hardware.
 
+The [static copy replay](maya-copies231.md) checks how much of this CPU work a second weight layout in RAM could reach, keeping the original split fixed.
+
 ## Decision for the next isolated test
 
 1. Measure the warm CPU and transfer times separately by format and batch size under the original plan. Use the [clock observer](maya-sample150.md#separating-two-waits-inside-fetch) in a separate run to locate waits. Check the original [CPU queue](maya-queue169.md) and [IQ1_S rows](maya-iq1-single.md) before changing assignments.

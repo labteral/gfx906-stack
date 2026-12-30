@@ -1,0 +1,58 @@
+# Which DeepSeek experts should have a second copy in RAM?
+
+**Offline experiment 231 · Maya-XS · 30 December 2026.** Profile the experts that the CPU actually computes. At the same 12 GB payload, that selection covered **106,775** eligible groups against **49,471** for total routing frequency. The router often chooses a popular expert that is already in VRAM or will be transferred to the GPU. Preparing its CPU copy uses RAM even when the CPU never touches it.
+
+![CPU coverage and additional logical reads under four RAM budgets](img/maya-copies231.svg)
+
+This is a replay of a single sequence with mixed prompt and verification work. Width counts positions. The results give no new A1, B1, concurrent throughput, latency or power measurement. The [older 12 GB hardware comparison](report-maya-gfx906.md#avx2-expert-copies) used another encoding and planner. Its 0.040 tok/s difference was inside the control spread. The portable configuration keeps extra copies disabled.
+
+## What the extra memory buys
+
+The final interval has 70,920 layer visits at widths 1–6. Of 379,806 distinct CPU groups, **373,987** served exactly one position. Those groups are eligible for a hypothetical specialized AVX2 reader. The original weights remain available for multi-position work and all GPU transfers. Placement in VRAM, admission, transfer counts, expert choices and accumulation order stay fixed.
+
+| Extra payload limit | Groups covered by total routes | Groups covered by CPU history | CPU coverage | Additional logical reads with CPU history | Modeled saving at 1.25× | At 2× |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 GB | 444 | 11,186 | 2.99% | 27.20 GB | 0.30% | 0.70% |
+| 4 GB | 6,169 | 40,862 | 10.93% | 99.67 GB | 1.08% | 2.39% |
+| 12 GB | 49,471 | 106,775 | 28.55% | 263.74 GB | 2.73% | 5.55% |
+| 24 GB | 140,821 | 186,774 | 49.94% | 463.03 GB | 4.52% | 8.33% |
+| Every eligible expert, 133.42 GB | 373,987 | 373,987 | 100% | 925.52 GB | 7.84% | 11.80% |
+
+The final two columns assume the **CPU-history selection** and the indicated rate multiplier on the copied IQ1_S work alone. Both refer to the [modeled cost of serving missing experts](maya-balance229.md). Faster arithmetic on a visit already waiting for the GPU transfer saves zero in this model. Even with the 12 GB selection only 77,223 of 106,775 covered groups occurred on visits with a longer modeled CPU path. Savings from multiple hits on one visit are capped together.
+
+A 256-weight IQ1_S block starts at 50 bytes. The proposed 70-byte layout uses 64 bytes for two bits per ternary weight, four bytes for eight scale and sign nibbles and two bytes for the original block scale. Each matrix has 46,080 blocks. The two gate/up matrices need 6,451,200 bytes. An IQ1_S down projection adds 3,225,600 bytes. A mixed expert keeps IQ2_XXS down unchanged. The 12 GB CPU selection has 962 full and 417 mixed experts, totaling 11,999,232,000 bytes before allocation overhead.
+
+One logical read per used matrix adds 921,600 bytes per copied projection. For 286,181 such projections the extra 263.74 GB amount to 9.72% of the original 2,713.56 GB for CPU assignments across the interval. Cache effects, page traffic, activation reads, startup, conversion, memory pressure and competition with GPU transfers are unmeasured. As a bandwidth check, reading 9,676,800 bytes once in 212 µs takes **45.65 GB/s**. That is the payload rate needed to reduce the 265 µs coefficient by 20% if every byte comes from RAM. A 2× rate needs 73.03 GB/s.
+
+## How the choices were made
+
+For each of three chronological tests the [replay](../tools/maya_copies231.py) trains the existing predictor on the first half of the preceding prefix. It profiles the rest of that prefix under the fixed split. Then it freezes the CPU list and tests it on the next interval with the usual rank131 predictor trained on the whole preceding prefix. Each replay starts with the same one static expert per layer and empty dynamic slots. Static experts are excluded. No test routes contribute to the CPU list for their own interval.
+
+- **Routes** counts all prior position picks, including those handled in VRAM or by transfer.
+- **CPU** counts prior groups serving one position on CPU after placement and transfer decisions.
+- **Exposed** scores each prior eligible group by its individual potential saving at 2×, capped at the modeled delay beyond the transfer. Multiple groups can compete for the same delay. The final accounting caps the combined benefit per visit for every policy.
+
+The first two scores multiply counts by the number of applicable projections. All three maximize the sum of their scores under the same payload cap. Sort full and mixed experts separately, try every affordable mixed prefix and fill the remaining budget with full experts. Equal scores prefer fewer bytes, then fewer mixed copies. Ties within a class follow layer and expert order. No replacements run during the test interval.
+
+| Interval, widths 1–6 | 12 GB by routes | 12 GB by CPU | 12 GB by exposed delay |
+|---|---:|---:|---:|
+| First development interval | 14,015 | 27,702 | 26,966 |
+| Second development interval | 11,128 | 34,839 | 34,299 |
+| Final interval | 49,471 | 106,775 | 105,833 |
+
+Each column counts eligible groups covered. Compare across a row because interval lengths differ. The extra delay weighting did not improve coverage over CPU history at 12 GB. For the timing sensitivity, each IQ1_S projection gets one third of the original all-IQ1_S CPU coefficient. The mixed format retains the remainder of its 305 µs cost. If the copied work gets a rate multiplier `r`, subtract `265 × copied projections × (1 − 1/r) ÷ 3` µs per visit from the CPU path, stopping at the simultaneous transfer duration. Setup and the GPU tail stay fixed. These assumptions deliberately leave the effect of extra RAM traffic for a separate experiment.
+
+## Reproduce and decide
+
+[Anonymous hit histograms](data/maya-copies231.csv) · [Slot counts](data/maya-copies231-slots.csv) · [All bands and rates](data/maya-copies231-summary.csv)
+
+Each histogram cell counts visits with exactly the specified positive number of hits. The [control histogram](data/maya-balance229.csv) supplies total visits, including zero hits. The `all` column counts every eligible group on its visit. The corresponding zero budget label means unrestricted coverage in the sensitivity analysis. The checker reconciles its counts with the independent [multiplicity table](data/maya-reuse.csv). Only the final command needs the original private route capture and NumPy.
+
+```sh
+python3 -B tools/maya_copies231_test.py
+python3 -B tools/maya_copies231.py | cmp - docs/data/maya-copies231-summary.csv
+python3 -B tools/charts.py --check
+python3 -B tools/maya_copies231.py --trace "$trace" | cmp - docs/data/maya-copies231-summary.csv
+```
+
+Test the reader against the original [IQ1_S rows](maya-iq1-single.md) before allocating a cache. Require bitwise output parity, cold rotating weights and warm repeats on one and 15 workers. Start with a small static budget only if the throughput gain survives the extra reads and the machine has enough free host memory. Check startup time, observed [CPU and transfer overlap](maya-balance229.md#measure-the-two-lanes-together), A1 and B1 separately, TTFT, wall time and energy. This analysis changes no runtime setting.

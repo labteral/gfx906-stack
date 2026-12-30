@@ -953,6 +953,8 @@ For this coding run, `DS4_COPY_DIRECT=1` read 106.482 GB of expert weights direc
 
 ### AVX2 expert copies
 
+The [later offline comparison](maya-copies231.md) ranks CPU copies by use after the GPU split with a different proposed layout. The measurements below used the original fast copies.
+
 **106 · A1 excluded for host contention.** Starting from 105 A1, set `DS4_FAST_GB=12` to prepare 1,453 IQ1_S experts in 2.6 s. The AVX2 representation shares the original weights' quantization. It occupies extra host RAM. Adaptive replacement was on by default. The [16 decode records](data/maya-copies-106-excluded.csv), excluding warm-up, show **22,329 additional copies**. About 21.5% of CPU expert selections used this format, weighting the rounded shares by verified rows times CPU experts per row.
 
 The host check returned VOID (10 samples, peak 3.8 cores above 3.0). The run is excluded from all timed comparisons. All four turns stopped normally and the saved action list and client configuration matched 105 repeat byte for byte. The script and report differed. Independent checks found the expected dates, revenue table, line warning and total. To isolate replacement work, keep the same allocation and set `DS4_FAST_ADAPT=0`. To revert to 105, set `DS4_FAST_GB=0` and unset `DS4_FAST_ADAPT`.
