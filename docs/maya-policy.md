@@ -16,6 +16,8 @@ The [admission check](maya-admit172.md) asks whether a paid transfer should disp
 
 ## Reserved half
 
+The [draft routing comparison](maya-draft306.md) uses draft picks recorded before the main model starts its window. At the same layer capacities it saved another 97 planned transfers, with mixed results across the three blocks.
+
 All comparisons use the [original planner and simulator](../tools/maya_cache_replay.py). Each row contributes six selections at each of 40 trunk layers. The replay keeps all 1,501,200 selections. A distinct nonresident expert in a layer-window costs one logical host blob. Planned transfers are a subset of those bytes. MB is decimal. CPU groups count misses left after transfers. CPU picks count the corresponding expert-row pairs, including repeated uses within a window. Neither count includes predictor overhead.
 
 | Policy | Host MB/row | PCIe MB/row | Pulls | CPU groups | CPU picks |

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 858 460" width="858" height="460" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214  ·  Using draft routes to keep experts in VRAM</title>
+<rect x="0.5" y="0.5" width="857" height="459" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214  ·  Using draft routes to keep experts in VRAM</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya-XS  ·  Change from voting on the main model alone  ·  Positive bars indicate time saved</text>
+<text x="20.0" y="88.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Interval</text>
+<text x="356.0" y="88.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">Modeled saving (µs per window)</text>
+<text x="697.0" y="88.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">Pulls</text>
+<text x="836.0" y="88.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">CPU picks</text>
+<text x="183.0" y="111.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">-50</text>
+<path d="M183.0 119 V385" stroke="#d8dee4"/>
+<text x="278.0" y="111.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>
+<path d="M278.0 119 V385" stroke="#1f2328"/>
+<text x="373.0" y="111.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">50</text>
+<path d="M373.0 119 V385" stroke="#d8dee4"/>
+<text x="468.0" y="111.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">100</text>
+<path d="M468.0 119 V385" stroke="#d8dee4"/>
+<text x="563.0" y="111.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">150</text>
+<path d="M563.0 119 V385" stroke="#d8dee4"/>
+<text x="20.0" y="142.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Development 1</text>
+<rect x="278.00" y="129" width="183.81" height="16" rx="2" fill="#0969da"/>
+<text x="468.8" y="142.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">+96.7</text>
+<text x="697.0" y="142.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-119</text>
+<text x="836.0" y="142.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-200</text>
+<text x="20.0" y="185.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Development 2</text>
+<rect x="278.00" y="172" width="163.88" height="16" rx="2" fill="#0969da"/>
+<text x="448.9" y="185.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">+86.3</text>
+<text x="697.0" y="185.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-30</text>
+<text x="836.0" y="185.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-177</text>
+<text x="20.0" y="228.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Final, first third</text>
+<rect x="278.00" y="215" width="268.87" height="16" rx="2" fill="#0969da"/>
+<text x="553.9" y="228.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">+141.5</text>
+<text x="697.0" y="228.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-46</text>
+<text x="836.0" y="228.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-304</text>
+<text x="20.0" y="271.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Final, middle</text>
+<rect x="206.20" y="258" width="71.80" height="16" rx="2" fill="#a64807"/>
+<text x="199.2" y="271.0" font-size="13" fill="#a64807" text-anchor="end" font-weight="600">-37.8</text>
+<text x="697.0" y="271.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-14</text>
+<text x="836.0" y="271.0" font-size="14" fill="#a64807" text-anchor="end" font-weight="normal">+79</text>
+<text x="20.0" y="314.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Final, last third</text>
+<rect x="278.00" y="301" width="93.42" height="16" rx="2" fill="#0969da"/>
+<text x="378.4" y="314.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">+49.2</text>
+<text x="697.0" y="314.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-37</text>
+<text x="836.0" y="314.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-80</text>
+<text x="20.0" y="371.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Final, total</text>
+<rect x="278.00" y="358" width="96.83" height="16" rx="2" fill="#0969da"/>
+<text x="381.8" y="371.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">+51.0</text>
+<text x="697.0" y="371.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-97</text>
+<text x="836.0" y="371.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-305</text>
+<path d="M20 340 H836 M20 391 H836" stroke="#d8dee4"/>
+<text x="20.0" y="415.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">The middle third needs 79 more CPU assignments despite 14 fewer transfers. The total covers 1,815 final windows.</text>
+<text x="20.0" y="439.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">One recorded sequence. The model excludes predictor cost. Radeon VII throughput and energy remain unmeasured.</text>
+</svg>

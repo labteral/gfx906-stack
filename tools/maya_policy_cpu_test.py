@@ -22,9 +22,10 @@ def synthetic():
     return [[rng.choice(bank) for _ in range(HISTORY+16)] for _ in range(LAYERS)]
 
 
-def compare(layers, result):
+def compare(layers, result, *, lists=None):
     import numpy as np
-    lists = list(shortlists(layers))
+    if lists is None:
+        lists = list(shortlists(layers))
     for i, group in enumerate(layers):
         freq = np.zeros(384, dtype='int64')
         choices = (m[i//STRIDE] for m in lists)

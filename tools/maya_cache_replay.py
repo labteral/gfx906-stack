@@ -78,8 +78,8 @@ def pulls(blob, misses):
     return min(range(min(misses, 16) + 1), key=cost)
 
 
-def read_trace(data, *, ordered=False, development=False):
-    """Read the P and R records. Optionally keep row order instead of counts."""
+def read_trace(data, *, ordered=False, development=False, draft_observer=None):
+    """Optionally preserve row order or observe draft routes before each trunk window."""
     pos = 0
 
     def take(n):
@@ -115,10 +115,15 @@ def read_trace(data, *, ordered=False, development=False):
         require(all(len(set(picks[j:j+k])) == k for j in range(0, n, k)), 'duplicate row pick')
         if not trunk:
             require(layer == 40 + draft % 3, 'incomplete draft window')
+            if draft_observer is not None:
+                require(records % LAYERS == 0, 'draft interleaved inside a trunk window')
+                draft_observer.visit(layer, width, picks)
             draft += 1
             continue
         require(layer == records % LAYERS, 'incomplete trunk window')
         if layer == 0:
+            if draft_observer is not None:
+                draft_observer.start()
             window_width = width
             rows += width
         require(width == window_width, 'inconsistent trunk width')

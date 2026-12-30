@@ -1447,6 +1447,38 @@ def maya_scales303_chart():
                 "Equal extra RAM · The larger formats must recover the work lost when fewer experts fit in memory",out)
 
 
+def maya_draft306_chart():
+    from maya_draft306 import TABLE, check, load, summary
+    data = load(TABLE)
+    check(data)
+    out = [text(20,88,"Interval",14,weight="600"), text(356,88,"Modeled saving (µs per window)",14,INK,"middle","600"),
+           text(697,88,"Pulls",14,INK,"end","600"),text(836,88,"CPU picks",14,INK,"end","600")]
+    for v in range(-50,151,50):
+        x = 278+1.9*v
+        out += [text(x,111,str(v),12,MUTED,"middle"),
+                f'<path d="M{x} 119 V385" stroke="{INK if not v else GRID}"/>']
+    keys = [("dev1",None,"Development 1"),("dev2",None,"Development 2"),
+            ("held",0,"Final, first third"),("held",1,"Final, middle"),("held",2,"Final, last third"),
+            ("held",None,"Final, total")]
+    for i,(fold,block,label) in enumerate(keys):
+        a,b = (summary(data,fold,m,block) for m in ("votes","mix"))
+        saving = (a["split_us"]-b["split_us"])/a["windows"]
+        width, y = abs(saving)*1.9, 137+43*i+(14 if i==5 else 0)
+        color = BLUE if saving > 0 else "#a64807"
+        end = 278+1.9*saving
+        out += [text(20,y+5,label,14,weight="600" if i==5 else "normal"),
+                f'<rect x="{min(278,end):.2f}" y="{y-8}" width="{width:.2f}" height="16" rx="2" fill="{color}"/>',
+                text(end+(7 if saving > 0 else -7),y+5,f"{saving:+.1f}",13,color,"start" if saving > 0 else "end","600")]
+        for field,right in (("pulls",697),("cpu_picks",836)):
+            delta = b[field]-a[field]
+            out.append(text(right,y+5,f"{delta:+,}",14,INK if delta<=0 else "#a64807","end"))
+    out += [f'<path d="M20 340 H836 M20 391 H836" stroke="{GRID}"/>',
+            text(20,415,"The middle third needs 79 more CPU assignments despite 14 fewer transfers. The total covers 1,815 final windows.",13),
+            text(20,439,"One recorded sequence. The model excludes predictor cost. Radeon VII throughput and energy remain unmeasured.",13,MUTED)]
+    return page(858,460,"DeepSeek V4.1 Flash 1214  ·  Using draft routes to keep experts in VRAM",
+                "Maya-XS  ·  Change from voting on the main model alone  ·  Positive bars indicate time saved",out)
+
+
 def maya_cap304_chart():
     with open(os.path.join(DATA,"maya-cap304.csv"),encoding="utf-8") as f:
         rows = {(int(r["mbps"]),int(r["plan_mbps"])):r for r in csv.DictReader(f)
@@ -3430,6 +3462,7 @@ def charts():
     yield "maya-duo290.svg", maya_duo290_chart()
     yield "maya-scales303.svg", maya_scales303_chart()
     yield "maya-cap304.svg", maya_cap304_chart()
+    yield "maya-draft306.svg", maya_draft306_chart()
     yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-share253.svg", maya_share_chart()
