@@ -1,0 +1,4 @@
+arm,threads,instructions,code_bytes,waits,barriers,lds_reads,lds_writes,vgpr,sgpr,lds_bytes,private_bytes,spills,sha256
+serial,32,768,3644,51,1,49,55,28,27,3600,0,0,3442d1fdfdd29e3674dc5aa493fe053e56553ab2976a35ca62077cf47f7f6b98
+parallel261,128,348,1636,16,2,11,2,17,27,1536,0,0,5ef8220f0184bf962b88e5bba84ec6a6bca7eba20db5f2d586887c366479a11d
+group261,64,87,444,6,0,0,0,7,15,0,0,0,0d7309840525409b1656cb13bcdfc416c0917ebdfeb297b1ff11327610a7273d

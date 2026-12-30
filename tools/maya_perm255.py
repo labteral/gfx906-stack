@@ -77,7 +77,7 @@ def descriptor(row):
     return kd[:16] + bytes(8) + kd[24:]
 
 
-def disassemble(tool, co, kernels, targets):
+def disassemble(tool, co, kernels, targets, *, max_threads=256, exits=1):
     text = tool('llvm-objdump', '-d', '--no-show-raw-insn', '--disassemble-symbols=' + ','.join(targets), co)
     parts = re.split(r'^[0-9a-f]+ <(\w+)>:\n', text, flags=re.M)
     asm = dict(zip(parts[1::2], parts[2::2], strict=True))
@@ -95,8 +95,8 @@ def disassemble(tool, co, kernels, targets):
             require(addr == end, 'instruction coverage')
             end += 4 * len(words.split())
             ops[op] += 1
-        require(end == pc+len(code) and ops['s_endpgm'] == 1, 'incomplete kernel')
-        require(fields['wavefront_size'] == '64' and fields['max_flat_workgroup_size'] == '256', 'wave shape')
+        require(end == pc+len(code) and ops['s_endpgm'] == exits, 'incomplete kernel')
+        require(fields['wavefront_size'] == '64' and int(fields['max_flat_workgroup_size']) == max_threads, 'wave shape')
         yield key, pc, code, fields, body, ops
 
 

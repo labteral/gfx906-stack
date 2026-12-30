@@ -37,6 +37,8 @@ With LLVM 23.1.8 each Linux executable has 33 HIP images and 4,172 kernel descri
 
 ## Reproduction and hardware sequence
 
+The [Linux CPU checks](https://github.com/labteral/gfx906-stack/actions/runs/52737634705) also passed the gate, down and combined simulations, with 144,384, 191,488 and 335,872 active values respectively.
+
 Use the [pinned Linux build inputs](maya-linux.md). The commands read local repositories, compile in temporary directories and never execute the inference engine. Set `out` to an existing scratch directory.
 
 ```sh

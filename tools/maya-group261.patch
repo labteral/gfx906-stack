@@ -1,0 +1,87 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -1613,4 +1613,55 @@
+     if (i < n) acc[i] += __half2float(__ushort_as_half(src[i]));
+ }
++#if defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS) && \
++    defined(DS4_TEST_GROUP261) && DS4_TEST_GROUP261 == 1
++// One wave for a short window. Each lane keeps its original slot, even across CPU holes.
++__global__ void group261_kernel(gf::MoeWin w) {
++#if defined(__HIP_DEVICE_COMPILE__)
++    static_assert(__builtin_strcmp(MAYA_HIP_ARCHS, "gfx906") == 0, "group261 requires gfx906");
++#if !defined(__gfx906__)
++#error "group261 requires gfx906"
++#endif
++    const int e = threadIdx.x;
++    const unsigned long long p = e < w.T * 8 && (e & 7) < w.k ? w.plan_ptr[e] : 0ull;
++    unsigned long long left = __ballot(p != 0ull), own = 0;
++    // Each group advances the high bytes by one and the low byte by its
++    // population. At most 64 lanes contribute, so the low byte cannot carry.
++    unsigned count = 0, tag = 0;
++    while (left) {
++        const int first = __builtin_ctzll(left);
++        const unsigned lo = __builtin_amdgcn_readlane((unsigned)p, first);
++        const unsigned hi = __builtin_amdgcn_readlane((unsigned)(p >> 32), first);
++        const bool same = p == (((unsigned long long)hi << 32) | lo);
++        const unsigned long long members = __ballot(same);
++        if (same) {
++            own = members;
++            tag = count;
++        }
++        count += 256 + __builtin_popcountll(members);
++        left &= ~members;
++    }
++    const unsigned pos = __builtin_amdgcn_mbcnt_hi((unsigned)(own >> 32),
++                                                  __builtin_amdgcn_mbcnt_lo((unsigned)own, 0));
++    const int group = tag >> 8, start = tag & 255;
++    const int groups = count >> 8, total = count & 255;
++    if (p) w.grp_ent[start + pos] = e;
++    if (p && pos == 0) {
++        w.grp_ptr[group] = p;
++        w.grp_start[group] = start;
++    }
++    if (e == 0) {
++        w.grp_start[groups] = total;
++        *w.n_groups = groups;
++    }
++#endif
++}
++
++int select261(const char* wave, const char* par) {
++    auto on = [](const char* s) { return s && s[0] == '1' && !s[1]; };
++    auto off = [](const char* s) { return !s || (s[0] == '0' && !s[1]); };
++    if (on(wave) && off(par)) return 1;
++    return off(wave) && on(par) ? 2 : 0;
++}
++#endif
+ }  // namespace
+
+@@ -35351,5 +35402,27 @@
+                     mw.grp_ent = d.grp_ent;
+                     mw.n_groups = d.n_groups;
+-                    gf::moe_win_group(mw, s);
++#if defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS) && \
++    defined(DS4_TEST_GROUP261) && DS4_TEST_GROUP261 == 1
++                    static const int mode261 = select261(
++                        std::getenv("DS4_TEST_GROUP261"), std::getenv("DS4_TEST_PAR261"));
++                    const bool eligible261 = mode261 && o.seqs == 1 && wp.nrow == 0 && !wp.par && !l.mtp &&
++                        lead && nm == 1 && devs.size() == 1 && cache123 && !rank131.empty() && ln_win &&
++                        g.nl == 40 && D == 5120 && FF == 2304 && l.n_exp == 384 && mw.k == 6 &&
++                        lay.fmt == gg::kFmtMXFP4 && T >= 2 && T <= 8 && mw.plan_ptr &&
++                        mw.grp_ptr && mw.grp_start && mw.grp_ent && mw.n_groups;
++                    if (eligible261) {
++                        static const int once261 = std::fprintf(stderr, "ds4: group261 mode=%d\n", mode261);
++                        (void) once261;
++                        if (mode261 == 1) {
++                            raw_launch(group261_kernel, dim3(1), dim3(64), 0, s, mw);
++                            CK(cudaGetLastError());
++                        } else {
++                            gf::moe_win_group(mw, s, true);
++                        }
++                    } else
++#endif
++                    {
++                        gf::moe_win_group(mw, s);
++                    }
+                 }
+                 x3::WinArgs wa;

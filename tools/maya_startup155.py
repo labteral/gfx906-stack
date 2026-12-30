@@ -31,7 +31,8 @@ COPY_NAMES = {'planes233':70,'tile238':70,'pack239':62,'line247':64}
 BUILD_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
                 for mode,layout in (('tile242','tile238'),('pack242','pack239'))}
 PAIRED = ('pair248','stage251','share253','index259')
-TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS, *PAIRED)
+GROUPING = {'group261': 1, 'parallel261': 2}
+TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS, *PAIRED, *GROUPING)
 
 
 class Invalid(ValueError):
@@ -75,6 +76,7 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
     planners, layers, capacities, checks = set(), set(), set(), {}
     copies_ready, projections = False, set()
     pair_ready, pair_fma = False, 0
+    grouped = False
     for raw in lines:
         line = raw.rstrip('\r\n')
         if profile is not None and line.startswith(('ds4: expert profile', 'ds4: no expert profile')):
@@ -120,6 +122,10 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
             require(stream and trial != 'vote138' and m and int(m[1]) < 40 and int(m[1]) not in layers,
                     'invalid or repeated ranked layer')
             layers.add(int(m[1]))
+        elif line.startswith('ds4: group261'):
+            require(stream and trial in GROUPING and not grouped and line == f'ds4: group261 mode={GROUPING[trial]}',
+                    'early, repeated or unexpected grouping marker')
+            grouped = True
         elif line.startswith(tuple('ds4: '+name for name in PAIRED)):
             require(stream and trial in PAIRED, 'early or unexpected paired scales marker')
             if line==f'ds4: {trial} ready':
@@ -167,6 +173,7 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
     require(trial not in ('gate143', 'groups153') or capacities, 'no selected capacity')
     require(trial not in PLANES or len(projections) == 2, 'missing CPU copy dispatch')
     require(trial not in PAIRED or len(projections)==2, 'missing paired scales dispatch')
+    require(trial not in GROUPING or grouped, 'missing grouping dispatch')
     return Startup(pinned, tuple(checks[f] for f in FORMATS), timeout, vote, tuple(sorted(capacities)),build_us,pair_fma)
 
 

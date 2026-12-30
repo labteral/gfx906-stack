@@ -1378,6 +1378,45 @@ def maya_stage_chart():
                 "Modeled cycles for the index and dot loops · Broadwell · Clang 23.1.8 · Fused correction · Lower is better",out)
 
 
+def maya_group261_chart():
+    from maya_group261 import load
+    from maya_group261_counts import load as work
+    rows = work()
+    visits = sum(r['visits'] for r in rows)
+    out = [text(x,86,label,13,weight="600") for x,label in (
+        (20,"Grouping method"),(187,"Shared memory per block"),(572,"Threads"),(680,"Barriers"),(775,"Wait sites"))]
+    for i,(name,r) in enumerate(zip(("Serial search","Parallel search","One wave"),load(),strict=True)):
+        y = 116+34*i
+        fill = BLUE if i==2 else MUTED
+        size = int(r['lds_bytes'])
+        out += [text(20,y+5,name,14,weight="600"),
+                f'<rect x="187" y="{y-7}" width="{size/13:.1f}" height="14" rx="3" fill="{fill}"/>',
+                text(545,y+5,f"{size:,} B",14,fill,"end","600")]
+        out += [text(x,y+5,r[key],14,anchor="middle") for x,key in (
+            (598,"threads"),(707,"barriers"),(804,"waits"))]
+    out += [f'<path d="M20 95 H860 M20 207 H860" stroke="{GRID}"/>',
+            text(20,234,"Loop iterations per layer visit",15,weight="600"),
+            text(274,234,"One wave · Each distinct GPU expert adds one iteration",13,MUTED),
+            text(20,261,"Positions",13,weight="600"),text(131,261,"Visits",13,weight="600"),
+            text(623,261,"Median",13,weight="600"),text(708,261,"95th pct.",13,weight="600"),
+            text(810,261,"Max",13,weight="600")]
+    for i,r in enumerate(rows):
+        y=284+25*i
+        p,q=map(lambda k:207+21*r[k],("wave_p50","wave_p95"))
+        out += [text(48,y+4,str(r["width"]),14,anchor="middle"),
+                text(166,y+4,f"{r['visits']:,}",13,anchor="end"),
+                f'<path d="M207 {y} H{q}" stroke="{BLUE}" stroke-width="2"/>',
+                f'<circle cx="{p}" cy="{y}" r="5" fill="{BLUE}"/>',
+                f'<circle cx="{q}" cy="{y}" r="4" fill="white" stroke="{BLUE}" stroke-width="2"/>']
+        out += [text(x,y+4,str(r[k]),14,anchor="middle") for x,k in (
+            (645,"wave_p50"),(734,"wave_p95"),(824,"wave_max"))]
+    out += [f'<path d="M20 425 H860" stroke="{GRID}"/>',
+            text(20,449,f"{visits:,} modeled visits · Filled dots show medians, open dots the 95th percentile. Width seven has only one window.",13),
+            text(20,470,"Widths count positions in one sequence. The archive mixes prompt and decode. Device timings are pending.",13,MUTED)]
+    return page(880,490,"DeepSeek V4.1 Flash 1214 · Grouping GPU experts on Radeon VII",
+                "Maya-XS · Compiled gfx906 kernel resources and a replay of rank131 placement",out)
+
+
 def maya_fold_chart():
     from maya_fold258 import load
     data = {(r["arm"],r["format"],r["projection"],int(r["capacity"])):r for r in load()}
@@ -2537,6 +2576,7 @@ def charts():
     yield "maya-share253.svg", maya_share_chart()
     yield "maya-perm255.svg", maya_perm_chart()
     yield "maya-fold258.svg", maya_fold_chart()
+    yield "maya-group261.svg", maya_group261_chart()
     yield "maya-replace249.svg", maya_replace_chart()
     yield "maya-cpu250.svg", maya_cpu250_chart()
     yield "maya-choice240.svg", maya_choice_chart()

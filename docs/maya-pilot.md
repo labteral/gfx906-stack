@@ -76,6 +76,7 @@ The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changin
 | [live152](maya-live152.md) | Quantize only active GPU rows | 2 | Compare Q8_K bytes and scales on every assigned GPU slot |
 | [wave222](maya-live152.md#one-wave-per-block-of-256-values) | Quantize each active 256-value block in a single wave | 2 | Match the original and live152 on every active byte and scale. Confirm 64 threads per block |
 | [groups153](maya-groups153.md) | Reuse blocks for active IQ2_XXS groups | 1 | Paired down marker, original entry order and output bytes |
+| [parallel261, group261](maya-group261.md) | Group GPU entries in Maya's parallel kernel or one wave of 64 lanes | 1 shared | Test each against serial search. Check dispatch, all group offsets and original slot order at widths 2–8 |
 | [six149](maya-six149.md) | Fixed six-pick sum | 2 | Both launch sites, including a nonzero CPU subtotal |
 | [hblock](maya-cpu-offline.md) | CPU producer work in 256-row blocks | 1 | CPU flow parity before timing |
 | [queue169](maya-queue169.md) | Assign down jobs to ready CPU experts | 1 | Check order counters and independent CPU flow results, then unset the flow check |
@@ -114,6 +115,6 @@ The build checks the compilation database for all 16 main translation units, the
 
 1. Keep the same model, drafter, prompt template, 15 CPU workers, device, memory budget and initial profile. Run one task at a time. Use the same binary for the first and last control. Start a fresh process for every arm, also when the binary is shared.
 2. The plan's environment contains overrides for an existing isolated XS harness. Clear inherited test flags and conflicting `MAYA_DS4_*` aliases. Set `DS4_TEST_RANK131` separately to the **same local file** for every arm. Check its local hash and size of 11,827,200 bytes. Never publish routing data or coefficients. A missing file can silently fall back to 123.
-3. Check the three fresh process logs with [the startup checker](maya-startup155.md). Confirm the candidate actually ran. For vote138, gate143, groups153, planes233, tile238, line247 and pack239 use the additional dispatch check. Exclude warmup and keep continuous power coverage.
+3. Check the three fresh process logs with [the startup checker](maya-startup155.md). Confirm the candidate actually ran. For vote138, gate143, groups153, parallel261, group261, planes233, tile238, line247 and pack239 use the additional dispatch check. Exclude warmup and keep continuous power coverage.
 4. Compare fixed prefixes, exact tool results and output bytes. Then score A1 and B1 separately. Reject wrong dates, missing answers, incomplete tests or any unexpected file difference. Separate single-session decode from concurrent totals. Record [round costs](maya-rounds142.md), [client waits](maya-visible146.md), task time, GPU Wh and joules per token. Mark timings with changed work as descriptive. Keep diagnostic timing separate from uninstrumented confirmation.
 5. To revert, select the control executable with the control environment. For complete removal return to the original executable, profile and process environment. Keep the stable installation untouched.

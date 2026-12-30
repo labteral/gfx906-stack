@@ -174,6 +174,13 @@ class TrialTests(unittest.TestCase):
                     self.assertIn('maya-shape200.patch', spec['inputs'])
                 if label == 'wave222':
                     self.assertIn('maya-live152.patch', spec['inputs'])
+                if label in ('group261', 'parallel261'):
+                    self.assertIn('maya-group261.patch', spec['inputs'])
+                    self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': ['-DDS4_TEST_GROUP261=1']})
+                    for arm in ('control', 'trial'):
+                        env = spec['arms'][arm]['environment']
+                        self.assertEqual(env['DS4_TEST_GROUP261'], str(int(arm == 'trial' and label == 'group261')))
+                        self.assertEqual(env['DS4_TEST_PAR261'], str(int(arm == 'trial' and label == 'parallel261')))
                 if label in ('nap227', 'bank228'):
                     symbol = 'DS4_TEST_' + label.upper()
                     self.assertIn('maya-flags178.patch', spec['inputs'])

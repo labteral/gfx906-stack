@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · Grouping GPU experts.** The [one-wave trial](docs/maya-group261.md) matched the original and Maya's parallel implementation across 65,720 replayed layer visits. Its [compiled kernel](docs/img/maya-group261.svg) uses zero shared bytes and no block barriers. Device timing and A1 and B1 validation are pending.
+
 **30 Dec · Expert reductions.** [The gate/up and down trials](docs/maya-fold258.md) keep the same FP32 addition order at each output. In the [16 compiled kernels](docs/img/maya-fold258.svg) wait counts fall without increasing registers. The down projection adds delay slots, so it has its own test switch. The three experimental builds leave the published A1 and B1 rates unchanged.
 
 **30 Dec · CPU checks with real ggml kernels.** [Three readers on native Linux AVX2](https://github.com/labteral/gfx906-stack/actions/runs/52727119381) matched 18,291,024 bytes per path under each of four worker schedules. The [five-path comparison](docs/maya-share253.md#isolating-index-calculation) adds direct indices with and without shared Q8 inputs. It matches the original with emulated IQ1_S, including rotating weights and mixed formats. Target Xeon timing and package energy remain open.

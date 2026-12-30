@@ -30,6 +30,16 @@ GROUPS = 'maya ds4 groups153 selected capacity=4 blocks=128 full=1920'
 
 
 class TestStartup(unittest.TestCase):
+    def test_grouping(self):
+        for label, number in [('group261',1), ('parallel261',2)]:
+            marker = f'ds4: group261 mode={number}'
+            valid = BASE + [marker]
+            self.assertFalse(m.inspect(valid, label).timeout)
+            self.assertRaises(m.Invalid, m.inspect, valid)
+            for bad in (BASE, valid+[marker], [marker]+BASE, BASE+[marker+'0'],
+                        BASE+[f'ds4: group261 mode={3-number}']):
+                self.assertRaises(m.Invalid, m.inspect, bad, label)
+
     def test_control(self):
         r = m.inspect(BASE)
         self.assertEqual(r.pinned, 93.4)

@@ -39,9 +39,10 @@ BUFFERS = {
 }
 PAIRED = ('pair248','stage251','share253','index259')
 FOLD = ('gate258', 'down258', 'fold258')
+GROUP = ('group261', 'parallel261')
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', *PAIRED,
             'next184', 'rewrite186', 'resident209', 'cost230', 'perm255', *FOLD, *COPY_TRIALS, *QUANT, *KERNELS,
-            *FETCH, *HOST_ONLY, *BUFFERS)
+            *FETCH, *HOST_ONLY, *BUFFERS, *GROUP)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -163,7 +164,8 @@ def compile_one(root, env, cc, r, index, mode, *, assembly=False):
     elif mode in PACKED_TAGS or mode in ISOLATED:
         args += TRIALS['scope158-wo_b' if mode == 'scope158' else mode].flags('trial', 'HIP' if hip else 'CXX')
     else:
-        require(mode == 'block' or (mode == 'iq-off' and path.name == 'ds4_iq.cu'), 'unknown build')
+        require(mode == 'block' or (mode == 'iq-off' and path.name == 'ds4_iq.cu') or
+                (mode == 'model-off' and path.name == 'ds4_model.cu'), 'unknown build')
     print(f'{index+1:02d} {mode} {src}', file=sys.stderr, flush=True)
     sp.run([*args, *r['options'].split(), '-S' if assembly else '-c', src, '-o', obj], env=env, cwd=root, check=True)
     return obj
@@ -306,6 +308,14 @@ def inspect(root, env, cc, path, scoped=None, point=False):
                     'inconsistent device header')
             syms = re.findall(r'^[a-f0-9]+ R (\S+)\.kd$', tool('llvm-nm', co), re.M)
             kernels += len(syms)
+            if any('hp_add_f16_kernel' in s for s in syms) and path.name in {
+                    'maya-ds4-' + label for label in ('block', *GROUP)}:
+                wave = path.name != 'maya-ds4-block'
+                require(len(syms) == 5 + wave and sum('group261_kernel' in s for s in syms) == wave,
+                        'unexpected model kernels')
+                (root / (path.name + '.model.co')).write_bytes(part)
+            if any('moe_win_group_par_kernel' in s for s in syms) and path.name == 'maya-ds4-block':
+                (root / (path.name + '.glm.co')).write_bytes(part)
             if any('route_publish_kernel' in s for s in syms) and path.name in {
                     'maya-ds4-' + label for label in ('block', *KERNELS)}:
                 (root / (path.name + '.route.co')).write_bytes(part)
@@ -332,7 +342,9 @@ def inspect(root, env, cc, path, scoped=None, point=False):
                     (root / (path.name + '.co')).write_bytes(part)
             digests.append(hashlib.sha256(part).hexdigest())
     shape = path.name in {'maya-ds4-' + label for label in ('shape200', 'hot202', 'dual203', 'resident209', *QUANT)}
-    require(len(digests) == 33 and iq is not None and kernels == 4172 + extra + point + shape, 'incomplete HIP payload')
+    group = path.name in {'maya-ds4-' + label for label in GROUP}
+    require(len(digests) == 33 and iq is not None and kernels == 4172 + extra + point + shape + group,
+            'incomplete HIP payload')
     print(f'PASS  {path.name} {len(data):,} bytes, {len(digests)} HIP images, {kernels:,} descriptors',
           file=sys.stderr, flush=True)
     return dict(binary_sha256=digest(path), binary_bytes=len(data), hip_bytes=length,
@@ -459,11 +471,20 @@ def build(root, opt):
             selected = {'ds4_model.cu', 'ds4_gguf.cu'}
         targets = {Path(r['source']).name: i for i, r in enumerate(rows) if Path(r['source']).name in selected}
         require(targets.keys() == selected, 'isolated unit coverage')
+        if mode in GROUP:
+            i = targets['ds4_model.cu']
+            off = compile_one(root, env, cc, rows[i], i, 'model-off')
+            require(off.read_bytes() == objects[i].read_bytes(), 'disabled grouping changed the model object')
         for i in targets.values():
             objects[i] = compile_one(root, env, cc, rows[i], i, mode)
         candidate = link(root, env, objects, mode)
         base, left = inspect(root, env, cc, original)
         trial, right = inspect(root, env, cc, candidate, point=point)
+        if mode in GROUP:
+            from maya_group261 import verify_images
+            verify_images(root, cc, env, original, candidate, left, right, objects[targets['ds4_model.cu']])
+            overlay(root, TRIALS[mode], reverse=True)
+            return [base, trial]
         if point:
             from maya_point167 import verify_images
             verify_images(root, cc, env, original, candidate, left, right, objects[targets['sampler.cu']])
