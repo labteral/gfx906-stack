@@ -9,6 +9,7 @@ import unittest
 sys.dont_write_bytecode = True
 import maya_linux as linux
 import maya_perm255 as perm
+import maya_fold258 as fold
 
 
 def bundle():
@@ -70,6 +71,30 @@ class Linux(unittest.TestCase):
         for key in ('spills', 'vgpr', 'waits', 'permutes', 'dots', 'instructions', 'lds_reads'):
             bad = [*rows[:-1], {**rows[-1], key: '9999'}]
             self.assertRaises(ValueError, perm.validate, bad)
+
+    def test_fold258(self):
+        gate, down, both = [set(fold.targets(arm)) for arm in fold.ARMS]
+        self.assertEqual(len(gate), 8)
+        self.assertEqual(len(down), 8)
+        self.assertFalse(gate & down)
+        self.assertEqual(both, gate | down)
+        rows = fold.load()
+        for key in ('lanes', 'waits', 'swizzles', 'dpp_adds', 'shift4', 'rotate8',
+                    'dots', 'adds', 'vgpr', 'spills', 'nop_slots', 'normalized_sha256'):
+            self.assertRaises(ValueError, fold.validate, [*rows[:-1], {**rows[-1], key: '9999'}])
+        hashes = set()
+        with (fold.CSV.parent / 'maya-linux.csv').open() as f:
+            baseline = next(csv.DictReader(f))
+        for arm in fold.ARMS:
+            with (fold.CSV.parent / ('maya-' + arm + '-linux.csv')).open() as f:
+                ref, trial = csv.DictReader(f)
+            self.assertEqual(ref, baseline)
+            self.assertEqual(trial['arm'], arm)
+            for key in ('device_images', 'descriptors', 'iq_index', 'hip_bytes', 'binary_bytes'):
+                self.assertEqual(ref[key], trial[key])
+            self.assertRegex(trial['binary_sha256'], r'^[0-9a-f]{64}$')
+            hashes.add(trial['binary_sha256'])
+        self.assertEqual(len(hashes | {baseline['binary_sha256']}), 4)
 
     def test_perm255_displacement(self):
         def relocated(addr, reg=8, table=0x1000):

@@ -1,0 +1,76 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -930,4 +930,37 @@
+ }
+
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && (DS4_TEST_FOLD258 == 1 || DS4_TEST_GATE258 == 1 || DS4_TEST_DOWN258 == 1)
++// Only lanes 0, 8, 16, ... can write results. The four-place shift supplies
++// 0..3 from 4..7 and 8..11 from 12..15 without crossing a 16-lane row.
++template <int Op> __device__ __forceinline__ float add258(float v) {
++    const int bits = __builtin_amdgcn_mov_dpp(__builtin_bit_cast(int, v), Op, 15, 15, true);
++    return fadd_no_fma(v, __builtin_bit_cast(float, bits));
++}
++
++// Expose the two independent additions at each level, preserving strict FP.
++template <int RW> __device__ __forceinline__ void pair258(float& g, float& u) {
++    static_assert(RW == 1 || RW == 2);
++    if constexpr (RW == 1) {
++        g = fadd_no_fma(g, hip_xor16(g));
++        u = fadd_no_fma(u, hip_xor16(u));
++    }
++    g = add258<0x128>(g);
++    u = add258<0x128>(u);
++    g = add258<0x104>(g);
++    u = add258<0x104>(u);
++    g = fadd_no_fma(g, hip_xor2(g));
++    u = fadd_no_fma(u, hip_xor2(u));
++    g = fadd_no_fma(g, hip_xor1(g));
++    u = fadd_no_fma(u, hip_xor1(u));
++}
++
++template <int RW> __device__ __forceinline__ float down258(float v) {
++    static_assert(RW == 2 || RW == 4);
++    if constexpr (RW == 2) v = add258<0x128>(v);
++    v = add258<0x104>(v);
++    v = fadd_no_fma(v, hip_xor2(v));
++    return fadd_no_fma(v, hip_xor1(v));
++}
++#endif
+ // ---------------------------------------------------------------- token / window experts
+ // RW rows a warp, 32 / RW lanes a row (a lane a sub-block a step), their sums over those lanes
+@@ -1131,5 +1164,17 @@
+                         float* hp = &a.h[(size_t) es[i] * a.n_ff + row];
+                         if constexpr (TWO) {
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && (DS4_TEST_FOLD258 == 1 || DS4_TEST_GATE258 == 1)
++                            float gv = ag[i], uv = au[i];
++                            if constexpr (!AH && RP == 1 && EPI == 0 && (NE == 1 || NE == 4 || NE == 5 || NE == 6) &&
++                                          ((T == kIQ1_S && PS && !PAIR && RW == 1) ||
++                                           (T == kIQ2_XXS && !PS && PAIR && RW == 2))) {
++                                pair258<RW>(gv, uv);
++                            } else {
++                                gv = lanes_sum<RW>(gv);
++                                uv = lanes_sum<RW>(uv);
++                            }
++#else
+                             const float gv = lanes_sum<RW>(ag[i]), uv = lanes_sum<RW>(au[i]);
++#endif
+                             if (lane == 0) *hp = act_out<EPI>(gv, uv, a.limit, a.pexp);
+                         } else {
+@@ -1218,5 +1263,17 @@
+                 for (int i = 0; i < NE; ++i)
+                     if (i < ne) {
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && (DS4_TEST_FOLD258 == 1 || DS4_TEST_DOWN258 == 1)
++                        float v = ad[i];
++                        if constexpr (!AH && RP == 1 && (NE == 1 || NE == 4 || NE == 5 || NE == 6) &&
++                                      ((T == kIQ1_S && PS && PAIR && RW == 4) ||
++                                       (T == kIQ2_XXS && !PS && ((NE == 1 && !PAIR && RW == 2) ||
++                                                                (NE > 1 && PAIR && RW == 4))))) {
++                            v = down258<RW>(v);
++                        } else {
++                            v = lanes_sum<RW>(v);
++                        }
++#else
+                         const float v = lanes_sum<RW>(ad[i]);
++#endif
+                         if (lane == 0) a.part[(size_t) es[i] * a.n_embd + row] = v;
+                     }

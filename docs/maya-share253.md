@@ -59,7 +59,7 @@ The [Linux x86-64 run](https://github.com/labteral/gfx906-stack/actions/runs/527
 | Mixed | 1, 1, 2, 2 | 3 | Parallel | 1 | 4 | IQ2_XXS | 1,357,824 |
 | Shared | 1, 1, 1, 1 | 1 | Split | 1 | 4 | IQ2_XXS | 1,157,120 |
 
-These are coverage cases from `--matrix`. They matched on the Apple silicon host with emulated IQ1_S. The x86-64 version also linked against the Linux CPU objects without a GPU runtime. The rows vary multiple inputs and cannot be compared for speed. For timing, change one setting at a time on the same host. A position belongs to one sequence.
+All four `--matrix` cases passed on [Linux x86-64 with native AVX2](https://github.com/labteral/gfx906-stack/actions/runs/52731620774). Maya selected FMA mode 3. The original, staged and shared paths matched byte for byte in every row. The same cases passed on Apple silicon with emulated IQ1_S. These are untimed checks. For timing, change one setting at a time on the same host. A position belongs to one sequence.
 
 After migration, run the following only on an idle Linux x86-64 CPU with enough cores. Keep the CPU set, compiler, power settings and worker count fixed. The driver inherits affinity. It does not pin threads or enforce an exclusive CPU reservation.
 

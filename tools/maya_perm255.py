@@ -77,12 +77,12 @@ def descriptor(row):
     return kd[:16] + bytes(8) + kd[24:]
 
 
-def kernel_rows(tool, co, kernels, arm, table):
-    text = tool('llvm-objdump', '-d', '--no-show-raw-insn', '--disassemble-symbols=' + ','.join(TARGETS), co)
+def disassemble(tool, co, kernels, targets):
+    text = tool('llvm-objdump', '-d', '--no-show-raw-insn', '--disassemble-symbols=' + ','.join(targets), co)
     parts = re.split(r'^[0-9a-f]+ <(\w+)>:\n', text, flags=re.M)
     asm = dict(zip(parts[1::2], parts[2::2], strict=True))
-    require(asm.keys() == TARGETS.keys(), 'gate/up disassembly')
-    for key, n in TARGETS.items():
+    require(asm.keys() == targets.keys(), 'expert disassembly')
+    for key in targets:
         (pc, code), _, notes = kernels[key]
         fields = dict(re.findall(r'^    \.(\w+):\s+(\d+)$', notes, re.M))
         body = asm[key]
@@ -97,6 +97,12 @@ def kernel_rows(tool, co, kernels, arm, table):
             ops[op] += 1
         require(end == pc+len(code) and ops['s_endpgm'] == 1, 'incomplete kernel')
         require(fields['wavefront_size'] == '64' and fields['max_flat_workgroup_size'] == '256', 'wave shape')
+        yield key, pc, code, fields, body, ops
+
+
+def kernel_rows(tool, co, kernels, arm, table):
+    for key, pc, code, fields, body, ops in disassemble(tool, co, kernels, TARGETS):
+        n = TARGETS[key]
         def count(prefix):
             return sum(c for op, c in ops.items() if op.startswith(prefix))
         yield dict(arm=arm, capacity=n, code_bytes=len(code), instructions=sum(ops.values()),

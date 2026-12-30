@@ -1376,6 +1376,33 @@ def maya_stage_chart():
                 "Modeled cycles for the index and dot loops · Broadwell · Clang 23.1.8 · Fused correction · Lower is better",out)
 
 
+def maya_fold_chart():
+    from maya_fold258 import load
+    data = {(r["arm"],r["format"],r["projection"],int(r["capacity"])):r for r in load()}
+    out = [text(x, 85, name, 13, weight="600") for x,name in (
+        (20,"Format"),(125,"Cap."),(203,"Gate / up waits"),(455,"Delay slots"),
+        (583,"Down waits"),(778,"Delay slots"))]
+    for i, fmt in enumerate(("IQ1_S","IQ2_XXS")):
+        for j, n in enumerate((1,4,5,6)):
+            y = 116 + 38*j + 167*i
+            if not j:
+                out.append(text(20, y+5, fmt, 15, weight="600"))
+            out.append(text(139,y+5,str(n),14,anchor="middle"))
+            for proj, left, count, slots in (("gate",189,414,490),("down",561,748,813)):
+                a, b = [data[arm,fmt,proj,n] for arm in ("block","fold258")]
+                for r, dy, color in ((a,-10,MUTED),(b,1,BLUE)):
+                    w = 1.94 * int(r["waits"])
+                    out.append(f'<rect x="{left}" y="{y+dy}" width="{w:.1f}" height="9" fill="{color}"/>')
+                out += [text(count,y+5,a['waits']+" to "+b['waits'],14,anchor="end"),
+                        text(slots,y+5,a['nop_slots']+" to "+b['nop_slots'],14,
+                             GREEN if proj == "gate" else RED,"middle")]
+    out += [f'<path d="M20 95 H860 M20 254 H860 M20 422 H860" stroke="{GRID}"/>',
+            text(20,448,"Gate and up use fewer explicit delay slots. Down adds one or two. All 16 kernels keep the same register counts.",13),
+            text(20,469,"Cap. is the compiled capacity for entries of one expert. Wait counts and delay slots measure different things.",13,MUTED)]
+    return page(880,490,"DeepSeek V4.1 Flash 1214 · IQ expert reductions on Radeon VII",
+                "Maya-XS · Compiled wave64 code · Gray original, blue trial · Device timing pending",out)
+
+
 def maya_perm_chart():
     with open(os.path.join(DATA,"maya-perm255.csv"),encoding="utf-8") as f:
         rows={(r["arm"],int(r["capacity"])):r for r in csv.DictReader(f)}
@@ -2507,6 +2534,7 @@ def charts():
     yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-share253.svg", maya_share_chart()
     yield "maya-perm255.svg", maya_perm_chart()
+    yield "maya-fold258.svg", maya_fold_chart()
     yield "maya-replace249.svg", maya_replace_chart()
     yield "maya-cpu250.svg", maya_cpu250_chart()
     yield "maya-choice240.svg", maya_choice_chart()

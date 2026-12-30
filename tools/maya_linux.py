@@ -38,8 +38,10 @@ BUFFERS = {
     'limit225': ({'ds4_iq.cu', 'ds4_gguf.cu'}, b'light_limit225'),
 }
 PAIRED = ('pair248','stage251','share253')
+FOLD = ('gate258', 'down258', 'fold258')
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', *PAIRED,
-            'next184', 'rewrite186', 'resident209', 'cost230', 'perm255', *COPY_TRIALS, *QUANT, *KERNELS, *FETCH, *HOST_ONLY, *BUFFERS)
+            'next184', 'rewrite186', 'resident209', 'cost230', 'perm255', *FOLD, *COPY_TRIALS, *QUANT, *KERNELS,
+            *FETCH, *HOST_ONLY, *BUFFERS)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -161,7 +163,7 @@ def compile_one(root, env, cc, r, index, mode, *, assembly=False):
     elif mode in PACKED_TAGS or mode in ISOLATED:
         args += TRIALS['scope158-wo_b' if mode == 'scope158' else mode].flags('trial', 'HIP' if hip else 'CXX')
     else:
-        require(mode == 'block' or (mode == 'perm255-off' and path.name == 'ds4_iq.cu'), 'unknown build')
+        require(mode == 'block' or (mode == 'iq-off' and path.name == 'ds4_iq.cu'), 'unknown build')
     print(f'{index+1:02d} {mode} {src}', file=sys.stderr, flush=True)
     sp.run([*args, *r['options'].split(), '-S' if assembly else '-c', src, '-o', obj], env=env, cwd=root, check=True)
     return obj
@@ -403,13 +405,16 @@ def build(root, opt):
                 overlay(root, TRIALS[label], reverse=True)
                 print('PASS ', label, 'isolated build, all device images identical', file=sys.stderr)
             return results
-        if mode == 'perm255':
-            from maya_perm255 import verify_images
+        if mode in ('perm255', *FOLD):
+            if mode == 'perm255':
+                from maya_perm255 import verify_images
+            else:
+                from maya_fold258 import verify_images
             base, left = inspect(root, env, cc, original)
             i, = [j for j, r in enumerate(rows) if r['source'].endswith('/ds4_iq.cu')]
             overlay(root, TRIALS[mode])
-            off = compile_one(root, env, cc, rows[i], i, 'perm255-off')
-            require(off.read_bytes() == objects[i].read_bytes(), 'perm255 changed control')
+            off = compile_one(root, env, cc, rows[i], i, 'iq-off')
+            require(off.read_bytes() == objects[i].read_bytes(), mode + ' changed control')
             objects[i] = compile_one(root, env, cc, rows[i], i, mode)
             candidate = link(root, env, objects, mode)
             trial, right = inspect(root, env, cc, candidate)

@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 490" width="880" height="490" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · IQ expert reductions on Radeon VII</title>
+<rect x="0.5" y="0.5" width="879" height="489" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · IQ expert reductions on Radeon VII</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya-XS · Compiled wave64 code · Gray original, blue trial · Device timing pending</text>
+<text x="20.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Format</text>
+<text x="125.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Cap.</text>
+<text x="203.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Gate / up waits</text>
+<text x="455.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Delay slots</text>
+<text x="583.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Down waits</text>
+<text x="778.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Delay slots</text>
+<text x="20.0" y="121.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">IQ1_S</text>
+<text x="139.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">1</text>
+<rect x="189" y="106" width="50.4" height="9" fill="#59636e"/>
+<rect x="189" y="117" width="44.6" height="9" fill="#0969da"/>
+<text x="414.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">26 to 23</text>
+<text x="490.0" y="121.0" font-size="14" fill="#1a7f37" text-anchor="middle" font-weight="normal">8 to 4</text>
+<rect x="561" y="106" width="34.9" height="9" fill="#59636e"/>
+<rect x="561" y="117" width="33.0" height="9" fill="#0969da"/>
+<text x="748.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">18 to 17</text>
+<text x="813.0" y="121.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="normal">4 to 6</text>
+<text x="139.0" y="159.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4</text>
+<rect x="189" y="144" width="116.4" height="9" fill="#59636e"/>
+<rect x="189" y="155" width="104.8" height="9" fill="#0969da"/>
+<text x="414.0" y="159.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">60 to 54</text>
+<text x="490.0" y="159.0" font-size="14" fill="#1a7f37" text-anchor="middle" font-weight="normal">32 to 16</text>
+<rect x="561" y="144" width="85.4" height="9" fill="#59636e"/>
+<rect x="561" y="155" width="77.6" height="9" fill="#0969da"/>
+<text x="748.0" y="159.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">44 to 40</text>
+<text x="813.0" y="159.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="normal">16 to 17</text>
+<text x="139.0" y="197.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">5</text>
+<rect x="189" y="182" width="133.9" height="9" fill="#59636e"/>
+<rect x="189" y="193" width="118.3" height="9" fill="#0969da"/>
+<text x="414.0" y="197.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">69 to 61</text>
+<text x="490.0" y="197.0" font-size="14" fill="#1a7f37" text-anchor="middle" font-weight="normal">40 to 20</text>
+<rect x="561" y="182" width="100.9" height="9" fill="#59636e"/>
+<rect x="561" y="193" width="91.2" height="9" fill="#0969da"/>
+<text x="748.0" y="197.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">52 to 47</text>
+<text x="813.0" y="197.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="normal">20 to 21</text>
+<text x="139.0" y="235.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">6</text>
+<rect x="189" y="220" width="155.2" height="9" fill="#59636e"/>
+<rect x="189" y="231" width="135.8" height="9" fill="#0969da"/>
+<text x="414.0" y="235.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">80 to 70</text>
+<text x="490.0" y="235.0" font-size="14" fill="#1a7f37" text-anchor="middle" font-weight="normal">48 to 24</text>
+<rect x="561" y="220" width="124.2" height="9" fill="#59636e"/>
+<rect x="561" y="231" width="112.5" height="9" fill="#0969da"/>
+<text x="748.0" y="235.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">64 to 58</text>
+<text x="813.0" y="235.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="normal">24 to 25</text>
+<text x="20.0" y="288.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">IQ2_XXS</text>
+<text x="139.0" y="288.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">1</text>
+<rect x="189" y="273" width="48.5" height="9" fill="#59636e"/>
+<rect x="189" y="284" width="42.7" height="9" fill="#0969da"/>
+<text x="414.0" y="288.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">25 to 22</text>
+<text x="490.0" y="288.0" font-size="14" fill="#1a7f37" text-anchor="middle" font-weight="normal">8 to 4</text>
+<rect x="561" y="273" width="42.7" height="9" fill="#59636e"/>
+<rect x="561" y="284" width="38.8" height="9" fill="#0969da"/>
+<text x="748.0" y="288.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">22 to 20</text>
+<text x="813.0" y="288.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="normal">4 to 6</text>
+<text x="139.0" y="326.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4</text>
+<rect x="189" y="311" width="110.6" height="9" fill="#59636e"/>
+<rect x="189" y="322" width="93.1" height="9" fill="#0969da"/>
+<text x="414.0" y="326.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">57 to 48</text>
+<text x="490.0" y="326.0" font-size="14" fill="#1a7f37" text-anchor="middle" font-weight="normal">32 to 13</text>
+<rect x="561" y="311" width="83.4" height="9" fill="#59636e"/>
+<rect x="561" y="322" width="75.7" height="9" fill="#0969da"/>
+<text x="748.0" y="326.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">43 to 39</text>
+<text x="813.0" y="326.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="normal">16 to 17</text>
+<text x="139.0" y="364.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">5</text>
+<rect x="189" y="349" width="128.0" height="9" fill="#59636e"/>
+<rect x="189" y="360" width="106.7" height="9" fill="#0969da"/>
+<text x="414.0" y="364.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">66 to 55</text>
+<text x="490.0" y="364.0" font-size="14" fill="#1a7f37" text-anchor="middle" font-weight="normal">40 to 16</text>
+<rect x="561" y="349" width="97.0" height="9" fill="#59636e"/>
+<rect x="561" y="360" width="87.3" height="9" fill="#0969da"/>
+<text x="748.0" y="364.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">50 to 45</text>
+<text x="813.0" y="364.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="normal">20 to 21</text>
+<text x="139.0" y="402.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">6</text>
+<rect x="189" y="387" width="141.6" height="9" fill="#59636e"/>
+<rect x="189" y="398" width="116.4" height="9" fill="#0969da"/>
+<text x="414.0" y="402.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">73 to 60</text>
+<text x="490.0" y="402.0" font-size="14" fill="#1a7f37" text-anchor="middle" font-weight="normal">48 to 22</text>
+<rect x="561" y="387" width="118.3" height="9" fill="#59636e"/>
+<rect x="561" y="398" width="106.7" height="9" fill="#0969da"/>
+<text x="748.0" y="402.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">61 to 55</text>
+<text x="813.0" y="402.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="normal">24 to 25</text>
+<path d="M20 95 H860 M20 254 H860 M20 422 H860" stroke="#d8dee4"/>
+<text x="20.0" y="448.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Gate and up use fewer explicit delay slots. Down adds one or two. All 16 kernels keep the same register counts.</text>
+<text x="20.0" y="469.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Cap. is the compiled capacity for entries of one expert. Wait counts and delay slots measure different things.</text>
+</svg>

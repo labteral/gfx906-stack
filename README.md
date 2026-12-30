@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · Expert reductions.** [The gate/up and down trials](docs/maya-fold258.md) keep the same FP32 addition order at each output. In the [16 compiled kernels](docs/img/maya-fold258.svg) wait counts fall without increasing registers. The down projection adds delay slots, so it has its own test switch. The three experimental builds leave the published A1 and B1 rates unchanged.
+
 **30 Dec · CPU checks with real ggml kernels.** [Native AVX2 on Linux](https://github.com/labteral/gfx906-stack/actions/runs/52727119381) matched 18,291,024 bytes per path under each of four worker schedules. The [whole-call test](docs/maya-share253.md#timing-complete-cpu-calls) now separates shared and distinct inputs, repeated and rotating weights, and optional CPU package energy. Target Xeon timing remains open.
 
 **30 Dec · Radeon VII expert kernels.** [Selecting IQ1_S weights four bytes at a time](docs/maya-perm255.md) brings the one-position gate/up kernel from 71 to 63 vector registers per thread. The [compiled code](docs/img/maya-perm255.svg) has one more wait site at one position and two fewer at two to four. The CPU simulator matched all 8,388,608 signed values checked. Speed and energy still need a Radeon VII run.

@@ -14,6 +14,8 @@ The switch applies to the persistent HIP kernel for gfx906 with one pass, one ro
 
 ## What was checked
 
+The [Linux replay](https://github.com/labteral/gfx906-stack/actions/runs/52730069802) repeated the 8,388,608 signed code checks and seven fallbacks. [The separate reduction experiment](maya-fold258.md) covers the sums after the dot products. The two patches have independent controls.
+
 | Capacity | Instructions | VGPRs | Wait sites | Dot sites | LDS reads | Vector loads | Spills |
 |---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | 573 to 550 | 71 to 63 | 26 to 27 | 16 | 10 | 15 | 0 |

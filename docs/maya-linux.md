@@ -7,6 +7,7 @@
 | Public rank131 with [round counters](maya-rounds142.md) | 57,162,040 | 4,172 | 0 of 33 |
 | [Wave index exchange](maya-lane145.md) | 57,162,040 | 4,172 | 1 of 33 |
 | [IQ1_S byte permutations](maya-perm255.md) · [digests](data/maya-perm255-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
+| [IQ1_S and IQ2_XXS reductions](maya-fold258.md) · [gate/up](data/maya-gate258-linux.csv) · [down](data/maya-down258-linux.csv) · [combined](data/maya-fold258-linux.csv) | 57,162,040 each | 4,172 | 1 of 33 each |
 | [Stage observer with distinct CPU experts](maya-sample150.md) | 57,168,928 | 4,172 | 0 of 33 |
 | [Two loads per sparse key segment](maya-attn199.md) · [digests](data/maya-attn199-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [Specialized attention output](maya-shape200.md) · [digests](data/maya-shape200-linux.csv) | 57,171,288 | 4,173 | 1 of 33 |
@@ -59,6 +60,8 @@ cmp linux-check.csv docs/data/maya-linux.csv
 Omit `--observer` to build just the first two rows. Hashes depend on the exact compiler, linker and inputs. Two earlier builds in different directories agreed on 95 of 96 control objects. The remaining object, `ds4_model.cu`, embedded the local compilation time twice in the lane calibration key. The check now sets `SOURCE_DATE_EPOCH` to the upstream Maya commit time in the temporary build environment. The two recompilations of that object matched. The native pilot keeps its own calibration key.
 
 Use `--perm255` for the separate [IQ1_S gate/up experiment](maya-perm255.md). The disabled object must match the pinned build. The linked comparison checks all four changed symbols, the other 1,441 kernels in the same image and the surrounding executable. The smaller device image leaves more padding in its bundle.
+
+Use `--gate258` or `--down258` to check each [IQ expert reduction](maya-fold258.md) separately, then `--fold258` for both. The individual kernels must match the combined build after resolving table addresses. The original launch descriptors and resource counts stay fixed.
 
 The separate [single-projection build](maya-scope158.md) uses `--scope158` in place of `--observer`. It produces one shared executable for both projection tests and their controls. Its [digest](data/maya-scope158.csv) includes 33 images and 4,237 descriptors. The check matches the original and packed IQ entry points and verifies local decode handles in the host object.
 
