@@ -19,7 +19,7 @@ import urllib.request
 
 sys.dont_write_bytecode = True
 from maya_hip_build import DEVICE, build_env, headers, manifest
-from maya_prepare import (AUTO265, BUILD_LAYOUTS, COPY_BASES, COPY_TRIALS, READ_LAYOUTS, HERE, LLAMA, PIN,
+from maya_prepare import (AUTO265, BUILD_LAYOUTS, COPY_BASES, COPY_TRIALS, READER_CONTROLS, HERE, LLAMA, PIN,
                           TRIALS, UNITS, digest, export, overlay, require)
 
 LINK_INPUTS = HERE / 'maya_linux_inputs.csv'
@@ -571,8 +571,8 @@ def build(root, opt):
                         names = (f'XS{kind[-3:]}v1\n', f'ds4: {kind} ready full=', f'ds4: {kind} selected %s')
                         require(all((m.encode() in image)==(kind==COPY_BASES.get(mode,mode) and enabled) for m in names),
                                 'mixed IQ1_S layouts')
-                if mode in READ_LAYOUTS:
-                    prior = READ_LAYOUTS[mode]
+                if mode in READER_CONTROLS:
+                    prior = READER_CONTROLS[mode]
                     i = targets['ds4_iq_cpu.cpp']
                     objects[i] = compile_one(root, env, cc, rows[i], i, prior)
                     control = link(root, env, objects, prior)
@@ -671,8 +671,8 @@ def main():
         arms = ('perm255', 'perm273')
     elif opt.isolated in ('addr276', 'perm276'):
         arms = ('perm273' if opt.isolated == 'perm276' else 'step273', opt.isolated)
-    elif opt.isolated in READ_LAYOUTS:
-        arms = (READ_LAYOUTS[opt.isolated], opt.isolated)
+    elif opt.isolated in READER_CONTROLS:
+        arms = (READER_CONTROLS[opt.isolated], opt.isolated)
     elif opt.isolated in POLL or opt.isolated in QUANT:
         arms = ('block', *series_for(opt.isolated))
     elif opt.isolated:

@@ -84,9 +84,48 @@ python3 -B tools/maya_calls287.py --maya "$maya" --llama "$llama" --reader tile2
 
 Use `--run-native copy` for original rows versus the prior reader, and `--run-native combined` for original rows versus the new reader. Keep the same mask within each comparison. Test `--policy all` separately. The [nine control brackets and optional package counter](maya-share253.md) cover whole CPU calls after warmup. The report records both binary hashes and the mask hash. Packing, model startup and GPU work are excluded. Compare [conversion time](maya-tile236.md#preparing-the-copies-with-a-table) and real task time separately.
 
+The [native x86 dispatch check](https://github.com/labteral/gfx906-stack/actions/runs/52805118037) also passed the 37 setup rejections and 33,880 outputs per layout. The [linked x86 run](https://github.com/labteral/gfx906-stack/actions/runs/52807700733) passed the four cases in the table for all three readers. These checks cover synthetic inputs on a CI host.
+
+## Pairing adjacent outputs
+
+**Experiment 290 · 30 December.** The [paired reader](../tools/maya-duo290.patch) uses the same 70-byte copies as `tile286`. One Q8 input feeds two adjacent rows. Gate and up weights alternate in memory, so each pair produces both projections for one neuron. Down pairs two adjacent output neurons. The lookup, weight bytes and copy budget stay fixed. Only selected single-position IQ1_S calls with fused block correction (modes 1 and 3) qualify. Odd tails and separately rounded corrections keep the single-row loop.
+
+![Estimated cycles to compute two outputs, with and without pairing, in the two builds](img/maya-duo290.svg)
+
+The two signed scale vectors occupy separate 128-bit halves. One multiply-add handles both sets of Q8 sums. The two corrections share a packed FMA while each row keeps its original dot accumulation order. The reader processes the first 128 activation bytes for both rows before the second half. Empty compiler constraints shorten live ranges. GCC also uses local Broadwell scheduling for this reader. The required instruction set stays the same.
+
+| Build | Blocks per row | Modeled cycles for two outputs, single then paired | Change | Load instructions per two blocks | µops per two blocks |
+|---|---:|---:|---:|---:|---:|
+| Linux Clang 23 | 9 | 414 → 376 | −9.2% | 28 → 23 | 162 → 138 |
+| Linux Clang 23 | 20 | 876 → 793 | −9.5% | 28 → 23 | 162 → 138 |
+| MinGW GCC 16 | 9 | 419 → 391 | −6.7% | 32 → 26 | 164 → 141 |
+| MinGW GCC 16 | 20 | 882 → 820 | −7.0% | 32 → 26 | 164 → 141 |
+
+The [raw estimates](data/maya-duo290.csv) give instruction counts per loop iteration and cycles for **equal work**. LLVM MCA runs the single-row body continuously for 18 or 40 iterations and the paired body for 9 or 20. Both pay for one pipeline fill. Doubling a one-row estimate above would charge the control twice for startup. Both memory ordering settings agree and the inner loops have zero stores. Both GCC target settings agree. Row setup, final sums, cache misses and worker scheduling are outside the model. The relative change applies only to that loop.
+
+The [replay](../tools/maya_duo290.py) checks the Linux object against the earlier control and verifies reversal. The [Linux link](data/maya-duo290-linux.csv) reproduced `tile286` and kept all 33 HIP images and 4,172 descriptors unchanged. On Apple silicon all 32 common cases matched (38,031,360 bytes per path). The four selection cases matched another 6,414,336 bytes per path with sanitizers enabled. IQ1_S used AVX2 emulation. Deliberately substituting the first row's scale nibbles, FP16 factor, second weight half or final correction for the second row's value failed the checks in four separate runs.
+
+Use the inputs from [Reproduce offline](#reproduce-offline) and a fresh output directory. Set `$mingw` to the x86-64 MinGW GCC 16.2.0 C++ compiler. The first command alone needs only the pinned Maya checkout and a local C++20 compiler with sanitizer support.
+
+```sh
+set -e
+python3 -B tools/maya_duo290.py --maya "$maya" --sanitize
+python3 -B tools/maya_duo290.py --maya "$maya" --llama "$llama" --inputs "$inputs" \
+    --clang "$clangxx" --gcc "$mingw" > "$work/duo290.csv"
+cmp "$work/duo290.csv" docs/data/maya-duo290.csv
+python3 -B tools/maya_linux.py --duo290 --maya "$maya" --llama "$llama" \
+    --inputs "$inputs" --clang "$clangxx" > "$work/duo290-linux.csv"
+cmp "$work/duo290-linux.csv" docs/data/maya-duo290-linux.csv
+python3 -B tools/maya_planes233.py --trial duo290 --maya "$maya" --sanitize
+python3 -B tools/maya_calls287.py --reader duo290 --maya "$maya" --llama "$llama" --matrix
+python3 -B tools/maya_calls287.py --reader duo290 --maya "$maya" --llama "$llama" --common
+```
+
+On the target use `--reader duo290 --run-native decoder` in the [complete CPU call comparison](#complete-cpu-calls). For the engine procedure below set `kind=duo290`. Both C++ builds enable `DS4_TEST_READ286=1`. Only the trial enables `DS4_TEST_DUO290=1`. Verify both build IDs because both logs report `tile238`. Return to the `tile286` control executable to undo pairing.
+
 ## Native test and rollback
 
-Select one pair. Use `tile286` against `tile238`, `line286` against `line247` or `trit286` against `trit282`. Start at 1 GB. Check memory pressure before testing 4 GB. Keep the trace and mask local.
+Select one pair. Use `tile286` against `tile238`, `line286` against `line247`, `trit286` against `trit282` or `duo290` against `tile286`. Start at 1 GB. Check memory pressure before testing 4 GB. Keep the trace and mask local.
 
 ```sh
 kind=tile286
@@ -96,7 +135,7 @@ python3 -B tools/maya_prepare.py --verify "$out"
 python3 -B tools/maya_planes233.py --trial "$kind" --trace "$trace" --gb "$gb" --private-out "$mask"
 ```
 
-Follow the [isolated Linux build](maya-pilot.md#build-on-a-linux-test-host). Record the actual C++ compiler and flags for both executables. Only the trial C++ build sets `DS4_TEST_READ286=1`. In **all three fresh processes**, use `--verbose`, the plan's row settings, `DS4_TEST_PLANES233=1` and `DS4_TEST_PLANES233_FILE="$mask"`. Verify the same mask digest before each run. Keep the initial profile fixed. Use the control executable, the trial, then the original control again.
+Follow the [isolated Linux build](maya-pilot.md#build-on-a-linux-test-host). Record the actual C++ compiler and flags for both executables. For the three 286 trials only the trial C++ build sets `DS4_TEST_READ286=1`. For 290 use the flags above. In **all three fresh processes**, use `--verbose`, the plan's row settings, `DS4_TEST_PLANES233=1` and `DS4_TEST_PLANES233_FILE="$mask"`. Verify the same mask digest before each run. Keep the initial profile fixed. Use the control executable, the trial, then the original control again.
 
 ```sh
 python3 -B tools/maya_startup155.py --fixed "$fixed" --reader-plan "$out" \

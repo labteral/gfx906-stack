@@ -32,7 +32,8 @@ COPY_NAMES = {'planes233':70,'tile238':70,'pack239':62,'line247':64,'trit282':58
 BUILD_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
                 for mode,layout in (('tile242','tile238'),('pack242','pack239'))}
 READ_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
-               for mode,layout in (('tile286','tile238'),('line286','line247'),('trit286','trit282'))}
+               for mode,layout in (('tile286','tile238'),('line286','line247'),('trit286','trit282'),
+                                   ('duo290','tile238'))}
 PAIRED = ('pair248','stage251','share253','index259')
 GROUPING = {'group261': 1, 'parallel261': 2}
 SIGNS = {'signs263': 1, 'iq2v263': 2}
@@ -216,7 +217,7 @@ def inspect(lines, trial=None, profile=None, *, encoder=1, build_id=None):
 def audit(paths, trial=None, profile=None, *, plan=None):
     require(len(paths) in (1, 3), 'expected one log or three logs')
     reader = trial in READ_TRIALS
-    require(reader == (plan is not None), 'specify --reader-plan for 286 only')
+    require(reader == (plan is not None), 'specify --reader-plan only for a paired reader build')
     if reader:
         from maya_prepare import build_id, verify
         try:

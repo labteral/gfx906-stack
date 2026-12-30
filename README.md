@@ -115,7 +115,9 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 
 [Moving scale correction earlier](docs/maya-read286.md) reduces the 70-byte fused loop estimate in both builds. At 58 bytes the [compiler comparison](docs/img/maya-read286.svg) shows 9.1% fewer modeled cycles in the Linux Clang reader and 5.8% more in the GCC fixture. The three pilots remain opt-in pending native timing, quality and energy checks.
 
-[Complete CPU calls](docs/maya-read286.md#complete-cpu-calls) matched the original rows for all three layouts across 32 synthetic cases each, with IQ1_S emulated on Apple silicon. The selection checks distinguish resident copies from entries that bypass them.
+[Complete CPU calls](docs/maya-read286.md#complete-cpu-calls) matched the original rows for all three layouts across 32 synthetic cases each, with IQ1_S emulated on Apple silicon. A separate [native x86 check](https://github.com/labteral/gfx906-stack/actions/runs/52807700733) passed all 12 selection cases, including entries that bypass resident copies.
+
+[Reading adjacent rows together](docs/maya-read286.md#pairing-adjacent-outputs) cuts [modeled cycles](docs/img/maya-duo290.svg) by 6.7–9.5% for two outputs of the 70-byte fused loop. It reuses the same weights and copy budget. The effect on generation speed, quality and energy remains unmeasured.
 
 **30 Dec · Choosing CPU copies in RAM.** With the same 12 GB budget, [profiling CPU work after GPU placement](docs/maya-copies231.md) covered 28.55% of eligible groups versus 13.23% for total route frequency. The [chart](docs/img/maya-copies231.svg) shows the extra weight reads in this single-sequence replay. The new [AVX2 reader](docs/maya-copies231.md#reading-the-copy-with-avx2) cut load instructions from 79 to 18 in the fused Broadwell loop. Its speed on the Xeon remains unknown.
 

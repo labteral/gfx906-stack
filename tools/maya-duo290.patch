@@ -1,0 +1,100 @@
+--- a/src/ds4/maya_tile236.hpp
++++ b/src/ds4/maya_tile236.hpp
+@@ -259,6 +259,10 @@
+ }
+
+ template<bool Fa>
++#if DS4_TEST_DUO290 == 1 && defined(__GNUC__) && !defined(__clang__) && !defined(MAYA_EMULATE)
++// Tune scheduling only for this reader. The ISA stays AVX2, FMA and F16C.
++__attribute__((target("tune=broadwell")))
++#endif
+ IQ_F16C void rows(const Codes* data, const Meta* meta, size_t stride, int nb,
+                   const block_q8_K* y, float* out, int r0, int r1, bool ff) {
+     const __m128i k1=_mm_set1_epi16(1);
+@@ -278,7 +282,86 @@
+             _mm_loadu_si128(reinterpret_cast<const __m128i*>(y[i].bsums)),
+             _mm_loadu_si128(reinterpret_cast<const __m128i*>(y[i].bsums+8))));
+     }
++#if DS4_TEST_DUO290 == 1
++#if DS4_TEST_READ286 != 1 || defined(MAYA_LINE246) || defined(MAYA_TRIT281) || defined(MAYA_PACK237)
++#error "duo290 requires the 70-byte tile286 reader"
++#endif
++    // Pair adjacent packed rows only with fused block correction. The
++    // single-row loop below still serves an odd tail and every separate mode.
++    int r=r0;
++    if constexpr (Fa) for (; r<r1-1; r+=2) {
++        const Codes* q0=data+size_t(r)*stride;
++        const Codes* q1=q0+stride;
++        const Meta* m0=meta+size_t(r)*stride;
++        const Meta* m1=m0+stride;
++        __m256 acc0=_mm256_setzero_ps(),acc1=_mm256_setzero_ps();
++        __m128 delta=_mm_setzero_ps();
++        for (int i=0;i<nb;++i) {
++            // Keep the two rows in separate 128-bit halves. The empty
++            // constraints only limit register lifetimes on the host.
++            int bits0,bits1;
++            std::memcpy(&bits0,m0[i].nibbles,4);
++            std::memcpy(&bits1,m1[i].nibbles,4);
++            const __m256i h=_mm256_inserti128_si256(_mm256_castsi128_si256(_mm_cvtsi32_si128(bits0)),
++                                                    _mm_cvtsi32_si128(bits1),1);
++            __m256i bytes=_mm256_unpacklo_epi8(_mm256_slli_epi16(h,4),h);
++#if !defined(MAYA_EMULATE)
++            __asm__("" : "+x"(bytes));
++#endif
++            const __m256i z=_mm256_unpacklo_epi8(bytes,bytes);
++            const __m256i sc=_mm256_or_si256(_mm256_srai_epi16(z,11),_mm256_set1_epi16(1));
++            const __m256i sums=_mm256_broadcastsi128_si256(
++                _mm_loadu_si128(reinterpret_cast<const __m128i*>(in[i].sums)));
++            __m256i ps=_mm256_madd_epi16(sc,sums);
++            ps=_mm256_add_epi32(ps,_mm256_shuffle_epi32(ps,0x4e));
++            ps=_mm256_add_epi32(ps,_mm256_shuffle_epi32(ps,0xb1));
++            // Reduce inside each half before pairing the two scalar FMAs.
++            const __m128i duo=_mm_unpacklo_epi32(_mm256_castsi256_si128(ps),_mm256_extracti128_si256(ps,1));
++            const __m128 corr=_mm_cvtepi32_ps(duo);
++            const auto halves=_mm_insert_epi16(_mm_cvtsi32_si128(int(m0[i].d)),int(m1[i].d),1);
++            const __m128 scale=_mm_mul_ps(_mm_set1_ps(in[i].d),_mm_cvtph_ps(halves));
++            delta=_mm_fmadd_ps(scale,corr,delta);
++            const __m256i mag=_mm256_abs_epi16(sc);
++            const __m256i ls0=_mm256_permute2x128_si256(mag,mag,0);
++            const __m256i ls1=_mm256_permute2x128_si256(mag,mag,0x11);
++
++            // Use each 128-byte half of the same Q8 input for both outputs.
++            const __m256i aq0=_mm256_load_si256(reinterpret_cast<const __m256i*>(q0[i].q[0]));
++            __m256i a0=half_dot(aq0,aq0,_mm256_shuffle_epi8(ls0,lo),in[i].qs);
++
++#if defined(__GNUC__) && !defined(__clang__) && !defined(MAYA_EMULATE)
++            __asm__("" : "+x"(a0), "+x"(acc0), "+x"(acc1), "+x"(delta));
++#endif
++            const __m256i aq1=_mm256_load_si256(reinterpret_cast<const __m256i*>(q1[i].q[0]));
++            __m256i a1=half_dot(aq1,aq1,_mm256_shuffle_epi8(ls1,lo),in[i].qs);
++#if !defined(MAYA_EMULATE)
++            __asm__("" : "+x"(a0), "+x"(a1));
++#endif
++
++            const __m256i bq0=_mm256_load_si256(reinterpret_cast<const __m256i*>(q0[i].q[1]));
++            const __m256i b0=half_dot(bq0,bq0,_mm256_shuffle_epi8(ls0,hi),in[i].qs+128);
++            const __m256i dot0=_mm256_madd_epi16(_mm256_add_epi16(a0,b0),_mm256_set1_epi16(1));
++            acc0=_mm256_fmadd_ps(_mm256_broadcastss_ps(_mm_shuffle_ps(scale,scale,0)),_mm256_cvtepi32_ps(dot0),acc0);
++
++#if defined(__GNUC__) && !defined(__clang__) && !defined(MAYA_EMULATE)
++            __asm__("" : "+x"(acc0), "+x"(acc1), "+x"(delta));
++#endif
++            const __m256i bq1=_mm256_load_si256(reinterpret_cast<const __m256i*>(q1[i].q[1]));
++            const __m256i b1=half_dot(bq1,bq1,_mm256_shuffle_epi8(ls1,hi),in[i].qs+128);
++            const __m256i dot1=_mm256_madd_epi16(_mm256_add_epi16(a1,b1),_mm256_set1_epi16(1));
++            acc1=_mm256_fmadd_ps(_mm256_broadcastss_ps(_mm_shuffle_ps(scale,scale,0x55)),_mm256_cvtepi32_ps(dot1),acc1);
++        }
++
++        const float delta0=_mm_cvtss_f32(delta);
++        const float delta1=_mm_cvtss_f32(_mm_shuffle_ps(delta,delta,0x55));
++        const float t0=original::hsum_ggml(acc0),t1=original::hsum_ggml(acc1);
++        out[r-r0]=ff ? std::fma(IQ1S_DELTA,delta0,t0) : t0+original::mul_exact(IQ1S_DELTA,delta0);
++        out[r-r0+1]=ff ? std::fma(IQ1S_DELTA,delta1,t1) : t1+original::mul_exact(IQ1S_DELTA,delta1);
++    }
++    for (; r<r1; ++r) {
++#else
+     for (int r=r0; r<r1; ++r) {
++#endif
+         const Codes* q=data+size_t(r)*stride;
+ #if !defined(MAYA_LINE246) && !defined(MAYA_TRIT281)
+         const Meta* m=meta+size_t(r)*stride;

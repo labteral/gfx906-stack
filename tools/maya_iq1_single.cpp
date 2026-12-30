@@ -323,7 +323,21 @@ void check(const Case& c) {
 #ifdef MAYA_PLANES232
             scaled |= impl == 3 && c.nt == 1;
 #endif
-            if (emu::widenings != size_t(blocks) * (scaled ? 1 : 8) || emu::lanes.size() != size_t(blocks))
+            size_t expected_widenings = size_t(blocks) * (scaled ? 1 : 8);
+#if DS4_TEST_DUO290 == 1
+            if (impl == 3 && (mode & 1) && c.nt == 1) {
+                // One additional full-width correction per pair and block.
+                // Put the observed integer lanes back in the original row order.
+                expected_widenings += size_t(c.rows/2)*c.nb;
+                const auto paired = emu::lanes;
+                if (paired.size() != size_t(blocks)) fail(c, "missing paired block", mode);
+                for (int r = 0; r+1 < c.rows; r += 2)
+                    for (int p = 0; p < 2; ++p)
+                        for (int i = 0; i < c.nb; ++i)
+                            emu::lanes[(r+p)*c.nb+i] = paired[r*c.nb+2*i+p];
+            }
+#endif
+            if (emu::widenings != expected_widenings || emu::lanes.size() != size_t(blocks))
                 fail(c, "wrong widening or block count", mode);
             if (impl == 0) original_lanes = emu::lanes;
             else if (emu::lanes != original_lanes) fail(c, "different pre-FMA integer lanes", mode);

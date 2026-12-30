@@ -16,7 +16,7 @@ import maya_planes233 as planes
 from maya_cpu_offline import TOOLS, require, slice_code
 from maya_hip_build import build_env
 from maya_iq1_single import prepare as single
-from maya_prepare import READ_LAYOUTS, TRIALS, inventory, overlay, patch
+from maya_prepare import COPY_BASES, READER_CONTROLS, TRIALS, inventory, overlay, patch
 from maya_share253 import isolate_emulation, modified
 
 
@@ -30,8 +30,11 @@ def prepare(root,maya,llama,env,kind):
     patch(root,'maya-rounds142.patch')
     initial = inventory(root/'maya')
     trial = TRIALS[kind]
-    require(trial.flags('control','CXX')==['-DDS4_TEST_PLANES233=1'] and
-            trial.flags('trial','CXX')==['-DDS4_TEST_PLANES233=1','-DDS4_TEST_READ286=1'],
+    flags = ['-DDS4_TEST_PLANES233=1']
+    if kind=='duo290':
+        flags.append('-DDS4_TEST_READ286=1')
+    switch = '-DDS4_TEST_DUO290=1' if kind=='duo290' else '-DDS4_TEST_READ286=1'
+    require(trial.flags('control','CXX')==flags and trial.flags('trial','CXX')==flags+[switch],
             'reader flags changed')
     overlay(root,trial)
     source = path.read_text()
@@ -61,7 +64,7 @@ def prepare(root,maya,llama,env,kind):
     text = decl.read_text()
     decl.write_text('using ::maya::ds4::gguf::IqCpu;\n'+text[text.index('struct Packed233;'):])
     parts = (TOOLS/'maya_planes233.cpp').read_text().split('struct Ent {',1)[0]
-    symbol = planes.COPY_DEFS.get(READ_LAYOUTS[kind])
+    symbol = planes.COPY_DEFS.get(COPY_BASES[kind])
     if symbol:
         parts = f'#define {symbol} DS4_TEST_PLANES233\n'+parts
     (root/'emulated287.inc').write_text(modified(parts,'unsigned originals=0;','std::atomic<unsigned> originals{0};'))
@@ -74,9 +77,10 @@ def prepare(root,maya,llama,env,kind):
     return initial
 
 
-def build(root,env,jobs):
+def build(root,env,jobs,kind):
     for cmd in (['cmake','-S','.','-B','build','-DCMAKE_BUILD_TYPE=Release',
-                 '-DFETCHCONTENT_FULLY_DISCONNECTED=ON','-DCOPIES287=ON'],
+                 '-DFETCHCONTENT_FULLY_DISCONNECTED=ON','-DCOPIES287=ON',
+                 '-DDUO290='+('ON' if kind=='duo290' else 'OFF')],
                 ['cmake','--build','build','--target','copies287','-j',str(jobs)]):
         sp.run(cmd,cwd=root,env=env,check=True,stdout=sys.stderr,timeout=600)
     return tuple(root/'build'/name for name in ('control287','trial287'))
@@ -96,7 +100,7 @@ def coverage(case,policy):
 
 
 def check(case,kind,policy,early,passes,energy,lines,raw):
-    layout = READ_LAYOUTS[kind]
+    layout = COPY_BASES[kind]
     size = planes.LAYOUTS[layout][1]
     copies,picked = coverage(case,policy)
     full = case.td==19
@@ -104,12 +108,13 @@ def check(case,kind,policy,early,passes,energy,lines,raw):
     if copies:
         payload = copies*size*46080*(3 if full else 2)
         markers.append(f'ds4: {layout} ready full={copies*full} mixed={copies*(not full)} skipped=0 bytes={payload}')
-    markers.append(f'copies287 policy={policy} early={int(early)} picked={picked}')
+    reader = f'early=1 pair={int(early)}' if kind=='duo290' else f'early={int(early)}'
+    markers.append(f'copies287 policy={policy} {reader} picked={picked}')
     if picked:
         markers.append(f'ds4: {layout} selected gate_up')
         if full:
             markers.append(f'ds4: {layout} selected down')
-    prefixes = ('copies287','ds4: planes233','ds4: pack239',*(f'ds4: {name}' for name in READ_LAYOUTS.values()))
+    prefixes = ('copies287',*(f'ds4: {name}' for name in planes.LAYOUTS))
     require([line for line in lines if line.startswith(prefixes)]==markers,
             'wrong copy count, build, selection or projection')
     # No index or shared-input reader may be active. Reuse the job, timing,
@@ -181,7 +186,7 @@ def exercise(root,binaries,env,case,kind,*,policy='all',trial=None,passes=64,zon
     before,after = PAIRS[trial]
     samples = [[run(arm,True) for arm in (before,after,before)] for _ in range(9)]
     require(stamps==hashes(),'benchmark executable changed')
-    names = dict(stock='stock',base=READ_LAYOUTS[kind],early=kind)
+    names = dict(stock='stock',base=READER_CONTROLS[kind],early=kind)
     extra = dict(trial_binary_sha256=stamps[int(after=='early')],policy=policy,
                  copies=copied,picked=picked,mask_sha256=sha256(profiles[copied//case.banks][1]).hexdigest())
     return calls.report(case,trial,passes,zone,mode,sha256(ref).hexdigest(),stamps[0],samples,
@@ -199,7 +204,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     parser.add_argument('--maya',type=Path,required=True)
     parser.add_argument('--llama',type=Path,required=True)
-    parser.add_argument('--reader',choices=READ_LAYOUTS,required=True)
+    parser.add_argument('--reader',choices=READER_CONTROLS,required=True)
     parser.add_argument('--jobs',type=int,default=3)
     parser.add_argument('--require-native',action='store_true')
     action = parser.add_mutually_exclusive_group()
@@ -223,7 +228,7 @@ def main():
         root = Path(name).resolve()
         env = build_env(root)
         original = prepare(root,args.maya,args.llama,env,args.reader)
-        binaries = build(root,env,args.jobs)
+        binaries = build(root,env,args.jobs,args.reader)
         overlay(root,TRIALS[args.reader],reverse=True)
         require(inventory(root/'maya')==original,'incomplete source reversal')
         if args.matrix:

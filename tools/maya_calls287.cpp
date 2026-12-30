@@ -99,7 +99,12 @@ struct Reader : Host {
 #else
         constexpr int earlier=0;
 #endif
+#ifdef DS4_TEST_DUO290
+        static_assert(earlier==1);
+        std::fprintf(stderr,"copies287 policy=%s early=1 pair=%d picked=%d\n",arm.data(),DS4_TEST_DUO290,hits);
+#else
         std::fprintf(stderr,"copies287 policy=%s early=%d picked=%d\n",arm.data(),earlier,hits);
+#endif
     }
 };
 

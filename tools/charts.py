@@ -1389,6 +1389,31 @@ def maya_read286_chart():
                 "Broadwell model · cycles per block over 20 iterations · fused correction · independent memory accesses",out)
 
 
+def maya_duo290_chart():
+    from maya_duo290 import load, audit
+    data = load()
+    audit(data)
+    out = [text(20,88,"Build",13,weight="600"),text(195,88,"Blocks",13,weight="600"),
+           text(603,88,"Single",13,MUTED,"end","600"),text(678,88,"Paired",13,BLUE,"end","600"),
+           text(779,88,"Change",13,INK,"end","600")]
+    for i, size in enumerate((9,20,9,20)):
+        base, pair = data[2*(i//2):2*(i//2)+2]
+        a,b = (r[f"cycles{size}"] for r in (base,pair))
+        y = 116 + 40*i + 10*(i//2)
+        if i%2==0:
+            out.append(text(20,y+4,["Clang 23 · Linux","GCC 16 · MinGW"][i//2],14,weight="600"))
+        out.append(text(195,y+4,f"2 × {size}",14))
+        for value,dy,color,x in [(a,-10,GREY,603),(b,1,BLUE,678)]:
+            out.extend([f'<rect x="268" y="{y+dy}" width="{value*0.302:.2f}" height="9" fill="{color}"/>',
+                        text(x,y+4,str(value),14,BLUE if color==BLUE else INK,"end","600")])
+        out.append(text(779,y+4,f"{(b/a-1)*100:+.1f}%",14,INK,"end","600"))
+    out.extend([f'<path d="M20 181 H780 M20 271 H780" stroke="{GRID}"/>',
+                text(20,294,"The two rows share a Q8 input. Both paths process the same number of 70-byte weight blocks.",13),
+                text(20,315,"Estimates exclude row setup, final sums, cache misses and worker scheduling. No generation timings.",12,MUTED)])
+    return page(800,333,"DeepSeek XS · Reading two adjacent IQ1_S rows together",
+                "Modeled cycles for two outputs · Broadwell · fused correction · single rows (tile286) and paired rows (duo290)",out)
+
+
 def maya_tile_chart():
     def data(name):
         with open(os.path.join(DATA, "maya-" + name + ".csv"), encoding="utf-8") as f:
@@ -3053,6 +3078,7 @@ def charts():
     yield "maya-copies231.svg", maya_copies_chart()
     yield "maya-tile236.svg", maya_tile_chart()
     yield "maya-read286.svg", maya_read286_chart()
+    yield "maya-duo290.svg", maya_duo290_chart()
     yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-share253.svg", maya_share_chart()

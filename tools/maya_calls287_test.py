@@ -55,7 +55,15 @@ class PackedCalls(unittest.TestCase):
                     self.assertEqual(row['control_binary_sha256'],sha256(b'base').hexdigest())
                     self.assertEqual(row['trial_binary_sha256'],sha256(b'base' if trial=='copy' else b'early').hexdigest())
 
-    def protocol(self,trial,corrupt=''):
+    def test_paired_reader(self):
+        rows = self.protocol('decoder',kind='duo290')
+        self.assertEqual(len(rows),9)
+        self.assertTrue(all((r['control'],r['trial'])==('tile286','duo290') for r in rows))
+        for fault in ('pair','early','mode','output'):
+            with self.subTest(fault=fault):
+                self.assertRaises(ValueError,self.protocol,'decoder',fault,'duo290')
+
+    def protocol(self,trial,corrupt='',kind='tile286'):
         before,after = bench.PAIRS[trial]
         expected = ['stock','base','early']+9*[before,after,before]
         seen = []
@@ -85,7 +93,10 @@ class PackedCalls(unittest.TestCase):
             fma = 1 if corrupt=='mode' and len(seen)==5 else 3
             ready = 'ds4: tile238 ready full=1 mixed=0 skipped=0 bytes=9676800\n' if selected else ''
             rows = 'ds4: tile238 selected gate_up\nds4: tile238 selected down\n' if selected else ''
-            log = (ready+f'copies287 policy={pol} early={early} picked={selected}\n'+rows+
+            marker = f'early={early}'
+            if kind=='duo290':
+                marker = f'early={int(corrupt!="early")} pair={early ^ int(corrupt=="pair")}'
+            log = (ready+f'copies287 policy={pol} {marker} picked={selected}\n'+rows+
                    f'calls256 layout=fan-21 workers=4 banks=1 td=19 calls={count} slots=3 inputs=2 '
                    f'jobs={351*count} fma={fma} ns={ns} uj={uj}')
             result = self.raw if corrupt!='output' or len(seen)!=5 else b'X'*len(self.raw)
@@ -96,7 +107,7 @@ class PackedCalls(unittest.TestCase):
             bins=(root/'control',root/'candidate')
             for path,data in zip(bins,(b'base',b'early'),strict=True):
                 path.write_bytes(data)
-            out=bench.exercise(root,bins,{},self.case,'tile286',policy='first',trial=trial,zone=0,limit=100)
+            out=bench.exercise(root,bins,{},self.case,kind,policy='first',trial=trial,zone=0,limit=100)
         self.assertEqual(seen,expected)
         return list(csv.DictReader(io.StringIO(out)))
 

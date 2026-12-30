@@ -83,7 +83,8 @@ class Planes(unittest.TestCase):
 
     def test_two_reader_builds(self):
         import maya_prepare as prep
-        for kind,layout in prep.READ_LAYOUTS.items():
+        for kind in prep.READER_CONTROLS:
+            layout = prep.COPY_BASES[kind]
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 for sub in ('maya','llama.cpp'):

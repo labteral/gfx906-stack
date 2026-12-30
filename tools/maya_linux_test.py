@@ -191,7 +191,7 @@ class Linux(unittest.TestCase):
             baseline = next(csv.DictReader(f))
         sizes = dict(planes233=57176832,tile238=57179984,pack239=57180032,
                      tile242=57198160,pack242=57198304,line247=57195288,trit282=57187384,
-                     tile286=57179840,line286=57195080,trit286=57187320)
+                     tile286=57179840,line286=57195080,trit286=57187320,duo290=57180928)
         self.assertEqual(set(sizes),set(linux.COPY_TRIALS))
         sizes['pair248']=57167592
         sizes['stage251']=57167544
@@ -203,8 +203,8 @@ class Linux(unittest.TestCase):
         for name,size in sizes.items():
             with (folder / f'maya-{name}-linux.csv').open() as f:
                 before,after = csv.DictReader(f)
-            if name in linux.READ_LAYOUTS:
-                layout = linux.READ_LAYOUTS[name]
+            if name in linux.READER_CONTROLS:
+                layout = linux.READER_CONTROLS[name]
                 with (folder / f'maya-{layout}-linux.csv').open() as f:
                     _, reference = csv.DictReader(f)
                 self.assertEqual(before,reference)

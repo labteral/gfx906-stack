@@ -35,6 +35,59 @@ inline auto _mm256_load_si256(const void* p) {
 inline auto _mm_cvtepi8_epi16(__m128i a) {return make<int16_t,16>([&](int i){return int8_t(a[i]);});}
 inline auto _mm_srai_epi16(__m128i a,int n) {return make<int16_t,16>([&](int i){return as<int16_t>(a)[i]>>n;});}
 inline auto _mm_abs_epi16(__m128i a) {return make<int16_t,16>([&](int i){return std::abs(int(as<int16_t>(a)[i]));});}
+#if DS4_TEST_DUO290 == 1
+// Test-only helpers for the paired 70-byte IQ1_S loop.
+inline __m128 _mm_setzero_ps() { return {}; }
+inline __m128 _mm_set1_ps(float v) { return {v,v,v,v}; }
+inline __m128 _mm_mul_ps(__m128 a,__m128 b) {
+    for (int i=0;i<4;++i) a[i]*=b[i];
+    return a;
+}
+inline __m128 _mm_fmadd_ps(__m128 a,__m128 b,__m128 c) {
+    for (int i=0;i<4;++i) c[i]=std::fma(a[i],b[i],c[i]);
+    return c;
+}
+inline __m128 _mm_shuffle_ps(__m128 a,__m128 b,int m) {
+    return {a[m&3],a[(m>>2)&3],b[(m>>4)&3],b[(m>>6)&3]};
+}
+inline auto _mm256_broadcastss_ps(__m128 a) { return _mm256_set1_ps(a[0]); }
+inline auto _mm256_srai_epi16(__m256i a,int n) {
+    return make<int16_t,32>([&](int i){return as<int16_t>(a)[i]>>n;});
+}
+inline auto _mm256_abs_epi16(__m256i a) {
+    return make<int16_t,32>([&](int i){return std::abs(int(as<int16_t>(a)[i]));});
+}
+inline auto _mm_unpacklo_epi32(__m128i a,__m128i b) {
+    return make<uint32_t,16>([&](int i){return as<uint32_t>(i&1?b:a)[i/2];});
+}
+inline auto _mm_insert_epi16(__m128i a,int value,int lane) {
+    auto x=as<uint16_t>(a);
+    x.at(lane)=uint16_t(value);
+    return std::bit_cast<__m128i>(x);
+}
+inline auto _mm256_inserti128_si256(__m256i a,__m128i b,int lane) {
+    if (lane<0 || lane>1) std::abort();
+    std::copy(b.begin(),b.end(),a.begin()+16*lane);
+    return a;
+}
+inline auto _mm256_castsi128_si256(__m128i a) {
+    return _mm256_inserti128_si256({},a,0);
+}
+inline auto _mm256_extracti128_si256(__m256i a,int lane) {
+    if (lane<0 || lane>1) std::abort();
+    return load<16>(a.data()+16*lane);
+}
+inline auto _mm256_castsi256_si128(__m256i a) {
+    return _mm256_extracti128_si256(a,0);
+}
+inline auto _mm256_permute2x128_si256(__m256i a,__m256i b,int m) {
+    if (m!=0 && m!=0x11) std::abort();
+    return make<uint8_t,32>([&](int i){
+        const int sel=(m>>(4*(i/16)))&3;
+        return (sel&2?b:a)[16*(sel&1)+(i&15)];
+    });
+}
+#endif
 #ifdef MAYA_LINE246
 inline int _mm256_movemask_epi8(__m256i a) {
     uint32_t v=0;
