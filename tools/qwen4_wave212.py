@@ -21,27 +21,27 @@ FILES = (fc.NH, fc.MTP, fc.MM)
 FLAG = 'STRATA_GFX906_FC212'
 
 
-def overlay(work, env, before):
-    data = PATCH.read_bytes()
+def overlay(work, env, before, patch=PATCH, files=FILES):
+    data = patch.read_bytes()
 
     def apply(*options):
         return sp.check_output(['git', 'apply', '--no-index', '--whitespace=error-all', *options, '-'],
                                input=data, env=env, cwd=work)
 
     paths = [line.split('\t')[-1] for line in apply('--numstat').decode().splitlines()]
-    check(paths == ['engine/' + p for p in FILES], 'paired patch scope')
+    check(paths == ['engine/' + p for p in files], 'projection patch scope')
     ids = re.findall(rb'^index ([a-f0-9]{40})\.\.([a-f0-9]{40}) 100644$', data, re.M)
 
     def verify(expected):
-        seen = [(work / 'engine' / p).read_bytes() for p in FILES]
+        seen = [(work / 'engine' / p).read_bytes() for p in files]
         check([fc.blob(raw).encode() for raw in seen] == [pair[expected] for pair in ids], 'paired sources')
-        return dict(zip(FILES, (raw.decode() for raw in seen)))
+        return dict(zip(files, (raw.decode() for raw in seen)))
 
     apply('--check')
     apply()
     new = verify(1)
     apply('-R')
-    check(verify(0) == {k: before[k] for k in FILES}, 'paired patch reversal')
+    check(verify(0) == {k: before[k] for k in files}, 'projection patch reversal')
     apply()
     check(new == verify(1), 'paired reapplication')
     return {**before, **new}, apply

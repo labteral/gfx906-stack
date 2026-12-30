@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 254" width="860" height="254" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · One weight pass for three draft positions</title>
+<rect x="0.5" y="0.5" width="859" height="253" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · One weight pass for three draft positions</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Q4 Lite · Hidden projection in one session · Four hidden streams per position</text>
+<text x="20.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">MTP graph</text>
+<text x="164.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Logical weight reads</text>
+<text x="577.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Launches</text>
+<text x="690.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">VGPRs per thread</text>
+<text x="20.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Original</text>
+<rect x="164" y="102" width="153.0" height="28" fill="#59636e"/>
+<text x="240.5" y="120.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">8 columns</text>
+<rect x="317.0" y="102" width="153.0" height="28" fill="#7656a5"/>
+<text x="393.5" y="120.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">4 columns</text>
+<text x="478.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">8.50 MiB</text>
+<text x="606.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4</text>
+<text x="740.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">63 / 102</text>
+<text x="20.0" y="173.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Trial 216</text>
+<rect x="164" y="154" width="153.0" height="28" fill="#0969da"/>
+<text x="240.5" y="172.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">12 columns</text>
+<text x="325.0" y="173.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">4.25 MiB</text>
+<text x="606.0" y="173.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<text x="740.0" y="173.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">112</text>
+<text x="20.0" y="214.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Each projection has a quantization launch. The original kernels use different orders for their floating-point sums.</text>
+<text x="20.0" y="235.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">The trial keeps both orders. The register counts come from compiled gfx906 code. Device timing is pending.</text>
+</svg>

@@ -1566,6 +1566,32 @@ def qwen4_odd_chart():
                 "gfx906 · One session · Blocks in a single launch · Numbers inside bars count blocks", out)
 
 
+def qwen4_mixed_chart():
+    with open(os.path.join(DATA, "qwen4-mixed216.csv"), encoding="utf-8") as f:
+        wave, narrow, mixed = csv.DictReader(f)
+    out = [text(x, 83, title, 13, weight="600") for x, title in (
+        (20, "MTP graph"), (164, "Logical weight reads"), (577, "Launches"), (690, "VGPRs per thread"))]
+    for i, (name, kernels, colors) in enumerate((
+            ("Original", (wave, narrow), (MUTED, "#7656a5")), ("Trial 216", (mixed,), (BLUE,)))):
+        y = 116 + 52*i
+        out.append(text(20, y+5, name, 14))
+        total = 0
+        for row, color in zip(kernels, colors):
+            size = int(row["logical_weight_bytes"])/1048576
+            x = 164 + total*36
+            out += [f'<rect x="{x}" y="{y-14}" width="{size*36}" height="28" fill="{color}"/>',
+                    text(x+size*18, y+4, row["columns"]+" columns", 13, "#fff", "middle", "600")]
+            total += size
+        calls = sum(int(r["launches_including_quantizer"]) for r in kernels)
+        out += [text(164+total*36+8, y+5, f"{total:.2f} MiB", 14, weight="600"),
+                text(606, y+5, str(calls), 14, INK, "middle"),
+                text(740, y+5, " / ".join(r["vgpr"] for r in kernels), 14, INK, "middle")]
+    out += [text(20, 214, "Each projection has a quantization launch. The original kernels use different orders for their floating-point sums.", 12),
+            text(20, 235, "The trial keeps both orders. The register counts come from compiled gfx906 code. Device timing is pending.", 12, MUTED)]
+    return page(860, 254, "Qwen4-35B-A3B · One weight pass for three draft positions",
+                "Q4 Lite · Hidden projection in one session · Four hidden streams per position", out)
+
+
 def qwen4_wave_chart():
     with open(os.path.join(DATA, "qwen4-wave212.csv"), encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -1854,6 +1880,7 @@ def charts():
     yield "qwen4-odd201.svg", qwen4_odd_chart()
     yield "qwen4-mapped205.svg", qwen4_mapped_chart()
     yield "qwen4-wave212.svg", qwen4_wave_chart()
+    yield "qwen4-mixed216.svg", qwen4_mixed_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
     yield "maya-policy.svg", policy_chart()

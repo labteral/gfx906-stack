@@ -1,0 +1,210 @@
+diff --git a/engine/include/strata/kernels/native_mmvq.hpp b/engine/include/strata/kernels/native_mmvq.hpp
+index 1cf53e837837d6eb5d0fad2b2d268f61a0b0138c..c4bb90fe3168c272eb0a47155eba3c2d8c2d16f9 100644
+--- a/engine/include/strata/kernels/native_mmvq.hpp
++++ b/engine/include/strata/kernels/native_mmvq.hpp
+@@ -108,6 +108,10 @@
+ #if defined(STRATA_TEST_FC210) && STRATA_TEST_FC210 == 1
+ // Is the original 8-column, 2048 x 2048 Q8_0 projection using the wave kernel?
+ bool native_fc210_wave_ready(const void* weights);
++#if defined(STRATA_TEST_FC216) && STRATA_TEST_FC216 == 1 && defined(STRATA_HIP_GFX906) && STRATA_VERIFY_MAX_T >= 16
++bool gfx906_fc216_narrow_ready();
++void native_fc216_hidden(const void* weights, const void* xq, float* y, void* stream);
++#endif
+ #endif
+ bool native_q8_0_packed_eligible(int n_in, int n_out);
+ void native_q8_0_pack_host(const void* gguf_blocks, void* out, int n_in, int n_out);
+diff --git a/engine/src/core/mtp.cpp b/engine/src/core/mtp.cpp
+index c86c13c7334d398436b56650fa93c3f4afa00a15..bc189302ac3d9a8ded361c8282128959be480f3e 100644
+--- a/engine/src/core/mtp.cpp
++++ b/engine/src/core/mtp.cpp
+@@ -1537,6 +1537,15 @@
+             strata::dispatch::kernel(strata::dispatch::kDense, 0, GGML_Q8_0, 2048, 2048, 16);
+             native_q8_0_mmvq(wp_fc_hidden, xq_, h2_, 2048, 2048, 16, cs);
+         } else
++#if defined(STRATA_TEST_FC216) && STRATA_TEST_FC216 == 1
++        if (fc210 && T == 3 && row0 == 0 && max_t_ >= 3 && max_t_ <= 8 && N == 2048 && HC == 4 &&
++            fc210 == wp_fc_hidden && wt_fc_hidden == GGML_Q8_0) {
++            // 12 * 2048 fits xq_. The ordinary 8+4 path uses two different reductions.
++            native_quantize_q8_1(hn_, xq_, 2048, 12, cs);
++            strata::dispatch::kernel(strata::dispatch::kDense, 0, GGML_Q8_0, 2048, 2048, 12);
++            native_fc216_hidden(wp_fc_hidden, xq_, h2_, cs);
++        } else
++#endif
+ #endif
+         for (int c0 = 0; c0 < T * HC; c0 += 8) {
+             const int nc = (int) std::min<int64_t>(8, T * HC - c0);
+@@ -1955,10 +1964,19 @@
+     const int64_t HCN = g_->hc * g_->n_embd;
+ #if defined(STRATA_MTP_FC210)
+     const void* const fc210 = [&]() -> const void* {
++#if defined(STRATA_TEST_FC216) && STRATA_TEST_FC216 == 1
++        if ((T != 3 && T != 4) || max_t_ < T || max_t_ > 8 || max_drafts_ < T - 1 || coupled || force_on_ ||
++            !owns_weights_ || bm_max_t_ || q4_ || dense4_ || !dense_) return nullptr;
++        const char* enable = std::getenv(T == 3 ? "STRATA_GFX906_FC216" : "STRATA_GFX906_FC210");
++#else
+         if (T != 4 || max_t_ < 4 || max_t_ > 8 || max_drafts_ < 3 || coupled || force_on_ || !owns_weights_ || bm_max_t_ ||
+             q4_ || dense4_ || !dense_) return nullptr;
+         const char* enable = std::getenv("STRATA_GFX906_FC210");
++#endif
+         if (!enable || std::strcmp(enable, "1") != 0) return nullptr;
++#if defined(STRATA_TEST_FC216) && STRATA_TEST_FC216 == 1
++        if (T == 3 && !gfx906_fc216_narrow_ready()) return nullptr;
++#endif
+         const char* tree = std::getenv("STRATA_UBTREE");
+         if ((tree && std::strcmp(tree, "0") != 0) || top2_env() || mtp_catchup_all() ||
+             std::getenv("STRATA_GFX906_MMVQ_LAYOUT") || std::getenv("STRATA_GFX906_MMVQ_R") ||
+diff --git a/engine/src/kernels/cuda/gfx906_narrow.cu b/engine/src/kernels/cuda/gfx906_narrow.cu
+index cf18c29961e74c60592396cef763ab644aabc52a..7e06f27252151b92a7db99cac1e876286046aa61 100644
+--- a/engine/src/kernels/cuda/gfx906_narrow.cu
++++ b/engine/src/kernels/cuda/gfx906_narrow.cu
+@@ -80,10 +80,33 @@
+     return true;
+ }
+
++#if defined(STRATA_TEST_FC216) && STRATA_TEST_FC216 == 1 && defined(STRATA_TEST_FC210) && STRATA_TEST_FC210 == 1 && STRATA_VERIFY_MAX_T >= 16
++namespace {
++struct Fc216Narrow {
++    bool use;
++    const char* only;
++};
++const Fc216Narrow& fc216_narrow() {
++    static const Fc216Narrow config{on("STRATA_GFX906_NARROW_DENSE"), std::getenv("STRATA_GFX906_NARROW_TYPES")};
++    return config;
++}
++}
++bool gfx906_fc216_narrow_ready() {
++    // Conservatively decline every type override, including lists containing Q8_0.
++    const auto& config = fc216_narrow();
++    return config.use && !config.only;
++}
++#endif
++
+ bool gfx906_narrow_mmvq(int type, const void* w, const void* x, float* y, int n_in, int n_out, int T, void* stream) {
++#if defined(STRATA_TEST_FC216) && STRATA_TEST_FC216 == 1 && defined(STRATA_TEST_FC210) && STRATA_TEST_FC210 == 1 && STRATA_VERIFY_MAX_T >= 16
++    const bool use = fc216_narrow().use;
++    const char* only = fc216_narrow().only;
++#else
+     static const bool use = on("STRATA_GFX906_NARROW_DENSE");
+     // STRATA_GFX906_NARROW_TYPES: a list of ggml types (measurements); default all four
+     static const char* only = std::getenv("STRATA_GFX906_NARROW_TYPES");
++#endif
+     if (!use || T < 1 || T > 4 || (n_in != 2048 && n_in != 4096) || n_out < 1024 || n_out % 8 != 0) return false;
+     if (only != nullptr) { bool hit = false; for (const char* p = only; *p != 0;) { if (std::atoi(p) == type) hit = true; while (*p != 0 && *p != ',') ++p; if (*p == ',') ++p; } if (!hit) return false; }
+     const auto* W = static_cast<const uint8_t*>(w); const auto* X = static_cast<const nd::Q81*>(x); const auto st = static_cast<cudaStream_t>(stream);
+diff --git a/engine/src/kernels/cuda/native_mmvq.cu b/engine/src/kernels/cuda/native_mmvq.cu
+index de670fe4e2d2c47854fe560af0a91e8aa7d8dd44..2a595c1307977f3b5292ae99764c524e401e6ff0 100644
+--- a/engine/src/kernels/cuda/native_mmvq.cu
++++ b/engine/src/kernels/cuda/native_mmvq.cu
+@@ -2601,6 +2601,91 @@
+             if (lane == 0 && row0 + i < n_out) y[std::size_t(j) * n_out + row0 + i] = v;
+         }
+ }
++#if defined(STRATA_TEST_FC216) && STRATA_TEST_FC216 == 1 && defined(STRATA_TEST_FC210) && STRATA_TEST_FC210 == 1 && STRATA_VERIFY_MAX_T >= 16
++// Each group of 16 lanes owns one output row. A lane visits blocks
++// g, g+16, g+32 and g+48. The first eight columns and the last four
++// have different input partitions, scales and reduction trees.
++template<int Bit>
++__device__ __forceinline__ float fc216_xor(float v) {
++    return __int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(v), (Bit << 10) | 31));
++}
++
++template<int Bit>
++__device__ __forceinline__ float fc216_sum(float mine, float send, int flip) {
++    const float other = fc216_xor<Bit>(send);
++    return (flip & Bit) ? other + mine : mine + other;
++}
++
++template<int M, int Bit>
++__device__ __forceinline__ void fc216_fold(float* v, int g, int flip) {
++    const bool high = (g & Bit) != 0;
++#pragma unroll
++    for (int i = 0; i < M; ++i) {
++        const float mine = high ? v[i + M] : v[i];
++        const float peer = high ? v[i] : v[i + M];
++        v[i] = fc216_sum<Bit>(mine, peer, flip);
++    }
++}
++
++__launch_bounds__(128)
++__global__ void fc216_kernel(const Q80Block* __restrict__ w, const Q81Block* __restrict__ x, float* __restrict__ y) {
++    const int g = int(threadIdx.x) & 15;
++    const int row = int(blockIdx.x) * 8 + int(threadIdx.x) / 16;
++    float first[32] = {}, last[16] = {};
++#pragma unroll 1
++    for (int step = 0; step < 4; ++step) {
++        const int k = g + 16 * step;
++        const auto* p = w + row * 64 + k;
++        int weights[8];
++        __builtin_memcpy(weights, p->qs, sizeof(weights));
++        const float dw = p->d;
++#pragma unroll
++        for (int j = 0; j < 12; ++j) {
++            const auto* q = x + j * 64 + k;
++            int a[8];
++            __builtin_memcpy(a, q->qs, sizeof(a));
++            float dx = __low2float(q->ds);
++            asm("" : "+v"(dx));
++            if (j < 8) {
++#pragma unroll
++                for (int part = 0; part < 4; ++part) {
++                    const int b = 2 * part;
++                    int e = STRATA_DP4A(weights[b], a[b], 0);
++                    e = STRATA_DP4A(weights[b + 1], a[b + 1], e);
++                    first[j * 4 + part] += dw * dx * float(e);
++                }
++            } else {
++                int e = 0;
++#pragma unroll
++                for (int i = 0; i < 8; ++i) e = STRATA_DP4A(weights[i], a[i], e);
++                // Keep all four steps until the narrow within-step reduction.
++                const int b = ((j & 1) * 2 + ((j >> 1) & 1)) * 4;
++#pragma unroll
++                for (int i = 0; i < 3; ++i) last[b + i] = last[b + i + 1];
++                last[b + 3] = fmaf(float(e) * dx, dw, 0.0f);
++            }
++        }
++    }
++    fc216_fold<16, 8>(first, g, g);
++    fc216_fold<8, 4>(first, g, g);
++    fc216_fold<4, 2>(first, g, g);
++    // The narrow writer originally owned lane reverse4(4 * (row % 4) + t).
++    // Lane bits 0 and 1 choose the column here. Match the old left operand.
++    const int owner = ((row & 1) << 1) | ((row & 2) >> 1) | ((g & 1) << 3) | ((g & 2) << 1);
++    const int flip = g ^ owner;
++    fc216_fold<8, 1>(last, g, flip);
++    fc216_fold<4, 2>(last, g, flip);
++#pragma unroll
++    for (int i = 0; i < 4; ++i) {
++        first[i] = fc216_sum<1>(first[i], first[i], g);
++        last[i] = fc216_sum<4>(last[i], last[i], flip);
++        last[i] = fc216_sum<8>(last[i], last[i], flip);
++    }
++    if ((g & 1) == 0) y[(g / 2) * 2048 + row] = (first[0] + first[2]) + (first[1] + first[3]);
++    if (g < 4) y[(8 + g) * 2048 + row] = (last[0] + last[1]) + (last[2] + last[3]);
++}
++#endif
++
+ // gfx906: Q6_K rows (the output head) with four of the wave kernel's lanes in one.  native_mmvq_wave_kernel<Q6KTraits>
+ // gives each lane 8 weights of a block through 4-byte and 1-byte loads (llama.cpp's layout); on a Radeon Pro VII the
+ // head (248320 x 2048) is VALU bound (VALUBusy 81-95 %, rocprofv3) at 500 GB/s with one column and 235 GB/s with four.
+@@ -3392,6 +3477,20 @@
+ } // namespace
+
+ #if defined(STRATA_TEST_FC210) && STRATA_TEST_FC210 == 1 && defined(STRATA_HIP_GFX906) && STRATA_VERIFY_MAX_T >= 16
++#if defined(STRATA_TEST_FC216) && STRATA_TEST_FC216 == 1
++void native_fc216_hidden(const void* weights, const void* xq, float* y, void* stream) {
++    validate_pointer(weights);
++    validate_pointer(xq);
++    validate_pointer(y);
++    validate_stream(stream);
++    const auto* w = static_cast<const Q80Block*>(weights);
++    const auto* x = static_cast<const Q81Block*>(xq);
++    const auto s = static_cast<cudaStream_t>(stream);
++    fc216_kernel<<<256, 128, 0, s>>>(w, x, y);
++    launch_check();
++}
++#endif
++
+ bool native_fc210_wave_ready(const void* weights) {
+     // At 8 columns narrow declines, and on gfx906 both TC and RDNA decline.
+     return MAX_NCOLS == 16 && !g_wave_off && weights && !q8_packed_registry().count(weights) &&

@@ -1,0 +1,4 @@
+case,columns,launches_including_quantizer,logical_weight_bytes,vgpr,sgpr,code_bytes,vm_waits,lgkm_waits,isa_sha256
+wave,8,2,4456448,63,23,3652,13,99,56f2e143decc9be6ec6b308adf9076a9067ea5d2ef36f460436de553e2b88e4a
+narrow,4,2,4456448,102,28,2984,11,21,ec4a7dbdc2f9de186193412147ee0ec33c0ee410aca74c269d2a313762ea3bab
+mixed,12,2,4456448,112,26,3592,32,40,6f635f9dbb296965c1857037a60284bafcbd645752418f61f9e90ed613d0ed19

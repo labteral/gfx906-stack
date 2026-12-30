@@ -154,6 +154,7 @@ python3 -B tools/qwen4_select194.py || fail=1
 python3 -B tools/qwen4_mapped205.py || fail=1
 python3 -B tools/qwen4_fc210.py || fail=1
 python3 -B tools/qwen4_wave212.py || fail=1
+python3 -B tools/qwen4_mixed216.py || fail=1
 python3 -B tools/gfx906_dpp195.py || fail=1
 python3 -B tools/maya_attn199.py || fail=1
 python3 -B tools/qwen4_safe173.py || fail=1
@@ -198,6 +199,7 @@ if [ "${1:-}" = "--patches" ]; then
         python3 -B tools/qwen4_mapped205.py --strata "$w" || bad "Qwen4 mapped MTP input copy mismatch"
         python3 -B tools/qwen4_fc210.py --strata "$w" || bad "Qwen4 MTP projection or dispatch mismatch"
         python3 -B tools/qwen4_wave212.py --strata "$w" || bad "Qwen4 paired activation or dispatch mismatch"
+        python3 -B tools/qwen4_mixed216.py --strata "$w" || bad "Qwen4 three-row mixed reduction mismatch"
         python3 -B tools/qwen4_suffix181.py --strata "$w" || bad "Qwen4 suffix checks failed"
         python3 -B tools/qwen4_reset182.py --strata "$w" || bad "Qwen4 reset checks failed"
       fi

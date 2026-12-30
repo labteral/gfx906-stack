@@ -4,6 +4,8 @@
 
 ## Which rows qualify?
 
+For the distinct case of three active rows, see the [mixed reduction test](qwen4-mixed216.md). The last four columns use the narrow kernel in that graph.
+
 The [server example](../serve/mkcfg.py) requests `--spec 4`. Three different limits matter here.
 
 * The pinned [Strata generator](https://github.com/Niko1221/Strata/blob/53f58154dc32c889d34be7ccd2a0985fc4fa97c7/engine/src/program/generate.cpp) through patch 0067 can expand the window for suffix drafts. With the default suffix setting and no further overrides it saves four for MTP and reserves six. Other lookup settings can change this. The graph capacity is bounded by eight.

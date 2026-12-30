@@ -223,6 +223,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**30 Dec · Three-row MTP projection.** The [mixed reduction trial](docs/qwen4-mixed216.md) keeps the two original summation orders in a single pass through the weights. All 24,576 CPU outputs matched at four graph capacities. A deliberately reordered scale product changed 809 outputs. The [resource chart](docs/img/qwen4-mixed216.svg) shows the lower logical reads and the higher register count. Device timing is pending.
+
 **29 Dec · Four-row MTP projection.** The [one-pass Q8_0 projection](docs/qwen4-fc210.md) halves logical weight reads from 8.50 to 4.25 MiB. Its kernel uses 127 vector registers per thread, up from 63. [Sharing inputs between two output rows](docs/qwen4-fc210.md#sharing-activations-in-the-same-projection) brings that down to 62 or 82 while keeping one pass. The [comparison](docs/img/qwen4-wave212.svg) shows the tradeoff in memory wait instructions. CPU results match at three graph capacities. The effect on decode and energy remains open.
 
 **29 Dec · Draft inputs.** [Sizing each copy separately](docs/qwen4-mapped205.md) reduces a full four-row launch from [224 to 36 blocks](docs/img/qwen4-mapped205.svg). The CPU replay matched all 16,806,064 words and confirmed that the compact grid avoids 20 duplicate writes per full window. The residual still moves the same number of bytes.

@@ -182,7 +182,7 @@ def extract(work, old, new):
          fn(m, 'void native_q8_0_mmvq('), common, fn(m, 'void native_quantize_q8_1('))
 
 
-def run(work, env, compiler, sanitize, old, new, width_limit, paired=False):
+def run(work, env, compiler, sanitize, old, new, width_limit, paired=False, mixed=False):
     flags = ['-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-g'] if sanitize else []
     cmd = [compiler, '-std=c++20', '-ffp-contract=off', '-fno-strict-aliasing', '-UNDEBUG',
            '-I.', '-Igeo', '-Iengine/include', '-Wno-pass-failed']
@@ -207,22 +207,40 @@ def run(work, env, compiler, sanitize, old, new, width_limit, paired=False):
             if not expect:
                 check(tokens(old[p], defs) == trial, 'compiled-out drift: ' + p)
     print('PASS  nine build-gate configurations and disabled implementation bodies', flush=True)
+    if mixed:
+        for value in (0, 1, 2):
+            for path, target in ((MTP, 'STRATA_GFX906_FC216'), (MM, 'native_fc216_hidden'),
+                                 (NARROW, 'gfx906_fc216_narrow_ready')):
+                opts = ['-DSTRATA_HIP_GFX906=1', '-DSTRATA_VERIFY_MAX_T=64', '-DSTRATA_TEST_FC210=1',
+                        '-DSTRATA_TEST_FC216=' + str(value)]
+                if path != MTP:
+                    opts.append('-D__HIPCC__=1')
+                check((target in ' '.join(tokens(new[path], opts))) == (value == 1), 'mixed gate: ' + path)
     call([*cmd, '-DSTRATA_HIP_GFX906=1', '-DSTRATA_TEST_FC210=1', '-DSTRATA_VERIFY_MAX_T=' + str(width_limit),
           *(['-DSTRATA_TEST_FC212=1'] if paired else []),
+          *(['-DSTRATA_TEST_FC216=1'] if mixed else []),
           '-O2', *flags, ROOT/'qwen4_fc210.cpp', '-o', 'check'])
-    cases = [({} if v is None else {FLAG: v}, 'yes' if v == '1' else 'no')
+    runtime = 'STRATA_GFX906_FC216' if mixed else FLAG
+    cases = [({} if v is None else {runtime: v}, 'yes' if v == '1' else 'no')
              for v in (None, '', '0', '01', '10', '1 ', 'true', '1')]
-    cases.extend(({FLAG: '1', 'STRATA_' + key: v}, expect) for key, v, expect in (
+    cases.extend(({runtime: '1', 'STRATA_' + key: v}, expect) for key, v, expect in (
         ('UBTREE', '1', 'no'), ('UBTREE', '4', 'no'), ('UBTREE', '0', 'yes'),
         ('MTP_TOP2', '1', 'no'), ('MTP_CATCHUP_ALL', '1', 'no'),
         ('GFX906_MMVQ_R', '1', 'no'), ('GFX906_MMVQ_WPB', '4', 'no'), ('GFX906_MMVQ_LAYOUT', '0', 'no'),
         ('MMVQ_WAVE', '0', 'cached-wave'), ('GFX906_WIDE_DENSE_MIN_T', '8', 'cached-wide'),
         ('GFX906_WIDE_DENSE_MIN_T', '1', 'no'), ('GFX906_WIDE_DENSE_MIN_T', '9', 'yes'),
         ('GFX906_WIDE_DENSE', '0', 'yes')))
+    if mixed:
+        cases.extend([({FLAG: '1'}, 'four-only'),
+                      ({runtime: '1', 'STRATA_GFX906_NARROW_DENSE': '0'}, 'cached-narrow'),
+                      ({runtime: '1', 'STRATA_GFX906_NARROW_TYPES': '8'}, 'no'),
+                      ({runtime: '1', 'STRATA_GFX906_NARROW_TYPES': '12,13'}, 'no')])
     for settings, mode in cases:
         sp.run(['./check', mode], cwd=work, env={**env, **settings}, check=True, timeout=30)
     print(f'PASS  {len(cases)} independent environments including cached overrides', flush=True)
-    sp.run(['./check', 'math'], cwd=work, env={**env, FLAG: '1'}, check=True, timeout=180)
+    sp.run(['./check', 'math'], cwd=work, env={**env, runtime: '1'}, check=True, timeout=180)
+    if mixed:
+        sp.run(['./check', 'math2'], cwd=work, env={**env, runtime: '1'}, check=True, timeout=180)
     if paired:
         for value in ('', '0', '1', '3', '4', '02', '8 ', '2', '8'):
             mode = 'math' + value if value in ('2', '8') else 'reject212'
@@ -248,7 +266,7 @@ def check_table():
     print('PASS  four-row projection sizes and recorded wave64 resources', flush=True)
 
 
-def build(tmp, work, env, cc, inputs, apply, verify_pair=None):
+def build(tmp, work, env, cc, inputs, apply, verify_pair=None, verify_mixed=None):
     from maya_ack177 import fetch_records
 
     def tool(name, *args):
@@ -278,13 +296,19 @@ def build(tmp, work, env, cc, inputs, apply, verify_pair=None):
 
     def make(mode):
         trial = mode == 'trial'
-        parent = trial or verify_pair is not None
+        parent = trial or verify_pair is not None or verify_mixed is not None
         pair = trial and verify_pair is not None
+        mixed = trial and verify_mixed is not None
         defines = ['-DSTRATA_TEST_FC210=1'] if parent else []
         if pair:
             defines.append('-DSTRATA_TEST_FC212=1')
+        if mixed:
+            defines.append('-DSTRATA_TEST_FC216=1')
         names = {}
-        for label, path in [('mtp', MTP), ('wide', WIDE), ('wave', MM)]:
+        units = [('mtp', MTP), ('wide', WIDE), ('wave', MM)]
+        if verify_mixed:
+            units.insert(2, ('narrow', NARROW))
+        for label, path in units:
             obj = tmp / f'{mode}-{label}.o'
             print('compile', mode, label, flush=True)
             args = host if label == 'mtp' else [*device, '-cuid=qwen4_fc210_' + label]
@@ -293,10 +317,12 @@ def build(tmp, work, env, cc, inputs, apply, verify_pair=None):
             names[label] = tool('llvm-nm', obj)
             raw = obj.read_bytes()
             check('elf64-x86-64' in tool('llvm-readobj', '-h', obj), 'wrong host')
-            check(('fc210' in names[label].lower()) == parent, 'unexpected symbols')
+            check(('fc210' in names[label].lower()) == (parent and label != 'narrow'), 'unexpected symbols')
             check((FLAG.encode() + b'\0' in raw) == (parent and label == 'mtp'), 'runtime gate')
             check(('fc212' in names[label].lower()) == (pair and label != 'wide'), 'paired symbols')
             check((b'STRATA_GFX906_FC212\0' in raw) == (pair and label == 'wave'), 'paired runtime gate')
+            check(('fc216' in names[label].lower()) == (mixed and label != 'wide'), 'mixed symbols')
+            check((b'STRATA_GFX906_FC216\0' in raw) == (mixed and label == 'mtp'), 'mixed runtime gate')
             if mode == 'off':
                 check((tmp / f'control-{label}.o').read_bytes() == raw, 'compiled-out object drift')
             if label == 'mtp':
@@ -310,10 +336,11 @@ def build(tmp, work, env, cc, inputs, apply, verify_pair=None):
             check('AMDGCN_GFX906' in tool('llvm-readobj', '-h', co) and not tool('llvm-nm', '-u', co).strip(),
                   'wrong target or unresolved GPU symbols')
             image = co.read_bytes()
-            if not trial and (verify_pair is None or label == 'wide'):
+            if not trial and (not (verify_mixed or verify_pair) or label != 'wave'):
                 check((tmp / f'trial-{label}.co').read_bytes() == image, 'device code changed')
             records = fetch_records(tool, co)
-            check(len(records) == (19 if label == 'wide' else 2152 + 2 * pair), 'kernel coverage')
+            expected = {'wide': 19, 'narrow': 33, 'wave': 2152 + 2 * pair + mixed}
+            check(len(records) == expected[label], 'kernel coverage')
             if label == 'wave':
                 verify_wave(records)
             print(label, hashlib.sha256(image).hexdigest(), len(records), flush=True)
@@ -321,6 +348,8 @@ def build(tmp, work, env, cc, inputs, apply, verify_pair=None):
             edges = [('mtp', 'wave', 'native_fc210_wave_ready'), ('wave', 'wide', 'gfx906_fc210_dense_min_t')]
             if pair:
                 edges.append(('mtp', 'wave', 'native_fc212_hidden'))
+            if mixed:
+                edges.extend([('mtp', 'wave', 'native_fc216_hidden'), ('mtp', 'narrow', 'gfx906_fc216_narrow_ready')])
             for caller, provider, key in edges:
                 sym, = re.findall(r' U (\w+' + key + r'\w+)', names[caller])
                 check(' T ' + sym + '\n' in names[provider], 'unmatched symbol ' + key)
@@ -332,6 +361,8 @@ def build(tmp, work, env, cc, inputs, apply, verify_pair=None):
     make('off')
     if verify_pair:
         verify_pair(tool, tmp / 'control-wave.co', tmp / 'trial-wave.co')
+    elif verify_mixed:
+        verify_mixed(tool, tmp / 'control-wave.co', tmp / 'trial-wave.co', tmp / 'control-narrow.co')
     else:
         print('PASS  three original objects reproduced with trial disabled, both GPU images identical across all arms')
 

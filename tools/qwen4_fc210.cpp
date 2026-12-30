@@ -87,22 +87,27 @@ struct shuffle {
 };
 
 template<int Width, class Start>
-void replay(int blocks, int threads, int reductions, Start start) {
+void replay(int blocks, int threads, int reductions, Start start,
+            const std::vector<int>& offsets = {}, int repeat_before = 0) {
     assert(threads % Width == 0);
+    assert(offsets.empty() || int(offsets.size()) == reductions);
     for (blockIdx.x = 0; blockIdx.x < blocks; ++blockIdx.x)
         for (int base = 0; base < threads; base += Width) {
+            const int end = reductions * (1 + (blockIdx.x < repeat_before));
             Lane::Handle lanes[Width];
             for (auto& h : lanes) h = start().h;
-            for (int round = 0; round <= reductions; ++round) {
+            for (int round = 0; round <= end; ++round) {
                 for (int i = 0; i < Width; ++i) {
                     threadIdx.x = base + i;
                     lanes[i].resume();
-                    assert(lanes[i].done() == (round == reductions));
+                    assert(lanes[i].done() == (round == end));
                 }
-                if (round == reductions) break;
+                if (round == end) break;
                 for (int i = 0; i < Width; ++i) {
                     auto& p = lanes[i].promise();
-                    assert(p.width == Width && p.offset == (Width / 2 >> (round % (Width == 64 ? 6 : 5))));
+                    int expected = offsets.empty() ? (Width / 2 >> (round % (Width == 64 ? 6 : 5)))
+                                                   : offsets[round % reductions];
+                    assert(p.width == Width && p.offset == expected && expected > 0 && expected < Width);
                     p.peer = lanes[i ^ p.offset].promise().value;
                 }
             }
@@ -113,6 +118,16 @@ void replay(int blocks, int threads, int reductions, Start start) {
 namespace strata::kernels {
 struct Q80Block;
 void count_load(const Q80Block*, int);
+#if STRATA_TEST_FC216 == 1
+constexpr int projection_rows = 3;
+void record_narrow(const void*, const void*, float*, int, int, int, void*);
+bool contract_wave = false, wrong_scale = false;
+float wave_sum(float scale, float dot, float acc) {
+    return contract_wave ? std::fma(scale, dot, acc) : acc + scale * dot;
+}
+#else
+constexpr int projection_rows = 4;
+#endif
 #include "primitives.inc"
 #include "math.inc"
 #if STRATA_TEST_FC212 == 1
@@ -121,7 +136,7 @@ void count_load(const Q80Block*, int);
 #include "routes.inc"
 static_assert(sizeof(Q80Block) == 34 && sizeof(Q81Block) == 36 && sizeof(int) == 4);
 using Q8 = SmallTraits<Q80Block, 8>;
-constexpr int N = 2048, count = N * 16;
+constexpr int N = 2048, cols = projection_rows * 4, count = N * cols;
 struct Run {
     int tile = 0;
     std::vector<int> launches;  // quantizer negative, wave positive
@@ -167,6 +182,9 @@ bool q8_packed_mmvq(const void* weights, const void*, float*, int, int, int, voi
     return false;
 }
 #include "dispatch.inc"
+#if STRATA_TEST_FC216 == 1
+#include "qwen4_mixed216.hpp"
+#endif
 #if STRATA_TEST_FC212 == 1
 #include "kernel212.inc"
 template<int Tile>
@@ -195,16 +213,16 @@ struct Fixture {
     uint8_t* dense_ = reinterpret_cast<uint8_t*>(weights.data());
     uint8_t* dense4_ = nullptr;
     #include "weights.inc"
-    const void* probe(int T = 4, bool coupled = false) {
+    const void* probe(int T = projection_rows, bool coupled = false) {
         #include "gate.inc"
     }
 
     void reject_mismatches() {
-        assert(probe() == dense_ && !probe(4, true));
+        assert(probe() == dense_ && !probe(projection_rows, true));
         for (int cap = 1; cap <= 9; ++cap)
             for (int t = 1; t <= cap; ++t) {
                 max_t_ = cap;
-                assert(bool(probe(t)) == (cap >= 4 && cap <= 8 && t == 4));
+                assert(bool(probe(t)) == (cap >= projection_rows && cap <= 8 && t == projection_rows));
             }
         struct Options {
             int mtp_max_t = 0, spec = 4, pipeline_windows = 0;
@@ -221,7 +239,9 @@ struct Fixture {
         ordinary.spec = 7;
         ordinary.suffix_draft = 3;
         assert(capacity(ordinary) == 8);
-        max_t_ = 4;
+        max_t_ = projection_rows;
+        max_drafts_ = projection_rows - 1;
+        assert(probe() == dense_);
         max_drafts_ = 1 << 30;
         assert(probe() == dense_);
         auto reject = [&](auto& value, auto bad) {
@@ -230,7 +250,7 @@ struct Fixture {
             assert(!probe());
             value = saved;
         };
-        reject(max_drafts_, 2); reject(force_on_, true); reject(owns_weights_, false);
+        reject(max_drafts_, projection_rows - 2); reject(force_on_, true); reject(owns_weights_, false);
         reject(bm_max_t_, 4); reject(q4_, true); reject(dense4_, dense_); reject(dense_, nullptr);
         reject(current_device, -1); reject(current_device, 1);
         reject(device_, -1); reject(device.gcnArchName, "gfx9060"); reject(device.warpSize, 32);
@@ -251,7 +271,7 @@ struct Fixture {
     void project(Run& run, const float* hn_, const void* fc210, bool control) {
         active = &run;
         weights_begin = weights.data();
-        const int T = 4, HC = int(g_->hc), row0 = 0;
+        const int T = projection_rows, HC = int(g_->hc), row0 = 0;
         const size_t bytes = native_q8_1_bytes(int(g_->n_head * g_->head_dim), 8);
         assert(bytes == 36864 && bytes == native_q8_1_bytes(N, 16));
         std::vector<Q81Block> buf(bytes / sizeof(Q81Block) + 2);
@@ -269,6 +289,8 @@ struct Fixture {
         Q81Block poison;
         std::memset(&poison, 0xa5, sizeof(poison));
         assert(!std::memcmp(&buf.front(), &poison, sizeof(poison)) && !std::memcmp(&buf.back(), &poison, sizeof(poison)));
+        for (size_t i = control || fc210 != wp_fc_hidden ? 8 * 64 : cols * 64; i < bytes / sizeof(poison); ++i)
+            assert(!std::memcmp(xq_ + i, &poison, sizeof(poison)));
         assert(run.output.front() == -1234567.0f && run.output.back() == -1234567.0f);
         assert(std::all_of(h2_, h2_ + count, [](float f) { return std::isfinite(f) && f != -1234567.0f; }));
     }
@@ -289,8 +311,8 @@ struct Fixture {
                     std::ldexp(value, -20 + (b % 10));
         }
         // Distinct values at the boundary between the two original quantizations.
-        hn[count / 2 - 1] = -100.f;
-        hn[count / 2] = 100.f;
+        hn[8 * N - 1] = -100.f;
+        hn[8 * N] = 100.f;
         auto weights_copy = weights;
         auto input_copy = hn;
         Run baseline, trial, fallback;
@@ -302,27 +324,45 @@ struct Fixture {
 #endif
         assert(fallback.launches == baseline.launches && fallback.loads == baseline.loads);
         assert(!std::memcmp(baseline.output.data(), fallback.output.data(), (count + 2) * sizeof(float)));
-        assert((baseline.launches == std::vector<int>{-8,8,-8,8}));
-        assert((trial.launches == std::vector<int>{-16,16}));
-        assert(baseline.image.size() == 1024 && trial.image.size() == 1024);
-        assert(!std::memcmp(baseline.image.data(), trial.image.data(), 36864));
+        assert((baseline.launches == std::vector<int>{-8,8,8-cols,cols-8}));
+        assert((trial.launches == std::vector<int>{-cols,cols}));
+        assert(baseline.image.size() == cols * 64 && trial.image.size() == cols * 64);
+        constexpr int qbytes = cols * 64 * sizeof(Q81Block);
+        assert(!std::memcmp(baseline.image.data(), trial.image.data(), qbytes));
         assert(!std::memcmp(baseline.output.data(), trial.output.data(), (count + 2) * sizeof(float)));
-        for (int cap : {6, 8}) {
+        for (int cap : {4, 6, 8}) {
+            if (cap == projection_rows) continue;
             max_t_ = cap;
             Run widened;
             project(widened, hn.data(), probe(), false);
             assert(widened.tile == trial.tile);
             assert(widened.launches == trial.launches && widened.loads == trial.loads);
             assert(widened.image.size() == trial.image.size());
-            assert(!std::memcmp(widened.image.data(), baseline.image.data(), 36864));
+            assert(!std::memcmp(widened.image.data(), baseline.image.data(), qbytes));
             assert(!std::memcmp(widened.output.data(), baseline.output.data(), (count + 2) * sizeof(float)));
         }
         assert(!std::memcmp(weights.data(), weights_copy.data(), 4456448));
         assert(!std::memcmp(hn.data(), input_copy.data(), count * sizeof(float)));
         for (size_t i = 0; i < baseline.loads.size(); ++i)
             assert(baseline.loads[i] == 2 && trial.loads[i] == 1);
-        std::cout << "PASS  1024 Q8_1 blocks and 32768 fp32 outputs bitwise equal at capacities 4, 6, 8, guard words and inputs intact\n"
-                  << "PASS  wave64 R2/WPB2, 4 -> 2 launches, 2 -> 1 visits per 8-weight slice, 4456448 logical bytes saved\n";
+        std::cout << "PASS  " << cols * 64 << " Q8_1 blocks and " << count
+                  << " fp32 outputs bitwise equal, guard words and inputs intact\n"
+                  << "PASS  4 -> 2 launches, 2 -> 1 visits per 8-weight slice, 4456448 logical bytes saved\n";
+#if STRATA_TEST_FC216 == 1
+        wrong_scale = true;
+        Run negative;
+        project(negative, hn.data(), probe(), false);
+        wrong_scale = false;
+        int changed = 0;
+        for (int i = 0; i < count; ++i) {
+            if (std::memcmp(&negative.output[i+1], &baseline.output[i+1], sizeof(float))) {
+                assert(i >= 8 * N);
+                ++changed;
+            }
+        }
+        assert(changed > 0);
+        std::cout << "PASS  multiplying scales first modified " << changed << " narrow outputs\n";
+#endif
     }
 };
 
@@ -341,7 +381,21 @@ int main(int argc, char** argv) {
         assert(!gfx906_narrow_mmvq(8, nullptr, nullptr, nullptr, N, N, 8, nullptr));
         assert(!gfx906_wide_mmvq(8, nullptr, nullptr, nullptr, N, N, 8, nullptr));
         assert(gfx906_wide_mmvq(8, nullptr, nullptr, nullptr, N, N, 16, nullptr));
+#if STRATA_TEST_FC216 == 1
+        assert(gfx906_narrow_mmvq(8, nullptr, nullptr, nullptr, N, N, 4, nullptr));
+        assert(gfx906_wide_mmvq(8, nullptr, nullptr, nullptr, N, N, 12, nullptr));
+        contract_wave = mode == "math2";
+        std::cout << "Testing capacities 3, 4, 6, 8 with wave FMA " << contract_wave << "\n";
+#endif
         f.math();
+#if STRATA_TEST_FC216 == 1
+    } else if (mode == "cached-narrow") {
+        assert(!gfx906_narrow_mmvq(8, nullptr, nullptr, nullptr, N, N, 4, nullptr));
+        unsetenv("STRATA_GFX906_NARROW_DENSE");
+        assert(!f.probe());
+    } else if (mode == "four-only") {
+        assert(!f.probe() && f.probe(4));
+#endif
 #if STRATA_TEST_FC212 == 1
     } else if (mode == "reject212") {
         assert(f.probe() && fc212_tile() == 0);
