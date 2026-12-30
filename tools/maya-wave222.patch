@@ -1,0 +1,107 @@
+--- a/src/ds4/ds4_gguf.cu
++++ b/src/ds4/ds4_gguf.cu
+@@ -474,7 +474,7 @@
+     return (i & 0x007fffff) - 0x00400000;
+ }
+ #if defined(MAYA_USE_HIP) && defined(MAYA_HIP_WAVE64) && defined(MAYA_HIP_ARCHS) && \
+-    defined(DS4_TEST_LIVE152) && DS4_TEST_LIVE152 == 1
++    ((defined(DS4_TEST_LIVE152) && DS4_TEST_LIVE152 == 1) || (defined(DS4_TEST_WAVE222) && DS4_TEST_WAVE222 == 1))
+ #define DS4_LIVE152
+ // The HIP host sees Maya's target list. Require a single gfx906 image.
+ constexpr bool kLive152 = __builtin_strcmp(MAYA_HIP_ARCHS, "gfx906") == 0;
+@@ -542,6 +542,83 @@
+     if (plan[r] == 0ull) return;
+     q8k_row152(x, K, K, q, d, r);
+ }
++#if defined(DS4_TEST_WAVE222) && DS4_TEST_WAVE222 == 1
++#if defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__)
++__device__ __forceinline__ int xor222(int value, int offset) {
++    if (offset == 4) return __builtin_amdgcn_ds_swizzle(value, 0x101f);
++    if (offset == 2) return __builtin_amdgcn_mov_dpp(value, 0x4e, 15, 15, false);
++    return __builtin_amdgcn_mov_dpp(value, 0xb1, 15, 15, false);
++}
++#endif
++template <int K>
++__global__ void __launch_bounds__(64) q8k_wave222(const float* __restrict__ x, int8_t* __restrict__ q,
++                                                 float* __restrict__ d, const unsigned long long* __restrict__ plan) {
++    pdl_wait();
++    pdl_trigger();
++    const int r = (int) blockIdx.z * 8 + (int) blockIdx.y;
++    if (plan[r] == 0ull) return;
++#if defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__)
++    // Eight lanes cover one original group of 32. Keep its XOR tree and tie break.
++    const int lane = threadIdx.x, j = (lane & 1) * 4 + ((lane >> 1) & 3);
++    const size_t base = (size_t) r * K + (size_t) blockIdx.x * 256;
++    const size_t at = base + lane * 4;
++    float orig[4], v[4];
++    __builtin_memcpy(orig, x + at, sizeof(orig));
++    __builtin_memcpy(v, orig, sizeof(v));
++    // Exchange the two column bits with lane bits 1 and 2 for the reduction only.
++#pragma unroll
++    for (int bit = 1; bit <= 2; bit <<= 1) {
++#pragma unroll
++        for (int t = 0; t < 2; ++t) {
++            const int a = t * (3 - bit), b = a + bit;
++            const bool high = (lane & (2 * bit)) != 0;
++            const float send = high ? v[a] : v[b];
++            const float peer = __builtin_bit_cast(float, xor222(__builtin_bit_cast(int, send), 2 * bit));
++            if (high) v[a] = peer;
++            else v[b] = peer;
++        }
++    }
++    const bool hi0 = fabsf(v[2]) > fabsf(v[0]);
++    const bool hi1 = fabsf(v[3]) > fabsf(v[1]);
++    float win = hi0 ? v[2] : v[0];
++    int ix = j + (hi0 ? 16 : 0);
++    const float other = hi1 ? v[3] : v[1];
++    const int oi = j + (hi1 ? 24 : 8);
++    // Independent predicates keep the comparison in registers without
++    // masking out the lanes that supply their neighbors in the next step.
++    const bool take_oi = ((int) (fabsf(other) > fabsf(win)) | ((int) (fabsf(other) == fabsf(win)) & (int) (oi < ix))) != 0;
++    win = take_oi ? other : win;
++    ix = take_oi ? oi : ix;
++#pragma unroll
++    for (int step = 0; step < 3; ++step) {
++        const int o = step == 0 ? 1 : step == 1 ? 4 : 2;
++        const float peer = __builtin_bit_cast(float, xor222(__builtin_bit_cast(int, win), o));
++        const int pi = xor222(ix, o);
++        const bool take_pi = ((int) (fabsf(peer) > fabsf(win)) | ((int) (fabsf(peer) == fabsf(win)) & (int) (pi < ix))) != 0;
++        win = take_pi ? peer : win;
++        ix = take_pi ? pi : ix;
++    }
++    // Read the eight original group winners in order. Retain the winning signed value.
++    float mx = __builtin_bit_cast(float, __builtin_amdgcn_readlane(__builtin_bit_cast(int, win), 0));
++#pragma unroll
++    for (int w = 1; w < 8; ++w) {
++        const float z = __builtin_bit_cast(float, __builtin_amdgcn_readlane(__builtin_bit_cast(int, win), w * 8));
++        if (fabsf(z) > fabsf(mx)) mx = z;
++    }
++    int8_t out[4] = {};
++    float dv = 0.0f;
++    if (fabsf(mx) > 0.0f) {
++        const float iscale = __fdiv_rn(-127.0f, mx);
++#pragma unroll
++        for (int i = 0; i < 4; ++i)
++            out[i] = (int8_t) min(127, q8k_nearest(__fmul_rn(iscale, orig[i])));
++        dv = __fdiv_rn(1.0f, iscale);
++    }
++    __builtin_memcpy(q + at, out, sizeof(out));
++    if (lane < 8) d[base / 32 + lane] = dv;
++#endif
++}
++#endif
+ #endif
+ void q8k_quant(const float* x, size_t ldx, int rows, int k, int8_t* q, float* d, cudaStream_t s) {
+     pdl_launch(q8k_quant_kernel, dim3((unsigned) (k / 256), (unsigned) rows), 256, 0, s, x, ldx, k, q, d);
+@@ -582,7 +659,11 @@
+             a.lay.fmt == kFmtMXFP4 && a.mix.n == 0 && expert_type(a.lay, 0) == iq::kIQ1_S &&
+             expert_type(a.lay, 1) == iq::kIQ1_S && (down == iq::kIQ1_S || down == iq::kIQ2_XXS) &&
+             a.grp_ptr && a.grp_start && a.grp_ent && a.n_groups && a.plan_ptr && !a.cpu_pmask && iq_q8k()) {
++#if defined(DS4_TEST_WAVE222) && DS4_TEST_WAVE222 == 1
++            pdl_launch(q8k_wave222<2304>, dim3(9, 6, (unsigned) a.T), 64, 0, s, a.h, q, d, a.plan_ptr);
++#else
+             pdl_launch(q8k_live152<2304>, dim3(9, 6, (unsigned) a.T), 256, 0, s, a.h, q, d, a.plan_ptr);
++#endif
+             return true;
+         }
+     }

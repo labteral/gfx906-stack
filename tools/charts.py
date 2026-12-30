@@ -1239,6 +1239,39 @@ def maya_slots_chart():
                 "Modeled rank131 placement · Mixed prompt and decode windows · Width counts positions in one session", out)
 
 
+def maya_wave222_chart():
+    with open(os.path.join(DATA, "maya-wave222.csv"), encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    with open(os.path.join(DATA, "maya-slots.csv"), encoding="utf-8") as f:
+        slots = list(csv.DictReader(f))
+    all_blocks = sum(int(r["full_blocks"]) for r in slots)
+    active = sum(int(r["quantizing_blocks"]) for r in slots)
+    out = [text(x, 86, title, 13, weight="600") for x, title in (
+        (20, "Q8_K kernel"), (225, "Instructions in code"), (517, "Wait sites"), (625, "Barriers"),
+        (714, "VGPRs per thread"))]
+    for i, (row, label, color) in enumerate(zip(rows, ("All rows", "152 · Active rows", "222 · One wave"),
+                                                (MUTED, "#7656a5", BLUE))):
+        y = 116 + 46*i
+        width = int(row["instructions"])/2
+        out += [text(20, y+5, label, 15),
+                f'<rect x="225" y="{y-13}" width="{width}" height="26" fill="{color}"/>',
+                text(233+width, y+5, row["instructions"], 14, weight="600")]
+        for x, k in ((546, "waits"), (648, "barriers"), (770, "vgpr_count")):
+            out.append(text(x, y+5, row[k], 14, INK, "middle"))
+    out += [text(20, 251, "Modeled waves quantizing activations in 1,684 windows", 14, weight="600")]
+    for i, (count, label, color) in enumerate(zip((4*all_blocks, 4*active, active),
+            ("All rows", "152 · Active rows", "222 · One wave"), (MUTED, "#7656a5", BLUE))):
+        y = 281 + i*37
+        width = 478*count/(4*all_blocks)
+        out += [text(20, y+5, label, 14),
+                f'<rect x="225" y="{y-10}" width="{width:.2f}" height="20" fill="{color}"/>',
+                text(233+width, y+5, f"{count:,}", 14, weight="600")]
+    out += [text(20, 399, "One sequence with prompt and decode windows. Waves that only check the plan and exit are excluded.", 13, MUTED),
+            text(20, 421, "Trial 222 processes four values per thread. Device time, model quality and energy remain unmeasured.", 13, MUTED)]
+    return page(880, 441, "DeepSeek V4.1 Flash 1214 · Quantizing expert activations",
+                "Maya-XS · Compiled gfx906 instructions and registers · Window widths 2 to 16", out)
+
+
 def lane145_chart():
     with open(os.path.join(DATA, "maya-lane145.csv"), encoding="utf-8") as f:
         counts = {(int(r["capacity"]), r["mode"]): r for r in csv.DictReader(f)}
@@ -1943,6 +1976,7 @@ def charts():
     yield "maya-ne143.svg", ne143_chart()
     yield "maya-lane145.svg", lane145_chart()
     yield "maya-slots.svg", maya_slots_chart()
+    yield "maya-wave222.svg", maya_wave222_chart()
     yield "maya-calibration157.svg", maya_calibration_chart()
     yield "maya-second207.svg", maya_second_chart()
     yield "maya-mask208.svg", maya_mask_chart()

@@ -21,7 +21,7 @@ TAG = re.compile(r'ds4: resident209 end on=([01]) visits=(\d+) eligible=(\d+) du
                  r'resident=(\d+) pulled=(\d+) paired=(\d+)')
 
 
-def verify_images(root, cc, env, original, candidate, left, right):
+def verify_images(root, cc, env, original, candidate, left, right, mode='resident209'):
     from maya_route190 import relocated
 
     def tool(name, *args):
@@ -34,9 +34,19 @@ def verify_images(root, cc, env, original, candidate, left, right):
     require(len(a) == 79 and len(b) == 80 and a.keys() < b.keys(), 'GGUF entry count')
     add, = b.keys()-a.keys()
     entry = b[add]
-    require('q8k_part209ILi2304' in add and entry['kernarg_segment_size'] == 40 and
-            entry['group_segment_fixed_size'] == 64 and not entry['private_segment_fixed_size'] and
+    symbol, size, lds = {'resident209': ('part209', 40, 64), 'live152': ('live152', 32, 64),
+                         'wave222': ('wave222', 32, 0)}[mode]
+    require('q8k_'+symbol+'ILi2304' in add and entry['kernarg_segment_size'] == size and
+            entry['group_segment_fixed_size'] == lds and not entry['private_segment_fixed_size'] and
             not entry['vgpr_spill_count'] and not entry['sgpr_spill_count'], 'unexpected Q8_K entry')
+    if mode != 'resident209':
+        import csv
+        with (TOOLS.parent / 'docs/data/maya-wave222.csv').open() as stream:
+            rows = {r['case']:r for r in csv.DictReader(stream)}
+        generic, = [v for k, v in a.items() if 'q8k_quant_kernel' in k]
+        require(generic['sha256'] == rows['control']['sha256'] and
+                entry['sha256'] == rows['live' if mode == 'live152' else 'enabled']['sha256'],
+                'quantizer differs from separate HIP build')
     moved = 0
     for name in a:
         if a[name] == b[name]:
@@ -50,7 +60,7 @@ def verify_images(root, cc, env, original, candidate, left, right):
         moved += len(x[1])
     print(f'PASS  32 identical images, {len(a)} original GGUF kernels match after {moved} PC displacements',
           file=sys.stderr)
-    print('Q8_K partition', entry, file=sys.stderr)
+    print('Q8_K', mode, entry, file=sys.stderr)
 
 
 def coverage(lines, active):

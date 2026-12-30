@@ -23,7 +23,7 @@ def record(width, entries):
     resident = sum(r['groups'] for r in mixed if r['lane'] == 'resident')
     require(len(entries) == 6 and len(mixed) == 3 and picks == 6 * positions, 'pick count')
     require(sum(r['picks'] for r in mixed) == 6 * width * mixed_layers, 'mixed picks')
-    # One activation row holds 2,304 columns. Nine blocks of 256 quantize a row.
+    # Each row has nine blocks of 256 values, with one or four values per thread.
     # A group's capacity in the second count is separate from allocated rows.
     return dict(width=width, windows=windows, layer_windows=layers,
                 allocated_rows=8 * positions, selected_rows=picks, gpu_rows=assigned,

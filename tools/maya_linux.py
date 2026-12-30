@@ -30,8 +30,9 @@ FETCH = ('ack177', 'flags178', 'split193')
 HOST_ONLY = {'ring213': b'ds4: ring213 device=%d slots=%d',
              'lifetime214': b'ds4: lifetime214: CUDA%d stream state unknown'}
 KERNELS = ('route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203')
+QUANT = ('live152', 'wave222')
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204',
-            'next184', 'rewrite186', 'resident209', *KERNELS, *FETCH, *HOST_ONLY)
+            'next184', 'rewrite186', 'resident209', *QUANT, *KERNELS, *FETCH, *HOST_ONLY)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -302,7 +303,8 @@ def inspect(root, env, cc, path, scoped=None, point=False):
             if any('stream_fetch_kernel' in s for s in syms) and path.name in {
                     'maya-ds4-' + label for label in ('block', *FETCH)}:
                 (root / (path.name + '.fetch.co')).write_bytes(part)
-            if any('mx_combine_kernel' in s for s in syms) and path.name in ('maya-ds4-block', 'maya-ds4-resident209'):
+            if any('mx_combine_kernel' in s for s in syms) and path.name in {
+                    'maya-ds4-' + label for label in ('block', 'resident209', *QUANT)}:
                 (root / (path.name + '.gguf.co')).write_bytes(part)
             if any('sampler_greedy_kernel' in sym for sym in syms):
                 require(len(syms) == 4 + point and sum('point167_kernel' in s for s in syms) == point,
@@ -320,7 +322,7 @@ def inspect(root, env, cc, path, scoped=None, point=False):
                 if not scoped:
                     (root / (path.name + '.co')).write_bytes(part)
             digests.append(hashlib.sha256(part).hexdigest())
-    shape = path.name in ('maya-ds4-shape200', 'maya-ds4-hot202', 'maya-ds4-dual203', 'maya-ds4-resident209')
+    shape = path.name in {'maya-ds4-' + label for label in ('shape200', 'hot202', 'dual203', 'resident209', *QUANT)}
     require(len(digests) == 33 and iq is not None and kernels == 4172 + extra + point + shape, 'incomplete HIP payload')
     print(f'PASS  {path.name} {len(data):,} bytes, {len(digests)} HIP images, {kernels:,} descriptors',
           file=sys.stderr, flush=True)
@@ -365,6 +367,20 @@ def build(root, opt):
         mode = opt.isolated
         point = mode == 'point167'
         original = root / 'maya-ds4-block'
+        if mode in QUANT:
+            from maya_resident209 import verify_images
+            base, left = inspect(root, env, cc, original)
+            results = [base]
+            i, = [j for j, r in enumerate(rows) if r['source'].endswith('/ds4_gguf.cu')]
+            for label in QUANT[:QUANT.index(mode) + 1]:
+                overlay(root, TRIALS[label])
+                objects[i] = compile_one(root, env, cc, rows[i], i, label)
+                candidate = link(root, env, objects, label)
+                trial, right = inspect(root, env, cc, candidate)
+                verify_images(root, cc, env, original, candidate, left, right, mode=label)
+                results.append(trial)
+                overlay(root, TRIALS[label], reverse=True)
+            return results
         overlay(root, TRIALS[mode])
         selected = {'ds4_model.cu', 'sampler.cu'} if point else {'ds4_model.cu'}
         if mode == 'rewrite186':
@@ -468,10 +484,12 @@ def main():
         result = build(Path(tmp).resolve(), opt)
     writer = csv.DictWriter(sys.stdout, fieldnames=['arm', *result[0]], lineterminator='\n')
     writer.writeheader()
-    arms = (opt.scoped,) if opt.scoped else ('block', 'wave', 'observer')
-    if opt.isolated:
-        arms = ('block', opt.isolated)
-    for arm, row in zip(arms, result):
+    arms = ('block', 'wave', 'observer') if opt.observer else ('block', 'wave')
+    if opt.scoped:
+        arms = (opt.scoped,)
+    elif opt.isolated:
+        arms = ('block', *QUANT) if opt.isolated == 'wave222' else ('block', opt.isolated)
+    for arm, row in zip(arms, result, strict=True):
         writer.writerow(dict(arm=arm, **row))
 
 

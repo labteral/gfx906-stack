@@ -17,6 +17,8 @@
 | [Resident expert overlap](maya-resident209.md) · [digests](data/maya-resident209-linux.csv) | 57,178,880 | 4,173 | 1 of 33 |
 | [Prefill event reuse](maya-events213.md#prefill-ring) · [digests](data/maya-ring213-linux.csv) | 57,164,376 | 4,172 | 0 of 33 |
 | [Model teardown](maya-events213.md#model-teardown) · [digests](data/maya-lifetime214-linux.csv) | 57,163,672 | 4,172 | 0 of 33 |
+| [Active Q8_K rows](maya-live152.md) · [digests](data/maya-wave222-linux.csv) | 57,167,640 | 4,173 | 1 of 33 |
+| [One wave per activation block](maya-live152.md#one-wave-per-block-of-256-values) · [digests](data/maya-wave222-linux.csv) | 57,163,544 | 4,173 | 1 of 33 |
 
 [Full digests](data/maya-linux.csv) · [Source list and per-file flags](../tools/maya_linux_units.csv) · [Inspection tests](../tools/maya_linux_test.py)
 
@@ -60,6 +62,8 @@ Use `--flags178` for the separate [device flag correction](maya-flags178.md). [B
 The [next-layer observer](maya-next184.md) uses `--next184`. The [Linux build](data/maya-next184-linux.csv) reuses the existing device kernels. Extra launches in the treatment arm still have a cost.
 
 The [automatic edit pilot](maya-rewrite186.md) uses `--rewrite186`. The [Linux build](data/maya-rewrite186-linux.csv) changes the two C++ units that include the suffix drafter. All 33 device images remain identical.
+
+Use `--wave222` to link the control and [both activation quantizers](maya-live152.md#one-wave-per-block-of-256-values). The build compiles 96 control units and recompiles `ds4_gguf.cu` once per candidate. Each candidate adds one kernel. The other 32 images match byte for byte. All 79 original GGUF kernel bodies match after accounting for 12 verified table displacements. The new kernels match the [standalone instruction digests](data/maya-wave222.csv). Use `--live152` to stop after the first candidate.
 
 ## What the check covers
 

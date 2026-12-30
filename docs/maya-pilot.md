@@ -52,6 +52,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [hot202](maya-shape200.md#rotation-and-rounding-in-registers) | Keep both outputs of each thread together through rotation and FP8 rounding | 2 | Compare with control and shape200 at fixed prefixes, including the scale of every 32 values |
 | [dual203](maya-dual203.md) | Share key and value loads between two heads at widths 4 to 7 | 2 | Verify paired launches, separate softmax and rounding, output bytes and single-head fallback |
 | [live152](maya-live152.md) | Quantize only active GPU rows | 2 | Compare Q8_K bytes and scales on every assigned GPU slot |
+| [wave222](maya-live152.md#one-wave-per-block-of-256-values) | Quantize each active 256-value block in a single wave | 2 | Match the original and live152 on every active byte and scale. Confirm 64 threads per block |
 | [groups153](maya-groups153.md) | Reuse blocks for active IQ2_XXS groups | 1 | Paired down marker, original entry order and output bytes |
 | [six149](maya-six149.md) | Fixed six-pick sum | 2 | Both launch sites, including a nonzero CPU subtotal |
 | [hblock](maya-cpu-offline.md) | CPU producer work in 256-row blocks | 1 | CPU flow parity before timing |

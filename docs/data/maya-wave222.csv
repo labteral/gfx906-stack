@@ -1,0 +1,4 @@
+case,code_bytes,instructions,branches,barriers,waits,scalar_loads,vector_loads,stores,vgpr_count,sgpr_count,vgpr_spill_count,sgpr_spill_count,group_segment_fixed_size,private_segment_fixed_size,sha256
+control,2312,485,46,2,49,4,1,2,10,17,0,0,64,0,bb862725d4d9d066d36c1fe0bd9d6e0d7a08f08dcb91213142d389adb496f1c8
+live,2296,478,47,2,49,3,1,2,10,22,0,0,64,0,5b0d149c7cbe26d4941003559a9b1dfd67bf96ebc0aea1024d44c55a85a7f863
+enabled,1048,182,4,0,7,2,1,2,16,22,0,0,0,0,bfe7301a068184b4213d719cd5bc6dd5c73b8dc42db953205f7ba7b2f1cfbb0e

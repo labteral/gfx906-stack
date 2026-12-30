@@ -66,6 +66,47 @@ class Linux(unittest.TestCase):
         for field in ('hip_bytes', 'device_images', 'descriptors', 'iq_index'):
             self.assertEqual(candidate[field], baseline[field])
 
+    def test_quantizers(self):
+        from maya_stages import samples, STAGES
+        folder = Path(__file__).resolve().parents[1] / 'docs/data'
+        with (folder / 'maya-wave222.csv').open() as f:
+            rows = list(csv.DictReader(f))
+        with (folder / 'maya-linux.csv').open() as f:
+            baseline = next(csv.DictReader(f))
+        with (folder / 'maya-wave222-linux.csv').open() as f:
+            original, live, wave = csv.DictReader(f)
+        self.assertEqual(original, baseline)
+        for field in ('binary_sha256', 'outside_iq_sha256'):
+            self.assertEqual(len({r[field] for r in (original, live, wave)}), 3)
+            for r in (live, wave):
+                self.assertRegex(r[field], r'^[0-9a-f]{64}$')
+        for row, label, size, hip in [(live, 'live152', 57167640, 37073368), (wave, 'wave222', 57163544, 37069272)]:
+            self.assertEqual(row['arm'], label)
+            self.assertEqual([int(row[k]) for k in ('binary_bytes', 'hip_bytes', 'device_images', 'descriptors',
+                                                     'iq_index')], [size, hip, 33, 4173, 4])
+        self.assertEqual([r['case'] for r in rows], ['control', 'live', 'enabled'])
+        fields = ('code_bytes', 'instructions', 'branches', 'waits', 'barriers', 'vgpr_count',
+                  'sgpr_count', 'group_segment_fixed_size')
+        self.assertEqual([tuple(int(r[k]) for k in fields) for r in rows],
+                         [(2312,485,46,49,2,10,17,64), (2296,478,47,49,2,10,22,64), (1048,182,4,7,0,16,22,0)])
+        self.assertEqual(len({r['sha256'] for r in rows}), 3)
+        for r in rows:
+            self.assertRegex(r['sha256'], r'^[0-9a-f]{64}$')
+            self.assertEqual([r[k] for k in ('vgpr_spill_count', 'sgpr_spill_count',
+                                             'private_segment_fixed_size')], ['0']*3)
+        with (folder / 'maya-slots.csv').open() as f:
+            slots = list(csv.DictReader(f))
+        self.assertEqual([sum(int(r[k]) for r in slots)
+                          for k in ('full_blocks', 'launched_blocks', 'quantizing_blocks')],
+                         [17637120, 13227840, 9531792])
+        for task, expected in [('a1', (803,852,286.75,3045.60,37.93)), ('b1', (1300,1368,490.90,4968.76,38.22))]:
+            events = list(samples(folder / f'maya-stages-114-{task}-solo.csv'))
+            grouped = [x[-1] for x in events if x[2] > 1]
+            experts = sum(t[STAGES.index('experts')] for t in grouped)
+            total = sum(sum(x[-1]) for x in events)
+            self.assertEqual((len(grouped), len(events), round(experts, 2), round(total, 2),
+                              round(10*total/len(grouped), 2)), expected)
+
     def test_record(self):
         path = Path(__file__).resolve().parents[1] / 'docs/data/maya-linux.csv'
         with path.open() as f:

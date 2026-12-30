@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 441" width="880" height="441" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · Quantizing expert activations</title>
+<rect x="0.5" y="0.5" width="879" height="440" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Quantizing expert activations</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya-XS · Compiled gfx906 instructions and registers · Window widths 2 to 16</text>
+<text x="20.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Q8_K kernel</text>
+<text x="225.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Instructions in code</text>
+<text x="517.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Wait sites</text>
+<text x="625.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Barriers</text>
+<text x="714.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">VGPRs per thread</text>
+<text x="20.0" y="121.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="normal">All rows</text>
+<rect x="225" y="103" width="242.5" height="26" fill="#59636e"/>
+<text x="475.5" y="121.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">485</text>
+<text x="546.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">49</text>
+<text x="648.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<text x="770.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">10</text>
+<text x="20.0" y="167.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="normal">152 · Active rows</text>
+<rect x="225" y="149" width="239.0" height="26" fill="#7656a5"/>
+<text x="472.0" y="167.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">478</text>
+<text x="546.0" y="167.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">49</text>
+<text x="648.0" y="167.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<text x="770.0" y="167.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">10</text>
+<text x="20.0" y="213.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="normal">222 · One wave</text>
+<rect x="225" y="195" width="91.0" height="26" fill="#0969da"/>
+<text x="324.0" y="213.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">182</text>
+<text x="546.0" y="213.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">7</text>
+<text x="648.0" y="213.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<text x="770.0" y="213.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">16</text>
+<text x="20.0" y="251.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Modeled waves quantizing activations in 1,684 windows</text>
+<text x="20.0" y="286.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">All rows</text>
+<rect x="225" y="271" width="478.00" height="20" fill="#59636e"/>
+<text x="711.0" y="286.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">70,548,480</text>
+<text x="20.0" y="323.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">152 · Active rows</text>
+<rect x="225" y="308" width="258.33" height="20" fill="#7656a5"/>
+<text x="491.3" y="323.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">38,127,168</text>
+<text x="20.0" y="360.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">222 · One wave</text>
+<rect x="225" y="345" width="64.58" height="20" fill="#0969da"/>
+<text x="297.6" y="360.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">9,531,792</text>
+<text x="20.0" y="399.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">One sequence with prompt and decode windows. Waves that only check the plan and exit are excluded.</text>
+<text x="20.0" y="421.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Trial 222 processes four values per thread. Device time, model quality and energy remain unmeasured.</text>
+</svg>

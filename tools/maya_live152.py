@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Check grouped IQ Q8_K row selection on the pinned public rank131 tree.
 
-Use --maya LOCAL_GIT for CPU simulation and optionally --inputs LOCAL_HIP_INPUTS
+Use --maya LOCAL_GIT for CPU simulation, --wave222 for single-wave conversion,
+and optionally --inputs LOCAL_HIP_INPUTS
 --clang /path/to/clang++ for linked gfx906 ISA. No downloads or GPU execution.
 """
 import argparse
+import csv
 import hashlib
 import os
 from pathlib import Path
@@ -26,6 +28,7 @@ from maya_six149 import SHA, SOURCE
 
 PATCH = HERE / 'maya-live152.patch'
 FLAG = 'DS4_TEST_LIVE152'
+WAVE = 'DS4_TEST_WAVE222'
 
 
 def prepare(tmp, opt, env):
@@ -44,6 +47,21 @@ def prepare(tmp, opt, env):
     enabled = path.read_bytes()
     apply('-R')
     require(path.read_bytes() == original, 'failed reversal')
+    if opt.wave222:
+        apply()
+        require(path.read_bytes() == enabled, 'live reapplication')
+        (tmp / 'parent.cu').write_bytes(enabled)
+        patch = (HERE / 'maya-wave222.patch').read_bytes()
+        require(sp.check_output(['git', 'apply', '--no-index', '--numstat', '-'], input=patch, cwd=project,
+                                env=env).decode().split()[2:] == [str(SOURCE)], 'wave patch scope')
+        apply()
+        trial = path.read_bytes()
+        apply('-R')
+        require(path.read_bytes() == enabled, 'wave reversal')
+        apply()
+        require(path.read_bytes() == trial, 'wave reapplication')
+        enabled = trial
+        path.write_bytes(original)
     return path, original.decode(), enabled.decode()
 
 
@@ -60,10 +78,17 @@ def build(tmp, opt, env, cc, path, enabled):
         return obj
 
     ref = compile_obj('control')
+    if opt.wave222:
+        path.write_bytes((tmp / 'parent.cu').read_bytes())
+        parent = compile_obj('live', '-D' + FLAG + '=1')
     path.write_text(enabled)
     require(compile_obj('disabled').read_bytes() == ref.read_bytes(), 'disabled object changed')
     print('PASS disabled object byte-identical', flush=True)
-    compile_obj('enabled', '-D' + FLAG + '=1')
+    if opt.wave222:
+        require(compile_obj('parent', '-D' + FLAG + '=1').read_bytes() == parent.read_bytes(),
+                'changed live152 object')
+        print('PASS live152 object byte-identical', flush=True)
+    compile_obj('enabled', '-D' + (WAVE if opt.wave222 else FLAG) + '=1')
 
 
 def support(tmp, src):
@@ -104,7 +129,7 @@ def function_decl(src, start):
     return part(src, start, ';') + ';'
 
 
-def cpu(tmp, env, original, enabled, sanitize):
+def cpu(tmp, env, original, enabled, sanitize, wave=False):
     support(tmp, original)
     cxx = [*shlex.split(os.environ.get('CXX', 'c++')), '-std=c++20']
 
@@ -127,13 +152,26 @@ def cpu(tmp, env, original, enabled, sanitize):
         return sp.check_output([*cxx, '-E', '-P', '-x', 'c++', *['-D'+f for f in flags], '-'],
                                input=text, cwd=tmp, env=env, text=True)
 
-    hip = ['MAYA_USE_HIP=1', 'MAYA_HIP_WAVE64=1', FLAG+'=1']
+    switch = WAVE if wave else FLAG
+    hip = ['MAYA_USE_HIP=1', 'MAYA_HIP_WAVE64=1', switch+'=1']
     opts = hip + ['MAYA_HIP_ARCHS="gfx906"']
-    ref, active = preprocess(before, []), preprocess(after, opts)
-    require('q8k_live152' in active and active == preprocess(after, opts+['__HIP_DEVICE_COMPILE__', '__gfx906__']),
-            'host/device disagreement')
+    ref, host_part = preprocess(before, []), preprocess(after, opts)
+    active = preprocess(after, opts+['__HIP_DEVICE_COMPILE__', '__gfx906__'])
+    if wave:
+        # Only the intrinsic helper and the arithmetic are absent in the host pass.
+        helper = function(active, '__device__ __forceinline__ int xor222(')
+        device_math = part(active, '    const int lane = threadIdx.x, j =', '\n}')
+        require('pdl_launch(q8k_wave222<2304>' in active and
+                active.replace(helper, '').replace(device_math, '').split() == host_part.split(),
+                'host/device wave dispatch')
+        parent, _ = split((tmp / 'parent.cu').read_text())
+        live_opts = hip[:2]+[FLAG+'=1', opts[-1]]
+        require(preprocess(parent, live_opts).split() == preprocess(after, live_opts).split(),
+                'parent dispatch drift')
+    else:
+        require('q8k_live152' in active and active == host_part, 'host/device disagreement')
     off = [opts[:i]+opts[i+1:] for i in range(len(opts))]
-    off += [hip[:2]+[FLAG+'='+v, opts[-1]] for v in ('0', '2')]
+    off += [hip[:2]+[switch+'='+v, opts[-1]] for v in ('0', '2')]
     for flags in off:
         require(preprocess(after, flags).split() == ref.split(), 'fallback changed ' + str(flags))
     mismatch = preprocess(after, opts + ['__HIP_DEVICE_COMPILE__', '__gfx908__'])
@@ -149,8 +187,25 @@ def cpu(tmp, env, original, enabled, sanitize):
                            ('mixed', preprocess(after, hip+['MAYA_HIP_ARCHS="gfx906,gfx908"']))]:
             body = body.replace('void __launch_bounds__(256)', 'Task').replace('void q8k_row152(', 'Task q8k_row152(')
             body = re.sub(r'(?m)^\s+q8k_row152\(', r'\n    return q8k_row152(', body).replace('return;', 'return {};')
+            if wave and name != 'control':
+                body = body.replace('void __launch_bounds__(64)', 'Task')
+                if name == 'trial':
+                    body = body.replace('int xor222(int value,', 'Exchange<int> xor222(int value,')
+                    body = body.replace('__builtin_amdgcn_ds_swizzle', 'swizzle222')
+                    body = body.replace('__builtin_amdgcn_mov_dpp', 'dpp222')
+                    body = body.replace('__builtin_amdgcn_readlane', 'co_await read222')
+                    first, rest = body.split('Task q8k_wave222(')
+                    require(rest.count('xor222(') == 3 and rest.count('co_await read222(') == 2, 'lane operations')
+                    rest = rest.replace('xor222(', 'co_await xor222(').replace('return {};', 'co_return;', 1)
+                    body = first + 'Task q8k_wave222(' + rest
+                else:
+                    # The host-only architecture variants must never select this kernel.
+                    stub = function(body, 'Task q8k_wave222(')
+                    body = body.replace(stub, stub[:stub.index('{')] + '{ std::abort(); }\n')
             f.write('namespace '+name+' {\n'+body+'\n}\n')
     flags = ['-O2', '-fno-fast-math', '-ffp-contract=off']
+    if wave:
+        flags.append('-DTEST_WAVE222=1')
     if sanitize:
         flags += ['-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-fno-omit-frame-pointer']
     sp.run([*cxx, *flags, '-I', tmp, HERE / 'maya_live152.cpp', '-o', 'cpu'], check=True, env=env, cwd=tmp)
@@ -176,7 +231,7 @@ def host(tool, obj, kernel):
                                      '\n\n'), 'missing HIP launch')
 
 
-def report(body, meta, size, live):
+def report(body, meta, size, live, wave=False):
     fields = dict(re.findall(r'^    \.(\w+):\s+(\S+)', meta, re.M))
     ops = re.findall(r'^\s*(\w+)\b.*?// [a-fA-F0-9]+:', body, re.M)
 
@@ -187,12 +242,23 @@ def report(body, meta, size, live):
     want = [('0', '8'), ('8', '8'), ('16', '8'), ('24', '8')] if live else [
         ('0', '8'), ('8', '8'), ('16', '4'), ('24', '8'), ('32', '8')]
     require(abi == want and int(fields['kernarg_segment_size']) == (32 if live else 40), 'argument ABI')
-    require(fields['max_flat_workgroup_size'] == '256' and fields['wavefront_size'] == '64', 'block/wave')
+    require(fields['max_flat_workgroup_size'] == ('64' if wave else '256') and fields['wavefront_size'] == '64',
+            'block/wave')
     row = dict(code_bytes=size, instructions=len(ops), branches=n('s_branch', 's_cbranch'),
                barriers=n('s_barrier'), waits=n('s_waitcnt'), scalar_loads=n('s_load'),
                vector_loads=n('global_load', 'flat_load'), stores=n('global_store', 'flat_store'),
                **{k: int(fields[k]) for k in FIELDS})
-    require(row['barriers'] == row['stores'] == 2 and row['group_segment_fixed_size'] == 64, 'quant shape')
+    require(row['stores'] == 2 and (row['barriers'], row['group_segment_fixed_size']) ==
+            ((0, 0) if wave else (2, 64)), 'quant shape')
+    if wave:
+        require(n('global_load_dwordx4') == row['vector_loads'] == 1 and n('global_store_dword') == 2,
+                'packed vector access')
+        require(n('v_mov_b32_dpp') == 6 and n('ds_swizzle_b32') == 4 and not n('ds_bpermute_b32') and
+                body.count('quad_perm:[2,3,0,1]') == 4 and body.count('quad_perm:[1,0,3,2]') == 2 and
+                body.count('swizzle(SWAP,4)') == 4, 'in-wave transpose or reduction')
+        lanes = re.findall(r'v_readlane_b32 \w+, \w+, (\d+)', body)
+        require(list(map(int, lanes)) == list(range(0, 64, 8)) and n('v_div_fixup_f32') == 2,
+                'signed group winners or scales')
     require(not (row['sgpr_spill_count'] or row['vgpr_spill_count'] or row['private_segment_fixed_size']), 'scratch')
     if live:
         require(re.findall(r'\.actual_access:\s+(\w+)', meta) ==
@@ -202,10 +268,11 @@ def report(body, meta, size, live):
         dest = re.search(r's_cbranch_scc1 .*?\+0x([0-9a-f]+)>', prefix)
         require('s_load_dwordx2' in prefix and 's_cmp_eq_u64' in prefix and dest and
                 int(dest[1], 16) == size-4 and ops[-1] == 's_endpgm', 'missing uniform bypass')
-    print('live152' if live else 'generic', ' '.join(f'{k}={v}' for k, v in row.items()))
+    print('wave222' if wave else 'live152' if live else 'generic', ' '.join(f'{k}={v}' for k, v in row.items()))
+    return row
 
 
-def image(tool, tmp, label):
+def image(tool, tmp, label, rows=None):
     obj = tmp / (label + '.o')
     fat, co = obj.with_suffix('.fat'), obj.with_suffix('.co')
     tool('llvm-objcopy', '--dump-section', '.hip_fatbin=' + str(fat), obj, os.devnull)
@@ -243,23 +310,35 @@ def image(tool, tmp, label):
             require('mx_mv_kernel' in name or 'mx_set_kernel' in name, 'unexpected table reference')
             fixed = normalized(raw, pos+base, asm[name], ro+const.index(table))
         inventory[name] = (digest, fixed, meta[name])
-        if 'q8k_live152' in name:
+        if 'q8k_live152' in name or 'q8k_wave222' in name:
             host(tool, obj, name)
-            report(asm[name], meta[name], size, True)
+            row = report(asm[name], meta[name], size, True, 'q8k_wave222' in name)
+            if rows is not None:
+                rows.append(dict(case=label, **row, sha256=digest))
         if 'q8k_quant_kernel' in name and label == 'control':
-            report(asm[name], meta[name], size, False)
+            row = report(asm[name], meta[name], size, False)
+            if rows is not None:
+                rows.append(dict(case=label, **row, sha256=digest))
     require(inventory.keys() == meta.keys() and any('q8k_quant_kernel' in n for n in meta), 'kernel inventory')
     return inventory
 
 
-def inspect(tool, tmp):
-    a, b = [image(tool, tmp, label) for label in ('control', 'enabled')]
+def inspect(tool, tmp, wave=False):
+    rows = []
+    a = image(tool, tmp, 'control', rows)
+    if wave:
+        parent = image(tool, tmp, 'live', rows)
+        require(len(parent) == len(a) + 1 and all(parent[k][1:] == v[1:] for k, v in a.items()),
+                'live152 control drift')
+    b = image(tool, tmp, 'enabled', rows)
     extra = b.keys() - a.keys()
-    require(len(extra) == 1 and 'q8k_live152ILi2304EEEvPKfPaPfPKy' in next(iter(extra)), 'new kernel ABI')
+    kernel = 'q8k_wave222' if wave else 'q8k_live152'
+    require(len(extra) == 1 and kernel+'ILi2304EEEvPKfPaPfPKy' in next(iter(extra)), 'new kernel ABI')
     require(all(b[k][1:] == v[1:] for k, v in a.items()), 'changed original instructions or metadata')
     moved = sum(b[k][0] != v[0] for k, v in a.items())
     print(f'PASS linked gfx906, host launch/registration, {len(a)-moved} unchanged bodies, '
           f'{moved} with only verified MX table displacements')
+    return rows
 
 
 def main():
@@ -268,6 +347,7 @@ def main():
     parser.add_argument('--inputs', type=Path, help='local pinned HIP packages, enables linked ISA checks')
     parser.add_argument('--clang', default='clang++')
     parser.add_argument('--sanitize', action='store_true', help='ASan and UBSan on the CPU harness')
+    parser.add_argument('--wave222', action='store_true', help='add the single-wave Q8_K patch after live152')
     opt = parser.parse_args()
     require(not Path(tempfile.gettempdir()).resolve().is_relative_to(HERE.parent), 'set TMPDIR outside checkout')
     with tempfile.TemporaryDirectory(prefix='maya-live152-') as name:
@@ -276,10 +356,14 @@ def main():
         env.update(GIT_CEILING_DIRECTORIES=str(tmp.parent), GIT_OPTIONAL_LOCKS='0',
                    CLANG_MODULE_CACHE_PATH=str(tmp / 'cache'))
         path, original, enabled = prepare(tmp, opt, env)
-        cpu(tmp, env, original, enabled, opt.sanitize)
+        cpu(tmp, env, original, enabled, opt.sanitize, opt.wave222)
         if opt.inputs:
             build(tmp, opt, env, cc, path, enabled)
-            inspect(tool, tmp)
+            rows = inspect(tool, tmp, opt.wave222)
+            if opt.wave222:
+                with (HERE.parent / 'docs/data/maya-wave222.csv').open() as f:
+                    require(list(csv.DictReader(f)) == [{k: str(v) for k, v in row.items()} for row in rows],
+                            'wave222 resource table')
 
 
 if __name__ == '__main__':

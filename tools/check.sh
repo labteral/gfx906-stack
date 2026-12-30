@@ -267,6 +267,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_six149.py --maya "$w" &&
       python3 tools/maya_sample150.py --maya "$w" &&
       python3 tools/maya_live152.py --maya "$w" &&
+      python3 tools/maya_live152.py --wave222 --maya "$w" &&
       python3 tools/maya_groups153.py --maya "$w" &&
       python3 tools/maya_groups153_math.py --maya "$w" &&
       { if command -v clang++ >/dev/null; then python3 tools/maya_fetch_hip.py --host --maya "$w"; fi; } &&

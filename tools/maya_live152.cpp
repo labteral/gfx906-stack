@@ -67,11 +67,32 @@ template<class T> struct Exchange {
 };
 #define __shfl_xor_sync(mask, v, o) (co_await Exchange<decltype(v)>{v, o})
 #define __syncthreads() (co_await Exchange<int>{0, 0})
+#if TEST_WAVE222
+static Exchange<int> swizzle222(int value, unsigned ctrl) {
+    check(ctrl == 0x101f, "unexpected DS permutation");
+    const unsigned i = threadIdx.x & 31;
+    const unsigned src = ((i & (ctrl & 31)) | ((ctrl >> 5) & 31)) ^ (ctrl >> 10);
+    return {value, int(i ^ src)};
+}
+static Exchange<int> dpp222(int value, unsigned ctrl, int row, int bank, bool bound) {
+    check(row == 15 && bank == 15 && !bound && ctrl <= 255, "unexpected DPP permutation");
+    const unsigned i = threadIdx.x & 3;
+    return {value, int(i ^ ((ctrl >> (2*i)) & 3))};
+}
+static Exchange<int> read222(int value, unsigned src) {
+    check(src < 64, "read outside wave");
+    return {value, int(threadIdx.x ^ src)};
+}
+constexpr int live_threads = 64;
+#else
+constexpr int live_threads = 256;
+#endif
 static void pdl_wait() { check(phase++ == 0, "wait"); }
 static void pdl_trigger() { check(phase++ == 1, "trigger"); }
 static float __fadd_rn(float a, float b) { return a + b; }
 static float __fmul_rn(float a, float b) { return a * b; }
 static float __fdiv_rn(float a, float b) { return a / b; }
+static unsigned block_threads = 256;
 
 struct Scratch { int8_t* hq; float* hd; };
 enum Path { none, q8, generic, live };
@@ -83,7 +104,9 @@ using Live = Task (*)(const float*, int8_t*, float*, const Plan*);
 template<class F, class... A>
 static void pdl_launch(F fn, dim3 g, int threads, size_t smem, int stream, A... args) {
     static_assert(std::is_same_v<F, Generic> || std::is_same_v<F, Live>);
-    check(path == none && threads == 256 && !smem && stream == 152, "launch ABI");
+    check(path == none && threads == (std::is_same_v<F, Live> ? live_threads : 256) &&
+          !smem && stream == 152, "launch ABI");
+    block_threads = threads;
     grid = g;
     path = std::is_same_v<F, Live> ? live : generic;
     invoke = [=] { return fn(args...); };
@@ -110,26 +133,33 @@ static void select_path(Dispatch dispatch, const x3::WinArgs& a, Scratch sc, Pat
 
 static void block(bool active) {
     Task lanes[256];
-    for (unsigned j = 0; j < 256; ++j) {
+    const unsigned n = block_threads;
+    for (unsigned j = 0; j < n; ++j) {
         threadIdx.x = j;
         phase = 0;
         lanes[j] = invoke();
-        check(bool(lanes[j].h) == active && phase == 2, "nonuniform or wrong early exit");
+        auto h = lanes[j].h;
+        check((h && !h.done()) == active && phase == 2, "nonuniform or wrong early exit");
+        if (!active && h) h.destroy();
     }
     if (!active) return;
     // Two exchanges per XOR offset, then two block barriers. XOR offsets
     // below 32 stay in the same logical half-wave on the HIP compatibility path.
-    for (int step = 0; step < 12; ++step) {
-        std::copy_n(input, 256, snapshot);
-        for (unsigned j = 0; j < 256; ++j) {
+    // The single wave transposes four columns, reduces three pairs of values
+    // and indices, then reads lane zero from each group of eight.
+    constexpr int perm[] = {2,2,4,4,1,1,4,4,2,2};
+    for (int step = 0; step < (n == 64 ? 18 : 12); ++step) {
+        std::copy_n(input, n, snapshot);
+        for (unsigned j = 0; j < n; ++j) {
             threadIdx.x = j;
-            check(!lanes[j].h.done() && offsets[j] == (16 >> (step/2)), "shuffle/barrier sequence");
+            const int expected = n == 256 ? 16 >> (step/2) : step < 10 ? perm[step] : int(j) ^ ((step-10)*8);
+            check(!lanes[j].h.done() && offsets[j] == expected, "shuffle/barrier sequence");
             lanes[j].h.resume();
         }
     }
-    for (auto lane : lanes) {
-        check(lane.h.done(), "extra suspension");
-        lane.h.destroy();
+    for (unsigned j = 0; j < n; ++j) {
+        check(lanes[j].h.done(), "extra suspension");
+        lanes[j].h.destroy();
     }
 }
 
@@ -274,11 +304,47 @@ static void compare(int t, int down, Pattern pattern, int base) {
     if (active) { ++windows; positions += t; }
 }
 
+#if TEST_WAVE222
+static void check_ties() {
+    // Every pair of positions ties for the largest magnitude. The winning
+    // signed value gives an exact scale of +/-1. All other inputs are halfway
+    // between adjacent integers, so nearbyint is an independent reference.
+    Window w(2, iq::kIQ1_S);
+    w.plan[0] = 1;
+    alignas(16) float x[256], d[8];
+    int8_t q[256];
+    w.a.h = x;
+    select_path(trial::dispatch, w.a, {q, d}, live);
+    blockIdx = dim3(0, 0, 0);
+    int ties = 0;
+    for (int i = 0; i < 256; ++i) {
+        for (int j = i+1; j < 256; ++j) {
+            for (int t = 0; t < 256; ++t) x[t] = float(t%250) - 124.5f;
+            const float scale = (i+j)&1 ? -1.0f : 1.0f;
+            x[i] = -127.0f*scale;
+            x[j] = 127.0f*scale;
+            std::fill_n(q, 256, int8_t(-128));
+            std::fill_n(d, 8, 0.0f);
+            block(true);
+            for (float v : d) check(v == scale, "first signed maximum");
+            for (int t = 0; t < 256; ++t)
+                check(q[t] == int(std::nearbyint(x[t]*scale)), "nearest-even integer");
+            ++ties;
+        }
+    }
+    check(ties == 32640, "tie coverage");
+    std::printf("PASS %d opposite-sign ties and %d independent quantized bytes\n", ties, 256*ties);
+}
+#endif
+
 int main() {
     const char* setting = std::getenv("DS4_IQ_Q8K");
     fallback_checks(!setting || std::atoi(setting) != 0);
     std::printf("PASS DS4_IQ_Q8K=%s dispatches=%d\n", setting ? setting : "unset", selectors);
     if (setting) return 0;
+#if TEST_WAVE222
+    check_ties();
+#endif
     for (int down : {iq::kIQ1_S, iq::kIQ2_XXS}) {
         int base = 0;
         for (int t = 2; t <= kMaxEnt; ++t) {
