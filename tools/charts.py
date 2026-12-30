@@ -2404,6 +2404,29 @@ def qwen4_dense267_chart():
                 "24 gfx906 layouts · One sequence · Gray original, blue trial · Static counts",out)
 
 
+def qwen4_rows_chart():
+    from qwen4_rows275 import table, wave_loads
+    table()
+    out = [text(x, 87, title, 13, weight="600") for x, title in (
+        (20,"Copy"), (180,"Wave 0"), (311,"Wave 1"), (442,"Wave 2"), (573,"Wave 3"),
+        (691,"Loads"), (772,"Row bytes"))]
+    for i, (row, label, color) in enumerate(zip(wave_loads(), ("One word", "Three words"), (MUTED, BLUE))):
+        y = 122+53*i
+        out.append(text(20, y+5, label, 15, weight="600"))
+        for wave, count in enumerate(row):
+            x = 180+131*wave
+            for n in range(count):
+                out.append(f'<rect x="{x+25*n}" y="{y-11}" width="21" height="22" rx="3" fill="{color}"/>')
+            out.append(text(x+83, y+5, str(count), 14, weight="600"))
+        out += [text(710, y+5, str(sum(row)), 16, color, "middle", "600"),
+                text(804, y+5, f"{sum(row)*(1+2*i)*64*4:,}", 15, INK, "middle", "600")]
+    out += [text(20, 223, "Each mark represents one activation load issued by a 64-lane wave. Token index loads are excluded.", 14),
+            text(20, 247, "The fourth wave can skip the copy. All four waves still take part in the dot products.", 14),
+            text(20, 276, "Compiled loop and row layout · The device may split a wider load into multiple memory transactions.", 13, MUTED)]
+    return page(880, 295, "Qwen4-35B-A3B · Loading one 2,048-value input row for an expert",
+                "gfx906 · IQ4_XS gate and up · One live position in one block · GPU timing pending", out)
+
+
 def qwen4_barrier_chart():
     from qwen4_barrier274 import table
     data = table()
@@ -2874,6 +2897,7 @@ def charts():
     yield "qwen4-wide252.svg", qwen4_wide_chart()
     yield "qwen4-fold257.svg", qwen4_fold_chart()
     yield "qwen4-barrier274.svg", qwen4_barrier_chart()
+    yield "qwen4-rows275.svg", qwen4_rows_chart()
     yield "qwen4-hcq262.svg", qwen4_hcq262_chart()
     yield "qwen4-hcf266.svg", qwen4_hcf266_chart()
     yield "qwen4-dense267.svg", qwen4_dense267_chart()

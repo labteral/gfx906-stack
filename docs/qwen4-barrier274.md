@@ -8,6 +8,8 @@
 
 ## What changes in one session
 
+The [packed activation trial](qwen4-rows275.md) changes the copy itself while retaining the original barriers. Its counts use the same row and workgroup.
+
 In Strata mode 8 the [UD-IQ4_XS model](qwen4-fold257.md) groups the positions routed to each expert. The gate and up projections share the same 2,048 input values. A block of 256 threads computes 32 output pairs for each live position. Four 64-lane waves cooperate in that block. The entries count positions within an expert group, independently of client concurrency.
 
 | Active positions for an expert | Chunks | Original block barriers | Trial block barriers | Extra waits per wave with the wait fixed | Extra waits per wave with the wait moved |

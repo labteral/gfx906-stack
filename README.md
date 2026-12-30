@@ -273,6 +273,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**30 Dec · Copying activations in groups of three words.** For one 2,048-value row, the [IQ4_XS gate and up kernel](docs/qwen4-rows275.md) issues [three wider reads](docs/img/qwen4-rows275.svg) in place of nine single-word reads. The row still occupies 2,304 bytes. The device may split the loads, so timing remains open.
+
 **30 Dec · Synchronizing the IQ4_XS experts.** The [gate and up trial](docs/qwen4-barrier274.md) removes one of three block barriers per chunk. [The two builds](docs/img/qwen4-barrier274.svg) differ in where a wait runs. Keeping it outside the loop preserves every other instruction after branch offsets are resolved.
 
 **30 Dec · Dense projections within Qwen4.** [All 24 selectable layouts](docs/qwen4-dense267.md) have fewer [wait instructions](docs/img/qwen4-dense267.svg) and keep their original register counts. CPU replay matched 245,760 outputs. Vector memory waits stayed fixed. The extra arithmetic needs a device test.

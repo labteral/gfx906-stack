@@ -138,7 +138,7 @@ def stats(tool, co, entry, label):
                 spills=fields['vgpr_spill_count'] + fields['sgpr_spill_count'], sha256=sha256(code).hexdigest())
 
 
-def compare(tool, first, second, *, label='fold257', offsets=(504, 153)):
+def compare(tool, first, second, *, label='fold257', offsets=(504, 153), target_sgpr=None):
     host, images, tables = [], [], []
     for co in (first, second):
         obj = co.with_suffix('.o')
@@ -158,7 +158,12 @@ def compare(tool, first, second, *, label='fold257', offsets=(504, 153)):
     relocations = []
     for name in a:
         left, right = a[name], b[name]
-        require(left[1][0] == right[1][0] and elf.descriptor(left) == elf.descriptor(right) and left[2] == right[2],
+        meta = left[2]
+        if name == TARGET and target_sgpr is not None:
+            old, new = target_sgpr
+            meta, edits = re.subn(rf'^(    \.sgpr_count:\s+){old}$', rf'\g<1>{new}', meta, flags=re.M)
+            require(edits == 1, 'unexpected scalar register count')
+        require(left[1][0] == right[1][0] and elf.descriptor(left) == elf.descriptor(right) and meta == right[2],
                 'descriptor or launch metadata changed')
         if name != TARGET:
             relocations.append(elf.unchanged(left[0], right[0], addresses))

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 295" width="880" height="295" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · Loading one 2,048-value input row for an expert</title>
+<rect x="0.5" y="0.5" width="879" height="294" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · Loading one 2,048-value input row for an expert</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · IQ4_XS gate and up · One live position in one block · GPU timing pending</text>
+<text x="20.0" y="87.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Copy</text>
+<text x="180.0" y="87.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Wave 0</text>
+<text x="311.0" y="87.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Wave 1</text>
+<text x="442.0" y="87.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Wave 2</text>
+<text x="573.0" y="87.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Wave 3</text>
+<text x="691.0" y="87.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Loads</text>
+<text x="772.0" y="87.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Row bytes</text>
+<text x="20.0" y="127.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">One word</text>
+<rect x="180" y="111" width="21" height="22" rx="3" fill="#59636e"/>
+<rect x="205" y="111" width="21" height="22" rx="3" fill="#59636e"/>
+<rect x="230" y="111" width="21" height="22" rx="3" fill="#59636e"/>
+<text x="263.0" y="127.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">3</text>
+<rect x="311" y="111" width="21" height="22" rx="3" fill="#59636e"/>
+<rect x="336" y="111" width="21" height="22" rx="3" fill="#59636e"/>
+<text x="394.0" y="127.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">2</text>
+<rect x="442" y="111" width="21" height="22" rx="3" fill="#59636e"/>
+<rect x="467" y="111" width="21" height="22" rx="3" fill="#59636e"/>
+<text x="525.0" y="127.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">2</text>
+<rect x="573" y="111" width="21" height="22" rx="3" fill="#59636e"/>
+<rect x="598" y="111" width="21" height="22" rx="3" fill="#59636e"/>
+<text x="656.0" y="127.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">2</text>
+<text x="710.0" y="127.0" font-size="16" fill="#59636e" text-anchor="middle" font-weight="600">9</text>
+<text x="804.0" y="127.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">2,304</text>
+<text x="20.0" y="180.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">Three words</text>
+<rect x="180" y="164" width="21" height="22" rx="3" fill="#0969da"/>
+<text x="263.0" y="180.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">1</text>
+<rect x="311" y="164" width="21" height="22" rx="3" fill="#0969da"/>
+<text x="394.0" y="180.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">1</text>
+<rect x="442" y="164" width="21" height="22" rx="3" fill="#0969da"/>
+<text x="525.0" y="180.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">1</text>
+<text x="656.0" y="180.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">0</text>
+<text x="710.0" y="180.0" font-size="16" fill="#0969da" text-anchor="middle" font-weight="600">3</text>
+<text x="804.0" y="180.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">2,304</text>
+<text x="20.0" y="223.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Each mark represents one activation load issued by a 64-lane wave. Token index loads are excluded.</text>
+<text x="20.0" y="247.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">The fourth wave can skip the copy. All four waves still take part in the dot products.</text>
+<text x="20.0" y="276.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Compiled loop and row layout · The device may split a wider load into multiple memory transactions.</text>
+</svg>

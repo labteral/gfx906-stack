@@ -1,0 +1,16 @@
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -7034,5 +7034,12 @@
+         for (int j = 0; j < cn; ++j) {
+             const int* src = (const int*) (xq + (size_t) ent_tok[c0 + j] * xb);
+-            for (int i = tid; i < xb * 9; i += NT) sx_raw[j * xb * 9 + i] = src[i];
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_ROWS275 == 1
++            if constexpr (TG == 23 && NT == 256 && !SKIP_HOT && !NV64_SUB16 && !SUB16_64) {
++                // Three 12-byte copies cover a 36-byte Q8_1 block without reading a neighboring block.
++                for (int i = tid; i < xb * 3; i += NT)
++                    __builtin_memcpy(sx_raw + (j * xb * 3 + i) * 3, src + i * 3, 3 * sizeof(int));
++            } else
++#endif
++                for (int i = tid; i < xb * 9; i += NT) sx_raw[j * xb * 9 + i] = src[i];
+         }
+         __syncthreads();
