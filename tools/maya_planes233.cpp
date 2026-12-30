@@ -172,7 +172,7 @@ static void rejected(Model& m) {
 
 static void failures(Model& m, const std::vector<uint8_t>& plan) {
     rejected(m);  // no file
-    for (const char* other : {"XS233v1\n","XS238v1\n","XS239v1\n","XS247v1\n"}) {
+    for (const char* other : {"XS233v1\n","XS238v1\n","XS239v1\n","XS247v1\n","XS282v1\n"}) {
         if (std::memcmp(plan.data(),other,8)==0) continue;
         auto different=plan;
         std::memcpy(different.data(),other,8);
@@ -263,6 +263,8 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> plan(8+40*384);
 #if FIXTURE_TAG == 247
     static_assert(sizeof(gg::planes232::Codes)==FIXTURE_BYTES && alignof(gg::planes232::Codes)==64);
+#elif FIXTURE_TAG == 282
+    static_assert(sizeof(gg::planes232::Codes)==FIXTURE_BYTES && alignof(gg::planes232::Codes)==1);
 #else
     static_assert(sizeof(gg::planes232::Codes)+sizeof(gg::planes232::Meta)==FIXTURE_BYTES);
 #endif
@@ -294,11 +296,13 @@ int main(int argc, char** argv) {
     const auto* full=m.get(m.L[0],{});
     const auto* mixed=m.get(m.L[2],Ent{23});
     assert(full && mixed && full->codes.size()==3*46080 && mixed->codes.size()==2*46080);
-#if FIXTURE_TAG == 247
+#if FIXTURE_TAG == 247 || FIXTURE_TAG == 282
     for (auto* entry : {full,mixed}) {
+#if FIXTURE_TAG == 247
         assert(reinterpret_cast<uintptr_t>(entry->codes.data())%64==0);
+#endif
         // Check every record after gate/up interleaving, including the
-        // high bits of the two vectors, before testing the row kernels.
+        // embedded scales, before testing the row kernels.
         for (size_t j=0;j<entry->codes.size();++j) {
             const size_t src=j<2*46080 ? (j/20%2)*46080+j/40*20+j%20 : j;
             gg::planes232::Codes expected;

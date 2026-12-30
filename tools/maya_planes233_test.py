@@ -42,10 +42,14 @@ class Planes(unittest.TestCase):
         self.assertEqual(set(p.LAYOUTS),set(startup.COPY_NAMES))
         blobs=[p.encoded([(39,383),(0,0),(2,37)],kind)[0] for kind in p.LAYOUTS]
         self.assertEqual(len({b[8:] for b in blobs}),1)
-        self.assertEqual({b[:8] for b in blobs},{b'XS233v1\n',b'XS238v1\n',b'XS239v1\n',b'XS247v1\n'})
+        self.assertEqual({b[:8] for b in blobs},{b'XS233v1\n',b'XS238v1\n',b'XS239v1\n',b'XS247v1\n',b'XS282v1\n'})
         # A compact 4 GB selection cannot be applied to the larger records.
-        full=[(l,e) for l in range(40) if p.size(l)==p.IQ1 for e in range(384)][:348]
-        mixed=[(l,e) for l in range(40) if p.size(l)!=p.IQ1 for e in range(384)][:178]
+        full=[(l,e) for l in range(40) if p.size(l)==p.IQ1 for e in range(384)][:372]
+        mixed=[(l,e) for l in range(40) if p.size(l)!=p.IQ1 for e in range(384)][:190]
+        self.assertEqual(p.encoded(full+mixed,'trit282')[1],(372,190))
+        for kind in ('planes233','tile238','line247','pack239'):
+            self.assertRaises(ValueError,p.encoded,full+mixed,kind)
+        full,mixed=full[:348],mixed[:178]
         self.assertEqual(p.encoded(full+mixed,'pack239')[1],(348,178))
         self.assertEqual(p.encoded(full[:334]+mixed[:177],'line247')[1],(334,177))
         for kind in ('planes233','tile238','line247'):

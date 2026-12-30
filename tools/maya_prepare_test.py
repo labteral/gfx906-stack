@@ -54,6 +54,7 @@ class TrialTests(unittest.TestCase):
                 if label in p.COPY_TRIALS:
                     files['DS4_TEST_PLANES233_FILE'] = 15368
                     self.assertIn('maya_planes232.hpp' if label=='planes233' else 'maya_tile236.hpp',spec['inputs'])
+                    self.assertEqual('maya_trit281.hpp' in spec['inputs'],label=='trit282')
                     self.assertIn('maya-planes233.patch',spec['inputs'])
                     if label!='planes233':
                         self.assertIn('maya-tile238.patch',spec['inputs'])

@@ -18,7 +18,8 @@ from maya_prepare import BUILD_LAYOUTS
 
 LAYOUTS = {'planes233': (b'XS233v1\n',70,SLOTS), 'tile238': (b'XS238v1\n',70,SLOTS),
            'pack239': (b'XS239v1\n',62,SLOTS.with_name('maya-pack237-slots.csv')),
-           'line247': (b'XS247v1\n',64,SLOTS.with_name('maya-line246-slots.csv'))}
+           'line247': (b'XS247v1\n',64,SLOTS.with_name('maya-line246-slots.csv')),
+           'trit282': (b'XS282v1\n',58,SLOTS.with_name('maya-trit281-slots.csv'))}
 COUNT = LAYERS*384
 
 
@@ -137,7 +138,8 @@ def fixture(maya,sanitize,cross,kind='planes233'):
         cpu = (folder/'ds4_iq_cpu.cpp').read_text()
         startup_source(source,cpu,root)
         h = (folder/'ds4_gguf_cpu.hpp').read_text()
-        shutil.copyfile(folder/trial.include,root/trial.include)
+        for include in trial.headers():
+            shutil.copyfile(folder/include,root/include)
         text = (root/'maya_iq1_single.cpp').read_text()
         if original_weights:
             pair_source(source,cpu,h,text,root)
@@ -171,6 +173,8 @@ def fixture(maya,sanitize,cross,kind='planes233'):
             flags.append('-DMAYA_PACK237=DS4_TEST_PLANES233')
         if layout=='line247':
             flags.append('-DMAYA_LINE246=DS4_TEST_PLANES233')
+        if layout=='trit282':
+            flags.append('-DMAYA_TRIT281=DS4_TEST_PLANES233')
         if sanitize:
             flags += ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer']
         else:

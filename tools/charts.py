@@ -1760,27 +1760,29 @@ def maya_cpu250_chart():
 
 
 def maya_build_chart():
-    with open(os.path.join(DATA,"maya-build242-summary.csv"),encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
+    rows = []
+    for experiment in (242,282):
+        with open(os.path.join(DATA,f"maya-build{experiment}-summary.csv"),encoding="utf-8") as f:
+            rows.extend(csv.DictReader(f))
     out = [text(20,83,"Expert copy",13,weight="600"),text(195,83,"Conversion time in ms",13,weight="600"),
            text(700,83,"Original",13,MUTED,"end","600"),text(786,83,"Table",13,BLUE,"end","600"),
            text(866,83,"Ratio",13,anchor="end",weight="600")]
-    for k in range(0,31,5):
-        x = 195+13*k
+    for k in range(0,61,10):
+        x = 195+6.5*k
         out.extend([text(x,105,str(k),12,MUTED,"middle"),
-                    f'<path d="M{x} 111V337" stroke="{GRID}" stroke-dasharray="3,3"/>'])
+                    f'<path d="M{x} 111V449" stroke="{GRID}" stroke-dasharray="3,3"/>'])
     for i,r in enumerate(rows):
         y = 138+56*i
         label = "Full" if r["matrices"]=="3" else "Mixed"
         out.append(text(20,y+4,f"{r['block']} bytes · {label}",14,weight="600"))
         for field,color,dy,edge in (("control_us",MUTED,-8,700),("table_us",BLUE,8,786)):
             value = float(r[field])/1000
-            out.extend([f'<rect x="195" y="{y+dy-6}" height="12" width="{13*value:.2f}" rx="2" fill="{color}"/>',
+            out.extend([f'<rect x="195" y="{y+dy-6}" height="12" width="{6.5*value:.2f}" rx="2" fill="{color}"/>',
                         text(edge,y+4,f"{value:.2f}",14,color,"end","600")])
         out.append(text(866,y+4,f"{float(r['median_ratio']):.2f}×",14,anchor="end",weight="600"))
-    out.extend([text(20,365,"Nine rounds per row. Compare each conversion with the faster adjacent original. Ratios are medians of paired results.",13,MUTED),
-                text(20,386,"Full copies use three matrices and mixed copies use two. The timer excludes allocation, model loading and decode.",13,MUTED)])
-    return page(890,407,"DeepSeek · Preparing one CPU expert copy with a 16 KiB table",
+    out.extend([text(20,477,"Nine rounds per row. Compare each conversion with the faster adjacent original. Ratios are medians of paired results.",13,MUTED),
+                text(20,498,"Full copies use three matrices and mixed copies use two. The timer excludes allocation, model loading and decode.",13,MUTED)])
+    return page(890,519,"DeepSeek · Preparing one CPU expert copy with lookup tables",
                 "Measured locally · Apple M1 Max · One thread · Synthetic IQ1_S weights · Same output bytes",out)
 
 

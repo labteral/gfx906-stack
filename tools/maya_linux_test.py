@@ -190,7 +190,7 @@ class Linux(unittest.TestCase):
         with (folder / 'maya-linux.csv').open() as f:
             baseline = next(csv.DictReader(f))
         sizes = dict(planes233=57176832,tile238=57179984,pack239=57180032,
-                     tile242=57198160,pack242=57198304,line247=57195288)
+                     tile242=57198160,pack242=57198304,line247=57195288,trit282=57187384)
         self.assertEqual(set(sizes),set(linux.COPY_TRIALS))
         sizes['pair248']=57167592
         sizes['stage251']=57167544

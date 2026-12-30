@@ -52,6 +52,10 @@ class Trial:
     prerequisites: tuple = ()
     shared_hip: tuple = ()
     shared_cxx: tuple = ()
+    extra_headers: tuple = ()
+
+    def headers(self):
+        return (self.include, *self.extra_headers) if self.include else self.extra_headers
 
     def flags(self, arm, lang):
         shared = self.shared_hip if lang == 'HIP' else self.shared_cxx if lang == 'CXX' else ()
@@ -81,6 +85,9 @@ COPY_TRIALS = {
                      prerequisites=('maya-planes233.patch','maya-tile238.patch')),
     'line247': Trial('maya-line247.patch','DS4_TEST_PLANES233','CXX+HIP',
                      extra=COPY_SETTINGS,include='maya_tile236.hpp',
+                     prerequisites=('maya-planes233.patch','maya-tile238.patch')),
+    'trit282': Trial('maya-trit282.patch','DS4_TEST_PLANES233','CXX+HIP',
+                     extra=COPY_SETTINGS,include='maya_tile236.hpp',extra_headers=('maya_trit281.hpp',),
                      prerequisites=('maya-planes233.patch','maya-tile238.patch')),
 }
 
@@ -251,17 +258,19 @@ def export(root, maya, llama):
 
 
 def overlay(root, trial, reverse=False):
-    dest = root / 'maya/src/ds4' / trial.include
-    if trial.include and not reverse:
-        require(not dest.exists(), 'pilot header already present')
-        shutil.copyfile(HERE / trial.include, dest)
+    headers = [(HERE / name, root / 'maya/src/ds4' / name) for name in trial.headers()]
+    if not reverse:
+        require(all(not dest.exists() for _,dest in headers), 'pilot header already present')
+        for src,dest in headers:
+            shutil.copyfile(src, dest)
     series = (*trial.prerequisites, trial.patch)
     for name in (reversed(series) if reverse else series):
         patch(root, name, reverse)
-    if trial.include and reverse:
+    if reverse:
         # A follow-up patch can change the copied header as well as Maya.
-        require(digest(dest) == digest(HERE / trial.include), 'unexpected pilot header')
-        dest.unlink()
+        require(all(digest(dest)==digest(src) for src,dest in headers), 'unexpected pilot header')
+        for _,dest in headers:
+            dest.unlink()
 
 
 def plan(root, name):
@@ -269,7 +278,7 @@ def plan(root, name):
     required = {'DS4_TEST_RANK131': TABLE_BYTES}
     if name in COPY_TRIALS:
         required['DS4_TEST_PLANES233_FILE'] = 8+40*384
-    files = ['maya_prepare.py', *BASE, *trial.prerequisites, trial.patch, *([trial.include] if trial.include else [])]
+    files = ['maya_prepare.py', *BASE, *trial.prerequisites, trial.patch, *trial.headers()]
     builds, arms = {}, {}
     for arm in ('control', 'trial'):
         flavor = 'shared' if trial.runtime else arm

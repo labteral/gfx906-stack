@@ -26,8 +26,9 @@ GROUPS = re.compile(r"maya ds4 groups153 selected capacity=([4568]) blocks=(\d{1
 PLANES = {'planes233-1gb': (78, 38), 'planes233-4gb': (308, 158),
           'tile238-1gb': (78, 38), 'tile238-4gb': (308, 158),
           'pack239-1gb': (84, 49), 'pack239-4gb': (348, 178),
-          'line247-1gb': (83, 45), 'line247-4gb': (334, 177)}
-COPY_NAMES = {'planes233':70,'tile238':70,'pack239':62,'line247':64}
+          'line247-1gb': (83, 45), 'line247-4gb': (334, 177),
+          'trit282-1gb': (90, 52), 'trit282-4gb': (372, 190)}
+COPY_NAMES = {'planes233':70,'tile238':70,'pack239':62,'line247':64,'trit282':58}
 BUILD_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
                 for mode,layout in (('tile242','tile238'),('pack242','pack239'))}
 PAIRED = ('pair248','stage251','share253','index259')

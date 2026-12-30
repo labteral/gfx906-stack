@@ -162,6 +162,7 @@ python3 -B tools/maya_replace249.py | cmp - docs/data/maya-replace249-summary.cs
 python3 -B tools/maya_cpu250_test.py || fail=1
 python3 -B tools/maya_cpu250.py | cmp - docs/data/maya-cpu250-summary.csv || fail=1
 python3 -B tools/maya_build242.py | cmp - docs/data/maya-build242-summary.csv || fail=1
+python3 -B tools/maya_build242.py --trit281 | cmp - docs/data/maya-build282-summary.csv || fail=1
 python3 -B tools/maya_planes233_test.py || fail=1
 python3 -B tools/maya_even161_test.py || fail=1
 python3 -B tools/maya_query165.py || fail=1
@@ -379,11 +380,13 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_planes233.py --maya "$w" --trial tile238 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial pack239 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial line247 &&
+      python3 -B tools/maya_planes233.py --maya "$w" --trial trit282 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial pair248 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial stage251 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial index259 &&
       python3 -B tools/maya_share253.py --maya "$w" &&
       python3 -B tools/maya_build242.py --maya "$w" &&
+      python3 -B tools/maya_build242.py --trit281 --maya "$w" &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial tile242 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial pack242 &&
       git init -q "$w/llama" &&

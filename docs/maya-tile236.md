@@ -51,7 +51,7 @@ The first three signs of each half use a number from 0 to 26. The first number g
 
 The [loop estimates](data/maya-trit281.csv) favor 281 over 237 on both row lengths with the Broadwell build. With only per-function target attributes the fused 20-block estimates reverse order at 33.90 cycles for 237 and 34.20 for 281. The 64- and 70-byte readers are still cheaper in both builds. A memory-constrained worker test is the reason to keep 281.
 
-The [fixture](../tools/maya_planes232_test.hpp) checks every group value in every one of the 32 columns against the decoded signs. Two local fault injections changed a shift or let a shuffle pull in a scale byte. Each failed the check. The unmodified code passed. This experiment provides an opt-in CPU fixture only.
+The [fixture](../tools/maya_planes232_test.hpp) checks every group value in every one of the 32 columns against the decoded signs. Two local fault injections changed a shift or let a shuffle pull in a scale byte. Each failed the check. The unmodified code passed. Use [282](#one-activation-for-gate-and-up) to prepare the optional Maya pilot for this reader.
 
 ## What fits in host RAM
 
@@ -76,23 +76,26 @@ The [62-byte aggregate](data/maya-pack237-summary.csv) and [70-byte aggregate](d
 
 The [238 overlay](../tools/maya-tile238.patch) interleaves whole gate and up rows for each copied expert. One call over rows `[2*r0, 2*r1)` prepares the Q8 activation and its sums once per range. The existing scratch buffer receives alternating gate and up values. The SiLU and clamping code consumes the original pairs in row order. The down projection stays contiguous. The [239 overlay](../tools/maya-pack239.patch) makes the same change with the 62-byte reader and its own selection. The [247 overlay](../tools/maya-line247.patch) uses the single-line layout and its 16 KiB startup table. It holds temporary scale metadata only while encoding a block. Each adds to the [233 setup](maya-copies231.md#isolated-maya-pilot), which retains the original weights for fallback.
 
+The [282 overlay](../tools/maya-trit282.patch) builds the 58-byte records directly with [two small tables](#preparing-the-copies-with-a-table). It keeps the same interleaving. Both the shared row header and the ternary header are pinned in the plan and checked on reversal.
+
 | Pilot | Reader | Full / mixed at 1 GB | Full / mixed at 4 GB | Mask header | Linked Linux bytes |
 |---|---|---:|---:|---|---:|
 | planes233 | Two-bit 232 | 78 / 38 | 308 / 158 | `XS233v1` | [57,176,832](data/maya-planes233-linux.csv) |
 | tile238 | Transposed 236 | 78 / 38 | 308 / 158 | `XS238v1` | [57,179,984](data/maya-tile238-linux.csv) |
 | line247 | One line 246 | 83 / 45 | 334 / 177 | `XS247v1` | [57,195,288](data/maya-line247-linux.csv) |
 | pack239 | Compact 237 | 84 / 49 | 348 / 178 | `XS239v1` | [57,180,032](data/maya-pack239-linux.csv) |
+| trit282 | Ternary 281 | 90 / 52 | 372 / 190 | `XS282v1` | [57,187,384](data/maya-trit282-linux.csv) |
 
-Each header ends in a newline and precedes 15,360 private selection bytes. The 70- and 62-byte readers use 999,936,000 or 3,999,744,000 bytes of extra weight storage before allocation overhead. The single-line reader uses 999,751,680 or 3,999,006,720 bytes. The 70-byte pilots select identical experts with distinct headers. The single-line layout fits 12 more experts at 1 GB and 45 more at 4 GB. The compact layout adds a further 5 and 15. None of the larger replay budgets is enabled.
+Each header ends in a newline and precedes 15,360 private selection bytes. The 70- and 62-byte readers use 999,936,000 or 3,999,744,000 bytes of extra weight storage before allocation overhead. The single-line reader uses 999,751,680 or 3,999,006,720 bytes. The ternary reader uses 999,567,360 or 3,998,269,440 bytes, fitting 9 and 36 more experts than the 62-byte reader. The 70-byte pilots select identical experts with distinct headers. None of the larger replay budgets is enabled.
 
-The three interleaved Linux cross-links rebuilt the CPU reader and the model unit, reusing 94 objects after verifying the complete control digest. All 33 device images were byte-identical to the control, with 4,172 descriptors. No executable ran on the card. The [host check](../tools/maya_planes233.cpp) matched **30,296 copied and 3,584 fallback outputs per new layout** in emulation, also with address and undefined behavior sanitizers. It separately compared **19,112** gate/up values before clamping across all four FMA modes, including a partial range ending at the last row. The mixed IQ2_XXS down test checks dispatch only. For 247 the fixture verifies alignment and compares all 230,400 records of a full and a mixed copy (14,745,600 bytes) with an independent traversal using the scalar encoder. The 36 rejected setups per layout include three foreign mask headers and one byte less than the required headroom.
+The four interleaved Linux cross-links rebuilt the CPU reader and the model unit, reusing 94 objects after verifying the complete control digest. All 33 device images were byte-identical to the control, with 4,172 descriptors. No executable ran on the card. The [host check](../tools/maya_planes233.cpp) matched **30,296 copied and 3,584 fallback outputs per new layout** in emulation, also with address and undefined behavior sanitizers. It separately compared **19,112** gate/up values before clamping across all four FMA modes, including a partial range ending at the last row. The mixed IQ2_XXS down test checks dispatch only. For 247 and 282 the fixture compares all 230,400 records of a full and a mixed copy (14,745,600 and 13,363,200 bytes respectively) with an independent traversal using the scalar encoder. It also checks alignment for 247. The 37 rejected setups for 282 include four foreign mask headers and one byte less than the required headroom.
 
-The [Linux native AVX2 run](https://github.com/labteral/gfx906-stack/actions/runs/52711143184) also passed the 247 checks, with 30,296 copied outputs and 3,584 fallbacks. For an alternative with no extra weight copies, see [paired Q8 halves](maya-pair248.md).
+The [Linux native AVX2 run for 247](https://github.com/labteral/gfx906-stack/actions/runs/52711143184) and the [238 and 239 run](https://github.com/labteral/gfx906-stack/actions/runs/52698995697) also passed, with 30,296 copied outputs and 3,584 fallbacks each. For an alternative with no extra weight copies, see [paired Q8 halves](maya-pair248.md).
 
 After qualifying the individual reader below, prepare one pilot at a time in a fresh directory. Use an unused private path for each mask. The private trace and the separate predictor coefficients must stay local.
 
 ```sh
-kind=tile238  # or line247 or pack239
+kind=tile238  # or line247, pack239, trit282
 gb=1          # or 4 after checking memory pressure
 python3 -B tools/maya_planes233.py --trial "$kind" --maya "$maya" --sanitize
 python3 -B tools/maya_prepare.py --trial "$kind" --maya "$maya" --llama "$llama" --out "$out"
@@ -100,7 +103,7 @@ python3 -B tools/maya_prepare.py --verify "$out"
 python3 -B tools/maya_planes233.py --trial "$kind" --trace "$trace" --gb "$gb" --private-out "$mask"
 ```
 
-Follow the [isolated build and controls](maya-pilot.md) after migration. Keep `DS4_IQ_OWN=1 DS4_IQ_AVX2=1 DS4_FAST_IQ1S=0` and `DS4_TEST_PLANES233_FILE="$mask"` fixed. All three pilots inherit the same switch `DS4_TEST_PLANES233`. Use `0, 1, 0` in fresh processes with the same executable and pinned mask digest. A missing or incompatible mask can leave the original rows active. Check for the exact layout, counts, zero skips and both projection markers in the middle process only.
+Follow the [isolated build and controls](maya-pilot.md) after migration. Keep `DS4_IQ1S_ROWS=1 DS4_IQ_OWN=1 DS4_IQ_AVX2=1 DS4_FAST_IQ1S=0` and `DS4_TEST_PLANES233_FILE="$mask"` fixed. All four pilots inherit the same switch `DS4_TEST_PLANES233`. Use `0, 1, 0` in fresh processes with the same executable and pinned mask digest. A missing or incompatible mask can leave the original rows active. Check for the exact layout, counts, zero skips and both projection markers in the middle process only.
 
 ```sh
 python3 -B tools/maya_startup155.py --fixed "$fixed" --trial "${kind}-${gb}gb" \
@@ -111,9 +114,9 @@ Roll back by starting a fresh process with `DS4_TEST_PLANES233=0`. Return to the
 
 ## Preparing the copies with a table
 
-**Experiment 242 · Measured locally on Apple M1 Max, 30 December 2026.** A 16 KiB lookup table reduces conversion time for both layouts. The larger 70-byte layout still converts faster. This timer covers one synthetic expert with storage already allocated. It excludes file I/O, allocation, first-time table construction, model startup and generation. These timings apply only to this CPU.
+**Experiments 242 and 282 · Measured locally on Apple M1 Max, 30 December 2026.** With lookup tables, conversion of a full expert took 2.91 to 5.03 ms across three layouts. The 58-byte layout has the slowest scalar reference. Its large ratio measures the savings from avoiding a search for each pair of signs. This timer covers one synthetic expert with storage already allocated. It excludes file I/O, allocation, first-time table construction, model startup and generation. These timings apply only to this CPU.
 
-![Single-thread conversion times for both formats on an Apple M1 Max](img/maya-build242.svg)
+![Single-thread conversion times for three formats on an Apple M1 Max](img/maya-build242.svg)
 
 | Bytes per block | Expert | Bytes checked | Original median | Table median | Median paired ratio |
 |---|---|---:|---:|---:|---:|
@@ -121,18 +124,26 @@ Roll back by starting a fresh process with `DS4_TEST_PLANES233=0`. Return to the
 | 70 | Mixed | 6,451,200 | 6.40 ms | 1.95 ms | 3.29× |
 | 62 | Full | 8,570,880 | 28.48 ms | 5.03 ms | 5.66× |
 | 62 | Mixed | 5,713,920 | 19.00 ms | 3.37 ms | 5.64× |
+| 58 | Full | 8,017,920 | 60.48 ms | 3.56 ms | 16.97× |
+| 58 | Mixed | 5,345,280 | 40.09 ms | 2.39 ms | 16.74× |
 
-The [portable benchmark](../tools/maya_build242.cpp) uses the pinned ggml grid and the actual encoder functions. Apple Clang 15.0.0 compiled C++20 with `-O3`. One thread ran nine original, table, original groups per row on a shared machine without CPU pinning. For each group take the faster original and divide by the table time. All 36 paired ratios exceeded one. The [raw nanoseconds](data/maya-build242.csv) identify each group and arm, with 0 and 2 for the original. The [summary](data/maya-build242-summary.csv) reports separate medians for times and ratios. Repeat on the Xeon before drawing conclusions for Radeon VII sessions.
+The [portable benchmark](../tools/maya_build242.cpp) uses the pinned ggml grid and the actual encoder functions. Apple Clang 15.0.0 compiled C++20 with `-O3`. One thread ran nine original, table, original groups per row on a shared machine without CPU pinning. For each group take the faster original and divide by the table time. All 54 paired ratios exceeded one. The raw nanoseconds for [242](data/maya-build242.csv) and [282](data/maya-build282.csv) identify each group and arm, with 0 and 2 for the original. The summaries for [242](data/maya-build242-summary.csv) and [282](data/maya-build282-summary.csv) report separate medians for times and ratios. The experiments ran at different times. Repeat on the Xeon before drawing conclusions for Radeon VII sessions.
 
 The [encoder](../tools/maya_tile236.hpp) precomputes the two four-trit codes for each of the 2,048 grid entries once. The 70-byte layout combines four table entries into eight output bytes. The compact layout puts both low nibbles side by side and emits the two groups of high bits with one six-byte store. All 32 input positions exercise every grid index. The test fills the destination with a nonzero pattern and compares every byte with the original after conversion. The two formats matched across 30,412,800 bytes, including address and undefined behavior sanitizer runs. The table is built only when requested. It plays no part in the dot products.
 
-The [Linux AVX2 check of the underlying readers](https://github.com/labteral/gfx906-stack/actions/runs/52698995697) matched 30,296 copied and 3,584 fallback outputs per format. The [242 overlay](../tools/maya-build242.patch) changes how those copies are initialized. The [tile242](data/maya-tile242-linux.csv) and [pack242](data/maya-pack242-linux.csv) Linux cross-links retained all 33 device images byte for byte. No target session has run with this change.
+For [282](../tools/maya_trit281.hpp), an 8 KiB table stores two triples and their remaining signs per grid entry. A second 512-byte table joins the signs with the right triple. Four five-byte writes pack the left triples around the scale fields. The untimed check compared every ordered pair of grid indices against the scalar encoder, 4,194,304 pairs in 262,144 blocks, also with address and undefined behavior sanitizers. The 282 pilot always uses these tables when enabled. The scalar path is its portable conversion control.
+
+The [242 overlay](../tools/maya-build242.patch) changes how the 70- and 62-byte copies are initialized. The [tile242](data/maya-tile242-linux.csv) and [pack242](data/maya-pack242-linux.csv) Linux cross-links retained all 33 device images byte for byte. No target session has run with this change.
 
 ```sh
 python3 -B tools/maya_build242.py --maya "$maya" --sanitize
 python3 -B tools/maya_build242.py --maya "$maya" --time > "$timings"
 python3 -B tools/maya_build242.py --csv "$timings"
 python3 -B tools/maya_build242.py | cmp - docs/data/maya-build242-summary.csv
+python3 -B tools/maya_build242.py --trit281 --maya "$maya" --sanitize
+python3 -B tools/maya_build242.py --trit281 --maya "$maya" --time > "$timings58"
+python3 -B tools/maya_build242.py --trit281 --csv "$timings58"
+python3 -B tools/maya_build242.py --trit281 | cmp - docs/data/maya-build282-summary.csv
 ```
 
 For the [isolated comparison](maya-pilot.md) use the preparation commands above with `kind=tile242` or `kind=pack242`. The 70-byte version reuses the 238 mask and the 62-byte version reuses the 239 mask. Both arms enable the same reader with `DS4_TEST_PLANES233=1`. Use the same binary and selection in three fresh processes. Change only `DS4_TEST_BUILD242` from 0 to 1 to 0. The checker requires the correct reader, counts, both projections and a `ds4: build242 table=… us=…` marker **in all three logs**. The reported `copy_build_us` includes allocation, first-use table creation in the candidate, memory checks inside the construction loop and conversion up to the last headroom check. Record overall startup, TTFT, A1 and B1 quality, elapsed time and energy separately.

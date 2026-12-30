@@ -50,6 +50,62 @@ inline void put(Codes& out,int side,int j,uint8_t code) {
     }
 }
 
+// Optional setup path for the 282 pilot. Each 16-bit half holds a
+// five-bit triple and the fourth sign (0, 1 or 3) in bits 5 and 6.
+using Grid282 = std::array<uint32_t,2048>;
+static_assert(sizeof(Grid282)==8192 && NGRID_IQ1S==2048);
+inline const Grid282& grid282() {
+    static const Grid282 table=[] {
+        Grid282 values{};
+        for (size_t i=0;i<values.size();++i) {
+            for (int half=0;half<2;++half) {
+                const uint32_t v=uint32_t(iq1s_grid[i]>>(half*32));
+                const unsigned key=(v&3)|((v>>6)&12)|((v>>12)&48);
+                const unsigned tag=(v>>24)&3;
+                if (inv281[key]>26 || tag==2) std::abort();
+                values[i]|=(inv281[key]|(tag<<5))<<(half*16);
+            }
+        }
+        return values;
+    }();
+    return table;
+}
+
+// Index bits 8:7 and 6:5 carry the last signs of the left and right
+// quartets. The bottom five bits hold the triple from the right quartet.
+inline constexpr auto join282=[] {
+    std::array<uint8_t,512> values{};
+    for (unsigned x=0;x<27;++x) {
+        values[x]=uint8_t(x+36*((30-x)/4));
+        for (unsigned h=0;h<8;++h)
+            values[(unsigned(extras281[h])<<1)|x]=uint8_t(x+32*h);
+    }
+    return values;
+}();
+
+inline void encode282(const Grid282& table,const block_iq1_s& x,Codes& out) {
+    auto nibble=[](int n){return n>=8 ? 23-n : n;};
+    for (int c=0;c<4;++c)
+        out.q[38+c]=uint8_t(nibble(x.qh[2*c]>>12)|(nibble(x.qh[2*c+1]>>12)<<4));
+    std::memcpy(out.q+52,&x.d,2);
+    for (int j=0;j<4;++j) {
+        auto entry=[&](int k) {
+            return table[x.qs[k*4+j] | (((x.qh[k]>>(3*j))&7)<<8)];
+        };
+        uint64_t fields=0;
+        for (int c=0;c<4;++c) {
+            const uint32_t left=entry(c), right=entry(c+4);
+            const uint32_t pair=((left&0x00600060u)<<2)|right;
+            out.q[8*j+c]=join282[pair&511];
+            out.q[(j==3 ? 54 : 8*j+4)+c]=join282[pair>>16];
+            const uint64_t both=(left&31u)|(uint64_t(left&0x001f0000u)<<4);
+            fields|=both<<(5*(c^1));
+        }
+        // Five bytes each at 28, 33, 42 and 47. Skip all scale bytes.
+        std::memcpy(out.q+28+5*j+(j>=2 ? 4 : 0),&fields,5);
+    }
+}
+
 IQ_F16C inline __m256i unpack281(__m256i v) {
     const auto t=_mm256_broadcastsi128_si256(_mm_loadu_si128(reinterpret_cast<const __m128i*>(starts281)));
     return _mm256_sub_epi8(_mm256_shuffle_epi8(t,v),_mm256_cmpgt_epi8(v,_mm256_set1_epi8(15)));
