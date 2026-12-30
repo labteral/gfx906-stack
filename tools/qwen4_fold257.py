@@ -108,9 +108,9 @@ def build(tmp, work, env, cc, inputs, apply):
     return compare(*compile_images(tmp, work, env, cc, inputs, apply, FLAG))
 
 
-def stats(tool, co, entry, label):
+def stats(tool, co, entry, label, *, target=TARGET):
     (pc, code), _, meta = entry
-    text = tool('llvm-objdump', '-d', '--no-show-raw-insn', '--disassemble-symbols=' + TARGET, co)
+    text = tool('llvm-objdump', '-d', '--no-show-raw-insn', '--disassemble-symbols=' + target, co)
     fields = {k: int(v) for k, v in re.findall(r'^    \.(\w+):\s+(\d+)$', meta, re.M)}
     require(fields['wavefront_size'] == 64 and fields['max_flat_workgroup_size'] == 256, 'wave shape')
     ops = Counter()
@@ -138,13 +138,13 @@ def stats(tool, co, entry, label):
                 spills=fields['vgpr_spill_count'] + fields['sgpr_spill_count'], sha256=sha256(code).hexdigest())
 
 
-def compare(tool, first, second, *, label='fold257', offsets=(504, 153), target_sgpr=None):
+def compare(tool, first, second, *, label='fold257', offsets=(504, 153), target_sgpr=None, target=TARGET):
     host, images, tables = [], [], []
     for co in (first, second):
         obj = co.with_suffix('.o')
         require('AMDGCN_GFX906' in tool('llvm-readobj', '-h', co) and not tool('llvm-nm', '-u', co).strip(),
                 'unresolved or wrong device')
-        require(TARGET in tool('llvm-nm', obj) and 'elf64-x86-64' in tool('llvm-readobj', '-h', obj),
+        require(target in tool('llvm-nm', obj) and 'elf64-x86-64' in tool('llvm-readobj', '-h', obj),
                 'missing Linux HIP stub')
         stripped = obj.with_suffix('.stripped')
         tool('llvm-objcopy', '--update-section', '.hip_fatbin=' + os.devnull, obj, stripped)
@@ -153,23 +153,23 @@ def compare(tool, first, second, *, label='fold257', offsets=(504, 153), target_
         tables.append(elf.constants(tool, co, expected=11))
     a, b = images
     require(host[0] == host[1] and tables[0] == tables[1], 'changed host or codebook')
-    require(a.keys() == b.keys() and TARGET in a, 'kernel inventory')
+    require(a.keys() == b.keys() and target in a, 'kernel inventory')
     addresses = {addr for addr, _ in tables[0].values()}
     relocations = []
     for name in a:
         left, right = a[name], b[name]
         meta = left[2]
-        if name == TARGET and target_sgpr is not None:
+        if name == target and target_sgpr is not None:
             old, new = target_sgpr
             meta, edits = re.subn(rf'^(    \.sgpr_count:\s+){old}$', rf'\g<1>{new}', meta, flags=re.M)
             require(edits == 1, 'unexpected scalar register count')
         require(left[1][0] == right[1][0] and elf.descriptor(left) == elf.descriptor(right) and meta == right[2],
                 'descriptor or launch metadata changed')
-        if name != TARGET:
+        if name != target:
             relocations.append(elf.unchanged(left[0], right[0], addresses))
     require((sum(relocations), sum(bool(r) for r in relocations)) == offsets, 'unexpected table references')
     print(f'PASS  same Linux host and tables, 886 unaffected kernels, {offsets[0]} PC offsets checked')
-    return [stats(tool, first, a[TARGET], 'base'), stats(tool, second, b[TARGET], label)]
+    return [stats(tool, first, a[target], 'base', target=target), stats(tool, second, b[target], label, target=target)]
 
 
 def validate(data):

@@ -6,6 +6,8 @@
 
 [HIP patch](../tools/qwen4-rows275.patch) · [Full kernel counts](data/qwen4-rows275.csv) · [Compilation and replay](../tools/qwen4_rows275.py) · [CPU checks](../tools/qwen4_rows275.cpp)
 
+The [separate down projection trial](qwen4-out277.md) processes contiguous 512-value rows. Its final wave can be partially occupied.
+
 ## Work per input position
 
 In the [UD-IQ4_XS model](qwen4-fold257.md), Strata's mode 8 gate and up projections share activations stored as Q8_1. Each block contains 32 values in 36 bytes. Splitting those nine words into three groups of three lets a lane use a 12-byte copy with no padding, alignment assumption beyond the original word access, or read into the next block.

@@ -22,16 +22,27 @@ static void record(int *dst, const int *src, size_t bytes) {
 
 #include "rows275.inc"
 
+#ifdef STRATA_TEST_OUT277
+constexpr int active = 12, other = 23;
+constexpr bool contiguous = true;
+constexpr auto experiment = "out277";
+#else
+constexpr int active = 23, other = 12;
+constexpr bool contiguous = false;
+constexpr auto experiment = "rows275";
+#endif
+
 template<int TG, int NT, bool Skip, bool NV, bool Sub>
 static void run(int xb, int count) {
-    constexpr bool packed = TG == 23 && NT == 256 && !Skip && !NV && !Sub;
-    constexpr int prefix = 3, rows = 7, pad = 17;
+    constexpr bool packed = TG == active && NT == 256 && !Skip && !NV && !Sub;
+    constexpr int prefix = 3, pad = 17;
+    const int rows = contiguous ? prefix+count : 7;
     std::vector<block_q8_1> xq(rows*xb);
     for (int r = 0; r < rows*xb; ++r)
         for (int k = 0; k < 9; ++k)
             xq[r].word[k] = int((9u*r+k+1u)*0x9e3779b9u);
     std::vector<int> tokens(prefix+count, 0);
-    for (int i = 0; i < count; ++i) tokens[prefix+i] = (6+3*i+i*i)%rows;
+    for (int i = 0; i < count; ++i) tokens[prefix+i] = contiguous ? prefix+i : (6+3*i+i*i)%rows;
     const size_t stride = 9*xb;
     const std::vector<int> blank(4*stride+2*pad, 0);
     for (int pos = 0; pos < count; pos += 4) {
@@ -58,12 +69,12 @@ static void run(int xb, int count) {
 
 int main() {
     for (int xb : {1, 8, 16, 24, 32, 48, 64, 80, 85, 86, 87, 96, 128, 255, 256, 257}) {
-        for (int n = 1; n <= 17; ++n) run<23,256,false,false,false>(xb, n);
-        run<12,256,false,false,false>(xb, 9);
-        run<23,512,false,false,false>(xb, 9);
-        run<23,256,true,false,false>(xb, 9);
-        run<23,256,false,true,false>(xb, 9);
-        run<23,256,false,false,true>(xb, 9);
+        for (int n = 1; n <= 17; ++n) run<active,256,false,false,false>(xb, n);
+        run<other,256,false,false,false>(xb, 9);
+        run<active,512,false,false,false>(xb, 9);
+        run<active,256,true,false,false>(xb, 9);
+        run<active,256,false,true,false>(xb, 9);
+        run<active,256,false,false,true>(xb, 9);
     }
-    std::printf("PASS  rows275 %zu chunks, %zu words, %zu packed copies\n", cases, words, copies);
+    std::printf("PASS  %s %zu chunks, %zu words, %zu packed copies\n", experiment, cases, words, copies);
 }

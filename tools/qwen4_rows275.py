@@ -36,10 +36,17 @@ def restore(work, repo, env):
     return before[1], after[1], apply
 
 
-def replay(work, original, trial, sanitize):
-    prefix = '#define __gfx906__ 1\n#define STRATA_HIP_GFX906 1\n#define STRATA_TEST_ROWS275 1\n'
+def replay(work, original, trial, sanitize, *, down=False):
+    flag = 'STRATA_TEST_OUT277' if down else FLAG
+    prefix = f'#define __gfx906__ 1\n#define STRATA_HIP_GFX906 1\n#define {flag} 1\n'
 
     def func(name, body):
+        if down:
+            return f'''template<int TD, int NT, bool SKIP_HOT, bool NV16_SUB8, bool HALO_SUB512>
+void {name}(int *sh_raw, const block_q8_1 *hq, const int *, int hb, int c0, int cn, int tid) {{
+{body}
+}}
+'''
         return f'''template<int TG, int NT, bool SKIP_HOT, bool NV64_SUB16, bool SUB16_64>
 void {name}(int *sx_raw, const block_q8_1 *xq, const int *ent_tok, int xb, int c0, int cn, int tid) {{
 {body}
@@ -59,7 +66,7 @@ void {name}(int *sx_raw, const block_q8_1 *xq, const int *ent_tok, int xb, int c
         (work / 'rows275.inc').write_text(unit)
         sp.run([os.environ.get('CXX', 'c++'), *opt, source, '-o', exe], cwd=work, check=True)
         status = sp.run([exe], cwd=work).returncode
-        require(status == expected, f'rows275 expected {expected}, got {status}')
+        require(status == expected, f'{flag} expected {expected}, got {status}')
     print('PASS  short copy, stale source and duplicate writer rejected', flush=True)
 
 
@@ -123,7 +130,7 @@ def compare(tool, first, second):
     print('PASS  gfx906 gate and up, Q8_1 wave loads and waits')
 
 
-def main():
+def main(*, restore=restore, compare=compare, table=table, flag=FLAG, label='rows275'):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--strata', type=Path)
     parser.add_argument('--inputs', type=Path)
@@ -143,9 +150,9 @@ def main():
         env = iq.staged.environment(tmp, cc)
         env['GIT_CEILING_DIRECTORIES'] = str(tmp)
         original, trial, apply = restore(work, args.strata.resolve(), env)
-        replay(work, original, trial, args.sanitize)
+        replay(work, original, trial, args.sanitize, down=label == 'out277')
         if args.inputs:
-            compare(*iq.compile_images(tmp, work, env, cc, args.inputs.resolve(), apply, FLAG, ('rows275',)))
+            compare(*iq.compile_images(tmp, work, env, cc, args.inputs.resolve(), apply, flag, (label,)))
 
 
 if __name__ == '__main__':

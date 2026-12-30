@@ -1,0 +1,16 @@
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -6740,5 +6740,12 @@
+         {
+             const int* src = (const int*) (hq + (size_t) c0 * hb);   // the chunk's entries are contiguous
+-            for (int i = tid; i < cn * hb * 9; i += NT) sh_raw[i] = src[i];
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_OUT277 == 1
++            if constexpr (TD == 12 && NT == 256 && !SKIP_HOT && !NV16_SUB8 && !HALO_SUB512) {
++                // Three aligned words per thread. The chunk contains exactly cn * hb * 9 words.
++                for (int i = tid; i < cn * hb * 3; i += NT)
++                    __builtin_memcpy(sh_raw + i * 3, src + i * 3, 3 * sizeof(int));
++            } else
++#endif
++                for (int i = tid; i < cn * hb * 9; i += NT) sh_raw[i] = src[i];
+         }
+         __syncthreads();

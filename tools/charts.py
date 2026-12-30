@@ -2429,6 +2429,30 @@ def qwen4_dense267_chart():
                 "24 gfx906 layouts · One sequence · Gray original, blue trial · Static counts",out)
 
 
+def qwen4_out_chart():
+    from qwen4_out277 import table, geometry
+    table()
+    data = list(geometry())
+    out = [text(x,86,label,13,weight="600") for x,label in
+           ((20,"Rows"), (111,"Wave loads"), (341,"LDS writes"), (516,"Instructions"), (785,"Bytes"))]
+    for pos in range(1,5):
+        y = 124+56*(pos-1)
+        out.extend([text(32,y+4,str(pos),16,weight="600"),
+                    text(837,y+4,f"{pos*576:,}",15,anchor="end")])
+        for i, color in enumerate((MUTED, BLUE)):
+            row = data[2*(pos-1)+i]
+            for x, field, scale in ((111,"loads",18), (341,"stores",12), (516,"instructions",1.08)):
+                count = row[field]
+                top = y-16+19*i
+                out += [f'<rect x="{x}" y="{top}" width="{count*scale:.1f}" height="12" rx="2" fill="{color}"/>',
+                        text(x+count*scale+7,top+11,str(count),13,color,weight="600")]
+    out += [f'<path d="M20 97H860 M20 321H860" stroke="{GRID}"/>',
+            text(20,348,"One 256-thread block. Each load also has a vector memory wait. Payload includes all active rows.",14),
+            text(20,371,"Wave instructions between the two barriers only. GPU time and memory transactions remain unmeasured.",13,MUTED)]
+    return page(880,392,"Qwen4-35B-A3B  ·  Loading activations for a Q4_K down projection",
+                "gfx906  ·  512 values per row  ·  Gray copies one word per lane, blue copies three",out)
+
+
 def qwen4_rows_chart():
     from qwen4_rows275 import table, wave_loads
     table()
@@ -2924,6 +2948,7 @@ def charts():
     yield "qwen4-fold257.svg", qwen4_fold_chart()
     yield "qwen4-barrier274.svg", qwen4_barrier_chart()
     yield "qwen4-rows275.svg", qwen4_rows_chart()
+    yield "qwen4-out277.svg", qwen4_out_chart()
     yield "qwen4-hcq262.svg", qwen4_hcq262_chart()
     yield "qwen4-hcf266.svg", qwen4_hcf266_chart()
     yield "qwen4-dense267.svg", qwen4_dense267_chart()

@@ -209,6 +209,7 @@ python3 -B tools/qwen4_hcq262.py --hcf266 --check-table || fail=1
 python3 -B tools/qwen4_dense267.py --check-table || fail=1
 python3 -B tools/qwen4_barrier274.py || fail=1
 python3 -B tools/qwen4_rows275.py || fail=1
+python3 -B tools/qwen4_out277.py || fail=1
 python3 -B tools/qwen4_lds243.py --check-table || fail=1
 python3 -B tools/qwen4_spill245.py || fail=1
 python3 -B tools/qwen4_wide252.py --check-table || fail=1
@@ -259,6 +260,7 @@ if [ "${1:-}" = "--patches" ]; then
         python3 -B tools/qwen4_fold257.py --strata "$w" || bad "Qwen4 fused expert reduction mismatch"
         python3 -B tools/qwen4_barrier274.py --strata "$w" || bad "Qwen4 expert LDS barrier mismatch"
         python3 -B tools/qwen4_rows275.py --strata "$w" || bad "Qwen4 activation copy mismatch"
+        python3 -B tools/qwen4_out277.py --strata "$w" || bad "Qwen4 down activation copy mismatch"
         python3 -B tools/qwen4_single189.py --strata "$w" || bad "Qwen4 one-row route and plan check failed"
         python3 -B tools/qwen4_select194.py --strata "$w" || bad "Qwen4 selector or plan mismatch"
         python3 -B tools/qwen4_select194.py --strata "$w" --dpp || bad "Qwen4 DPP selector or plan mismatch"
