@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 277" width="880" height="277" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · IQ2_XXS output projection on the CPU</title>
+<rect x="0.5" y="0.5" width="879" height="276" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · IQ2_XXS output projection on the CPU</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Modeled cycles for 64 rows of nine blocks · One position per expert · Broadwell · Lower is better</text>
+<text x="20.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">AVX2 reader</text>
+<text x="199.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">No alias</text>
+<text x="20.0" y="123.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="400">Maya two tables</text>
+<rect x="199" y="111" width="232.84" height="14" fill="#9aa4af" rx="2"/>
+<text x="503.0" y="123.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="400">57,046</text>
+<text x="20.0" y="158.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="400">Maya IQ2 v1</text>
+<rect x="199" y="146" width="143.56" height="14" fill="#59636e" rx="2"/>
+<text x="503.0" y="158.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="400">35,171</text>
+<text x="20.0" y="193.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Paired Q8 halves</text>
+<rect x="199" y="181" width="125.17" height="14" fill="#0969da" rx="2"/>
+<text x="503.0" y="193.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">30,666</text>
+<text x="543.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Conservative ordering</text>
+<rect x="543" y="111" width="232.84" height="14" fill="#9aa4af" rx="2"/>
+<text x="847.0" y="123.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="400">57,045</text>
+<rect x="543" y="146" width="162.35" height="14" fill="#59636e" rx="2"/>
+<text x="847.0" y="158.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="400">39,775</text>
+<rect x="543" y="181" width="126.42" height="14" fill="#0969da" rx="2"/>
+<text x="847.0" y="193.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">30,972</text>
+<path d="M20 97 H860 M20 209 H860" stroke="#d8dee4"/>
+<text x="20.0" y="234.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Paired totals include 93 and 399 cycles for one input rearrangement per 64 rows.</text>
+<text x="20.0" y="256.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">The model excludes row boundaries, cache misses and worker scheduling. Hardware timing is pending.</text>
+</svg>

@@ -106,15 +106,21 @@ inline auto _mm256_add_epi16(__m256i a, __m256i b) {
         return s;
     });
 }
-inline auto _mm256_maddubs_epi16(__m256i a, __m256i b) {
+template<int limit> inline auto maddubs(__m256i a, __m256i b) {
+    static_assert(limit < 32768);
     auto y = as<int8_t>(b);
     return make<int16_t, 32>([&](int i) {
         int j = 2 * i;
         int s = a[j] * y[j] + a[j + 1] * y[j + 1];
-        if (std::abs(s) > 3840) std::abort();
+        if (std::abs(s) > limit) std::abort();
         return s;
     });
 }
+#ifdef MAYA_SIGNS263
+inline auto _mm256_maddubs_epi16(__m256i a, __m256i b) { return maddubs<2*43*128>(a,b); }
+#else
+inline auto _mm256_maddubs_epi16(__m256i a, __m256i b) { return maddubs<2*15*128>(a,b); }
+#endif
 template<size_t N> auto madd(Bytes<N> a, Bytes<N> b) {
     auto x = as<int16_t>(a), y = as<int16_t>(b);
     return make<int32_t, N>([&](int i) {

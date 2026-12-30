@@ -40,9 +40,10 @@ BUFFERS = {
 PAIRED = ('pair248','stage251','share253','index259')
 FOLD = ('gate258', 'down258', 'fold258')
 GROUP = ('group261', 'parallel261')
+SIGNS = ('signs263', 'iq2v263')
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', *PAIRED,
             'next184', 'rewrite186', 'resident209', 'cost230', 'perm255', *FOLD, *COPY_TRIALS, *QUANT, *KERNELS,
-            *FETCH, *HOST_ONLY, *BUFFERS, *GROUP)
+            *FETCH, *HOST_ONLY, *BUFFERS, *GROUP, *SIGNS)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -164,7 +165,8 @@ def compile_one(root, env, cc, r, index, mode, *, assembly=False):
     elif mode in PACKED_TAGS or mode in ISOLATED:
         args += TRIALS['scope158-wo_b' if mode == 'scope158' else mode].flags('trial', 'HIP' if hip else 'CXX')
     else:
-        require(mode == 'block' or (mode == 'iq-off' and path.name == 'ds4_iq.cu') or
+        require(mode == 'block' or (mode == 'signs-off' and path.name == 'ds4_iq_cpu.cpp') or
+                (mode == 'iq-off' and path.name == 'ds4_iq.cu') or
                 (mode == 'model-off' and path.name == 'ds4_model.cu'), 'unknown build')
     print(f'{index+1:02d} {mode} {src}', file=sys.stderr, flush=True)
     sp.run([*args, *r['options'].split(), '-S' if assembly else '-c', src, '-o', obj], env=env, cwd=root, check=True)
@@ -465,12 +467,18 @@ def build(root, opt):
             selected = OBS_UNITS
         elif mode in COPY_TRIALS or mode in PAIRED:
             selected = {'ds4_model.cu','ds4_iq_cpu.cpp'}
+        elif mode in SIGNS:
+            selected = {'ds4_iq_cpu.cpp'}
         elif mode in KERNELS:
             selected = {'ds4_kernels.cu'}
         elif mode in ('split193', 'resident209'):
             selected = {'ds4_model.cu', 'ds4_gguf.cu'}
         targets = {Path(r['source']).name: i for i, r in enumerate(rows) if Path(r['source']).name in selected}
         require(targets.keys() == selected, 'isolated unit coverage')
+        if mode in SIGNS:
+            i = targets['ds4_iq_cpu.cpp']
+            off = compile_one(root, env, cc, rows[i], i, 'signs-off')
+            require(off.read_bytes() == objects[i].read_bytes(), 'disabled IQ2 trial changed CPU object')
         if mode in GROUP:
             i = targets['ds4_model.cu']
             off = compile_one(root, env, cc, rows[i], i, 'model-off')
@@ -507,6 +515,13 @@ def build(root, opt):
         else:
             require(left == right, 'host trial changed device images')
             print('PASS  all device images identical across builds', file=sys.stderr)
+            if mode in SIGNS:
+                for path, enabled in ((original, False), (candidate, True)):
+                    image = path.read_bytes()
+                    for marker in (b'DS4_TEST_SIGNS263\0', b'DS4_TEST_IQ2V263\0', b'ds4: signs263 mode=%d\n\0'):
+                        require((marker in image) == enabled, 'wrong IQ2 switch or dispatch marker')
+                overlay(root, TRIALS[mode], reverse=True)
+                return [base, trial]
             if mode in PAIRED:
                 for path, enabled in ((original,False),(candidate,True)):
                     image = path.read_bytes()

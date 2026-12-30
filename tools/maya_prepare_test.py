@@ -47,7 +47,8 @@ class TrialTests(unittest.TestCase):
                 self.assertEqual(spec['order'], ['control', 'trial', 'control'])
                 for arm in ('control','trial'):
                     settings = spec['arms'][arm]['environment']
-                    reader = label in p.COPY_TRIALS or label in ('iq1','pair248','stage251','share253','index259')
+                    reader = label in p.COPY_TRIALS or label in (
+                        'iq1','pair248','stage251','share253','index259','signs263','iq2v263')
                     self.assertEqual(settings.get('DS4_IQ1S_ROWS'), '1' if reader else None)
                 files = {'DS4_TEST_RANK131': 11827200}
                 if label in p.COPY_TRIALS:
@@ -174,6 +175,18 @@ class TrialTests(unittest.TestCase):
                     self.assertIn('maya-shape200.patch', spec['inputs'])
                 if label == 'wave222':
                     self.assertIn('maya-live152.patch', spec['inputs'])
+                if label in ('signs263','iq2v263'):
+                    self.assertIn('maya-signs263.patch', spec['inputs'])
+                    self.assertIn('maya_signs263.hpp', spec['inputs'])
+                    self.assertEqual(spec['builds']['shared'], {'CXX': ['-DDS4_TEST_SIGNS263=1'], 'HIP': []})
+                    for arm in ('control','trial'):
+                        env = spec['arms'][arm]['environment']
+                        self.assertEqual(env['DS4_IQ_OWN'], '1')
+                        self.assertEqual(env['DS4_IQ_AVX2'], '1')
+                        self.assertEqual(env['DS4_IQ_GATHER'], '0')
+                        self.assertEqual(env['DS4_FAST_IQ2XXS'], '0')
+                        for flag in ('signs263','iq2v263'):
+                            self.assertEqual(env['DS4_TEST_'+flag.upper()], str(int(arm=='trial' and label==flag)))
                 if label in ('group261', 'parallel261'):
                     self.assertIn('maya-group261.patch', spec['inputs'])
                     self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': ['-DDS4_TEST_GROUP261=1']})

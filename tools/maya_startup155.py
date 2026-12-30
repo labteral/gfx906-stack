@@ -32,7 +32,8 @@ BUILD_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
                 for mode,layout in (('tile242','tile238'),('pack242','pack239'))}
 PAIRED = ('pair248','stage251','share253','index259')
 GROUPING = {'group261': 1, 'parallel261': 2}
-TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS, *PAIRED, *GROUPING)
+SIGNS = {'signs263': 1, 'iq2v263': 2}
+TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS, *PAIRED, *GROUPING, *SIGNS)
 
 
 class Invalid(ValueError):
@@ -77,6 +78,7 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
     copies_ready, projections = False, set()
     pair_ready, pair_fma = False, 0
     grouped = False
+    signs = False
     for raw in lines:
         line = raw.rstrip('\r\n')
         if profile is not None and line.startswith(('ds4: expert profile', 'ds4: no expert profile')):
@@ -122,6 +124,10 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
             require(stream and trial != 'vote138' and m and int(m[1]) < 40 and int(m[1]) not in layers,
                     'invalid or repeated ranked layer')
             layers.add(int(m[1]))
+        elif line.startswith('ds4: signs263'):
+            require(stream and trial in SIGNS and not signs and line == f'ds4: signs263 mode={SIGNS[trial]}',
+                    'early, repeated or unexpected IQ2 marker')
+            signs = True
         elif line.startswith('ds4: group261'):
             require(stream and trial in GROUPING and not grouped and line == f'ds4: group261 mode={GROUPING[trial]}',
                     'early, repeated or unexpected grouping marker')
@@ -174,6 +180,7 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
     require(trial not in PLANES or len(projections) == 2, 'missing CPU copy dispatch')
     require(trial not in PAIRED or len(projections)==2, 'missing paired scales dispatch')
     require(trial not in GROUPING or grouped, 'missing grouping dispatch')
+    require(trial not in SIGNS or signs, 'missing IQ2 dispatch')
     return Startup(pinned, tuple(checks[f] for f in FORMATS), timeout, vote, tuple(sorted(capacities)),build_us,pair_fma)
 
 

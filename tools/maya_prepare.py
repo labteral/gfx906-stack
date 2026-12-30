@@ -70,6 +70,7 @@ class Trial:
 # HIP leaves one_gpu_path() off. own_nt() checks the separate IQ1_S row
 # switch before the AVX2 choice on Broadwell, including single-position calls.
 COPY_SETTINGS = (('DS4_IQ1S_ROWS','1'),('DS4_IQ_OWN','1'),('DS4_IQ_AVX2','1'),('DS4_FAST_IQ1S','0'))
+IQ2_SETTINGS = (*COPY_SETTINGS, ('DS4_IQ_GATHER','0'), ('DS4_FAST_IQ2XXS','0'))
 COPY_TRIALS = {
     'planes233': Trial('maya-planes233.patch','DS4_TEST_PLANES233','CXX+HIP',
                        extra=COPY_SETTINGS,include='maya_planes232.hpp'),
@@ -128,6 +129,11 @@ TRIALS = {
     'vote138': Trial('maya-vote138.patch', 'DS4_TEST_VOTE138', include=HEADER),
     'even161': Trial('maya-even161.patch', 'DS4_TEST_EVEN161', extra=(('DS4_TEST_EVEN161_AUDIT', '1'),)),
     'iq1': Trial('maya_iq1_single.patch', 'DS4_TEST_IQ1_SINGLE', 'CXX', False, COPY_SETTINGS),
+    'signs263': Trial('maya-signs263.patch', 'DS4_TEST_SIGNS263', 'CXX',
+                      extra=(*IQ2_SETTINGS, ('DS4_TEST_IQ2V263','0')), include='maya_signs263.hpp'),
+    'iq2v263': Trial('maya-signs263.patch', 'DS4_TEST_IQ2V263',
+                     extra=(*IQ2_SETTINGS, ('DS4_TEST_SIGNS263','0')), include='maya_signs263.hpp',
+                     shared_cxx=('DS4_TEST_SIGNS263',)),
     'pair248': Trial('maya-pair248.patch','DS4_TEST_PAIR248','CXX+HIP',
                      extra=COPY_SETTINGS,include='maya_pair248.hpp'),
     'stage251': Trial('maya-stage251.patch','DS4_TEST_STAGE251','CXX',

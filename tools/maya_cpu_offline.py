@@ -141,13 +141,18 @@ def iq_probe(tmp, run, settings):
 
 def native_check(tmp, llama, run, env, emit, queue=False):
     prepare_iq_probe(tmp, env)
+    targets = ["iq-check", "iq-single"]
+    if not queue:
+        import maya_signs263 as signs
+        signs.instrument(tmp)
+        targets.append("iq-signs")
     unpack(llama, LLAMA, tmp / "llama", env, "ggml", "cmake")
     for f in ("maya_cpu_native.cpp", "maya_cpu_offline.cpp"):
         shutil.copyfile(TOOLS / f, tmp / f)
     shutil.copyfile(TOOLS / "maya_cpu_native.cmake", tmp / "CMakeLists.txt")
     for cmd in (["cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Release",
                  "-DFETCHCONTENT_FULLY_DISCONNECTED=ON", "-DQUEUE169=" + ("ON" if queue else "OFF")],
-                ["cmake", "--build", "build", "--target", "iq-check", "iq-single", "-j", "4"]):
+                ["cmake", "--build", "build", "--target", *targets, "-j", "4"]):
         subprocess.run(cmd, cwd=tmp, env=env, check=True, stdout=sys.stderr, timeout=600)
     output = io.StringIO()
     writer = csv.writer(output, lineterminator="\n")
@@ -157,6 +162,8 @@ def native_check(tmp, llama, run, env, emit, queue=False):
         settings = {switch: "1", "DS4_LANE_XQ": flag}
         result = run([tmp / "build/iq-check"], settings)
         iq_probe(tmp, run, settings)
+        if not queue:
+            signs.linked(tmp, run, settings)
         rows = [list(map(int, row)) for row in csv.reader(result.splitlines())]
         require([r[0] for r in rows] == [19, 16], "unexpected native formats")
         for td, cases, slots, values, saved in rows:

@@ -1378,6 +1378,32 @@ def maya_stage_chart():
                 "Modeled cycles for the index and dot loops · Broadwell · Clang 23.1.8 · Fused correction · Lower is better",out)
 
 
+def maya_signs263_chart():
+    with open(os.path.join(DATA,"maya-signs263.csv"),encoding="utf-8") as f:
+        rows={r["arm"]:r for r in csv.DictReader(f)}
+    out=[text(20,88,"AVX2 reader",13,weight="600")]
+    arms=(("basic","Maya two tables"),("iq2v263","Maya IQ2 v1"),("signs263","Paired Q8 halves"))
+    for j,(column,label) in enumerate((("noalias","No alias"),("ordered","Conservative ordering"))):
+        x=199+344*j
+        out.append(text(x,88,label,13,weight="600"))
+        for i,(name,title) in enumerate(arms):
+            value=int(rows[name][column+"576"])
+            if name=="signs263":
+                value+=int(rows["prepare"][column+"9"])
+            color=(GREY,MUTED,BLUE)[i]
+            y=118+35*i
+            if j==0:
+                out.append(text(20,y+5,title,14,weight="600" if i==2 else "400"))
+            out += [f'<rect x="{x}" y="{y-7}" width="{value/245:.2f}" height="14" fill="{color}" rx="2"/>',
+                    text(x+304,y+5,f"{value:,}",14,INK,"end","600" if i==2 else "400")]
+    charge=[int(rows["prepare"][k]) for k in ("noalias9","ordered9")]
+    out += [f'<path d="M20 97 H860 M20 209 H860" stroke="{GRID}"/>',
+            text(20,234,f"Paired totals include {charge[0]} and {charge[1]} cycles for one input rearrangement per 64 rows.",13),
+            text(20,256,"The model excludes row boundaries, cache misses and worker scheduling. Hardware timing is pending.",13,MUTED)]
+    return page(880,277,"DeepSeek V4.1 Flash 1214 · IQ2_XXS output projection on the CPU",
+                "Modeled cycles for 64 rows of nine blocks · One position per expert · Broadwell · Lower is better",out)
+
+
 def maya_group261_chart():
     from maya_group261 import load
     from maya_group261_counts import load as work
@@ -2600,6 +2626,7 @@ def charts():
     yield "maya-perm255.svg", maya_perm_chart()
     yield "maya-fold258.svg", maya_fold_chart()
     yield "maya-group261.svg", maya_group261_chart()
+    yield "maya-signs263.svg", maya_signs263_chart()
     yield "maya-replace249.svg", maya_replace_chart()
     yield "maya-cpu250.svg", maya_cpu250_chart()
     yield "maya-choice240.svg", maya_choice_chart()

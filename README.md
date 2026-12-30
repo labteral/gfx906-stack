@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · CPU output projection for IQ2_XXS experts.** The [AVX2 comparison](docs/maya-signs263.md) includes Maya's existing IQ2 v1 reader. With 64 rows per job, pairing Q8 halves costs [12.8–22.1% fewer modeled loop cycles](docs/img/maya-signs263.svg) than v1. At one row it costs more. All 25,300 synthetic outputs matched in emulation. Xeon timing and energy are pending.
+
 **30 Dec · Grouping GPU experts.** The [one-wave trial](docs/maya-group261.md) matched the original and Maya's parallel implementation across 65,720 replayed layer visits. Its [compiled kernel](docs/img/maya-group261.svg) uses zero shared bytes and no block barriers. Device timing and A1 and B1 validation are pending.
 
 **30 Dec · Expert reductions.** [The gate/up and down trials](docs/maya-fold258.md) keep the same FP32 addition order at each output. In the [16 compiled kernels](docs/img/maya-fold258.svg) wait counts fall without increasing registers. The down projection adds delay slots, so it has its own test switch. The three experimental builds leave the published A1 and B1 rates unchanged.
