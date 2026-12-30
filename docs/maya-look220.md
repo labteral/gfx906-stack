@@ -23,6 +23,8 @@ Precision divides planned hits by guesses. Coverage divides them by all planned 
 
 A separate sensitivity check counts a routed prediction as a free resident expert and recomputes the split for that visit only. The recent-count rule then saves 7.55% of modeled split cost, with no charge for unused guesses. This changes assignments and may change rounding. The next visit still uses the original cache and route. The result cannot establish an end-to-end speedup or equivalent quality.
 
+The [follow-up replay](maya-lead280.md) also charges unfinished copies, updates the actual simulated cache and accounts for the time left by the preceding layer. Replanning with 4 KiB chunks saved 2.24% of modeled split time with 10.80% more link traffic. Preserving assignments reduced the saving to 0.71%.
+
 ## How the CPU predictor works
 
 For each adjacent layer pair retain up to 2,048 completed row pairs. Build a bit mask per source expert and count matches with six masks at a time. For each current position, take the eight closest rows with at least three source experts in common. Newer rows break ties. Each extra match multiplies the weight by four. Normalize to 4,096 units per position, rounding each neighbor separately. Exclude current residents and the fixed expert in the target layer.

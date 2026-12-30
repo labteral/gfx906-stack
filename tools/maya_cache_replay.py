@@ -42,6 +42,7 @@ import sys
 from collections import Counter, deque
 from functools import lru_cache
 from pathlib import Path
+from typing import NamedTuple, Optional
 
 DATA = Path(__file__).resolve().parents[1] / 'docs/data/maya-cache-replay.csv'
 LAYERS = 40
@@ -139,6 +140,12 @@ def read_trace(data, *, ordered=False, development=False):
     return headers, windows, rows
 
 
+class TransferPlan(NamedTuple):
+    """Explicit warm transfers in admission order, with at most one scratch-only expert."""
+    experts: tuple
+    transient: Optional[int] = None
+
+
 def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, probe=None, retention=None, promote=None,
                  margin=None, layout=None, planner=None, ordered_planner=None, cpu_only=frozenset()):
     require(planner is None or ordered_planner is None, 'multiple warm planners')
@@ -194,8 +201,18 @@ def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, pr
             # Stable partition after ranking. The planner still sees all
             # misses, but can transfer only the leading unreserved ones.
             candidates.sort(key=cpu_only.__contains__)
+        transient = None
         if ordered_planner is not None:
             planned = ordered_planner(step, blob, tuple(candidates))
+            if isinstance(planned, TransferPlan):
+                front, transient = planned
+                require(policy == 'lfu' and margin is None and type(front) is tuple and
+                        all(type(e) is int and e in candidates for e in front) and len(set(front)) == len(front),
+                        'invalid transfer order')
+                require(transient is None or (type(transient) is int and transient in front),
+                        'scratch expert was not transferred')
+                candidates = list(front) + [e for e in candidates if e not in front]
+                planned = len(front)
         elif planner is not None:
             planned = planner(blob, len(candidates))
         else:
@@ -219,6 +236,9 @@ def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, pr
         free = budget - len(cache)
         accepted = min(planned, free + len(victims))
         selected = candidates[:accepted]
+        if transient is not None:
+            selected = [e for e in candidates[:planned] if e != transient][:accepted]
+            accepted = len(selected)
         if margin is not None:
             require(policy == 'lfu' and retention is not None, 'rank required')
             # Reject the landing only. The pull still uses its staging buffer.

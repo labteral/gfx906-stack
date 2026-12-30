@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 918 396" width="918" height="396" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · Can a copy fit before the next layer?</title>
+<rect x="0.5" y="0.5" width="917" height="395" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Can a copy fit before the next layer?</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Modeled change from Rank131 · One sequence · 70,920 layer visits at widths 1–6 · No measured GPU speed or energy</text>
+<text x="20.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Early transfer</text>
+<text x="224.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">Split time</text>
+<text x="478.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="600">PCIe bytes</text>
+<text x="731.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="600">Copies</text>
+<text x="898.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="600">Picks changing device</text>
+<path d="M354 90V356" stroke="#9aa4af"/>
+<text x="20.0" y="110.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Same split, matrices</text>
+<text x="731.0" y="110.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">37,385</text>
+<text x="898.0" y="110.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">0</text>
+<rect x="324.39" y="99" width="29.61" height="14" rx="2" fill="#0969da"/>
+<text x="318.4" y="110.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-0.54%</text>
+<rect x="478" y="99" width="59.86" height="14" rx="2" fill="#f0883e"/>
+<text x="543.9" y="110.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+6.73%</text>
+<text x="20.0" y="142.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Same split, 4 KiB</text>
+<text x="731.0" y="142.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">53,043</text>
+<text x="898.0" y="142.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">0</text>
+<rect x="314.96" y="131" width="39.04" height="14" rx="2" fill="#0969da"/>
+<text x="309.0" y="142.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-0.71%</text>
+<rect x="478" y="131" width="89.82" height="14" rx="2" fill="#f0883e"/>
+<text x="573.8" y="142.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+10.09%</text>
+<path d="M20 159h878" stroke="#d8dee4"/>
+<text x="20.0" y="183.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Whole expert, any gap</text>
+<text x="731.0" y="183.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">68,859</text>
+<text x="898.0" y="183.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">64,224</text>
+<rect x="354.00" y="172" width="26.35" height="14" rx="2" fill="#cf222e"/>
+<text x="386.4" y="183.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+0.48%</text>
+<rect x="478" y="172" width="125.18" height="14" rx="2" fill="#f0883e"/>
+<text x="609.2" y="183.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+14.07%</text>
+<text x="20.0" y="215.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Whole expert, ≥400 µs</text>
+<text x="731.0" y="215.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">16,873</text>
+<text x="898.0" y="215.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">18,865</text>
+<rect x="281.23" y="204" width="72.77" height="14" rx="2" fill="#0969da"/>
+<text x="275.2" y="215.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-1.32%</text>
+<rect x="478" y="204" width="59.21" height="14" rx="2" fill="#f0883e"/>
+<text x="543.2" y="215.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+6.65%</text>
+<text x="20.0" y="247.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Same gap, scratch only</text>
+<text x="731.0" y="247.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">16,986</text>
+<text x="898.0" y="247.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">21,297</text>
+<rect x="306.11" y="236" width="47.89" height="14" rx="2" fill="#0969da"/>
+<text x="300.1" y="247.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-0.87%</text>
+<rect x="478" y="236" width="63.78" height="14" rx="2" fill="#f0883e"/>
+<text x="547.8" y="247.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+7.17%</text>
+<path d="M20 264h878" stroke="#d8dee4"/>
+<text x="20.0" y="288.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Replan, matrices</text>
+<text x="731.0" y="288.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">29,608</text>
+<text x="898.0" y="288.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">17,011</text>
+<rect x="274.21" y="277" width="79.79" height="14" rx="2" fill="#0969da"/>
+<text x="268.2" y="288.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-1.45%</text>
+<rect x="478" y="277" width="64.34" height="14" rx="2" fill="#f0883e"/>
+<text x="548.3" y="288.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+7.23%</text>
+<text x="20.0" y="320.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Replan, 4 KiB</text>
+<text x="731.0" y="320.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">45,705</text>
+<text x="898.0" y="320.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">23,934</text>
+<rect x="231.02" y="309" width="122.98" height="14" rx="2" fill="#0969da"/>
+<text x="225.0" y="320.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-2.24%</text>
+<rect x="478" y="309" width="96.15" height="14" rx="2" fill="#f0883e"/>
+<text x="580.1" y="320.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+10.80%</text>
+<text x="20.0" y="352.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Replan, 4 KiB + filter</text>
+<text x="731.0" y="352.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">22,497</text>
+<text x="898.0" y="352.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">16,288</text>
+<rect x="277.28" y="341" width="76.72" height="14" rx="2" fill="#0969da"/>
+<text x="271.3" y="352.0" font-size="12" fill="#1f2328" text-anchor="end" font-weight="normal">-1.39%</text>
+<rect x="478" y="341" width="48.53" height="14" rx="2" fill="#f0883e"/>
+<text x="532.5" y="352.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">+5.45%</text>
+<text x="20.0" y="380.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Blue bars mark a shorter CPU and transfer phase. Unused copies count toward traffic. Device changes need live quality checks.</text>
+</svg>

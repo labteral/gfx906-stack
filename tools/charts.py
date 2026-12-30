@@ -1011,6 +1011,38 @@ def maya_look_chart():
                 "Widths 1–6 · 161,389 planned pulls · Fixed assignments · Split savings assume free overlap · No device timing", out)
 
 
+def maya_lead_chart():
+    from maya_lead280 import load, summaries
+    data = {p: r for f, p, r in summaries(load()) if f == "held"}
+    rules = [("fixed_matrix", "Same split, matrices"), ("fixed_pages", "Same split, 4 KiB"),
+             ("always", "Whole expert, any gap"), ("wait400", "Whole expert, ≥400 µs"),
+             ("scratch400", "Same gap, scratch only"), ("matrix", "Replan, matrices"),
+             ("pages", "Replan, 4 KiB"), ("supported", "Replan, 4 KiB + filter")]
+    out = [text(x, 81, s, 12, INK, a, "600") for x, s, a in (
+        (20, "Early transfer", "start"), (224, "Split time", "start"),
+        (478, "PCIe bytes", "start"), (731, "Copies", "end"), (898, "Picks changing device", "end"))]
+    zero = 354
+    out += [f'<path d="M{zero} 90V356" stroke="{GREY}"/>']
+    for i, (policy, label) in enumerate(rules):
+        y = 106 + i*32 + 9*(i>=2) + 9*(i>=5)
+        if i in (2, 5):
+            out.append(f'<path d="M20 {y-20}h878" stroke="{GRID}"/>')
+        row = data[policy]
+        split, traffic = [row[k]/data["rank131"][k]-1 for k in ("split_us", "bytes")]
+        x = zero+5500*split
+        fill = BLUE if split < 0 else RED
+        w = 890*traffic
+        out += [text(20, y+4, label), text(731, y+4, f"{row['issued']:,}", 12, INK, "end"),
+                text(898, y+4, f"{row['to_cpu']+row['to_gpu']:,}", 12, INK, "end"),
+                f'<rect x="{min(x, zero):.2f}" y="{y-7}" width="{abs(x-zero):.2f}" height="14" rx="2" fill="{fill}"/>',
+                text(x+(-6 if split<0 else 6), y+4, f"{split:+.2%}", 12, INK, "end" if split<0 else "start"),
+                f'<rect x="478" y="{y-7}" width="{w:.2f}" height="14" rx="2" fill="{ORANGE}"/>',
+                text(484+w, y+4, f"{traffic:+.2%}")]
+    out += [text(20, 380, "Blue bars mark a shorter CPU and transfer phase. Unused copies count toward traffic. Device changes need live quality checks.", 12, MUTED)]
+    return page(918, 396, "DeepSeek V4.1 Flash 1214 · Can a copy fit before the next layer?",
+                "Modeled change from Rank131 · One sequence · 70,920 layer visits at widths 1–6 · No measured GPU speed or energy", out)
+
+
 def maya_room_chart():
     from maya_room219 import DATA as measurements, envelope, reductions, reference
     bounds = {n: (-hi[-1]/base[-1], -lo[-1]/base[-1]) for n, base, lo, hi in envelope(reference(measurements))}
@@ -2919,6 +2951,7 @@ def charts():
     yield "maya-ring217.svg", maya_ring_chart()
     yield "maya-room219.svg", maya_room_chart()
     yield "maya-look220.svg", maya_look_chart()
+    yield "maya-lead280.svg", maya_lead_chart()
     yield "maya-row162.svg", maya_row_chart()
     yield "maya-row165.svg", maya_query_chart()
     yield "maya-ready169.svg", maya_ready_chart()
