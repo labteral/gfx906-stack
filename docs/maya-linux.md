@@ -26,6 +26,7 @@
 | [Peer pause](maya-flags178.md#what-peers-do-while-they-wait) · [digests](data/maya-nap227-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [Banked flags](maya-flags178.md#what-peers-do-while-they-wait) · [digests](data/maya-bank228-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [CPU and transfer timings](maya-balance229.md#measure-the-two-lanes-together) · [digests](data/maya-cost230-linux.csv) | 57,165,784 | 4,172 | 0 of 33 |
+| [Paired Q8 halves](maya-pair248.md) · [digests](data/maya-pair248-linux.csv) | 57,167,592 | 4,172 | 0 of 33 |
 | [Static CPU copies](maya-copies231.md#isolated-maya-pilot) · [digests](data/maya-planes233-linux.csv) | 57,176,832 | 4,172 | 0 of 33 |
 | [Interleaved gate/up, 70 bytes](maya-tile236.md#one-activation-for-gate-and-up) · [digests](data/maya-tile238-linux.csv) | 57,179,984 | 4,172 | 0 of 33 |
 | [Interleaved gate/up, 64 bytes](maya-tile236.md#one-activation-for-gate-and-up) · [digests](data/maya-line247-linux.csv) | 57,195,288 | 4,172 | 0 of 33 |
@@ -89,6 +90,8 @@ Use `--cost230` for the [paired host timings](maya-balance229.md#measure-the-two
 Use `--planes233` for [static IQ1_S host copies](maya-copies231.md#isolated-maya-pilot), or `--tile238`, `--line247` and `--pack239` separately for [shared activation preparation](maya-tile236.md#one-activation-for-gate-and-up). Each rebuilds `ds4_model.cu` and `ds4_iq_cpu.cpp`. The checker verifies that each trial contains just its own mask header and dispatch markers, with identical device images across the pair.
 
 Use `--tile242` or `--pack242` to add [table-assisted initialization](maya-tile236.md#preparing-the-copies-with-a-table) to the corresponding reader. These builds retain the mask and dispatch identifiers of 238 and 239 respectively. The checker additionally requires the new startup switch and timing marker.
+
+Use `--pair248` for the [original-weight reader](maya-pair248.md). The model and CPU units must both be rebuilt. The trial must contain the readiness and selection markers and neither executable may require a copy mask.
 
 ## What the check covers
 

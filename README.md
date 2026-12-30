@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · CPU experiments with the original weights.** [Pairing Q8 halves](docs/maya-pair248.md) reduces the modeled index and dot loops from 1,079 to 994 cycles for a 20-block row with fused correction. The [chart](docs/img/maya-pair248.svg) also shows where separate rounding costs more. The pilot requires fused correction and no extra expert copies. Full CPU timings and Radeon VII validation are pending.
+
 **30 Dec · Should CPU copies change which experts go to the GPU?** [Replaying the transfer decisions](docs/maya-choice240.md) with 4 GB of compact copies changed the backend for 51,948 picks. Assuming those CPU projections run 25% faster, the extra saving was only 0.39% of modeled missing-expert cost. With no speed advantage, cost rose 0.52%. [Replacing CPU copies alone](docs/maya-choice240.md#replacing-ram-copies-while-keeping-the-gpu-plan) every 32 windows left 8,319 new copies unused. The [transfer](docs/img/maya-choice240.svg) and [replacement](docs/img/maya-refresh241.svg) charts explain why both stay fixed for the initial reader tests.
 
 **30 Dec · CPU work and RAM traffic.** [Transposing the Q8 input](docs/maya-tile236.md) cuts the 20-block Broadwell estimate from 27.60 to 23.55 cycles per block. [Packing scales into one cache line](docs/maya-tile236.md#one-cache-line-per-block) takes 28.25 cycles and covers 30.88% of eligible CPU groups at 12 GB. The smallest copy takes 35.45 cycles for 31.62% coverage. The [chart](docs/img/maya-tile236.svg) separates modeled cycles from coverage in one sequence. Hardware timing and energy remain open.

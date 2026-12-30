@@ -60,6 +60,42 @@ def export(trace,gb,dest,kind='planes233'):
     print(f'Private CPU mask written for {kind}, full={check[0]} mixed={check[1]} payload={payload(*check,block_bytes)}')
 
 
+def pair_source(source,cpu,h,text,root):
+    from maya_cpu_offline import slice_code
+    ready='        if (cache123 && !rank131.empty() && !store && copy_mode'
+    begin=source.index('\n        lane_setup();')
+    require(begin < source.index('        one_gpu_plan();',begin) < source.index(ready)
+            < source.index('        reset();',begin) and source.count(', paired);')==2,
+            'wrong paired scales hook')
+    (root/'setup.inc').write_text(slice_code(source,'    std::atomic<bool> pair248_ready','\n#endif')+
+                                  '\n    void setup() {\n'+slice_code(source,ready,'\n#endif')+'\n    }\n')
+    (root/'pick.inc').write_text(slice_code(source,'        const bool paired = !l.mtp','\n#endif')+'\n')
+    header=slice_code(h,'struct IqCpu {','/// The layer')+slice_code(h,'bool ready248();','\n#endif')
+    (root/'decl.inc').write_text(header+'\n')
+    body=slice_code(cpu,'#if DS4_TEST_PAIR248 == 1\nnamespace original','void iq_cpu_row_hint(')
+    require(body.count('pair248::dispatch(')==3 and body.count('own_rows(')==3,'wrong paired scales dispatch')
+    (root/'cpu.inc').write_text(body)
+    (root/'extra.inc').write_text(slice_code(text,'inline auto _mm256_load_si256(','\n#endif')+'\n')
+
+
+def check_pair(exe,root,env,native):
+    for mode in (1,3):
+        opts=dict(env,DS4_TEST_PAIR248='1')
+        run=sp.run([exe,str(mode)],cwd=root,env=opts,text=True,capture_output=True,timeout=180)
+        if native and run.returncode==77:
+            print('SKIP  native host lacks AVX2, F16C or FMA')
+            return
+        require(run.returncode==0,'paired scales fixture failed\n'+run.stderr[-550:])
+        require(run.stderr.splitlines()==['ds4: pair248 ready',f'ds4: pair248 selected n=5120 fma={mode}',
+                                          f'ds4: pair248 selected n=2304 fma={mode}'],'wrong paired scales markers')
+        print('PASS ',exe.name,'pair248 fma='+str(mode),run.stdout.strip())
+    for flag in ('0','10',''):
+        disabled=sp.run([exe],cwd=root,env=dict(env,DS4_TEST_PAIR248=flag),
+                        text=True,capture_output=True,timeout=180)
+        require(disabled.returncode==0 and not disabled.stdout and not disabled.stderr,
+                'unexpected paired scales control dispatch')
+
+
 def fixture(maya,sanitize,cross,kind='planes233'):
     from maya_cpu_offline import public_tree, slice_code
     from maya_hip_build import build_env
@@ -76,36 +112,37 @@ def fixture(maya,sanitize,cross,kind='planes233'):
         original = inventory(root/'maya')
         trial = TRIALS[kind]
         layout = BUILD_LAYOUTS.get(kind,kind)
-        _,block_bytes,_ = LAYOUTS[layout]
+        block_bytes = 50 if kind=='pair248' else LAYOUTS[layout][1]
         paired = kind!='planes233'
         overlay(root,trial)
         source = path.read_text()
         cpu = (folder/'ds4_iq_cpu.cpp').read_text()
         h = (folder/'ds4_gguf_cpu.hpp').read_text()
-        first = '    // Immutable after publication.'
-        last = '    int recent_n = 0;'
-        model = slice_code(source,first,last)
-        require(model.endswith('#endif\n'),'unclosed model snippet')
-        (root/'setup.inc').write_text(model.removesuffix('#endif\n'))
-        (root/'pick.inc').write_text(slice_code(source,'        const Bank233* bank233 =','\n#endif')+'\n')
-        require(source.count('pick233(en,X)')==2 and source.count('setup233();')==1 and
-                source.index('\n        lane_setup();')<source.index('        setup233();')<source.index(
-                    '        reset();',source.index('\n        lane_setup();')), 'wrong placement hook')
-        header = slice_code(h,'struct IqCpu {','/// The layer') + slice_code(h,'struct Packed233;','\n#endif')
-        (root/'decl.inc').write_text(header+'\n')
-        body = slice_code(cpu,'#if DS4_TEST_PLANES233 == 1\n// Static host copies','void iq_cpu_row_hint(')
-        require(body.count('rows233(*copy233,')==(2 if paired else 3) and body.count('own_rows(')==3,
-                'wrong dispatch hooks')
-        (root/'cpu.inc').write_text(body)
         shutil.copyfile(folder/trial.include,root/trial.include)
-        adapter = (TOOLS/'maya_planes232_test.hpp').read_text()
-        extra, marker, other = adapter.partition('// Select the reader after the shared emulation helpers.')
-        require(marker, 'missing common emulation helpers')
-        if paired:
-            extra += slice_code(other, '#ifdef MAYA_EMULATE', '#include "maya_tile236.hpp"')
-            require('buf.data(),2*r0,2*r1' in body,'missing paired row dispatch')
-        (root/'extra.inc').write_text(extra)
         text = (root/'maya_iq1_single.cpp').read_text()
+        if kind=='pair248':
+            pair_source(source,cpu,h,text,root)
+        else:
+            model = slice_code(source,'    // Immutable after publication.','    int recent_n = 0;')
+            require(model.endswith('#endif\n'),'unclosed model snippet')
+            (root/'setup.inc').write_text(model.removesuffix('#endif\n'))
+            (root/'pick.inc').write_text(slice_code(source,'        const Bank233* bank233 =','\n#endif')+'\n')
+            require(source.count('pick233(en,X)')==2 and source.count('setup233();')==1 and
+                    source.index('\n        lane_setup();')<source.index('        setup233();')<source.index(
+                        '        reset();',source.index('\n        lane_setup();')), 'wrong placement hook')
+            header = slice_code(h,'struct IqCpu {','/// The layer') + slice_code(h,'struct Packed233;','\n#endif')
+            (root/'decl.inc').write_text(header+'\n')
+            body = slice_code(cpu,'#if DS4_TEST_PLANES233 == 1\n// Static host copies','void iq_cpu_row_hint(')
+            require(body.count('rows233(*copy233,')==(2 if paired else 3) and body.count('own_rows(')==3,
+                    'wrong dispatch hooks')
+            (root/'cpu.inc').write_text(body)
+            adapter = (TOOLS/'maya_planes232_test.hpp').read_text()
+            extra, marker, other = adapter.partition('// Select the reader after the shared emulation helpers.')
+            require(marker, 'missing common emulation helpers')
+            if paired:
+                extra += slice_code(other, '#ifdef MAYA_EMULATE', '#include "maya_tile236.hpp"')
+                require('buf.data(),2*r0,2*r1' in body,'missing paired row dispatch')
+            (root/'extra.inc').write_text(extra)
         (root/'support.inc').write_text(text[:text.index('void check(const Case& c) {')]+'}\n')
         overlay(root,trial,reverse=True)
         require(inventory(root/'maya')==original,'incomplete reversal')
@@ -129,6 +166,9 @@ def fixture(maya,sanitize,cross,kind='planes233'):
                 continue
             exe = root/('native' if native else 'emulated')
             run([*cc,*flags,*([] if native else ['-DMAYA_EMULATE']),src,'-o',exe])
+            if kind=='pair248':
+                check_pair(exe,root,env,native)
+                continue
             common = dict(env,DS4_TEST_PLANES233='1',DS4_TEST_PLANES233_FILE='selection')
             for value in (('0','1','10') if kind in BUILD_LAYOUTS else ('0',)):
                 (root/'selection').unlink(missing_ok=True)
@@ -163,13 +203,15 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--maya',type=Path)
     mode.add_argument('--trace',type=Path)
-    parser.add_argument('--trial',choices=(*LAYOUTS,*BUILD_LAYOUTS),default='planes233')
+    parser.add_argument('--trial',choices=(*LAYOUTS,*BUILD_LAYOUTS,'pair248'),default='planes233')
     parser.add_argument('--gb',type=int,choices=(1,4))
     parser.add_argument('--private-out',type=Path)
     parser.add_argument('--sanitize',action='store_true')
     parser.add_argument('--cross',action='append',default=[],metavar='CXX')
     opt = parser.parse_args()
     if opt.trace:
+        if opt.trial=='pair248':
+            parser.error('pair248 uses the original weights and needs no mask')
         if not opt.gb or not opt.private_out or opt.sanitize or opt.cross:
             parser.error('--trace requires --gb and --private-out only')
         try:

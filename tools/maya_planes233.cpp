@@ -100,19 +100,55 @@ struct Model {
 
 #include "setup.inc"
 
+#if FIXTURE_TAG == 248
+    bool get(const Layer& l) const {
+#include "pick.inc"
+        return paired;
+    }
+#else
     const gg::Packed233* get(const Layer& l,const Ent& entry,int node=0) const {
 #include "pick.inc"
         return pick233(entry,node);
     }
+#endif
 };
 
+static int rejects=0;
+#if FIXTURE_TAG == 248
+using Pilot=bool;
+static void rejected(Model& m) {
+    m.setup();
+    assert(!m.get(m.L[0]));
+    ++rejects;
+}
+
+static void failures(Model& m) {
+    for (bool* v : {&m.ln_win,&m.ln_zc,&m.ln_land,&m.copy_mode,&m.cache123,
+                    &gg::hw.avx2,&gg::hw.f16c,&gg::can}) {
+        *v=false; rejected(m); *v=true;
+    }
+    for (bool* v : {&m.store,&gg::mode.ok}) {
+        *v=true; rejected(m); *v=false;
+    }
+    for (int* v : {&m.NH,&m.g.nl,&m.g.n_exp,&m.g.dim,&m.g.ff}) {
+        ++*v; rejected(m); --*v;
+    }
+    m.ln_dev.push_back(1); rejected(m); m.ln_dev.pop_back();
+    m.rank131.clear(); rejected(m); m.rank131.push_back(1);
+    m.L.pop_back(); rejected(m); m.L.emplace_back();
+    for (int mode : {0,2,4,-1}) {
+        original::g_iq1_fma=mode;
+        rejected(m);
+    }
+}
+#else
+using Pilot=const gg::Packed233*;
 static void write_profile(const std::vector<uint8_t>& f) {
     FILE* out=std::fopen("selection","wb");
     assert(out && std::fwrite(f.data(),1,f.size(),out)==f.size());
     assert(!std::fclose(out));
 }
 
-static int rejects=0;
 static void rejected(Model& m) {
     m.samples=0;
     assert(!m.install233());
@@ -171,7 +207,8 @@ static void failures(Model& m, const std::vector<uint8_t>& plan) {
     m.oom=false;
 }
 
-int main(int argc, char**) {
+#endif
+int main(int argc, char** argv) {
 #ifndef MAYA_EMULATE
     if (!supported()) return 77;
 #endif
@@ -180,6 +217,23 @@ int main(int argc, char**) {
     std::vector<block_q8_K> y(40);
     fill({"xs",2,20,0,2304,0},w,y);
     for (int i=0; i<3; ++i) m.src[i]=reinterpret_cast<const uint8_t*>(w.data()+46080*i);
+#if FIXTURE_TAG == 248
+    original::g_iq1_fma=3;
+    assert(!m.get(m.L[0]));
+    if (argc==1) { rejected(m); return 0; }
+    failures(m);
+    const int first_mode=std::atoi(argv[1]);
+    original::g_iq1_fma=first_mode;
+    m.setup();
+    const bool full=m.get(m.L[0]), mixed=m.get(m.L[2]);
+    assert(full && mixed);
+    Layer layer;
+    for (int i : {-1,40}) { layer.il=i; assert(!m.get(layer)); }
+    layer.il=0; layer.mtp=true;
+    assert(!m.get(layer));
+    Model control;
+    assert(!control.get(control.L[0]));
+#else
     std::vector<uint8_t> plan(8+40*384);
 #if FIXTURE_TAG == 247
     static_assert(sizeof(gg::planes232::Codes)==FIXTURE_BYTES && alignof(gg::planes232::Codes)==64);
@@ -238,9 +292,10 @@ int main(int argc, char**) {
         assert(!m.get(m.L[0],ent));
     }
     assert(!m.install233() && full==m.get(m.L[0],{}));
+#endif
     const void* input[2]{y.data(),y.data()+20};
     unsigned bytes=0, eligible=0, fallback=0;
-    auto compare = [&](bool down,const gg::Packed233* p,int nt,int start,int end,
+    auto compare = [&](bool down,Pilot p,int nt,int start,int end,
                        int variant,bool packed,float limit) {
         gg::IqCpu f{};
         f.tg=f.td=19;
@@ -279,19 +334,33 @@ int main(int argc, char**) {
         (packed ? eligible : fallback)+=nt*(end-start);
         bytes+=nt*(end-start)*sizeof(float);
     };
+#if FIXTURE_TAG == 248
+    for (int mode : {first_mode}) {
+#else
     for (int mode=0;mode<4;++mode) {
+#endif
         original::g_iq1_fma=mode;
         compare(false,full,1,0,2304,0,true,0);
         compare(true,full,1,0,5120,0,true,0);
         compare(false,mixed,1,17,81,0,true,0.07f);
         compare(true,mixed,1,23,87,3,false,0);
         for (bool down : {false,true}) {
-            compare(down,nullptr,1,64,128,0,false,0);
+            compare(down,Pilot{},1,64,128,0,false,0);
             compare(down,full,2,64,128,0,false,0);
             compare(down,full,1,64,128,1,false,0);
             compare(down,full,1,64,128,2,false,0);
+#if FIXTURE_TAG != 248
             compare(down,full,1,64,128,down ? 6 : 4,false,0);
+#endif
         }
+#if FIXTURE_TAG == 248
+        compare(false,full,1,2303,2304,0,true,0);
+        compare(true,full,1,5119,5120,0,true,0);
+        for (int off : {0,2}) {
+            original::g_iq1_fma=off;
+            for (bool down : {false,true}) compare(down,full,1,64,128,0,false,0);
+        }
+#else
         compare(false,full,1,64,128,5,false,0);
 #if FIXTURE_TAG != 233
         compare(false,full,1,2303,2304,0,true,0);
@@ -311,7 +380,13 @@ int main(int argc, char**) {
             }
         }
 #endif
+#endif
     }
+#if FIXTURE_TAG == 248
+    assert(rejects==22 && eligible==7490 && fallback==960);
+    std::printf("%d rejected setups, %u paired outputs, %u fallback outputs, %u bytes checked\n",
+#else
     std::printf("%d rejected setups, %u packed outputs, %u fallback outputs, %u bytes checked\n",
+#endif
                 rejects,eligible,fallback,bytes);
 }

@@ -8,6 +8,8 @@ Use one of `--tile236`, `--line246` or `--pack237` to compare the original dispa
 
 ## Offline checks
 
+Use `--pair248` for [paired Q8 halves](maya-pair248.md) against the original dispatcher. Each leg uses the same unmodified weights. The `pair248_ns` column includes the input permutation and the existing index pass. The worker fixture uses mode 3.
+
 ```sh
 python3 -B tools/maya_iq1_bench.py --maya "$MAYA" --check
 python3 -B tools/maya_iq1_bench.py --maya "$MAYA" --check --workers 15

@@ -6,6 +6,8 @@ This is an offline instruction scheduling study. No x86 code ran and there are n
 
 ## Full inner block
 
+For a comparison including the index pass, see [pairing Q8 halves](maya-pair248.md#comparing-the-loops). That pilot retains the original weight format and tests a different activation layout.
+
 One iteration processes 256 weights. The table uses MinGW GCC 16.2.0 with `-march=broadwell` and LLVM 23.1.8 with `-mcpu=broadwell`. Port columns are modeled cycles of resource use per block over 256 iterations with `-noalias=true`. P2 and P3 each have the listed value. The final column is a median completion gap in the 20-block timeline.
 
 | Delta | Path | Instructions | µops | Loads / stores | P0 | P2, P3 each | P5 | Dot tail |

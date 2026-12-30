@@ -123,6 +123,64 @@ def loops(asm, path):
     return found
 
 
+def paired_parts(asm, path):
+    """Keep the original grid, check its index pass and preserve both loop bodies."""
+    original = path == 'original'
+    symbol = (r"^_ZN8original14iq1s_rows_avx2ILi1E()EEv\w+:\n(.*?)\.seh_endproc" if original else
+              r"^_ZN7pair2484rowsILb([01])EEEv\w+:\n(.*?)\.seh_endproc")
+    found = {}
+    for spec, body in re.findall(symbol, asm, re.M | re.S):
+        pieces = re.finditer(r"^(\.L\d+):\n((?:\t[^\n]+\n)+?\tjne\t\1\n)", body, re.M)
+        blocks = [v[0] for v in pieces]
+        indices, = [b for b in blocks if "vpmovzxbw" in b]
+        ops = Counter(x.split()[0] for x in indices.splitlines()[1:])
+        require(all(ops[k]==2 for k in ('vpmovzxbw','vpshufb','vpmullw','vpand','vpsrlw','vpor','vmovdqa'))
+                and len(re.findall(r"vmovdqa\t%ymm\d+, -\d+\(",indices))==2
+                and all('addq\t$%d,'%n in indices for n in (50,64)), 'wrong grid index loop')
+        bridge = body.split(indices)[1].split('\n.L')[0].split('.p2align')[0].rstrip()+'\n'
+        require(len(bridge.splitlines()) in ((9,) if original else (10,12)), 'unexpected loop transition')
+        for block in blocks:
+            if "vpsignb" not in block:
+                continue
+            mode = 'unfused' if 'vaddss' in block else 'fused'
+            require(mode not in found, 'duplicate pair loop')
+            if original:
+                require(block==loops(asm,'original')[mode],'unexpected control')
+            else:
+                expected = dict(movzwl=33, vmovq=16, vpinsrq=16, vinserti128=9, vpsignb=8,
+                                vpmaddubsw=8, vpaddw=7, vpshufb=1, vpshufd=6, vmovdqa=8,
+                                vperm2i128=2, vpmaddwd=2, vcvtdq2ps=2, vcvtph2ps=1, vpsignw=1)
+                ops = Counter(x.split()[0] for x in block.splitlines()[1:])
+                require(all(ops[k]==v for k,v in expected.items()) and block.count(',8)')==32
+                        and len(re.findall(r"vpmaddwd\t.*%xmm",block))==1
+                        and len(re.findall(r"vfmadd\d+ps\t",block))==1
+                        and len(re.findall(r"vfmadd\d+ss\t",block))==int(spec)==int(mode=='fused')
+                        and all('addq\t$%d,'%n in block for n in (50,64,288)), 'wrong paired dot')
+            found[mode] = indices, bridge, block
+    require(set(found)=={'fused','unfused'}, 'missing paired loops')
+    return found
+
+
+def two_pass(run, mca, pieces):
+    # Repeat the actual fallthrough/backedge instructions for each phase.
+    # MCA schedules a stream without executing its branches. Omit labels.
+    indices, bridge, dot = pieces
+    result = {}
+    for n in (9,20):
+        program = ''.join(line for line in (indices*n+bridge+dot*n).splitlines(True)
+                          if not line.endswith(':\n'))
+        for alias in (False,True):
+            output = run([mca,'-mtriple=x86_64','-mcpu=broadwell','-iterations=1','-json',
+                          '-noalias='+str(not alias).lower()],input=program.encode(),stderr=subprocess.PIPE)
+            require(not output.stderr,output.stderr.decode())
+            region, = json.loads(output.stdout)['CodeRegions']
+            summary = region['SummaryView']
+            require(summary['Instructions']==len(program.splitlines()) and summary['Iterations']==1,
+                    'incomplete two-pass model')
+            result[('alias_' if alias else 'two_pass_')+str(n)]=summary['TotalCycles']
+    return result
+
+
 def plane_loops(asm, layout="planes232"):
     """Require one whole block, including all side information and input advances."""
     symbol = r"^_ZN9planes2324rowsILb([01])EEEv\w+:\n(.*?)\.seh_endproc"
@@ -281,7 +339,11 @@ def analyze(args, tmp):
         run([args.cxx, *base, "-O3", *flags, "-S", src, "-o", "probes.s"])
         asm = (tmp / "probes.s").read_text()
         for path in paths:
-            blocks = plane_loops(asm, path) if path == args.layout else loops(asm, path)
+            if args.layout=='pair248':
+                parts = paired_parts(asm,path)
+                blocks = {mode:v[2] for mode,v in parts.items()}
+            else:
+                blocks = plane_loops(asm, path) if path == args.layout else loops(asm, path)
             for mode in ("fused", "unfused"):
                 if args.show:
                     if args.show == f"{build}/{path}/{mode}":
@@ -290,6 +352,8 @@ def analyze(args, tmp):
                     continue
                 row = dict(build=build, path=path, delta=mode)
                 row.update(model(run, args.mca, blocks[mode], mode))
+                if args.layout=='pair248':
+                    row.update(two_pass(run,args.mca,parts[mode]))
                 rows.append(row)
     require(not args.show, "unknown loop, expected e.g. broadwell/scaled/fused")
     writer = csv.DictWriter(sys.stdout, fieldnames=rows[0].keys(), lineterminator="\n")

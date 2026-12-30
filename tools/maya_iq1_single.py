@@ -72,11 +72,15 @@ def prepare(root, tmp, run):
 def layouts(group):
     for kind, help_text in (("planes232", "two-bit copies"), ("tile236", "transposed two-bit copies"),
                             ("pack237", "transposed seven-bit groups of four trits"),
-                            ("line246", "one cache line including the eight scales and FP16 factor")):
+                            ("line246", "one cache line including the eight scales and FP16 factor"),
+                            ("pair248", "share a scale vector across Q8 halves with original IQ1_S weights")):
         group.add_argument("--"+kind, dest="layout", action="store_const", const=kind, help=help_text)
 
 
 def add_planes(tmp, kind="planes232"):
+    if kind == "pair248":
+        shutil.copyfile(TOOLS / "maya_pair248.hpp", tmp / "maya_pair248.hpp")
+        return ["-DMAYA_PAIR248"]
     require(kind in ("planes232","tile236","pack237","line246"), "invalid IQ1_S layout")
     for name in ("maya_planes232.hpp", "maya_planes232_test.hpp"):
         shutil.copyfile(TOOLS / name, tmp / name)
@@ -137,7 +141,9 @@ def check(args, tmp):
     run([*cxx, *flags, "-DMAYA_EMULATE", source, "-o", "emulated"])
     result = run([tmp / "emulated"]).stdout
     require(result == DATA.read_bytes(), "emulated result differs from the checked CSV")
-    if args.layout:
+    if args.layout == "pair248":
+        print("IQ1_S pair248, original weights, one-position and fallback dispatch checked", file=sys.stderr)
+    elif args.layout:
         print(f"IQ1_S {args.layout}, all copied codes, partial-copy and multi-position fallbacks checked",file=sys.stderr)
     print("Emulated kernels, integer lanes, dispatch counts, scalar reference and CSV OK", file=sys.stderr)
     native = False

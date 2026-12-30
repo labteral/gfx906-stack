@@ -37,7 +37,7 @@ BUFFERS = {
     'scratch224': ({'ds4_gguf.cu'}, b'scratch224: cudaMalloc failed'),
     'limit225': ({'ds4_iq.cu', 'ds4_gguf.cu'}, b'light_limit225'),
 }
-ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204',
+ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', 'pair248',
             'next184', 'rewrite186', 'resident209', 'cost230', *COPY_TRIALS, *QUANT, *KERNELS, *FETCH, *HOST_ONLY, *BUFFERS)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
@@ -432,7 +432,7 @@ def build(root, opt):
             selected = {'ds4_main.cpp', 'suffix_drafter.cpp'}
         elif mode == 'ticks226':
             selected = OBS_UNITS
-        elif mode in COPY_TRIALS:
+        elif mode in COPY_TRIALS or mode == 'pair248':
             selected = {'ds4_model.cu','ds4_iq_cpu.cpp'}
         elif mode in KERNELS:
             selected = {'ds4_kernels.cu'}
@@ -467,6 +467,13 @@ def build(root, opt):
         else:
             require(left == right, 'host trial changed device images')
             print('PASS  all device images identical across builds', file=sys.stderr)
+            if mode == 'pair248':
+                for path, enabled in ((original,False),(candidate,True)):
+                    image = path.read_bytes()
+                    for marker in (b'DS4_TEST_PAIR248\0',b'ds4: pair248 ready',b'ds4: pair248 selected n=%d fma=%d'):
+                        require((marker in image)==enabled,'wrong paired scales build')
+                    require(b'DS4_TEST_PLANES233_FILE\0' not in image,'unexpected CPU copies')
+                return [base,trial]
             if mode in COPY_TRIALS:
                 markers = (b'DS4_TEST_PLANES233\0',b'DS4_TEST_PLANES233_FILE\0')
                 for path, enabled in ((original,False),(candidate,True)):

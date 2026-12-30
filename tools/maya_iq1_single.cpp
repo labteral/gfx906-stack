@@ -53,11 +53,60 @@ namespace enabled {
 #include "patched.inc"
 }
 #undef DS4_TEST_IQ1_SINGLE
+#ifdef MAYA_PAIR248
+#ifdef MAYA_EMULATE
+inline auto _mm256_load_si256(const void* ptr) {
+    if (uintptr_t(ptr)%32) std::abort();
+    return load<32>(ptr);
+}
+inline auto _mm256_permute2x128_si256(__m256i a,__m256i b,int m) {
+    if (m!=0x20 && m!=0x31) std::abort();
+    return make<uint8_t,32>([&](int i){return (i<16?a:b)[(m&1)*16+(i&15)];});
+}
+inline __m128 _mm_cvtepi32_ps(__m128i x) {
+    const auto v=as<int32_t>(x);
+    return {float(v[0]),float(v[1]),float(v[2]),float(v[3])};
+}
+#endif
+#include "maya_pair248.hpp"
+namespace pair248 {
+using original::g_iq1_fma;
+#ifdef MAYA_PLANES_CHECK
+inline bool used;
+inline void pilot(const uint8_t* w,size_t rb,int n,const void* const* act,int nt,
+                  float* const* out,int r0,int r1) {
+    if (enabled(nullptr) || enabled("") || enabled("0") || enabled("10") || !enabled("1") ||
+        dispatch(false,g_iq1_fma,w,rb,n,act,nt,out,r0,r1)) std::abort();
+    used=dispatch(true,g_iq1_fma,w,rb,n,act,nt,out,r0,r1);
+    if (!used) original::iq1s_rows_n(w,rb,n,act,nt,out,r0,r1);
+}
+#endif
+#if defined(MAYA_PLANES_CHECK) || defined(MAYA_UNTIMED)
+inline thread_local size_t blocks_read;
+#endif
+inline void iq1s_rows_n(const uint8_t* w,size_t rb,int n,const void* const* act,int nt,
+                        float* const* out,int r0,int r1) {
+    if (nt!=1 || n<1 || n%QK_K || n/QK_K>max_blocks || rb%sizeof(block_iq1_s)) {
+        original::iq1s_rows_n(w,rb,n,act,nt,out,r0,r1);
+        return;
+    }
+    const auto fn=(g_iq1_fma&1) ? rows<true> : rows<false>;
+#if defined(MAYA_PLANES_CHECK) || defined(MAYA_UNTIMED)
+    blocks_read+=size_t(r1-r0)*(n/QK_K);
+#endif
+    fn(reinterpret_cast<const block_iq1_s*>(w),rb/sizeof(block_iq1_s),n/QK_K,
+       static_cast<const block_q8_K*>(act[0]),out[0],r0,r1,g_iq1_fma&2);
+}
+}
+#endif
 #ifdef MAYA_PLANES232
 #include "maya_planes232_test.hpp"
 #endif
 #ifdef MAYA_EMULATE
 }  // namespace emu
+#ifdef MAYA_PAIR248
+namespace pair248 = emu::pair248;
+#endif
 #ifdef MAYA_PLANES232
 namespace planes232 = emu::planes232;
 #endif
@@ -209,7 +258,10 @@ void check(const Case& c) {
 #ifdef MAYA_EMULATE
         std::vector<emu::Lanes> original_lanes;
 #endif
-#ifdef MAYA_PLANES232
+#ifdef MAYA_PAIR248
+        const auto functions = std::array{original::iq1s_rows_n, disabled::iq1s_rows_n, enabled::iq1s_rows_n,
+                                          pair248::iq1s_rows_n, pair248::pilot};
+#elif defined(MAYA_PLANES232)
         const auto functions = std::array{original::iq1s_rows_n, disabled::iq1s_rows_n, enabled::iq1s_rows_n,
                                           planes232::iq1s_rows_n, planes232::iq1s_rows_n};
 #else
@@ -223,18 +275,30 @@ void check(const Case& c) {
             emu::widenings = 0;
 #endif
             const uint8_t* input=reinterpret_cast<const uint8_t*>(w.data());
+#ifdef MAYA_PAIR248
+            pair248::blocks_read=0;
+            const bool paired=impl==3 && c.nt==1 && c.nb<=20;
+            const bool pilot=impl==4 && c.nt==1 && (mode&1) && c.rows && !c.pad && (c.nb==9 || c.nb==20);
+#endif
 #ifdef MAYA_PLANES232
             planes232::blocks_read=0;
             if (impl>=3) input=reinterpret_cast<const uint8_t*>(impl==3 ? &encoded : &absent);
 #endif
             functions[impl](input, sizeof(w[0]) * stride, c.nb * QK_K,
                             ap.data(), c.nt, op.data(), c.first, c.first + c.rows);
+#ifdef MAYA_PAIR248
+            if (pair248::blocks_read!=(paired ? size_t(blocks) : 0)) fail(c,"wrong pair dispatch",mode);
+            if (impl==4 && pair248::used!=pilot) fail(c,"wrong pilot dispatch",mode);
+#endif
 #ifdef MAYA_PLANES232
             if (planes232::blocks_read!=(impl==3 && c.nt==1 ? size_t(blocks) : 0))
                 fail(c, "wrong packed dispatch", mode);
 #endif
 #ifdef MAYA_EMULATE
             bool scaled = impl == 2 && c.nt == 1;
+#ifdef MAYA_PAIR248
+            scaled |= paired || pilot;
+#endif
 #ifdef MAYA_PLANES232
             scaled |= impl == 3 && c.nt == 1;
 #endif

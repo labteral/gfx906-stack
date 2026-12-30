@@ -66,13 +66,14 @@ class Linux(unittest.TestCase):
         for field in ('hip_bytes', 'device_images', 'descriptors', 'iq_index'):
             self.assertEqual(candidate[field], baseline[field])
 
-    def test_static_copies(self):
+    def test_iq1_readers(self):
         folder = Path(__file__).resolve().parents[1] / 'docs/data'
         with (folder / 'maya-linux.csv').open() as f:
             baseline = next(csv.DictReader(f))
         sizes = dict(planes233=57176832,tile238=57179984,pack239=57180032,
                      tile242=57198160,pack242=57198304,line247=57195288)
         self.assertEqual(set(sizes),set(linux.COPY_TRIALS))
+        sizes['pair248']=57167592
         records = [baseline]
         for name,size in sizes.items():
             with (folder / f'maya-{name}-linux.csv').open() as f:

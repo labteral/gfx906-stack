@@ -66,6 +66,15 @@ class TrialTests(unittest.TestCase):
                             self.assertEqual(settings['DS4_TEST_PLANES233'],value)
                         self.assertEqual(settings['DS4_FAST_IQ1S'],'0')
                 self.assertEqual(spec['required_local_file'], files)
+                if label=='pair248':
+                    self.assertIn('maya_pair248.hpp',spec['inputs'])
+                    self.assertNotIn('maya-planes233.patch',spec['inputs'])
+                    self.assertEqual(spec['builds']['shared'],{k:['-DDS4_TEST_PAIR248=1'] for k in ('CXX','HIP')})
+                    for arm,value in (('control','0'),('trial','1')):
+                        settings=spec['arms'][arm]['environment']
+                        self.assertEqual(settings['DS4_TEST_PAIR248'],value)
+                        self.assertEqual(settings['DS4_FAST_IQ1S'],'0')
+                        self.assertNotIn('DS4_TEST_PLANES233',settings)
                 if label == 'even161':
                     self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': []})
                     for arm, value in (('control', '0'), ('trial', '1')):

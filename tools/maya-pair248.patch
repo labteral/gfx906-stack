@@ -1,0 +1,147 @@
+--- a/src/ds4/ds4_gguf_cpu.hpp
++++ b/src/ds4/ds4_gguf_cpu.hpp
+@@ -34,4 +34,10 @@
+ void iq_cpu_quant(int act, const float* x, int k, void* dst);
+ /// ff[t][r] = clamped swiglu(gate_r . a[t], up_r . a[t]) for rows [r0, r1) (limit 0: no clamp), nt tokens.
++#if DS4_TEST_PAIR248 == 1
++bool ready248();
++void iq_cpu_gate_up(const IqCpu& f, const uint8_t* gate, const uint8_t* up, const void* const* act, int nt,
++                    float* const* ff, int r0, int r1, float limit, bool paired);
++void iq_cpu_down(const IqCpu& f, const uint8_t* down, const void* const* hq, int nt, float* const* out, int r0, int r1, bool paired);
++#endif
+ void iq_cpu_gate_up(const IqCpu& f, const uint8_t* gate, const uint8_t* up, const void* const* act, int nt,
+                     float* const* ff, int r0, int r1, float limit);
+--- a/src/ds4/ds4_iq_cpu.cpp
++++ b/src/ds4/ds4_iq_cpu.cpp
+@@ -2121,6 +2121,33 @@
+ #endif
+
++#if DS4_TEST_PAIR248 == 1
++namespace original {
++using ::maya::ds4::gguf::hsum_ggml;
++using ::maya::ds4::gguf::mul_exact;
++}
++#include "maya_pair248.hpp"
++
++bool ready248() {
++    return pair248::enabled(std::getenv("DS4_TEST_PAIR248")) && isa().avx2 && isa().f16c &&
++           own_nt(GGML_TYPE_IQ1_S,1) && !fast_iq1s_cfg().ok && (g_iq1_fma==1 || g_iq1_fma==3);
++}
++
++static void selected248(int n) {
++    static std::atomic<bool> seen[2]{};
++    auto& flag = seen[n==5120];
++    if (!flag.load(std::memory_order_relaxed) && !flag.exchange(true,std::memory_order_relaxed))
++        std::fprintf(stderr,"ds4: pair248 selected n=%d fma=%d\n",n,g_iq1_fma);
++}
++
+ void iq_cpu_gate_up(const IqCpu& f, const uint8_t* gate, const uint8_t* up, const void* const* act, int nt,
+                     float* const* ff, int r0, int r1, float limit) {
++    iq_cpu_gate_up(f,gate,up,act,nt,ff,r0,r1,limit,false);
++}
++void iq_cpu_gate_up(const IqCpu& f, const uint8_t* gate, const uint8_t* up, const void* const* act, int nt,
++                    float* const* ff, int r0, int r1, float limit, bool paired) {
++#else
++void iq_cpu_gate_up(const IqCpu& f, const uint8_t* gate, const uint8_t* up, const void* const* act, int nt,
++                    float* const* ff, int r0, int r1, float limit) {
++#endif
+ #if defined(IQ_X86) && !defined(MAYA_LING_SWIGLU)
+     if (r1 > r0 && nt > 0) {
+@@ -2150,6 +2177,16 @@
+             uo[(size_t) t] = buf.data() + (size_t) (nt + t) * nr;
+         }
+-        own_rows(f.tg, gate, f.gu_row, f.n_embd, act, nt, go.data(), r0, r1);
+-        own_rows(f.tg, up, f.gu_row, f.n_embd, act, nt, uo.data(), r0, r1);
++#if DS4_TEST_PAIR248 == 1
++        if (paired && f.tg==GGML_TYPE_IQ1_S && f.gu_act==GGML_TYPE_Q8_K &&
++            f.n_embd==5120 && f.n_ff==2304 && r1<=2304 &&
++            pair248::dispatch(true,g_iq1_fma,gate,f.gu_row,f.n_embd,act,nt,go.data(),r0,r1) &&
++            pair248::dispatch(true,g_iq1_fma,up,f.gu_row,f.n_embd,act,nt,uo.data(),r0,r1)) {
++            selected248(5120);
++        } else
++#endif
++        {
++            own_rows(f.tg, gate, f.gu_row, f.n_embd, act, nt, go.data(), r0, r1);
++            own_rows(f.tg, up, f.gu_row, f.n_embd, act, nt, uo.data(), r0, r1);
++        }
+         for (int t = 0; t < nt; ++t)
+             for (int r = 0; r < nr; ++r) {
+@@ -2180,5 +2217,12 @@
+ }
+
++#if DS4_TEST_PAIR248 == 1
+ void iq_cpu_down(const IqCpu& f, const uint8_t* down, const void* const* hq, int nt, float* const* out, int r0, int r1) {
++    iq_cpu_down(f,down,hq,nt,out,r0,r1,false);
++}
++void iq_cpu_down(const IqCpu& f, const uint8_t* down, const void* const* hq, int nt, float* const* out, int r0, int r1, bool paired) {
++#else
++void iq_cpu_down(const IqCpu& f, const uint8_t* down, const void* const* hq, int nt, float* const* out, int r0, int r1) {
++#endif
+ #if defined(IQ_X86)
+     if (r1 > r0 && nt > 0) {
+@@ -2201,4 +2245,12 @@
+         o.resize((size_t) nt);
+         for (int t = 0; t < nt; ++t) o[(size_t) t] = out[t] + r0;
++#if DS4_TEST_PAIR248 == 1
++        if (paired && f.td==GGML_TYPE_IQ1_S && f.d_act==GGML_TYPE_Q8_K &&
++            f.n_embd==5120 && f.n_ff==2304 && r1<=5120 &&
++            pair248::dispatch(true,g_iq1_fma,down,f.d_row,f.n_ff,hq,nt,o.data(),r0,r1)) {
++            selected248(2304);
++            return;
++        }
++#endif
+         own_rows(f.td, down, f.d_row, f.n_ff, hq, nt, o.data(), r0, r1);
+         return;
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -3024,4 +3024,7 @@
+     // optimum ~32), at most DS4_RECENT_FILLS (2) new ones a layer a tick
+     bool cache123 = false;
++#if DS4_TEST_PAIR248 == 1
++    std::atomic<bool> pair248_ready{false};
++#endif
+     std::vector<int16_t> rank131;
+     int recent_n = 0;
+@@ -7670,4 +7673,12 @@
+         lane_setup();
+         one_gpu_plan();   // (#496: the one-GPU path kept only where something streams)
++#if DS4_TEST_PAIR248 == 1
++        if (cache123 && !rank131.empty() && !store && copy_mode && ln_win && ln_zc && ln_land &&
++            ln_dev.size()==1 && NH==1 && g.nl==40 && L.size()>=40 && g.dim==5120 && g.ff==2304 &&
++            g.n_exp==384 && gg::ready248()) {
++            std::fprintf(stderr,"ds4: pair248 ready\n");
++            pair248_ready.store(true,std::memory_order_release);
++        }
++#endif
+         if (o.verbose) std::fprintf(stderr, "ds4: loaded in %.1f s\n%s", (now_ms() - t0) / 1000.0, describe().c_str());
+         reset();
+@@ -16402,4 +16413,7 @@
+     void cpu_experts_iq(const Layer& l, const float* x, const std::vector<Ent>& ents, size_t ldx, const int* ord) {
+         if (lane_par_layer(l)) return cpu_experts_par(l, x, ents, ldx, ord);
++#if DS4_TEST_PAIR248 == 1
++        const bool paired = !l.mtp && l.il>=0 && l.il<40 && pair248_ready.load(std::memory_order_acquire);
++#endif
+         const int E = g.dim, FF = g.ff, FFh = FF / NH, Eh = E / NH, ne = (int) ents.size();
+         const int RB = lane_rows(FFh, ne, 8, 4, 96), RD = lane_rows(Eh, ne, 8, 8, 96);   // rows a job: gate / up, down
+@@ -16502,6 +16516,11 @@
+             // (part X's rows, from where they are: a copy's part on node X, or the file's - whole rows, so any
+             // block size of the type)
++#if DS4_TEST_PAIR248 == 1
++            gg::iq_cpu_gate_up(fm, ent_part(l, en, 0, X), ent_part(l, en, 1, X), ap, en.n, hp,
++                               r0 - X * FFh, r1 - X * FFh, lim, paired);
++#else
+             gg::iq_cpu_gate_up(fm, ent_part(l, en, 0, X), ent_part(l, en, 1, X), ap, en.n, hp,
+                                r0 - X * FFh, r1 - X * FFh, lim);
++#endif
+         };
+         auto step1 = [&](int j) {
+@@ -16520,5 +16539,9 @@
+                 yp[i] = c_yd.data() + (size_t) (en.slot0 + i) * E + (size_t) X * Eh;   // (part X's rows of it)
+             }
++#if DS4_TEST_PAIR248 == 1
++            gg::iq_cpu_down(fm, ent_part(l, en, 2, X), hp, en.n, yp, r0 - X * Eh, r1 - X * Eh, paired);
++#else
+             gg::iq_cpu_down(fm, ent_part(l, en, 2, X), hp, en.n, yp, r0 - X * Eh, r1 - X * Eh);
++#endif
+         };
+         const auto run_steps = [&] {   // (the phases as two batches, as before: the serial quant the serve thread's)

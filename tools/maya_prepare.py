@@ -127,6 +127,8 @@ TRIALS = {
     'even161': Trial('maya-even161.patch', 'DS4_TEST_EVEN161', extra=(('DS4_TEST_EVEN161_AUDIT', '1'),)),
     'iq1': Trial('maya_iq1_single.patch', 'DS4_TEST_IQ1_SINGLE', 'CXX', False,
                  (('DS4_IQ_OWN', '1'), ('DS4_IQ_AVX2', '1'), ('DS4_FAST_IQ1S', '0'))),
+    'pair248': Trial('maya-pair248.patch','DS4_TEST_PAIR248','CXX+HIP',
+                     extra=COPY_SETTINGS,include='maya_pair248.hpp'),
     'q6140': Trial('maya-q6-140.patch', 'DS4_TEST_Q6140', 'HIP'),
     **{f'scope158-{scope}': Trial('maya-scope158.patch', 'DS4_TEST_Q6140', 'HIP',
                                  extra=(('DS4_TEST_Q6140_SCOPE', scope),),

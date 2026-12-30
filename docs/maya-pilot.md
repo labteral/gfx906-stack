@@ -25,6 +25,7 @@ The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changin
 | [sample150](maya-sample150.md) | Sample three layers every eighth eligible forward | 1 | Diagnostic only, check complete triples and observer cost |
 | [ticks226](maya-sample150.md#separating-two-waits-inside-fetch) | Time the publication poll and matrix readiness polls within fetch | 1 | Diagnostic only. Check the per-device clock, matching triples and zero-pull windows |
 | [cost230](maya-balance229.md#measure-the-two-lanes-together) | Pair warm CPU calls and transfers on the host clock | 1 | Diagnostic only. Check the footer, both formats and the overlap by group |
+| [pair248](maya-pair248.md) | Pair adjacent Q8 chunks using the original IQ1_S weights | 1 | No extra mask. Require fused correction and both post-setup markers |
 | [planes233](maya-copies231.md#isolated-maya-pilot) | Read static copies for single-position IQ1_S groups on the CPU | 1 | Private 1 or 4 GB selection. Check RAM, zero skips and both dispatch markers |
 | [tile238](maya-tile236.md#one-activation-for-gate-and-up) | Share one Q8 transpose across gate/up with 70-byte copies | 1 | Use the 238 mask and both projection markers |
 | [line247](maya-tile236.md#one-activation-for-gate-and-up) | Interleave gate/up with scales embedded in 64-byte copies | 1 | Use only the 247 mask. Verify both markers and 1 or 4 GB counts |

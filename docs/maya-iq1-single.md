@@ -6,6 +6,8 @@
 
 ## Why this path
 
+The [paired Q8 reader](maya-pair248.md) keeps the 50-byte IQ1_S blocks and rearranges the input so adjacent chunks share a scale vector. It leaves separate rounding modes on the original code.
+
 The later [static copy experiment](maya-copies231.md#reading-the-copy-with-avx2) reuses the bounded pair reduction and takes the grid lookup out of the inner loop for selected matrices. It costs 40% more bytes per copied matrix.
 
 In the [reuse census](data/maya-reuse.csv), summing `n1` and `groups` for `held,rank131` on the CPU gives **404,882 / 412,649 = 98.12%**. This is a modeled split across mixed prompt and decode windows. It measures group multiplicity. It cannot establish the fraction of CPU time spent here.

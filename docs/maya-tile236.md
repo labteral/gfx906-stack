@@ -73,6 +73,8 @@ Each header ends in a newline and precedes 15,360 private selection bytes. The 7
 
 The three interleaved Linux cross-links rebuilt the CPU reader and the model unit, reusing 94 objects after verifying the complete control digest. All 33 device images were byte-identical to the control, with 4,172 descriptors. No executable ran on the card. The [host check](../tools/maya_planes233.cpp) matched **30,296 copied and 3,584 fallback outputs per new layout** in emulation, also with address and undefined behavior sanitizers. It separately compared **19,112** gate/up values before clamping across all four FMA modes, including a partial range ending at the last row. The mixed IQ2_XXS down test checks dispatch only. For 247 the fixture verifies alignment and compares all 230,400 records of a full and a mixed copy (14,745,600 bytes) with an independent traversal using the scalar encoder. The 36 rejected setups per layout include three foreign mask headers and one byte less than the required headroom.
 
+The [Linux native AVX2 run](https://github.com/labteral/gfx906-stack/actions/runs/52711143184) also passed the 247 checks, with 30,296 copied outputs and 3,584 fallbacks. For an alternative with no extra weight copies, see [paired Q8 halves](maya-pair248.md).
+
 After qualifying the individual reader below, prepare one pilot at a time in a fresh directory. Use an unused private path for each mask. The private trace and the separate predictor coefficients must stay local.
 
 ```sh

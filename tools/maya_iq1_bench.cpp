@@ -30,6 +30,10 @@ namespace simd_delta = emu::simd_delta;
 namespace baseline = enabled;
 namespace variant = simd_delta;
 constexpr auto variant_name = "simd_delta";
+#elif defined(MAYA_PAIR248)
+namespace baseline = original;
+namespace variant = pair248;
+constexpr auto variant_name = "pair248";
 #elif defined(MAYA_PLANES232)
 namespace baseline = original;
 namespace variant = planes232;
@@ -99,6 +103,9 @@ struct Batch {
 #endif
         const int base=matrix*rows*nb;
         const uint8_t* weights=reinterpret_cast<const uint8_t*>(&w[base]);
+#if defined(MAYA_PAIR248) && defined(MAYA_UNTIMED)
+        pair248::blocks_read=0;
+#endif
 #ifdef MAYA_PLANES232
         const auto view=bank->at(base);
         const bool packed=kernel==variant::iq1s_rows_n;
@@ -108,6 +115,9 @@ struct Batch {
 #endif
 #endif
         kernel(weights, nb * sizeof(w[0]), nb * QK_K, &input, 1, &output, first, first + band);
+#if defined(MAYA_PAIR248) && defined(MAYA_UNTIMED)
+        if (pair248::blocks_read!=(kernel==variant::iq1s_rows_n ? size_t(band*nb) : 0)) std::abort();
+#endif
 #if defined(MAYA_PLANES232) && defined(MAYA_UNTIMED)
         if (planes232::blocks_read!=(packed ? size_t(band*nb) : 0)) std::abort();
 #endif

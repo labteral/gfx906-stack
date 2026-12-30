@@ -30,7 +30,7 @@ PLANES = {'planes233-1gb': (78, 38), 'planes233-4gb': (308, 158),
 COPY_NAMES = {'planes233':70,'tile238':70,'pack239':62,'line247':64}
 BUILD_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
                 for mode,layout in (('tile242','tile238'),('pack242','pack239'))}
-TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS)
+TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS, 'pair248')
 
 
 class Invalid(ValueError):
@@ -50,12 +50,15 @@ class Startup:
     vote: int
     capacities: tuple
     build_us: int = 0
+    pair_fma: int = 0
 
     def summary(self):
         lanes = ' '.join(f'lane{i}={same}/20480,{diff:.3g},{rel:.3g}'
                          for i, (same, diff, rel) in enumerate(self.lanes, 1))
         caps = ','.join(map(str, self.capacities)) or 'none'
         suffix = f' copy_build_us={self.build_us}' if self.build_us else ''
+        if self.pair_fma:
+            suffix += f' pair248_fma={self.pair_fma}'
         return (f'pinned_gb_rounded={self.pinned:.1f} {lanes} pull_timeout={int(self.timeout)} '
                 f'last_vote_marker={self.vote} selected_capacities={caps}'+suffix)
 
@@ -70,6 +73,7 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
     caches, vote, profile_seen = 0, 0, False
     planners, layers, capacities, checks = set(), set(), set(), {}
     copies_ready, projections = False, set()
+    pair_ready, pair_fma = False, 0
     for raw in lines:
         line = raw.rstrip('\r\n')
         if profile is not None and line.startswith(('ds4: expert profile', 'ds4: no expert profile')):
@@ -115,6 +119,17 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
             require(stream and trial != 'vote138' and m and int(m[1]) < 40 and int(m[1]) not in layers,
                     'invalid or repeated ranked layer')
             layers.add(int(m[1]))
+        elif line.startswith('ds4: pair248'):
+            require(stream and trial=='pair248', 'early or unexpected paired scales marker')
+            if line=='ds4: pair248 ready':
+                require(not pair_ready and not layers, 'late or repeated paired scales setup')
+                pair_ready = True
+            else:
+                marker = re.fullmatch(r'ds4: pair248 selected n=(2304|5120) fma=([13])',line)
+                require(pair_ready and marker and marker[1] not in projections and
+                        pair_fma in (0,int(marker[2])), 'missing setup or inconsistent paired scales dispatch')
+                projections.add(marker[1])
+                pair_fma = int(marker[2])
         elif line.startswith('ds4: build242'):
             m = re.fullmatch(r'ds4: build242 table=([01]) us=([1-9]\d{0,11})',line)
             require(build and stream and not build_us and not layers and not copies_ready and m and
@@ -150,7 +165,8 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
     require(stream and (vote > 0 if trial == 'vote138' else len(layers) == 40), 'incomplete setup or routing markers')
     require(trial not in ('gate143', 'groups153') or capacities, 'no selected capacity')
     require(trial not in PLANES or len(projections) == 2, 'missing CPU copy dispatch')
-    return Startup(pinned, tuple(checks[f] for f in FORMATS), timeout, vote, tuple(sorted(capacities)),build_us)
+    require(trial!='pair248' or len(projections)==2, 'missing paired scales dispatch')
+    return Startup(pinned, tuple(checks[f] for f in FORMATS), timeout, vote, tuple(sorted(capacities)),build_us,pair_fma)
 
 
 def audit(paths, trial=None, profile=None):

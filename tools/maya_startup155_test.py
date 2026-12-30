@@ -71,6 +71,28 @@ class TestStartup(unittest.TestCase):
             self.assertRaises(m.Invalid, m.inspect, BASE, tag)
             self.assertRaises(m.Invalid, m.inspect, BASE + lines)
 
+    def test_paired_scales(self):
+        ready = 'ds4: pair248 ready'
+        gu, down = (f'ds4: pair248 selected n={n} fma=3' for n in (5120,2304))
+        setup = start()+[ready]
+        valid = setup+LAYERS+[gu,down]
+        for mode in (1,3):
+            lines=[s.replace('fma=3',f'fma={mode}') for s in valid]
+            self.assertEqual(m.inspect(lines,'pair248').pair_fma,mode)
+            self.assertRaises(m.Invalid,m.inspect,lines)
+        for bad in ([ready]+BASE+[gu,down], BASE+[ready,gu,down], BASE+[gu,down], setup+[ready]+LAYERS+[gu,down],
+                    setup+LAYERS+[gu], setup+LAYERS+[down], setup+LAYERS+[gu,gu], valid+[down],
+                    valid[:-1]+[down.replace('2304','2048')], valid[:-1]+[down.replace('=3','=1')],
+                    valid[:-1]+[down.replace('=3','=2')], start()+[gu,ready]+LAYERS+[down]):
+            self.assertRaises(m.Invalid,m.inspect,bad,'pair248')
+        with tempfile.TemporaryDirectory() as tmp:
+            paths=[Path(tmp)/s for s in ('before','trial','after')]
+            for i,(path,lines) in enumerate(zip(paths,(BASE,valid,BASE))):
+                path.write_text('\n'.join(lines).replace('404 ms', f'{405+i} ms')+'\n')
+            self.assertEqual([r.pair_fma for r in m.audit(paths,'pair248')],[0,3,0])
+            paths[0].write_text('\n'.join(valid))
+            self.assertRaises(m.Invalid,m.audit,paths,'pair248')
+
     def test_compare(self):
         with tempfile.TemporaryDirectory() as tmp:
             paths = [Path(tmp) / s for s in ('before', 'middle', 'after')]

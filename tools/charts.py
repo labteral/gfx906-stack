@@ -1318,6 +1318,32 @@ def maya_tile_chart():
                 "Offline · AVX2 inner loop on modeled Broadwell cores · Fused correction · Lower cycle counts are better",out)
 
 
+def maya_pair_chart():
+    with open(os.path.join(DATA,"maya-pair248.csv"),encoding="utf-8") as f:
+        rows = {(r["path"],r["delta"]):r for r in csv.DictReader(f) if r["build"]=="broadwell"}
+    out=[text(20,84,"Correction",13,weight="600"),text(151,84,"Blocks",13,weight="600"),
+         text(232,84,"Memory model",13,weight="600"),text(440,84,"Original",13,anchor="end",weight="600"),
+         text(524,84,"Paired",13,anchor="end",weight="600"),text(696,84,"Change in cycles",13,anchor="middle",weight="600")]
+    for i,mode in enumerate(("fused","unfused")):
+        for j,(n,prefix,label) in enumerate(((9,"two_pass_","No alias"),(9,"alias_","Conservative"),
+                                             (20,"two_pass_","No alias"),(20,"alias_","Conservative"))):
+            y=112+i*135+j*30
+            a,b=(int(rows[path,mode][prefix+str(n)]) for path in ("original","pair248"))
+            pct=100*(b-a)/a
+            x=696+8*pct
+            color=RED if pct>0 else BLUE
+            out.extend([text(20,y+4,("Separate" if i else "Fused") if not j else "",14,weight="600"),
+                        text(172,y+4,str(n),14,anchor="middle"),text(232,y+4,label,14),
+                        text(440,y+4,f"{a:,}",14,MUTED,anchor="end"),text(524,y+4,f"{b:,}",14,anchor="end"),
+                        f'<rect x="{min(696,x):.1f}" y="{y-7}" width="{abs(8*pct):.1f}" height="14" fill="{color}" rx="2"/>',
+                        text(x+(7 if pct>0 else -7),y+4,f"{pct:+.1f}%",13,color,
+                             anchor="start" if pct>0 else "end",weight="600")])
+    out.extend([f'<path d="M20 224 H869 M696 97 V351 M20 364 H869" stroke="{GRID}"/>',
+                text(20,389,"Pilot limited to fused correction. Estimates omit activation setup, row finish and memory stalls.",13,MUTED)])
+    return page(890,409,"DeepSeek · Pairing Q8 halves with the original 50-byte IQ1_S weights",
+                "Modeled cycles per row · Broadwell · Index loop and dot loop · Lower is better",out)
+
+
 def maya_build_chart():
     with open(os.path.join(DATA,"maya-build242-summary.csv"),encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -2277,6 +2303,7 @@ def charts():
     yield "maya-balance229.svg", maya_balance_chart()
     yield "maya-copies231.svg", maya_copies_chart()
     yield "maya-tile236.svg", maya_tile_chart()
+    yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-choice240.svg", maya_choice_chart()
     yield "maya-refresh241.svg", maya_refresh_chart()
     yield "maya-build242.svg", maya_build_chart()
