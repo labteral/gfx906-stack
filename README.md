@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · Repeated expert calls.** [Reserving selected experts for CPU use](docs/maya-replace249.md#keeping-selected-experts-on-the-cpu) saves 55.09 GB of modeled transfers in the final interval at widths 1–6, but changes the device for 77,330 picks. At widths 7–16, [processing repeated positions separately](docs/img/maya-cpu250.svg) raises the estimated cost by 5.43%. Keep the original split for the first hardware test.
+
 **30 Dec · Expert transfers.** [Selecting expanded weights by CPU frequency](docs/maya-replace249.md) would add 130.12 GB of PCIe traffic in the last interval at 4 GB extra RAM. Pricing earlier transfers reduces that to 32.02 GB. [Modeled conversion budgets](docs/img/maya-replace249.svg) range from 12 to 64 µs per expanded transfer before keeping both copies becomes preferable.
 
 **30 Dec · CPU experiments with the original weights.** [Pairing Q8 halves](docs/maya-pair248.md) reduces the modeled index and dot loops from 1,079 to 994 cycles for a 20-block row with fused correction. The [chart](docs/img/maya-pair248.svg) also shows where separate rounding costs more. The pilot requires fused correction and no extra expert copies. Full CPU timings and Radeon VII validation are pending.

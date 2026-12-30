@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 890 561" width="890" height="561" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek · What if selected experts always ran on the CPU?</title>
+<rect x="0.5" y="0.5" width="889" height="560" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek · What if selected experts always ran on the CPU?</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">One sequence · 4 GB extra RAM · Assume 25% faster selected IQ1_S projections · Positive saves time</text>
+<text x="20.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Interval</text>
+<text x="115.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Selection</text>
+<text x="329.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Moved picks</text>
+<text x="447.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Free repeats</text>
+<text x="664.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">Serial repeats</text>
+<text x="20.0" y="110.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Widths 1 to 6</text>
+<path d="M149 105 H864 M705 115 v176" stroke="#d8dee4"/>
+<text x="20.0" y="137.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Earlier 1</text>
+<text x="115.0" y="137.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Transfer cost</text>
+<text x="329.0" y="137.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">33,660</text>
+<text x="447.0" y="137.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">+2.54%</text>
+<rect x="704.6" y="126" width="0.4" height="14" rx="2" fill="#cf222e"/>
+<text x="697.6" y="137.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="600">-0.01%</text>
+<text x="20.0" y="164.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600"></text>
+<text x="115.0" y="164.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Plus repeats</text>
+<text x="329.0" y="164.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">23,572</text>
+<text x="447.0" y="164.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">+2.29%</text>
+<rect x="705.0" y="153" width="20.9" height="14" rx="2" fill="#0969da"/>
+<text x="732.9" y="164.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">+0.67%</text>
+<text x="20.0" y="198.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Earlier 2</text>
+<text x="115.0" y="198.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Transfer cost</text>
+<text x="329.0" y="198.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">19,941</text>
+<text x="447.0" y="198.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">+3.49%</text>
+<rect x="705.0" y="187" width="76.7" height="14" rx="2" fill="#0969da"/>
+<text x="788.7" y="198.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">+2.47%</text>
+<text x="20.0" y="225.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600"></text>
+<text x="115.0" y="225.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Plus repeats</text>
+<text x="329.0" y="225.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10,252</text>
+<text x="447.0" y="225.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">+2.29%</text>
+<rect x="705.0" y="214" width="57.4" height="14" rx="2" fill="#0969da"/>
+<text x="769.4" y="225.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">+1.85%</text>
+<text x="20.0" y="259.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Last</text>
+<text x="115.0" y="259.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Transfer cost</text>
+<text x="329.0" y="259.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">77,330</text>
+<text x="447.0" y="259.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">+3.48%</text>
+<rect x="705.0" y="248" width="56.1" height="14" rx="2" fill="#0969da"/>
+<text x="768.1" y="259.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">+1.81%</text>
+<text x="20.0" y="286.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600"></text>
+<text x="115.0" y="286.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Plus repeats</text>
+<text x="329.0" y="286.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">51,440</text>
+<text x="447.0" y="286.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">+2.65%</text>
+<rect x="705.0" y="275" width="47.8" height="14" rx="2" fill="#0969da"/>
+<text x="759.8" y="286.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">+1.54%</text>
+<text x="20.0" y="329.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Widths 7 to 16</text>
+<path d="M149 324 H864 M705 334 v176" stroke="#d8dee4"/>
+<text x="20.0" y="356.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Earlier 1</text>
+<text x="115.0" y="356.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Transfer cost</text>
+<text x="329.0" y="356.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">25,876</text>
+<text x="447.0" y="356.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">+2.33%</text>
+<rect x="515.9" y="345" width="189.1" height="14" rx="2" fill="#cf222e"/>
+<text x="508.9" y="356.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="600">-6.10%</text>
+<text x="20.0" y="383.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600"></text>
+<text x="115.0" y="383.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Plus repeats</text>
+<text x="329.0" y="383.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">19,555</text>
+<text x="447.0" y="383.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">+2.07%</text>
+<rect x="572.6" y="372" width="132.4" height="14" rx="2" fill="#cf222e"/>
+<text x="565.6" y="383.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="600">-4.27%</text>
+<text x="20.0" y="417.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Earlier 2</text>
+<text x="115.0" y="417.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Transfer cost</text>
+<text x="329.0" y="417.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">515</text>
+<text x="447.0" y="417.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">+2.49%</text>
+<rect x="695.0" y="406" width="10.0" height="14" rx="2" fill="#cf222e"/>
+<text x="688.0" y="417.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="600">-0.32%</text>
+<text x="20.0" y="444.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600"></text>
+<text x="115.0" y="444.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Plus repeats</text>
+<text x="329.0" y="444.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">195</text>
+<text x="447.0" y="444.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">+1.59%</text>
+<rect x="705.0" y="433" width="15.2" height="14" rx="2" fill="#0969da"/>
+<text x="727.2" y="444.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">+0.49%</text>
+<text x="20.0" y="478.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Last</text>
+<text x="115.0" y="478.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Transfer cost</text>
+<text x="329.0" y="478.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10,067</text>
+<text x="447.0" y="478.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">+2.04%</text>
+<rect x="536.6" y="467" width="168.4" height="14" rx="2" fill="#cf222e"/>
+<text x="529.6" y="478.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="600">-5.43%</text>
+<text x="20.0" y="505.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600"></text>
+<text x="115.0" y="505.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Plus repeats</text>
+<text x="329.0" y="505.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">6,942</text>
+<text x="447.0" y="505.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">+1.64%</text>
+<rect x="593.1" y="494" width="111.9" height="14" rx="2" fill="#cf222e"/>
+<text x="586.1" y="505.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="600">-3.61%</text>
+<text x="20.0" y="542.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Savings on missing experts only. Each moved pick switches between CPU and GPU. Width counts positions.</text>
+</svg>

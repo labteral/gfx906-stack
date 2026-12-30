@@ -1377,6 +1377,35 @@ def maya_replace_chart():
                 "One sequence · Widths 1 to 6 · 4 GB extra RAM · Assume 25% faster selected IQ1_S projections",out)
 
 
+def maya_cpu250_chart():
+    with open(os.path.join(DATA,"maya-cpu250-summary.csv"),encoding="utf-8") as f:
+        rows = {(r["fold"],r["policy"],r["widths"]):r for r in csv.DictReader(f) if r["gb"]=="4"}
+    out=[text(20,83,"Interval",13,weight="600"),text(115,83,"Selection",13,weight="600"),
+         text(329,83,"Moved picks",13,anchor="end",weight="600"),
+         text(447,83,"Free repeats",13,anchor="end",weight="600"),
+         text(664,83,"Serial repeats",13,anchor="middle",weight="600")]
+    for i,(band,description) in enumerate((("1-6","Widths 1 to 6"),("7-16","Widths 7 to 16"))):
+        y=110+219*i
+        out += [text(20,y,description,14,weight="600"),
+                f'<path d="M149 {y-5} H864 M705 {y+5} v176" stroke="{GRID}"/>']
+        for j,(fold,title) in enumerate((("dev1","Earlier 1"),("dev2","Earlier 2"),("held","Last"))):
+            for k,(policy,label) in enumerate((("priced","Transfer cost"),("repeat","Plus repeats"))):
+                r=rows[fold,policy,band]
+                cy=y+23+j*61+k*27
+                v=float(r["serial_125_pct"])
+                x=705+31*v
+                color=RED if v<0 else BLUE
+                out += [text(20,cy+4,title if not k else "",14,weight="600"),
+                        text(115,cy+4,label,14),text(329,cy+4,f"{int(r['changed_picks']):,}",14,anchor="end"),
+                        text(447,cy+4,f"{float(r['cost_125_pct']):+.2f}%",14,MUTED,anchor="end"),
+                        f'<rect x="{min(705,x):.1f}" y="{cy-7}" width="{abs(705-x):.1f}" height="14" rx="2" fill="{color}"/>',
+                        text(x+(7 if v>=0 else -7),cy+4,f"{v:+.2f}%",13,color,
+                             anchor="start" if v>=0 else "end",weight="600")]
+    out += [text(20,542,"Savings on missing experts only. Each moved pick switches between CPU and GPU. Width counts positions.",13,MUTED)]
+    return page(890,561,"DeepSeek · What if selected experts always ran on the CPU?",
+                "One sequence · 4 GB extra RAM · Assume 25% faster selected IQ1_S projections · Positive saves time",out)
+
+
 def maya_build_chart():
     with open(os.path.join(DATA,"maya-build242-summary.csv"),encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -2338,6 +2367,7 @@ def charts():
     yield "maya-tile236.svg", maya_tile_chart()
     yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-replace249.svg", maya_replace_chart()
+    yield "maya-cpu250.svg", maya_cpu250_chart()
     yield "maya-choice240.svg", maya_choice_chart()
     yield "maya-refresh241.svg", maya_refresh_chart()
     yield "maya-build242.svg", maya_build_chart()

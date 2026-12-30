@@ -140,11 +140,14 @@ def read_trace(data, *, ordered=False, development=False):
 
 
 def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, probe=None, retention=None, promote=None,
-                 margin=None, layout=None, planner=None, ordered_planner=None):
+                 margin=None, layout=None, planner=None, ordered_planner=None, cpu_only=frozenset()):
     require(planner is None or ordered_planner is None, 'multiple warm planners')
     require((planner is None and ordered_planner is None) or policy != 'observed',
             'observed misses cannot replay alternative cache histories')
     static = initial[0]
+    if cpu_only:
+        require(ordered_planner is not None and static not in cpu_only and
+                all(type(e) is int and 0<=e<384 for e in cpu_only),'invalid CPU-only selection')
     if capacity is None:
         capacity = len(initial) - 1
     require(0 < capacity < 384, "invalid dynamic capacity")
@@ -187,6 +190,10 @@ def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, pr
         else:
             candidates.sort(key=lambda e: (-counts[e], -past[e] if tie else 0, e))
 
+        if cpu_only:
+            # Stable partition after ranking. The planner still sees all
+            # misses, but can transfer only the leading unreserved ones.
+            candidates.sort(key=cpu_only.__contains__)
         if ordered_planner is not None:
             planned = ordered_planner(step, blob, tuple(candidates))
         elif planner is not None:
@@ -194,6 +201,8 @@ def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, pr
         else:
             planned = pulls(blob, len(candidates))
         require(type(planned) is int and 0 <= planned <= min(len(candidates), 16), 'invalid warm split')
+        if cpu_only:
+            require(not cpu_only.intersection(candidates[:planned]),'CPU-only expert transferred')
         stream += planned
         if probe is not None:
             probe.score(candidates, planned)

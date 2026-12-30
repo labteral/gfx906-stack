@@ -34,6 +34,8 @@ At 4 GB, the original-weight reader would need 1.91%, 3.40% and 3.28% across the
 
 ## Model and checks
 
+The [CPU-only replay](#keeping-selected-experts-on-the-cpu) below also removes the expanded transfers. It changes which device executes each group and can increase the work for repeated positions.
+
 1. Use the same [prefix and class budgets](maya-copies231.md#how-the-choices-were-made) as before. On the second half of each training prefix, count CPU singleton uses and every transfer, including staged pulls without admission. For `k` IQ1_S projections (3 full or 2 mixed), frequency scores use `k × uses`. Transfer-aware scores take the positive part of `265 × k × uses / 15 − pull_cost × extra_bytes × pulls / blob_bytes` in microseconds. The first term assumes a 1.25× rate. Freeze the selection before evaluating the interval.
 2. Use `14 × 46,080 × k` extra bytes per replacement. Charge 64 bytes per block for duplicates and keep their transfers unchanged. The mixed IQ2_XXS down projection stays unchanged. Multiply only the per-expert transfer coefficient by the relative extra bytes. The fixed transfer setup and GPU tail keep their original values.
 3. Charge `max(CPU − saving, transfer + extra) + GPU tail` at every visit. The CPU discount applies only to selected singleton IQ1_S projections. The baseline uses the original weight reader everywhere. No-discount cases still pay transfer costs. Evaluate in integer units of 1/74,700 µs. Search in whole microseconds for the crossover and in basis points for the minimum rate gain across all eligible projections.
@@ -47,4 +49,32 @@ python3 -B tools/maya_replace249.py | cmp - docs/data/maya-replace249-summary.cs
 # Optional with the original private capture
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
   python3 -B tools/maya_replace249.py --trace "$trace" > /dev/null
+```
+
+## Keeping selected experts on the CPU
+
+**Keep transfers available for every expert.** Reserving 4 GB of selected records for CPU use alone can reduce PCIe traffic. But the apparent advantage depends on how repeated calls are priced. Some of the wider windows become much slower in the model. This alternative changes which device computes many picks and would need full task validation.
+
+![Modeled CPU-only savings for two policies and three intervals with and without a repetition charge](img/maya-cpu250.svg)
+
+In the last interval, the transfer-aware selection moves 51,036 picks to CPU and 26,294 to GPU across 32,974 visits at widths 1–6. That is **77,330 changed picks** for a net increase of 24,742 CPU picks. The hypothetical policy transfers 55.09 GB less over PCIe. Its serial fallback reads an extra 297.36 GB from the larger selected records alone, before accounting for different miss sets. These traffic estimates cannot predict energy or answer quality.
+
+| 4 GB selection, last interval | Selected singleton uses | Repeated groups | Extra positions | Saving without repeat charge | Saving with serial calls | With serial calls at widths 7–16 |
+|---|---:|---:|---:|---:|---:|---:|
+| CPU frequency | 278,802 | 52,636 | 64,134 | −1.79% | −9.04% | −14.20% |
+| Price transfers | 141,295 | 13,567 | 16,041 | +3.48% | +1.81% | −5.43% |
+| Also price repeats | 106,340 | 8,491 | 10,384 | +2.65% | +1.54% | −3.61% |
+
+Only the last column uses widths 7–16. In the first interval the serial scenario costs 6.10% more on wider windows even when pricing transfers. At widths 1–6, a 1 GB transfer-aware selection gives 0.43%, 0.86% and 0.96% savings with serial calls. Without a faster reader even its optimistic case loses in all three intervals.
+
+The [replay](../tools/maya_cpu250.py) uses the same fixed router choices. Apply the selection to every width. Stable partitioning puts the reserved experts after all other misses. Only the leading unreserved experts may transfer. Choose a prefix at 1.25× using the original cost function with the discount for selected singleton groups. Recompute every landing and eviction. Selection by frequency and transfer price uses the exact same profiles as above. The repeat-aware rule also subtracts one original IQ1_S projection cost per extra position and selected projection on the training prefix, including previous GPU hits.
+
+The original model prices a repeated group once. The optimistic column keeps this cost. The serial column runs each selected IQ1_S projection once per position at a hypothetical 1.25× rate. A group of `q` positions now costs `q / 1.25` times its original projection cost. Both scenarios leave mixed IQ2_XXS down work alone. In the [summary](data/maya-cpu250-summary.csv) the half and full cases instead add 50% or 100% of the original projection cost per extra position. All cost percentages denote savings against the same original split. The [counts and integer times](data/maya-cpu250.csv) use 180 units per µs. The checker reconstructs the controls from experiment 229, verifies budgets and reconciles the moves in each direction. No CPU-only setting is installed.
+
+```sh
+python3 -B tools/maya_cpu250_test.py
+python3 -B tools/maya_cpu250.py | cmp - docs/data/maya-cpu250-summary.csv
+# Optional private replay
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+  python3 -B tools/maya_cpu250.py --trace "$trace" > /dev/null
 ```
