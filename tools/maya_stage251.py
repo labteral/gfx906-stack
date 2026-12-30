@@ -18,6 +18,12 @@ from maya_prepare import inventory, require
 ARMS = ('block', 'pair248', 'early_only', 'shuffle_only', 'stage251')
 SHARED_ARMS = ('block','stage251','share253')
 INDEX_ARMS = ('block','stage251','index259')
+LOADS = {
+    'high64': dict(vmovsd=16, vmovhps=16),
+    'gather64': dict(vpgatherdq=8),
+    'blend64': dict(vbroadcastsd=32, vpblendd=24),
+    'mixed64': dict(vbroadcastsd=16, vpblendd=12, vmovq=16, vpunpcklqdq=8),
+}
 FIELDS = ('arm', 'object_sha256', 'loops_sha256', 'index_insns', 'bridge_insns', 'dot_insns',
           'dot_uops', 'dot_loads', 'dot_stores', 'dot_vpermd', 'dot_vpshufb', 'dot_cycles20',
           'noalias9', 'ordered9', 'noalias20', 'ordered20')
@@ -47,7 +53,9 @@ def extract(body, arm):
     """Trace one index pass and the actually taken fused path of the dot product."""
     b = blocks(body)
     labels = list(b)
-    matches = [t for t, code in b.items() if opcodes(code)['vpsignb'] == 8 and opcodes(code)['movzwl'] == 32]
+    gathered = arm == 'gather64'
+    matches = [t for t, code in b.items() if opcodes(code)['vpsignb'] == 8
+               and opcodes(code)['movzwl'] == (0 if gathered else 32)]
     require(len(matches) == 1, 'ambiguous dot loop')
     dot_tag = matches[0]
     j = labels.index(dot_tag)
@@ -57,12 +65,12 @@ def extract(body, arm):
     loop = b[index_tag]
     i = loop.index('jne\t' + index_tag) + 1
     index, bridge = loop[:i], loop[i:]
-    direct = arm == 'index259'
+    direct = arm == 'index259' or arm in LOADS
     if direct:
         counts = opcodes(index)
         require(counts['vbroadcasti128']==1 and counts['vpsrlw']==counts['vpermq']==0 and
                 counts['vpand']==counts['vpor']==2, 'unexpected direct high fields')
-    require(len(index) == (17 if direct else 20) and len(bridge) == 5 and opcodes(index)['vpshufb'] == 2 and
+    require(len(index) == (17 if direct else 20) and len(bridge) == 5 + gathered and opcodes(index)['vpshufb'] == 2 and
             sum(x.startswith('vmovdqa\t%ymm') and x.endswith(')') for x in index) == 2 and
             sorted(x.split()[1] for x in index if x.startswith('addq')) == ['$50,', '$64,'],
             'unexpected index pass')
@@ -83,9 +91,11 @@ def extract(body, arm):
     base = arm == 'block'
     shuffle = direct or arm in ('shuffle_only', 'stage251')
     early = direct or arm in ('early_only', 'stage251')
-    expected = dict(vmovq=32, vpunpcklqdq=16, vpsignb=8, vpmaddubsw=8, vpsignw=1,
+    expected = dict(vpsignb=8, vpmaddubsw=8, vpsignw=1,
                     vpmaddwd=9 if base else 2, vpermd=0 if base or shuffle else 4,
                     vpshufb=int(shuffle), vcvtph2ps=1, jne=1, je=int(base))
+    expected.update(dict.fromkeys(('vmovq','vpunpcklqdq','vmovsd','vmovhps','vpgatherdq','vbroadcastsd','vpblendd'), 0))
+    expected.update(LOADS.get(arm, dict(vmovq=32, vpunpcklqdq=16)))
     require(all(counts[k] == v for k, v in expected.items()) and
             sorted(x.split()[1] for x in dot if x.startswith('addq')) ==
             (['$16,', '$292,', '$50,'] if base else ['$288,', '$50,', '$64,']), 'unexpected dot pass')
@@ -131,8 +141,59 @@ def measure(arm, obj, parts, text, exe, env):
             counts['vpermd'], counts['vpshufb'], cycles, *costs)
 
 
+def grid_loads(src, arm):
+    """Compile-only substitutions. Keep groups 0,1,4,5 and 2,3,6,7 in that order."""
+    i = src.index('                const __m256i lo=')
+    j = src.index('                const __m256i scales=', i)
+    require(src[i:j].count('iq1s_grid[') == 8, 'unexpected grid lookup')
+    if arm == 'gather64':
+        return src[:i] + """                const __m128i raw=_mm_load_si128(reinterpret_cast<const __m128i*>(p));
+                const __m128i word=_mm_shuffle_epi32(raw,0xd8);
+                const __m128i a0=_mm_cvtepu16_epi32(word);
+                const __m128i a1=_mm_cvtepu16_epi32(_mm_srli_si128(word,8));
+                const __m256i lo=_mm256_i32gather_epi64((const long long*)iq1s_grid,a0,8);
+                const __m256i hi=_mm256_i32gather_epi64((const long long*)iq1s_grid,a1,8);
+""" + src[j:]
+    if arm == 'high64':
+        helper = """IQ_F16C inline __m128i half279(const uint16_t* p) {
+    const __m128i first = _mm_cvtsi64_si128(iq1s_grid[p[0]]);
+    __m128i r;
+    __asm__("vmovhps %1, %2, %0" : "=x"(r) : "m"(iq1s_grid[p[1]]), "x"(first));
+    return r;
+}
+IQ_F16C inline __m256i group279(const uint16_t* p) {
+    return _mm256_inserti128_si256(_mm256_castsi128_si256(half279(p)),half279(p+4),1);
+}
+"""
+    else:
+        require(arm in ('blend64', 'mixed64'), 'unknown load probe')
+        helper = 'IQ_F16C inline __m256i group279(const uint16_t* p) {\n'
+        for n, offset in enumerate((0,1,4,5)):
+            helper += f'    __m256i x{n}=_mm256_set1_epi64x(iq1s_grid[p[{offset}]]);\n'
+            helper += f'    __asm__("" : "+x"(x{n}));\n'
+        if arm == 'mixed64':
+            j = src.index('                const __m256i hi=', i)
+            helper += """    __m256i l=_mm256_blend_epi32(x0,x2,0xf0), h=_mm256_blend_epi32(x1,x3,0xf0);
+    return _mm256_blend_epi32(l,h,0xcc);
+}
+"""
+        else:
+            helper += """    __m256i l=_mm256_blend_epi32(x0,x1,0xcc), h=_mm256_blend_epi32(x2,x3,0xcc);
+    return _mm256_blend_epi32(l,h,0xf0);
+}
+"""
+    lookup = '                const __m256i lo=group279(p);\n'
+    if arm != 'mixed64':
+        lookup += '                const __m256i hi=group279(p+2);\n'
+    k = src.index('inline constexpr int max_blocks')
+    require(k < i, 'helper placement')
+    return src[:k] + helper + '\n' + src[k:i] + lookup + src[j:]
+
+
 def ablation(src, arm):
     """Remove just one change from the final reader for compile-only comparisons."""
+    if arm in LOADS:
+        return grid_loads(src, arm)
     if arm == 'early_only':
         start = src.index('#if !defined(MAYA_EMULATE)')
         end = src.index('#endif\n', start) + len('#endif\n')
@@ -157,8 +218,12 @@ def run(root, opt):
     base = inventory(source)
     output = []
     arms = INDEX_ARMS if opt.index259 else SHARED_ARMS if opt.share253 else ARMS
+    if opt.loads279:
+        arms = (*INDEX_ARMS, *LOADS)
     for arm in arms:
         mode = 'stage251' if arm in ('early_only', 'shuffle_only') else arm
+        if arm in LOADS:
+            mode = 'index259'
         schedule = 'stage251' if arm=='share253' else arm
         if mode != 'block':
             trial = linux.TRIALS[mode]
@@ -201,6 +266,7 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--share253', action='store_true', help='compare the local and shared reader loops')
     group.add_argument('--index259', action='store_true', help='compare both index passes with the same dot loop')
+    group.add_argument('--loads279', action='store_true', help='compare four alternative grid loads after index259')
     parser.set_defaults(isolated='stage251')
     with tempfile.TemporaryDirectory(prefix='maya-stage251-') as tmp:
         rows = run(Path(tmp).resolve(), parser.parse_args())

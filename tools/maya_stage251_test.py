@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.dont_write_bytecode = True
-from maya_stage251 import ARMS, SHARED_ARMS, INDEX_ARMS, FIELDS, extract, function, normalized
+from maya_stage251 import ARMS, SHARED_ARMS, INDEX_ARMS, LOADS, FIELDS, extract, function, normalized
 from maya_planes232_test import load
 
 
@@ -67,6 +67,40 @@ class LinuxSchedule(unittest.TestCase):
             self.assertEqual(local[key],direct[key])
         for key in FIELDS[-4:]:
             self.assertLess(int(direct[key]),int(local[key]))
+
+    def test_grid_reads(self):
+        body = function(fixture(), True).replace('vpor\n'*8, 'vbroadcasti128\n'+'vpor\nvpand\n'*2)
+        for arm, recipe in LOADS.items():
+            ops = ''.join((op+'\n')*n for op,n in recipe.items())
+            sample = body.replace('movzwl\nvmovq\n'*32 + 'vpunpcklqdq\n'*16, ops)
+            if arm == 'gather64':
+                sample = sample.replace('leaq\n', 'leaq\nvpxor\n')
+            else:
+                sample = sample.replace('vpsignb\n', 'movzwl\n'*32+'vpsignb\n', 1)
+            with self.subTest(arm=arm):
+                extract(sample, arm)
+                for bad in (body, sample.replace(next(iter(recipe))+'\n', 'nop\n', 1)):
+                    with self.assertRaises(ValueError):
+                        extract(bad, arm)
+
+    def test_grid_costs(self):
+        rows = load('maya-load279.csv')
+        self.assertEqual(rows[:3], load('maya-index259.csv'))
+        self.assertEqual(tuple(r['arm'] for r in rows), (*INDEX_ARMS, *LOADS))
+        for key in ('loops_sha256', 'object_sha256'):
+            self.assertEqual(len(set(r[key] for r in rows)), len(rows))
+            for r in rows:
+                self.assertRegex(r[key], '^[0-9a-f]{64}$')
+        for key, values in dict(index_insns=[17]*4, bridge_insns=[5,6,5,5],
+                                dot_insns=[140,100,155,156], dot_uops=[160,174,159,160],
+                                dot_stores=[0]*4, dot_loads=[76,26,77,76]).items():
+            self.assertEqual([int(r[key]) for r in rows[3:]], values)
+        for r in rows[3:]:
+            delta = [int(r[k])-int(rows[2][k]) for k in FIELDS[-4:]]
+            if r['arm'] == 'mixed64':
+                self.assertEqual(delta, [1,0,0,-1])
+            else:
+                self.assertGreater(min(delta), 0)
 
     def test_numeric_labels(self):
         def clean(n, value):

@@ -68,6 +68,29 @@ python3 -B tools/maya_prepare.py --verify "$out/pilot259"
 
 After migration use the [whole CPU call fixture](maya-share253.md#isolating-index-calculation) first. Its `--run-native index259` comparison isolates the index change against `stage251` with local Q8 preparation. For the agent pilot, compare the original dispatcher and direct indices with `DS4_TEST_INDEX259=0`, `1`, `0` in separate processes using the same build. Require `index259 ready` and both projection markers only in the middle process. Zero restores the original path. The two comparisons answer different questions.
 
+## Grid loads after index259
+
+**Keep the existing grid loads for the Xeon test.** The shortest dot loop in [comparison 279](data/maya-load279.csv) has 100 instructions per block, but its eight gathers increase simulated work to 174 micro-operations. The following estimates include the index pass, the connecting code and the fused dot loop. Each pair of cycle counts gives the no-alias estimate first and conservative memory ordering second.
+
+| How four 64-bit entries reach a vector | Dot instructions | Dot µops | Cycles for 9 blocks | Cycles for 20 blocks |
+|---|---:|---:|---:|---:|
+| Current scalar loads and unpack | 156 | 160 | 448 / 536 | 949 / 1,152 |
+| Load the second half with `vmovhps` | 140 | 160 | 468 / 548 | 990 / 1,186 |
+| Gather four full entries with `vpgatherdq` | 100 | 174 | 554 / 655 | 1,190 / 1,413 |
+| Broadcast each entry and blend | 155 | 159 | 450 / 537 | 951 / 1,153 |
+| Blend one group and unpack the other | 156 | 160 | 449 / 536 | 949 / 1,151 |
+
+These are Broadwell scheduling estimates from LLVM 23.1.8. The mixed version trades one cycle in opposite directions between two cases. All alternatives keep the original 16 KiB grid and 17-instruction index pass. The gather reads multiple addresses per instruction. Its lower count of instructions marked as loads does not imply less memory traffic.
+
+The [script](../tools/maya_stage251.py) substitutes the reads in a temporary header, compiles the full translation unit and compares the object with the reassembled output. It checks loop boundaries, strides, load instructions, FMA order and reversal. The first three rows reproduce [the earlier controls](data/maya-index259.csv) including both hashes. None of the four alternatives was run or qualified for numerical accuracy. There is no runtime switch or change to the pilot.
+
+```sh
+python3 -B tools/maya_stage251.py --loads279 --maya "$maya" --llama "$llama" \
+  --inputs "$inputs" --clang "$clang" > "$out/load279.csv"
+cmp "$out/load279.csv" docs/data/maya-load279.csv
+python3 -B tools/maya_stage251_test.py
+```
+
 ## Comparing the loops
 
 The earlier comparison below uses an isolated fixture compiled for Windows with GCC. Use the Linux build above to prioritize the Xeon tests.
