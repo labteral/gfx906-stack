@@ -139,7 +139,8 @@ def read_trace(data, *, ordered=False, development=False):
     return headers, windows, rows
 
 
-def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, probe=None, retention=None, promote=None, margin=None):
+def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, probe=None, retention=None, promote=None,
+                 margin=None, layout=None):
     static = initial[0]
     if capacity is None:
         capacity = len(initial) - 1
@@ -154,6 +155,13 @@ def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, pr
             stream += pulls(blob, observed)
             continue
 
+        # A temporary slot can disappear between windows. Its backing RAM copy remains valid.
+        budget = capacity
+        if layout is not None:
+            budget, retired = layout.begin(step, width, capacity)
+            for expert in retired:
+                del cache[expert]
+            require(len(cache) <= budget < 384, 'invalid temporary slot budget')
         # Score before exposing this window's target picks to the predictor.
         if probe is not None:
             probe.predict(step, cache.keys(), static, past)
@@ -190,7 +198,7 @@ def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, pr
             victims.sort(key=lambda e: (past[e], cache[e], e))
         else:
             victims.sort(key=lambda e: (cache[e], e))
-        free = capacity - len(cache)
+        free = budget - len(cache)
         accepted = min(planned, free + len(victims))
         selected = candidates[:accepted]
         if margin is not None:
@@ -217,12 +225,15 @@ def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, pr
                     selected = selected[:i]
                     accepted = i
                     break
-        for e in victims[:max(0, accepted - free)]:
+        displaced = victims[:max(0, accepted - free)]
+        if layout is not None:
+            layout.land(step, cache.keys(), past, candidates, planned, selected, displaced)
+        for e in displaced:
             del cache[e]
         for e in selected:
             cache[e] = step
         landed += accepted
-        require(len(cache) <= capacity and static not in cache, 'cache budget exceeded')
+        require(len(cache) <= budget and static not in cache, 'cache budget exceeded')
 
         if history:
             recent.append(counts)

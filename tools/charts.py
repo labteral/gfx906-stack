@@ -988,6 +988,32 @@ def maya_capacity_chart():
                 "Route replay · Change in planned PCIe MB per input row at the same memory limit · No device timing", out)
 
 
+def maya_ring_chart():
+    from maya_ring217 import groups, load
+    arms = next(a for f, m, a in groups(load()) if f == "held" and m == "guarded")
+    ref = arms["control"]
+    labels = [("first", "Save first eviction"), ("last", "Save last eviction"), ("rank", "Keep higher score"),
+              ("direct40", "40 direct slots"), ("direct52", "52 direct slots")]
+    out = [text(x, 81, s, 12, INK, anchor, "600") for x, s, anchor in (
+        (20, "Use of spare space", "start"), (179, "PCIe bytes saved", "start"),
+        (430, "Split cost saved", "start"), (742, "Fewer CPU picks", "end"), (856, "Extra HBM", "end"))]
+    for i, (policy, label) in enumerate(labels):
+        y = 104 + i*34 + (8 if i >= 3 else 0)
+        a = arms[policy]
+        out += [text(20, y+4, label), text(742, y+4, f"{ref['cpu']-a['cpu']:,}", 12, INK, "end"),
+                text(856, y+4, f"{a['extra_hbm']/1e9:,.1f} GB", 12, INK, "end")]
+        for field, x, color in (("link", 179, BLUE), ("split", 430, GREEN)):
+            saved = 1 - a[field]/ref[field]
+            assert 0 < saved < .05
+            width = 3650*saved
+            out += [f'<rect x="{x}" y="{y-8}" width="{width:.2f}" height="16" rx="2" fill="{color}"/>',
+                    text(x+width+6, y+4, f"{saved:.3%}", 12, INK, weight="600")]
+    out += [f'<path d="M20 193h836" stroke="{GRID}"/>',
+            text(20, 281, "Both bars use the same scale. The split model omits swap traffic, synchronization and prompt costs.", 12, MUTED)]
+    return page(880, 300, "DeepSeek V4.1 Flash 1214 · Trading prompt storage for expert reuse",
+                "6,255 mixed replay rows · Extra slots at widths 2–6 only · Savings against Rank131 · No device timing", out)
+
+
 def maya_halves_chart():
     with open(os.path.join(DATA, "maya-halves159.csv"), encoding="utf-8") as f:
         cells = {(r["stage"], r["session"]): r for r in csv.DictReader(f)
@@ -1853,6 +1879,7 @@ def charts():
     yield "maya-resident209.svg", maya_resident_chart()
     yield "maya-halves159.svg", maya_halves_chart()
     yield "maya-capacity215.svg", maya_capacity_chart()
+    yield "maya-ring217.svg", maya_ring_chart()
     yield "maya-row162.svg", maya_row_chart()
     yield "maya-row165.svg", maya_query_chart()
     yield "maya-ready169.svg", maya_ready_chart()

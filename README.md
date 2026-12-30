@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · Expert cache and prompt memory.** In a [single-sequence replay](docs/maya-ring217.md), saving evictions cut PCIe traffic by 4.49% and left CPU work unchanged. Using the space for 52 direct cache slots avoided 9,812 CPU assignments. The [chart](docs/img/maya-ring217.svg) compares modeled costs. Availability of the prompt buffer and live performance are unverified.
+
 **29 Dec · Expert placement.** [Moving memory to the first 20 layers](docs/maya-halves159.md#moving-slots-across-formats) saved 0.09% of planned Rank131 traffic over the last 6,255 replay rows. [Later transfers](docs/img/maya-capacity215.svg) absorbed most of the savings. CPU work grew in all six comparisons. The live configuration stays unchanged.
 
 **29 Dec · HIP event safety.** The [prompt ring test](docs/maya-events213.md) reproduced reuse of pending events in a CPU simulation. With the optional fix, all 606 schedules passed. [A separate cleanup patch](docs/maya-events213.md#model-teardown) releases six handles per device on a clean model unload. Both require isolated hardware checks. Neither changes the published decode rates.
