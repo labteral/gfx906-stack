@@ -1922,6 +1922,30 @@ def qwen4_odd_chart():
                 "gfx906 · One session · Blocks in a single launch · Numbers inside bars count blocks", out)
 
 
+def qwen4_lds_chart():
+    from qwen4_lds243 import table
+    data = {(r['kernel'],r['mode']):r for r in table() if r['tn']=='4'}
+    out = [text(x, 86, heading, 13, weight="600") for x, heading in (
+        (20,"Projection"), (158,"Vector registers per thread"), (512,"Original"), (594,"Trial"),
+        (682,"LDS read instructions"))]
+    for i, label in enumerate(("BF16","HC-down","HC-up","Q4_K","Q6_K","IQ4_XS","Q5_K","Q8_0")):
+        y = 116+i*37
+        ctrl = data[label,'0']
+        trial = data.get((label,'1'), data.get((label,'2')))
+        out += [text(20, y+5, label, 14)]
+        for r, dy, color, x in ((ctrl,-10,MUTED,538),(trial,1,BLUE,610)):
+            if r:
+                w = int(r['vgpr_count'])*2.55
+                out += [f'<rect x="158" y="{y+dy}" width="{w:.1f}" height="9" fill="{color}"/>',
+                        text(x, y+5, r['vgpr_count'], 14, color, "middle","600")]
+        reads = ctrl['read_sites']+" to "+trial['read_sites'] if trial else "Unchanged"
+        out += [text(744,y+5,reads,14,INK if trial else MUTED,"middle")]
+    out += [text(20, 413, "Each active reader still loads 384 bytes of partial sums. Q5_K and Q8_0 keep their original code at this width.", 13),
+            text(20, 434, "Counts from compiled gfx906 code. The device test will measure latency, quality and energy.", 13, MUTED)]
+    return page(880,454,"Qwen4-35B-A3B · Sharing partial sums across four waves",
+                "One session · 17 to 64 positions · Read counts cover only the final exchange · Gray original, blue trial",out)
+
+
 def qwen4_hc_chart():
     from qwen4_hc235 import table
     out = [text(x, 85, heading, 13, weight="600") for x, heading in (
@@ -2292,6 +2316,7 @@ def charts():
     yield "qwen4-mixed216.svg", qwen4_mixed_chart()
     yield "qwen4-half221.svg", qwen4_half_chart()
     yield "qwen4-hc235.svg", qwen4_hc_chart()
+    yield "qwen4-lds243.svg", qwen4_lds_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
     yield "maya-policy.svg", policy_chart()

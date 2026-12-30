@@ -1,0 +1,120 @@
+--- a/engine/src/kernels/cuda/gfx906_wide.cu
++++ b/engine/src/kernels/cuda/gfx906_wide.cu
+@@ -154,6 +154,46 @@
+     }
+ };
+
++#if defined(STRATA_TEST_LDS243) && (STRATA_TEST_LDS243 < 0 || STRATA_TEST_LDS243 > 2)
++#error "STRATA_TEST_LDS243 must be 0 (original), 1 (bf16) or 2 (quantized)"
++#endif
++#if STRATA_TEST_LDS243
++// Only the matching lane in wave 0 needs each vector. Keep adjacent lanes together.
++template <int TN> using Vec243 = float __attribute__((ext_vector_type(TN)));
++
++template <int TN>
++__device__ __forceinline__ void exchange243(Vec243<TN> (&slot)[3][8][64], float (&acc)[8][TN]) {
++    const int lane = int(threadIdx.x) & 63, wave = int(threadIdx.x) >> 6;
++    __syncthreads();  // done staging the tile
++    if (wave != 0) {
++#pragma unroll
++        for (int i = 0; i < 8; ++i)
++#pragma unroll
++            for (int j = 0; j < TN; ++j) slot[wave - 1][i][lane][j] = acc[i][j];
++    }
++    __syncthreads();
++    if (wave == 0) {
++#pragma unroll
++        for (int i = 0; i < 8; ++i) {
++            const Vec243<TN> a = slot[0][i][lane], b = slot[1][i][lane], c = slot[2][i][lane];
++#pragma unroll
++            for (int j = 0; j < TN; ++j)
++                acc[i][j] = (acc[i][j] + a[j]) + (b[j] + c[j]);
++#if defined(__HIP_DEVICE_COMPILE__)
++            // Consume each pair before hoisting more loads. No hardware barrier.
++            if (i % 2 == 1 && i != 7) {
++                if constexpr (TN == 4)
++                    asm volatile("" : : "v"(acc[i-1][0]), "v"(acc[i-1][1]), "v"(acc[i-1][2]), "v"(acc[i-1][3]),
++                                         "v"(acc[i][0]), "v"(acc[i][1]), "v"(acc[i][2]), "v"(acc[i][3]) : "memory");
++                else
++                    asm volatile("" : : "v"(acc[i-1][0]), "v"(acc[i-1][1]), "v"(acc[i][0]), "v"(acc[i][1]) : "memory");
++            }
++#endif
++        }
++    }
++}
++#endif
++
+ // A block is 4 wavefronts on one tile of 64 weight rows x C window rows (C = 32 or 16); wavefront q takes the q-th quarter of
+ // the row (a K split), so a wavefront stages and multiplies its own 64-weight steps and never waits for the others before the
+ // final sum.  Two blocks fit a CU (LDS and VGPRs): the second one hides the first one's memory and LDS latencies.  A lane holds
+@@ -162,7 +202,11 @@
+ struct Lds {
+     static constexpr int C = 8 * TN, SU = D::KH ? 4 : 2;   // scale units of a step (Q6_K: one per 16 weights)
+     struct Wave { int4 w[16][16]; int x[16][C]; float sw[SU][64]; float dx[2][32]; float mw[D::KM ? 2 : 1][64]; float bx[D::KM ? 2 : 1][32]; };
++#if STRATA_TEST_LDS243 == 2
++    union { Wave v[4]; float part[3][64][C]; Vec243<TN> by_lane[3][8][64]; };
++#else
+     union { Wave v[4]; float part[3][64][C]; };
++#endif
+ };
+ __device__ __forceinline__ void wave_fence() { __builtin_amdgcn_fence(__ATOMIC_ACQ_REL, "wavefront"); }
+
+@@ -269,6 +313,28 @@
+         }
+         wave_fence();
+     }
++#if STRATA_TEST_LDS243 == 2
++    // Keep the original wide Q5_K and Q8_0 paths with their lower spill counts.
++    if constexpr (TN == 2 || (D::BYTES != DQ8::BYTES && D::BYTES != DKq<true>::BYTES)) {
++        exchange243<TN>(ls.by_lane, acc);
++        if (wv == 0) {
++#pragma unroll
++            for (int j = 0; j < TN; ++j) {
++                const int c = c0 + TN * tc + j;
++                float v[8];
++#pragma unroll
++                for (int i = 0; i < TM; ++i)
++                    v[i] = acc[i][j];
++                if (c < ncols && row0 + 8 * tr + 7 < n_out) {   // n_out is a multiple of 8
++                    float* o = y + size_t(c) * n_out + row0 + 8 * tr;
++                    *reinterpret_cast<float4*>(o) = make_float4(v[0], v[1], v[2], v[3]);
++                    *reinterpret_cast<float4*>(o + 4) = make_float4(v[4], v[5], v[6], v[7]);
++                }
++            }
++        }
++        return;
++    }
++#endif
+     __syncthreads();   // the staging area is free: the wavefronts' quarter sums go through it
+     if (wv > 0) {
+ #pragma unroll
+@@ -351,7 +417,11 @@
+ }
+
+ // The same wave-local tile for bf16 weight rows x fp32 window rows: wavefront `wv` multiplies `steps` steps of 16 values from k0
++#if STRATA_TEST_LDS243 == 1
++template <int TN> struct HcLds { struct Wave { float4 w[16][16]; float x[16][8 * TN]; }; union { Wave v[4]; Vec243<TN> by_lane[3][8][64]; }; };
++#else
+ template <int TN> struct HcLds { struct Wave { float4 w[16][16]; float x[16][8 * TN]; }; union { Wave v[4]; float part[3][64][8 * TN]; }; };
++#endif
+
+ template <int TN, class RowW>
+ __device__ __forceinline__ void hc_tile(typename HcLds<TN>::Wave& s, RowW row_w, const float* x, int64_t xs, int k0, int steps, int c0,
+@@ -399,6 +469,9 @@
+ // the wavefronts' K quarters summed into wavefront 0's accumulators
+ template <int TN>
+ __device__ __forceinline__ void hc_quarters(HcLds<TN>& ls, float (&acc)[8][TN]) {
++#if STRATA_TEST_LDS243 == 1
++    exchange243<TN>(ls.by_lane, acc);
++#else
+     const int l64 = int(threadIdx.x) & 63, wv = int(threadIdx.x) >> 6, tr = l64 & 7, tc = l64 >> 3;
+     __syncthreads();
+     if (wv > 0) {
+@@ -415,6 +488,7 @@
+             for (int j = 0; j < TN; ++j)
+                 acc[i][j] = (acc[i][j] + ls.part[0][8 * tr + i][TN * tc + j]) + (ls.part[1][8 * tr + i][TN * tc + j] + ls.part[2][8 * tr + i][TN * tc + j]);
+     }
++#endif
+ }
+
+ // part[slice][window row][256]: 256 weight rows of `dim` values (the down projection, 8192; the router, 2048), one K slice of 512

@@ -245,6 +245,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**30 Dec · Wide verification windows.** [Sharing partial sums in lane order](docs/qwen4-lds243.md) cuts the number of compiled shared-memory reads from 48 to 24 for six projections at 17–64 positions. The [chart](docs/img/qwen4-lds243.svg) also shows where vector register use improves and where it rises. Each CPU replay checked 1,124,736 FP32 outputs. The two optional builds leave the default unchanged.
+
 **30 Dec · Three-position verification.** The [narrow hyper-connection reader](docs/qwen4-hc235.md) can skip the repeated last row. That removes 25% of projection products inside one eligible read. The [chart](docs/img/qwen4-hc235.svg) compares work and compiled resources. All 153,744 simulated FP32 outputs matched. Device speed and quality remain unmeasured.
 
 **30 Dec · Temporary storage on one or more cards.** A [CPU replay of Strata's HIP dispatch](docs/qwen4-pools234.md) reproduced scratch reuse between independent streams and across devices. The optional fix kept all 52 kernels byte-identical. With 64-position capacity it reserves 3 MiB extra per device for wide windows. Live quality and timing are pending.
