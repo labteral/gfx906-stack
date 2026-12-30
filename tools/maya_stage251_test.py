@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.dont_write_bytecode = True
-from maya_stage251 import ARMS, SHARED_ARMS, FIELDS, extract, function, normalized
+from maya_stage251 import ARMS, SHARED_ARMS, INDEX_ARMS, FIELDS, extract, function, normalized
 from maya_planes232_test import load
 
 
@@ -38,6 +38,35 @@ class LinuxSchedule(unittest.TestCase):
                 extract(body, wrong)
         with self.assertRaises(ValueError):
             function(fixture()+'\n'+fixture(), True)
+
+    def test_direct_fields(self):
+        body = function(fixture(), True)
+        code = body.replace('vpor\n'*8, 'vbroadcasti128\n'+'vpor\nvpand\n'*2)
+        ix, mid, dot = extract(code, 'index259')
+        self.assertEqual(len(ix),17)
+        self.assertEqual((mid,dot),extract(body,'stage251')[1:])
+        for bad in (body,code.replace('vbroadcasti128','vpermq'),code.replace('vpand','vpsrlw'),
+                    code.replace('vpor','vpaddb'),code.replace('vpshufb','vpshufd')):
+            with self.assertRaises(ValueError):
+                extract(bad, 'index259')
+        with self.assertRaises(ValueError):
+            extract(code, 'stage251')
+
+    def test_direct_schedule(self):
+        rows = load('maya-index259.csv')
+        self.assertEqual(tuple(rows[0]), FIELDS)
+        self.assertEqual(tuple(r['arm'] for r in rows), INDEX_ARMS)
+        ref = load('maya-stage251.csv')
+        self.assertEqual(rows[:2], [ref[0],ref[-1]])
+        _, local, direct = rows
+        self.assertEqual(direct['index_insns'],'17')
+        for key in ('object_sha256','loops_sha256'):
+            self.assertRegex(direct[key], '^[0-9a-f]{64}$')
+            self.assertNotIn(direct[key], {row[key] for row in ref})
+        for key in FIELDS[4:-4]:
+            self.assertEqual(local[key],direct[key])
+        for key in FIELDS[-4:]:
+            self.assertLess(int(direct[key]),int(local[key]))
 
     def test_numeric_labels(self):
         def clean(n, value):

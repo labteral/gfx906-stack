@@ -1,0 +1,79 @@
+--- a/src/ds4/ds4_iq_cpu.cpp
++++ b/src/ds4/ds4_iq_cpu.cpp
+@@ -2129,5 +2129,5 @@
+
+ bool ready248() {
+-    return pair248::enabled(std::getenv("DS4_TEST_STAGE251")) && isa().avx2 && isa().f16c &&
++    return pair248::enabled(std::getenv("DS4_TEST_INDEX259")) && isa().avx2 && isa().f16c &&
+            own_nt(GGML_TYPE_IQ1_S,1) && !fast_iq1s_cfg().ok && (g_iq1_fma==1 || g_iq1_fma==3);
+ }
+@@ -2137,5 +2137,5 @@
+     auto& flag = seen[n==5120];
+     if (!flag.load(std::memory_order_relaxed) && !flag.exchange(true,std::memory_order_relaxed))
+-        std::fprintf(stderr,"ds4: stage251 selected n=%d fma=%d\n",n,g_iq1_fma);
++        std::fprintf(stderr,"ds4: index259 selected n=%d fma=%d\n",n,g_iq1_fma);
+ }
+
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -7677,5 +7677,5 @@
+             ln_dev.size()==1 && NH==1 && g.nl==40 && L.size()>=40 && g.dim==5120 && g.ff==2304 &&
+             g.n_exp==384 && gg::ready248()) {
+-            std::fprintf(stderr,"ds4: stage251 ready\n");
++            std::fprintf(stderr,"ds4: index259 ready\n");
+             pair248_ready.store(true,std::memory_order_release);
+         }
+--- a/src/ds4/maya_pair248.hpp
++++ b/src/ds4/maya_pair248.hpp
+@@ -17,4 +17,24 @@
+ }
+
++// Each word carries four 3-bit high fields at offsets 0, 3, 6, 9.
++// For the last field start from the upper byte so its offset is 1.
++// Place the four fields at bit 8 with one multiply and mask per half.
++IQ_F16C inline void indices259(const block_iq1_s& x, uint16_t* dst) {
++    const __m256i ca = _mm256_setr_epi8(
++        0,1,0,1,0,1,1,-1, 2,3,2,3,2,3,3,-1, 4,5,4,5,4,5,5,-1, 6,7,6,7,6,7,7,-1);
++    const __m256i cb = _mm256_setr_epi8(
++        8,9,8,9,8,9,9,-1, 10,11,10,11,10,11,11,-1, 12,13,12,13,12,13,13,-1, 14,15,14,15,14,15,15,-1);
++    const __m256i mul = _mm256_setr_epi16(256,32,4,128, 256,32,4,128, 256,32,4,128, 256,32,4,128);
++    const __m256i mask = _mm256_set1_epi16(0x700);
++    const __m128i qh = _mm_loadu_si128(reinterpret_cast<const __m128i*>(x.qh));
++    const __m256i h = _mm256_broadcastsi128_si256(qh);
++    const __m256i a = _mm256_cvtepu8_epi16(_mm_loadu_si128(reinterpret_cast<const __m128i*>(x.qs)));
++    const __m256i b = _mm256_cvtepu8_epi16(_mm_loadu_si128(reinterpret_cast<const __m128i*>(x.qs+16)));
++    const __m256i ha = _mm256_and_si256(_mm256_mullo_epi16(_mm256_shuffle_epi8(h,ca),mul),mask);
++    const __m256i hb = _mm256_and_si256(_mm256_mullo_epi16(_mm256_shuffle_epi8(h,cb),mul),mask);
++    _mm256_store_si256(reinterpret_cast<__m256i*>(dst),_mm256_or_si256(a,ha));
++    _mm256_store_si256(reinterpret_cast<__m256i*>(dst+16),_mm256_or_si256(b,hb));
++}
++
+ inline constexpr int max_blocks=20;
+ template<bool Fa>
+@@ -24,8 +44,4 @@
+     Input* in=buf.data();
+     for (int i=0;i<nb;++i) setup(y[i],in[i]);
+-    const __m256i ca = _mm256_setr_epi8(0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 3, 2, 3, 2, 3, 4, 5, 4, 5, 4, 5, 4, 5, 6, 7, 6, 7, 6, 7, 6, 7);
+-    const __m256i cb = _mm256_add_epi8(ca, _mm256_set1_epi8(8));
+-    const __m256i mul = _mm256_setr_epi16(512, 64, 8, 1, 512, 64, 8, 1, 512, 64, 8, 1, 512, 64, 8, 1);
+-    const __m256i m0e = _mm256_set1_epi16(0x0E00);
+     const __m128i k14 = _mm_set1_epi16(14), k1 = _mm_set1_epi16(1);
+     for (int r=r0; r<r1; ++r) {
+@@ -33,16 +49,6 @@
+         __m256 acc=_mm256_setzero_ps();
+         float delta=0;
+-        // Maya's original 11-bit grid index construction, one segment.
+         alignas(32) uint16_t ix[32*max_blocks];
+-        for (int i=0; i<nb; ++i) {
+-            const __m128i qh=_mm_loadu_si128(reinterpret_cast<const __m128i*>(x[i].qh));
+-            const __m256i h = _mm256_broadcastsi128_si256(qh);
+-            const __m256i ja = _mm256_or_si256(_mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*) x[i].qs)),
+-                             _mm256_srli_epi16(_mm256_and_si256(_mm256_mullo_epi16(_mm256_shuffle_epi8(h, ca), mul), m0e), 1));
+-            const __m256i jb = _mm256_or_si256(_mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*) (x[i].qs + 16))),
+-                             _mm256_srli_epi16(_mm256_and_si256(_mm256_mullo_epi16(_mm256_shuffle_epi8(h, cb), mul), m0e), 1));
+-            _mm256_store_si256((__m256i*)(ix+32*i),ja);
+-            _mm256_store_si256((__m256i*)(ix+32*i+16),jb);
+-        }
++        for (int i=0; i<nb; ++i) indices259(x[i],ix+32*i);
+         for (int i=0; i<nb; ++i) {
+             const __m128i qh=_mm_loadu_si128(reinterpret_cast<const __m128i*>(x[i].qh));

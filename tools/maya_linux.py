@@ -37,7 +37,7 @@ BUFFERS = {
     'scratch224': ({'ds4_gguf.cu'}, b'scratch224: cudaMalloc failed'),
     'limit225': ({'ds4_iq.cu', 'ds4_gguf.cu'}, b'light_limit225'),
 }
-PAIRED = ('pair248','stage251','share253')
+PAIRED = ('pair248','stage251','share253','index259')
 FOLD = ('gate258', 'down258', 'fold258')
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', *PAIRED,
             'next184', 'rewrite186', 'resident209', 'cost230', 'perm255', *FOLD, *COPY_TRIALS, *QUANT, *KERNELS,

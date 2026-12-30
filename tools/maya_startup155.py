@@ -30,7 +30,7 @@ PLANES = {'planes233-1gb': (78, 38), 'planes233-4gb': (308, 158),
 COPY_NAMES = {'planes233':70,'tile238':70,'pack239':62,'line247':64}
 BUILD_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
                 for mode,layout in (('tile242','tile238'),('pack242','pack239'))}
-PAIRED = ('pair248','stage251','share253')
+PAIRED = ('pair248','stage251','share253','index259')
 TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS, *PAIRED)
 
 

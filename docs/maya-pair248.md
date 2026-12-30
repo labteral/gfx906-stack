@@ -1,6 +1,6 @@
 # Pairing Q8 halves while keeping the original IQ1_S weights
 
-**Test `stage251` first on the Xeon if Maya selects fused correction.** The first pairing (`pair248`) lost ground under conservative memory ordering in the Linux build. The revision improves the modeled schedule for both XS row lengths under both memory assumptions. Neither pairing needs additional expert copies, masks or PCIe transfers. Throughput on a Xeon, agent quality, time to first token, task time and energy remain unmeasured for these changes.
+**Test `stage251` first on the Xeon if Maya selects fused correction, then isolate `index259`.** The first pairing (`pair248`) lost ground under conservative memory ordering in the Linux build. Both revisions improve the modeled schedule for both XS row lengths under both memory assumptions. None needs additional expert copies, masks or PCIe transfers. Throughput on a Xeon, agent quality, time to first token, task time and energy remain unmeasured for these changes.
 
 ![Linux schedule estimates under two memory assumptions and the separate contribution of each change](img/maya-stage251.svg)
 
@@ -24,7 +24,8 @@ The [revision](../tools/maya-stage251.patch) computes the independent correction
 | First pairing | 169 | 77 / 1 | 496 / 835 | 1,046 / 1,836 |
 | Early correction alone | 168 | 78 / 0 | 482 / 595 | 1,021 / 1,277 |
 | Single shuffle alone | 160 | 76 / 0 | 462 / 575 | 968 / 1,224 |
-| Both changes | 160 | 76 / 0 | **453 / 562** | **959 / 1,211** |
+| Both changes (`stage251`) | 160 | 76 / 0 | 453 / 562 | 959 / 1,211 |
+| Both + [direct indices](data/maya-index259.csv) (`index259`) | 160 | 76 / 0 | **448 / 536** | **949 / 1,152** |
 
 The [table](data/maya-stage251.csv) gives micro-ops and memory instructions **per dot iteration**, and simulated cycles for both loops **per row**. LLVM MCA 23.1.8 on the Broadwell model runs the 20-instruction index loop 9 or 20 times, five instructions connecting the loops once, then the fused dot loop the same number of times. The control follows its taken correction branch. The two memory models differ in whether loads can bypass earlier stores. Neither reproduces real store forwarding, cache misses, branch prediction, input preparation, row setup or final reduction. The revised 20-block schedule costs 7.6–9.3% fewer cycles than the original in this model. A full projection can still be slower.
 
@@ -36,6 +37,34 @@ python3 -B tools/maya_stage251.py --maya "$maya" --llama "$llama" \
   --inputs "$inputs" --clang "$clang" > "$out/stage251.csv"
 cmp "$out/stage251.csv" docs/data/maya-stage251.csv
 ```
+
+## Direct grid indices
+
+The [next patch](../tools/maya-index259.patch) keeps the 16 KiB grid, the original 50-byte blocks and the Q8 arrangement from `stage251`. Three high bits complete each eight-bit value. Their offsets in a 16-bit word are 0, 3, 6 and 9. The byte shuffle starts the fourth field at the upper byte, so its offset becomes 1. Multiplication by 256, 32, 4 and 128 moves each field to bit 8. Masking with `0x700` discards the surrounding bits, including the scale and sign.
+
+Clang drops two right shifts and replaces a load plus a permutation with a memory broadcast. The index loop falls from 20 instructions to 17. The replay requires the five connecting instructions and the dot loop to match the previous revision. The [cycle estimates](data/maya-index259.csv) fall by 1.1% and 4.6% for nine blocks, 1.0% and 4.9% for 20 blocks, in no-alias and conservative order. The translation unit was reassembled and the [Linux link](data/maya-index259-linux.csv) retained all 33 HIP images byte for byte.
+
+The [row check](../tools/maya_iq1_single.cpp) tests every combination of 65,536 high words and 256 low bytes at each of 32 positions, including fields crossing the byte boundary. All 536,870,912 indices matched the scalar calculation in emulation. Changing one multiplier from 128 to 64 in a temporary build failed the check before any results were emitted. The output and dispatch checks below also passed under AddressSanitizer and UndefinedBehaviorSanitizer. These are CPU checks on synthetic inputs. The earlier [compressed-grid timings](report-maya-gfx906.md#cpu-and-pcie-probes-2026-12-26) still argue against changing the lookup table.
+
+Use the same pinned inputs as above. The link and schedule commands assume all 15 packages are in `$inputs`. Pass `--link-inputs` as well if the six link packages are separate.
+
+```sh
+set -e
+python3 -B tools/maya_stage251.py --index259 --maya "$maya" --llama "$llama" \
+  --inputs "$inputs" --clang "$clang" > "$out/index259.csv"
+cmp "$out/index259.csv" docs/data/maya-index259.csv
+python3 -B tools/maya_linux.py --index259 --maya "$maya" --llama "$llama" \
+  --inputs "$inputs" --clang "$clang" > "$out/index259-linux.csv"
+cmp "$out/index259-linux.csv" docs/data/maya-index259-linux.csv
+python3 -B tools/maya_iq1_single.py --maya "$maya" --index259 > "$out/index259-rows.csv"
+cmp "$out/index259-rows.csv" docs/data/maya-iq1-single.csv
+python3 -B tools/maya_iq1_bench.py --maya "$maya" --index259 --check --workers 15
+python3 -B tools/maya_planes233.py --maya "$maya" --trial index259
+python3 -B tools/maya_prepare.py --trial index259 --maya "$maya" --llama "$llama" --out "$out/pilot259"
+python3 -B tools/maya_prepare.py --verify "$out/pilot259"
+```
+
+After migration compare the original dispatcher and direct indices with `DS4_TEST_INDEX259=0`, `1`, `0` in separate processes using the same build. Require `index259 ready` and both projection markers only in the middle process. Zero restores the original path. To isolate the incremental change, bracket the enabled `index259` build with enabled `stage251` builds using the same inputs and fused mode. Keep [input sharing](maya-share253.md) disabled. The two comparisons answer different questions.
 
 ## Comparing the loops
 

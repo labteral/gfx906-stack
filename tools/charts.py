@@ -1347,6 +1347,8 @@ def maya_pair_chart():
 def maya_stage_chart():
     with open(os.path.join(DATA,"maya-stage251.csv"),encoding="utf-8") as f:
         rows = {r["arm"]:r for r in csv.DictReader(f)}
+    with open(os.path.join(DATA,"maya-index259.csv"),encoding="utf-8") as f:
+        rows.update((r["arm"],r) for r in csv.DictReader(f) if r["arm"]=="index259")
     out=[text(20,88,"Linux reader",13,weight="600"),text(310,83,"9 blocks",13,anchor="middle",weight="600"),
          text(538,83,"20 blocks",13,anchor="middle",weight="600"),
          text(757,83,"20 blocks, conservative",13,anchor="middle",weight="600"),
@@ -1356,10 +1358,10 @@ def maya_stage_chart():
                     text(x+95,104,"Conservative",12,MUTED,anchor="end")])
     for i,(arm,title) in enumerate((("block","Original"),("pair248","First pairing"),
                                    ("early_only","Early correction"),("shuffle_only","Single shuffle"),
-                                   ("stage251","Both changes"))):
+                                   ("stage251","Both changes"),("index259","Both + direct indices"))):
         row=rows[arm]
         y=131+i*35
-        weight="600" if i in (0,4) else "400"
+        weight="600" if i in (0,4,5) else "400"
         out.append(text(20,y+4,title,14,weight=weight))
         for x,key in zip((303,413,531,641),("noalias9","ordered9","noalias20","ordered20")):
             out.append(text(x,y+4,f"{int(row[key]):,}",14,anchor="end",weight=weight))
@@ -1370,9 +1372,9 @@ def maya_stage_chart():
             out.extend([f'<rect x="{min(729,x):.1f}" y="{y-7}" width="{abs(2.55*pct):.1f}" height="14" fill="{color}" rx="2"/>',
                         text(x+(7 if pct>0 else -7),y+4,f"{pct:+.1f}%",13,color,
                              anchor="start" if pct>0 else "end",weight="600")])
-    out.extend([f'<path d="M20 115 H890 M729 115 V285 M20 289 H890" stroke="{GRID}"/>',
-                text(20,315,"Estimates exclude input preparation, row finish and cache misses. Xeon timings are pending.",13,MUTED)])
-    return page(910,335,"DeepSeek · Pairing Q8 halves in the Linux build",
+    out.extend([f'<path d="M20 115 H890 M729 115 V320 M20 324 H890" stroke="{GRID}"/>',
+                text(20,350,"Estimates exclude input preparation, row finish and cache misses. Xeon timings are pending.",13,MUTED)])
+    return page(910,370,"DeepSeek · CPU index and dot loops in the Linux build",
                 "Modeled cycles for the index and dot loops · Broadwell · Clang 23.1.8 · Fused correction · Lower is better",out)
 
 

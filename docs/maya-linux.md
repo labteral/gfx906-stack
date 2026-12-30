@@ -31,6 +31,7 @@
 | [Paired Q8 halves](maya-pair248.md) · [digests](data/maya-pair248-linux.csv) | 57,167,592 | 4,172 | 0 of 33 |
 | [Paired Q8 halves with one scale shuffle](maya-pair248.md#linux-build) · [digests](data/maya-stage251-linux.csv) | 57,167,544 | 4,172 | 0 of 33 |
 | [Sharing Q8 inputs across CPU jobs](maya-share253.md) · [digests](data/maya-share253-linux.csv) | 57,170,624 | 4,172 | 0 of 33 |
+| [Direct IQ1_S indices](maya-pair248.md#direct-grid-indices) · [digests](data/maya-index259-linux.csv) | 57,167,528 | 4,172 | 0 of 33 |
 | [Static CPU copies](maya-copies231.md#isolated-maya-pilot) · [digests](data/maya-planes233-linux.csv) | 57,176,832 | 4,172 | 0 of 33 |
 | [Interleaved gate/up, 70 bytes](maya-tile236.md#one-activation-for-gate-and-up) · [digests](data/maya-tile238-linux.csv) | 57,179,984 | 4,172 | 0 of 33 |
 | [Interleaved gate/up, 64 bytes](maya-tile236.md#one-activation-for-gate-and-up) · [digests](data/maya-line247-linux.csv) | 57,195,288 | 4,172 | 0 of 33 |

@@ -71,6 +71,27 @@ inline __m128 _mm_cvtepi32_ps(__m128i x) {
 #include "maya_pair248.hpp"
 namespace pair248 {
 using original::g_iq1_fma;
+#if DS4_TEST_INDEX259 == 1 && defined(MAYA_PLANES_CHECK)
+// Every lane sees the Cartesian product of the full high word and low byte.
+// Distinct values in neighboring lanes catch a shuffle from the wrong word.
+IQ_F16C void check_indices259() {
+    block_iq1_s w{};
+    alignas(32) uint16_t ix[64]{};
+    for (unsigned h=0; h<65536; ++h) {
+        for (int c=0; c<8; ++c) w.qh[c]=uint16_t(h+7919*c);
+        for (int b=0; b<256; ++b) {
+            for (int j=0; j<32; ++j) w.qs[j]=uint8_t(b+37*j);
+            indices259(w,ix+16);
+            for (int j=0; j<32; ++j) {
+                const int hi=(w.qh[j/4]>>(3*(j%4)))&7;
+                if (ix[j+16]!=(w.qs[j]|(hi<<8))) std::abort();
+            }
+        }
+    }
+    for (int j=0; j<16; ++j) if (ix[j] || ix[48+j]) std::abort();
+    std::fprintf(stderr,"index259 checked 536870912 indices across 32 lanes\n");
+}
+#endif
 #ifdef MAYA_PLANES_CHECK
 inline bool used;
 inline void pilot(const uint8_t* w,size_t rb,int n,const void* const* act,int nt,
@@ -332,6 +353,9 @@ int main() {
         std::fprintf(stderr, "SKIP native IQ1_S (requires AVX2, FMA, F16C and OS YMM support)\n");
         return 77;
     }
+#endif
+#if DS4_TEST_INDEX259 == 1 && defined(MAYA_PLANES_CHECK)
+    pair248::check_indices259();
 #endif
     std::puts("fixture,tokens,blocks,first_row,rows,pad_blocks,modes,outputs,block_results,mode0_vs1,mode0_vs2");
     for (int nt : {1, 2, 3, 5, 9}) check({"startup_shape", nt, 8, 0, 13, 0});

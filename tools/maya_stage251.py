@@ -17,6 +17,7 @@ from maya_prepare import inventory, require
 
 ARMS = ('block', 'pair248', 'early_only', 'shuffle_only', 'stage251')
 SHARED_ARMS = ('block','stage251','share253')
+INDEX_ARMS = ('block','stage251','index259')
 FIELDS = ('arm', 'object_sha256', 'loops_sha256', 'index_insns', 'bridge_insns', 'dot_insns',
           'dot_uops', 'dot_loads', 'dot_stores', 'dot_vpermd', 'dot_vpshufb', 'dot_cycles20',
           'noalias9', 'ordered9', 'noalias20', 'ordered20')
@@ -56,7 +57,12 @@ def extract(body, arm):
     loop = b[index_tag]
     i = loop.index('jne\t' + index_tag) + 1
     index, bridge = loop[:i], loop[i:]
-    require(len(index) == 20 and len(bridge) == 5 and opcodes(index)['vpshufb'] == 2 and
+    direct = arm == 'index259'
+    if direct:
+        counts = opcodes(index)
+        require(counts['vbroadcasti128']==1 and counts['vpsrlw']==counts['vpermq']==0 and
+                counts['vpand']==counts['vpor']==2, 'unexpected direct high fields')
+    require(len(index) == (17 if direct else 20) and len(bridge) == 5 and opcodes(index)['vpshufb'] == 2 and
             sum(x.startswith('vmovdqa\t%ymm') and x.endswith(')') for x in index) == 2 and
             sorted(x.split()[1] for x in index if x.startswith('addq')) == ['$50,', '$64,'],
             'unexpected index pass')
@@ -71,12 +77,12 @@ def extract(body, arm):
         require(dot[n-1].startswith('testb\t$1,'), 'unexpected correction predicate')
         dot = dot[:n+1] + b[labels[j-2]] + b[labels[j-1]]
     else:
-        require(arm in ARMS and j and labels[j-1] == index_tag, 'paired control flow')
+        require((direct or arm in ARMS) and j and labels[j-1] == index_tag, 'paired control flow')
         dot = dot[:dot.index('jne\t' + dot_tag)+1]
     counts = opcodes(dot)
     base = arm == 'block'
-    shuffle = arm in ('shuffle_only', 'stage251')
-    early = arm in ('early_only', 'stage251')
+    shuffle = direct or arm in ('shuffle_only', 'stage251')
+    early = direct or arm in ('early_only', 'stage251')
     expected = dict(vmovq=32, vpunpcklqdq=16, vpsignb=8, vpmaddubsw=8, vpsignw=1,
                     vpmaddwd=9 if base else 2, vpermd=0 if base or shuffle else 4,
                     vpshufb=int(shuffle), vcvtph2ps=1, jne=1, je=int(base))
@@ -138,7 +144,7 @@ def ablation(src, arm):
         acc = next(x for x in src.splitlines(keepends=True) if 'acc=_mm256_fmadd_ps(' in x)
         require(len(ps.splitlines()) == 5 and src.count(delta) == src.count(acc) == 1, 'correction')
         return src.replace(ps, '').replace(delta, '').replace(acc, ps + acc + delta)
-    require(arm in ARMS, 'unknown reader')
+    require(arm in ARMS or arm=='index259', 'unknown reader')
     return src
 
 
@@ -150,8 +156,9 @@ def run(root, opt):
     source = root / 'maya'
     base = inventory(source)
     output = []
-    for arm in (SHARED_ARMS if opt.share253 else ARMS):
-        mode = arm if arm in ('block', 'pair248', 'share253') else 'stage251'
+    arms = INDEX_ARMS if opt.index259 else SHARED_ARMS if opt.share253 else ARMS
+    for arm in arms:
+        mode = 'stage251' if arm in ('early_only', 'shuffle_only') else arm
         schedule = 'stage251' if arm=='share253' else arm
         if mode != 'block':
             trial = linux.TRIALS[mode]
@@ -173,6 +180,10 @@ def run(root, opt):
         else:
             require(normalized(stock, text) == reference, 'baseline loop changed')
             parts = extract(function(text, True), schedule)
+            if arm=='stage251':
+                paired_dot = normalized(parts[1:], text)
+            if arm=='index259':
+                require(normalized(parts[1:], text)==paired_dot, 'bridge or dot loop changed')
             header.write_text(src)
             linux.overlay(root, trial, reverse=True)
         require(inventory(source) == base, 'source reversal')
@@ -187,7 +198,9 @@ def main():
     for name in ('maya', 'llama', 'inputs', 'link-inputs'):
         parser.add_argument('--' + name, type=Path, required=name != 'link-inputs')
     parser.add_argument('--clang', default='clang++')
-    parser.add_argument('--share253', action='store_true', help='compare the local and shared reader loops')
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--share253', action='store_true', help='compare the local and shared reader loops')
+    group.add_argument('--index259', action='store_true', help='compare both index passes with the same dot loop')
     parser.set_defaults(isolated='stage251')
     with tempfile.TemporaryDirectory(prefix='maya-stage251-') as tmp:
         rows = run(Path(tmp).resolve(), parser.parse_args())

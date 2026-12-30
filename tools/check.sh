@@ -332,12 +332,15 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --pair248 &&
       python3 tools/maya_iq1_single.py --maya "$w" --stage251 | cmp - docs/data/maya-iq1-single.csv &&
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --stage251 &&
+      python3 tools/maya_iq1_single.py --maya "$w" --index259 | cmp - docs/data/maya-iq1-single.csv &&
+      python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --index259 &&
       python3 -B tools/maya_planes233.py --maya "$w" &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial tile238 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial pack239 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial line247 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial pair248 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial stage251 &&
+      python3 -B tools/maya_planes233.py --maya "$w" --trial index259 &&
       python3 -B tools/maya_share253.py --maya "$w" &&
       python3 -B tools/maya_build242.py --maya "$w" &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial tile242 &&

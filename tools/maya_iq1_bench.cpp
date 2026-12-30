@@ -33,7 +33,9 @@ constexpr auto variant_name = "simd_delta";
 #elif defined(MAYA_PAIR248)
 namespace baseline = original;
 namespace variant = pair248;
-#if DS4_TEST_STAGE251 == 1
+#if DS4_TEST_INDEX259 == 1
+constexpr auto variant_name = "index259";
+#elif DS4_TEST_STAGE251 == 1
 constexpr auto variant_name = "stage251";
 #else
 constexpr auto variant_name = "pair248";

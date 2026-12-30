@@ -95,9 +95,9 @@ def startup_source(source,cpu,root):
 
 def check_pair(exe,root,env,native,kind):
     switch='DS4_TEST_'+kind.upper()
-    other='DS4_TEST_'+('STAGE251' if kind=='pair248' else 'PAIR248')
+    others=['DS4_TEST_'+name.upper() for name in ('pair248','stage251','index259') if name!=kind]
     for mode in (1,3):
-        opts={**env,switch:'1',other:'0'}
+        opts={**env,switch:'1',**dict.fromkeys(others,'0')}
         run=sp.run([exe,str(mode)],cwd=root,env=opts,text=True,capture_output=True,timeout=180)
         if native and run.returncode==77:
             print('SKIP  native host lacks AVX2, F16C or FMA')
@@ -107,7 +107,7 @@ def check_pair(exe,root,env,native,kind):
                                           f'ds4: {kind} selected n=2304 fma={mode}'],'wrong paired scales markers')
         print('PASS ',exe.name,kind,'fma='+str(mode),run.stdout.strip())
     for flag in ('0','10',''):
-        disabled=sp.run([exe],cwd=root,env={**env,switch:flag,other:'1'},
+        disabled=sp.run([exe],cwd=root,env={**env,switch:flag,**dict.fromkeys(others,'1')},
                         text=True,capture_output=True,timeout=180)
         require(disabled.returncode==0 and not disabled.stdout and not disabled.stderr,
                 'unexpected paired scales control dispatch')
@@ -129,7 +129,7 @@ def fixture(maya,sanitize,cross,kind='planes233'):
         original = inventory(root/'maya')
         trial = TRIALS[kind]
         layout = BUILD_LAYOUTS.get(kind,kind)
-        original_weights = kind in ('pair248','stage251')
+        original_weights = kind in ('pair248','stage251','index259')
         block_bytes = 50 if original_weights else LAYOUTS[layout][1]
         paired = kind!='planes233'
         overlay(root,trial)
@@ -239,14 +239,14 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--maya',type=Path)
     mode.add_argument('--trace',type=Path)
-    parser.add_argument('--trial',choices=(*LAYOUTS,*BUILD_LAYOUTS,'pair248','stage251'),default='planes233')
+    parser.add_argument('--trial',choices=(*LAYOUTS,*BUILD_LAYOUTS,'pair248','stage251','index259'),default='planes233')
     parser.add_argument('--gb',type=int,choices=(1,4))
     parser.add_argument('--private-out',type=Path)
     parser.add_argument('--sanitize',action='store_true')
     parser.add_argument('--cross',action='append',default=[],metavar='CXX')
     opt = parser.parse_args()
     if opt.trace:
-        if opt.trial in ('pair248','stage251'):
+        if opt.trial in ('pair248','stage251','index259'):
             parser.error('this trial uses the original weights and needs no mask')
         if not opt.gb or not opt.private_out or opt.sanitize or opt.cross:
             parser.error('--trace requires --gb and --private-out only')

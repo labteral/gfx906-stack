@@ -101,6 +101,10 @@ class TestStartup(unittest.TestCase):
             self.assertRaises(m.Invalid,m.inspect,lines)
             new=[s.replace('pair248','stage251') for s in lines]
             self.assertEqual(m.inspect(new,'stage251').pair_fma,mode)
+            shorter=[s.replace('stage251','index259') for s in new]
+            self.assertEqual(m.inspect(shorter,'index259').pair_fma,mode)
+            self.assertRaises(m.Invalid,m.inspect,new,'index259')
+            self.assertRaises(m.Invalid,m.inspect,shorter,'stage251')
             self.assertRaises(m.Invalid,m.inspect,lines,'stage251')
             self.assertRaises(m.Invalid,m.inspect,new,'pair248')
             self.assertRaises(m.Invalid,m.inspect,new)

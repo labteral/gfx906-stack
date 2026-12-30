@@ -73,6 +73,8 @@ def layouts(group, *, stage=True):
     if stage:
         group.add_argument('--stage251',dest='layout',action='store_const',const='stage251',
                            help='preserve the paired scale shuffle in a register')
+        group.add_argument('--index259',dest='layout',action='store_const',const='index259',
+                           help='form the 11-bit indices directly from shuffled high fields')
     for kind, help_text in (("planes232", "two-bit copies"), ("tile236", "transposed two-bit copies"),
                             ("pack237", "transposed seven-bit groups of four trits"),
                             ("line246", "one cache line including the eight scales and FP16 factor"),
@@ -81,17 +83,23 @@ def layouts(group, *, stage=True):
 
 
 def add_planes(tmp, kind="planes232", run=None):
-    if kind=='stage251':
+    if kind in ('stage251','index259'):
         path=tmp/'src/ds4/maya_pair248.hpp'
         original=TOOLS/path.name
         shutil.copyfile(original,path)
         patch=['git','apply','--no-index','--whitespace=error','--include=src/ds4/maya_pair248.hpp']
-        run([*patch,TOOLS/'maya-stage251.patch'])
-        require(path.read_bytes()!=original.read_bytes(),'missing staged scale change')
+        series=[TOOLS/'maya-stage251.patch']
+        if kind=='index259':
+            series.append(TOOLS/'maya-index259.patch')
+        for change in series:
+            before=path.read_bytes()
+            run([*patch,change])
+            require(path.read_bytes()!=before,'missing '+change.name+' change')
         shutil.copyfile(path,tmp/path.name)
-        run([*patch,'-R',TOOLS/'maya-stage251.patch'])
+        for change in reversed(series):
+            run([*patch,'-R',change])
         require(path.read_bytes()==original.read_bytes(),'paired scale reversal failed')
-        return ['-DMAYA_PAIR248','-DDS4_TEST_STAGE251=1']
+        return ['-DMAYA_PAIR248','-DDS4_TEST_'+kind.upper()+'=1']
     if kind == "pair248":
         shutil.copyfile(TOOLS / "maya_pair248.hpp", tmp / "maya_pair248.hpp")
         return ["-DMAYA_PAIR248"]
@@ -155,7 +163,7 @@ def check(args, tmp):
     run([*cxx, *flags, "-DMAYA_EMULATE", source, "-o", "emulated"])
     result = run([tmp / "emulated"]).stdout
     require(result == DATA.read_bytes(), "emulated result differs from the checked CSV")
-    if args.layout in ("pair248","stage251"):
+    if args.layout in ("pair248","stage251","index259"):
         print(f"IQ1_S {args.layout}, original weights, one-position and fallback dispatch checked", file=sys.stderr)
     elif args.layout:
         print(f"IQ1_S {args.layout}, all copied codes, partial-copy and multi-position fallbacks checked",file=sys.stderr)

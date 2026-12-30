@@ -10,7 +10,7 @@ Use one of `--tile236`, `--line246` or `--pack237` to compare the original dispa
 
 Run the [linked CPU comparison](maya-share253.md#linked-cpu-checks) as well for `stage251` and `share253`. That check includes the real Q8_K conversion and IQ2_XXS down projection with the complete CPU scheduler.
 
-Use `--stage251` for the [Linux revision](maya-pair248.md#linux-build) or `--pair248` for the first pairing against the original dispatcher. Each leg uses the same unmodified weights. The `stage251_ns` or `pair248_ns` column includes the input permutation and the existing index pass. The worker fixture uses mode 3.
+Use `--index259` for [direct indices](maya-pair248.md#direct-grid-indices), `--stage251` for the [previous Linux revision](maya-pair248.md#linux-build) or `--pair248` for the first pairing. Each compares the selected reader against the original dispatcher with the same unmodified weights. Each candidate column includes its input permutation and index pass. The worker fixture uses mode 3.
 
 ```sh
 python3 -B tools/maya_iq1_bench.py --maya "$MAYA" --check
