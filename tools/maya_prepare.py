@@ -51,9 +51,11 @@ class Trial:
     include: str = ''
     prerequisites: tuple = ()
     shared_hip: tuple = ()
+    shared_cxx: tuple = ()
 
     def flags(self, arm, lang):
-        fixed = ['-D' + name + '=1' for name in self.shared_hip] if lang == 'HIP' else []
+        shared = self.shared_hip if lang == 'HIP' else self.shared_cxx if lang == 'CXX' else ()
+        fixed = ['-D' + name + '=1' for name in shared]
         if lang not in self.language.split('+') or (arm == 'control' and not self.runtime):
             return fixed
         return fixed + ['-D' + self.switch + '=1']
@@ -75,6 +77,14 @@ COPY_TRIALS = {
                      extra=COPY_SETTINGS,include='maya_tile236.hpp',
                      prerequisites=('maya-planes233.patch','maya-tile238.patch')),
 }
+
+BUILD_LAYOUTS = {'tile242':'tile238','pack242':'pack239'}
+for name,base in BUILD_LAYOUTS.items():
+    reader = COPY_TRIALS[base]
+    COPY_TRIALS[name] = Trial('maya-build242.patch','DS4_TEST_BUILD242','CXX',
+                              extra=(*COPY_SETTINGS,('DS4_TEST_PLANES233','1')),
+                              include=reader.include,prerequisites=(*reader.prerequisites,reader.patch),
+                              shared_hip=(reader.switch,),shared_cxx=(reader.switch,))
 
 TRIALS = {
     'xq134': Trial('maya-xq134.patch', 'DS4_TEST_XQ134',
@@ -372,6 +382,8 @@ def check_plan(root, spec):
             expected = [] if lang not in trial.language.split('+') or flavor == 'control' else ['-D' + trial.switch + '=1']
             if lang == 'HIP' and trial.shared_hip:
                 expected = ['-D' + symbol + '=1' for symbol in trial.shared_hip] + expected
+            if lang == 'CXX' and trial.shared_cxx:
+                expected = ['-D' + symbol + '=1' for symbol in trial.shared_cxx] + expected
             require([v for v in shlex.split(actual.split('=', 1)[1]) if v.startswith('-D')] == expected == flags[lang],
                     'unexpected compiler definitions')
 

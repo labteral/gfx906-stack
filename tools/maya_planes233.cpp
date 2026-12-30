@@ -2,6 +2,7 @@
 // The fixture supplies model geometry, memory availability and CPU dispatch controls.
 #include <atomic>
 #include <cassert>
+#include <chrono>
 #include <memory>
 #include <thread>
 #include "support.inc"

@@ -38,7 +38,7 @@ class Planes(unittest.TestCase):
 
     def test_isolation(self):
         from maya_prepare import COPY_TRIALS
-        self.assertEqual(set(p.LAYOUTS),set(COPY_TRIALS))
+        self.assertEqual(set(p.LAYOUTS)|set(p.BUILD_LAYOUTS),set(COPY_TRIALS))
         self.assertEqual(set(p.LAYOUTS),set(startup.COPY_NAMES))
         blobs=[p.encoded([(39,383),(0,0),(2,37)],kind)[0] for kind in p.LAYOUTS]
         self.assertEqual(len({b[8:] for b in blobs}),1)
@@ -49,6 +49,30 @@ class Planes(unittest.TestCase):
         self.assertEqual(p.encoded(full+mixed,'pack239')[1],(348,178))
         for kind in ('planes233','tile238'):
             self.assertRaises(ValueError,p.encoded,full+mixed,kind)
+
+    def test_build_comparison(self):
+        for kind,layout in p.BUILD_LAYOUTS.items():
+            self.assertEqual(p.encoded([(0,3)],kind),p.encoded([(0,3)],layout))
+            for gb in (1,4):
+                trial = f'{kind}-{gb}gb'
+                self.assertEqual(startup.BUILD_TRIALS[trial],f'{layout}-{gb}gb')
+                full,mixed = startup.PLANES[startup.BUILD_TRIALS[trial]]
+                size = p.payload(full,mixed,p.LAYOUTS[layout][1])
+                ready = f'ds4: {layout} ready full={full} mixed={mixed} skipped=0 bytes={size}'
+                tail = [ready]+LAYERS+[f'ds4: {layout} selected {s}' for s in ('gate_up','down')]
+                def marker(n,us=42):
+                    return f'ds4: build242 table={n} us={us}'
+                good = start()+[marker(1)]+tail
+                self.assertIn('copy_build_us=42',startup.inspect(good,trial).summary())
+                for bad in [[],[marker(0)],[marker(10)],[marker(1,0)],[marker(1),marker(1)]]:
+                    self.assertRaises(startup.Invalid,startup.inspect,start()+bad+tail,trial)
+                self.assertRaises(startup.Invalid,startup.inspect,good,startup.BUILD_TRIALS[trial])
+                with tempfile.TemporaryDirectory() as tmp:
+                    paths = [Path(tmp)/str(i) for i in range(3)]
+                    for i,path in enumerate(paths):
+                        path.write_text('\n'.join(start()+[marker(int(i==1),42+i)]+tail))
+                    self.assertEqual([x.build_us for x in startup.audit(paths,trial)],[42,43,44])
+                    self.assertRaises(startup.Invalid,startup.audit,paths[1:]+paths[:1],trial)
 
     def test_budget_and_dispatch(self):
         for kind in p.LAYOUTS:

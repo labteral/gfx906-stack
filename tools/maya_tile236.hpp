@@ -108,6 +108,66 @@ inline void encode(const block_iq1_s& x, Codes& out, Meta& m) {
     }
 }
 
+#if defined(DS4_TEST_BUILD242) && DS4_TEST_BUILD242 == 1
+// Startup only. Keep the table local to the selected layout and share it
+// between experts. No entry is read during generation.
+using Grid242 = std::array<uint64_t,2048>;
+static_assert(sizeof(Grid242)==16384 && NGRID_IQ1S==2048);
+inline const Grid242& grid242() {
+    static const Grid242 table=[] {
+        Grid242 values{};
+        for (size_t i=0;i<values.size();++i) {
+            uint64_t a=0,b=0;
+            for (int j=0;j<4;++j) {
+                a |= ((iq1s_grid[i]>>(8*j))&3)<<(2*j);
+                b |= ((iq1s_grid[i]>>(32+8*j))&3)<<(2*j);
+            }
+#ifdef MAYA_PACK237
+            a=to_index[a];
+            b=to_index[b];
+            if (a>=128 || b>=128) std::abort();
+            // Low nibbles share a byte. Leave 24 bits for each set of
+            // four six-bit columns from the two halves of the block.
+            values[i]=(a&15)|((b&15)<<4)|((a>>4)<<8)|((b>>4)<<32);
+#else
+            values[i]=a|(b<<32);
+#endif
+        }
+        return values;
+    }();
+    return table;
+}
+
+inline void encode242(const Grid242& table,const block_iq1_s& x,Codes& out,Meta& m) {
+    m.d=x.d;
+    auto nibble=[](int n){return n>=8 ? 23-n : n;};
+    for (int c=0;c<4;++c)
+        m.nibbles[c]=uint8_t(nibble(x.qh[2*c]>>12)|(nibble(x.qh[2*c+1]>>12)<<4));
+    for (int j=0;j<4;++j) {
+        auto entry=[&](int k) {
+            return table[x.qs[k*4+j] | (((x.qh[k]>>(3*j))&7)<<8)];
+        };
+#ifdef MAYA_PACK237
+        uint64_t fields=0;
+        for (int c=0;c<4;++c) {
+            const uint64_t a=entry(c), b=entry(c+4);
+            out.q[8*j+c]=uint8_t((a&15)|(b<<4));
+            out.q[(j==3 ? 52 : 8*j+4)+c]=uint8_t(((a>>4)&15)|(b&240));
+            fields=(fields<<6)|(a>>8)|((b>>8)<<3);
+        }
+        // Exactly two three-byte groups. The final store ends before byte 52.
+        std::memcpy(out.q+28+6*j,&fields,6);
+#else
+        for (int side=0;side<2;++side) {
+            const int k=4*side;
+            const uint64_t bytes=entry(k)|(entry(k+1)<<8)|(entry(k+2)<<16)|(entry(k+3)<<24);
+            std::memcpy(out.q[side]+8*j,&bytes,8);
+        }
+#endif
+    }
+}
+#endif
+
 // out[32*t+4*g+c] = src[32*c+4*g+t]. Keep the four bytes of
 // each original integer dot lane in that lane, exchanging t and c.
 IQ_F16C inline void transpose(const int8_t* src,int8_t* out) {

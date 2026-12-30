@@ -19,7 +19,7 @@ import urllib.request
 
 sys.dont_write_bytecode = True
 from maya_hip_build import DEVICE, build_env, headers, manifest
-from maya_prepare import COPY_TRIALS, HERE, LLAMA, PIN, TRIALS, UNITS, digest, export, overlay, require
+from maya_prepare import BUILD_LAYOUTS, COPY_TRIALS, HERE, LLAMA, PIN, TRIALS, UNITS, digest, export, overlay, require
 
 LINK_INPUTS = HERE / 'maya_linux_inputs.csv'
 FILES = HERE / 'maya_linux_units.csv'
@@ -472,9 +472,11 @@ def build(root, opt):
                 for path, enabled in ((original,False),(candidate,True)):
                     image = path.read_bytes()
                     require(all((m in image)==enabled for m in markers),'wrong static IQ1_S copy build')
-                    for kind in COPY_TRIALS:
+                    for m in (b'DS4_TEST_BUILD242\0',b'ds4: build242 table=%d us=%lld'):
+                        require((m in image)==(mode in BUILD_LAYOUTS and enabled),'wrong encoder trial')
+                    for kind in COPY_TRIALS.keys()-BUILD_LAYOUTS.keys():
                         names = (f'XS{kind[-3:]}v1\n', f'ds4: {kind} ready full=', f'ds4: {kind} selected %s')
-                        require(all((m.encode() in image)==(kind==mode and enabled) for m in names),
+                        require(all((m.encode() in image)==(kind==BUILD_LAYOUTS.get(mode,mode) and enabled) for m in names),
                                 'mixed IQ1_S layouts')
                 return [base,trial]
             if mode == 'cost230':

@@ -70,7 +70,8 @@ class Linux(unittest.TestCase):
         folder = Path(__file__).resolve().parents[1] / 'docs/data'
         with (folder / 'maya-linux.csv').open() as f:
             baseline = next(csv.DictReader(f))
-        sizes = dict(planes233=57176832,tile238=57179984,pack239=57180032)
+        sizes = dict(planes233=57176832,tile238=57179984,pack239=57180032,
+                     tile242=57198160,pack242=57198304)
         self.assertEqual(set(sizes),set(linux.COPY_TRIALS))
         records = [baseline]
         for name,size in sizes.items():
@@ -83,7 +84,7 @@ class Linux(unittest.TestCase):
                 self.assertEqual(after[k],baseline[k])
             records.append(after)
         for key in ('binary_sha256','outside_iq_sha256'):
-            self.assertEqual(len({r[key] for r in records}),4)
+            self.assertEqual(len({r[key] for r in records}),len(records))
             for row in records:
                 self.assertRegex(row[key],r'^[0-9a-f]{64}$')
 

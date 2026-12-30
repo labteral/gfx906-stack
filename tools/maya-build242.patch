@@ -1,0 +1,43 @@
+--- a/src/ds4/ds4_gguf_cpu.hpp
++++ b/src/ds4/ds4_gguf_cpu.hpp
+@@ -41,3 +41,3 @@
+ bool ready233();
+-std::shared_ptr<const Packed233> pack233(const uint8_t*, const uint8_t*, const uint8_t*);
++std::shared_ptr<const Packed233> pack233(const uint8_t*, const uint8_t*, const uint8_t*, bool);
+ void iq_cpu_gate_up(const IqCpu& f, const uint8_t* gate, const uint8_t* up, const void* const* act, int nt,
+--- a/src/ds4/ds4_iq_cpu.cpp
++++ b/src/ds4/ds4_iq_cpu.cpp
+@@ -2149,3 +2149,3 @@
+
+-std::shared_ptr<const Packed233> pack233(const uint8_t* g, const uint8_t* u, const uint8_t* d) {
++std::shared_ptr<const Packed233> pack233(const uint8_t* g, const uint8_t* u, const uint8_t* d, bool table) {
+     if (!g || !u) return {};
+@@ -2156,2 +2156,3 @@
+     dst->meta.resize(count*Packed233::blocks);
++    const auto* grid = table ? &planes232::grid242() : nullptr;
+     for (int r=0; r<count; ++r) for (int i=0; i<Packed233::blocks; ++i) {
+@@ -2161,3 +2162,4 @@
+         std::memcpy(&x,dst->src[r]+size_t(i)*sizeof(x),sizeof(x));
+-        planes232::encode(x,dst->codes[j],dst->meta[j]);
++        if (grid) planes232::encode242(*grid,x,dst->codes[j],dst->meta[j]);
++        else planes232::encode(x,dst->codes[j],dst->meta[j]);
+     }
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -3063,2 +3063,5 @@
+         if (!bytes || bytes>4000000000ull || !enough(bytes)) return false;
++        const char* mode = std::getenv("DS4_TEST_BUILD242");
++        const bool table = mode && std::strcmp(mode,"1")==0;
++        const auto start = std::chrono::steady_clock::now();
+         auto bank = std::make_unique<Bank233>((size_t) count);
+@@ -3073,3 +3076,3 @@
+             auto& dst = (*bank)[(size_t) i];
+-            dst = gg::pack233(mx_part_ptr(l,e,0,0),mx_part_ptr(l,e,1,0),all ? mx_part_ptr(l,e,2,0) : nullptr);
++            dst = gg::pack233(mx_part_ptr(l,e,0,0),mx_part_ptr(l,e,1,0),all ? mx_part_ptr(l,e,2,0) : nullptr,table);
+             if (!dst) return false;
+@@ -3079,2 +3082,5 @@
+         if (used!=bytes || !enough(0)) return false;
++        const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
++            std::chrono::steady_clock::now()-start).count();
++        std::fprintf(stderr,"ds4: build242 table=%d us=%lld\n",int(table),(long long)us);
+         owner233 = std::move(bank);

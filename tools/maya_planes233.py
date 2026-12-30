@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import platform
+import re
 import shlex
 import shutil
 import subprocess as sp
@@ -13,6 +14,7 @@ import tempfile
 sys.dont_write_bytecode = True
 from maya_cache_replay import IQ1, LAYERS, read_trace, require
 from maya_copies231 import FOLDS, PROJECTION, SLOTS, choose, load, payload, size, train
+from maya_prepare import BUILD_LAYOUTS
 
 LAYOUTS = {'planes233': (b'XS233v1\n',70,SLOTS), 'tile238': (b'XS238v1\n',70,SLOTS),
            'pack239': (b'XS239v1\n',62,SLOTS.with_name('maya-pack237-slots.csv'))}
@@ -20,7 +22,7 @@ COUNT = LAYERS*384
 
 
 def encoded(selected,kind='planes233'):
-    magic,block_bytes,_ = LAYOUTS[kind]
+    magic,block_bytes,_ = LAYOUTS[BUILD_LAYOUTS.get(kind,kind)]
     mask = bytearray(COUNT)
     full = mixed = 0
     for layer,e in selected:
@@ -43,7 +45,7 @@ def save(path,data):
 
 
 def export(trace,gb,dest,kind='planes233'):
-    _,block_bytes,slots = LAYOUTS[kind]
+    _,block_bytes,slots = LAYOUTS[BUILD_LAYOUTS.get(kind,kind)]
     headers,windows,_ = read_trace(trace.read_bytes())
     fold,start,_ = FOLDS[-1]
     require(fold=='held' and gb in (1,4),'unsupported prefix or budget')
@@ -72,7 +74,8 @@ def fixture(maya,sanitize,cross,kind='planes233'):
         patch(root,'maya-rounds142.patch')
         original = inventory(root/'maya')
         trial = TRIALS[kind]
-        _,block_bytes,_ = LAYOUTS[kind]
+        layout = BUILD_LAYOUTS.get(kind,kind)
+        _,block_bytes,_ = LAYOUTS[layout]
         paired = kind!='planes233'
         overlay(root,trial)
         source = path.read_text()
@@ -105,9 +108,9 @@ def fixture(maya,sanitize,cross,kind='planes233'):
         (root/'support.inc').write_text(text[:text.index('void check(const Case& c) {')]+'}\n')
         overlay(root,trial,reverse=True)
         require(inventory(root/'maya')==original,'incomplete reversal')
-        flags = ['-std=c++20','-fno-fast-math','-ffp-contract=off','-DDS4_TEST_PLANES233=1',
-                 '-pthread','-I',root,f'-DFIXTURE_TAG={kind[-3:]}',f'-DFIXTURE_BYTES={block_bytes}']
-        if kind=='pack239':
+        flags = ['-std=c++20','-fno-fast-math','-ffp-contract=off',*trial.flags('trial','CXX'),
+                 '-pthread','-I',root,f'-DFIXTURE_TAG={layout[-3:]}',f'-DFIXTURE_BYTES={block_bytes}']
+        if layout=='pack239':
             flags.append('-DMAYA_PACK237=DS4_TEST_PLANES233')
         if sanitize:
             flags += ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer']
@@ -123,22 +126,30 @@ def fixture(maya,sanitize,cross,kind='planes233'):
                 continue
             exe = root/('native' if native else 'emulated')
             run([*cc,*flags,*([] if native else ['-DMAYA_EMULATE']),src,'-o',exe])
-            (root/'selection').unlink(missing_ok=True)
-            check = sp.run([exe],cwd=root,env=dict(env,DS4_TEST_PLANES233='1',DS4_TEST_PLANES233_FILE='selection'),
-                           text=True,capture_output=True,timeout=180)
-            if native and check.returncode==77:
-                print('SKIP  native host lacks AVX2, F16C or FMA')
+            common = dict(env,DS4_TEST_PLANES233='1',DS4_TEST_PLANES233_FILE='selection')
+            for value in (('0','1','10') if kind in BUILD_LAYOUTS else ('0',)):
+                (root/'selection').unlink(missing_ok=True)
+                check = sp.run([exe],cwd=root,env=dict(common,DS4_TEST_BUILD242=value),
+                               text=True,capture_output=True,timeout=180)
+                if native and check.returncode==77:
+                    print('SKIP  native host lacks AVX2, F16C or FMA')
+                    break
+                require(check.returncode==0, 'host fixture failed\n'+check.stderr[-550:])
+                lines = check.stderr.splitlines()
+                if kind in BUILD_LAYOUTS:
+                    require(lines and re.fullmatch(rf"ds4: build242 table={int(value=='1')} us=[1-9]\d*",lines.pop(0)),
+                            'wrong copy encoder or no timing')
+                require(lines==[f'ds4: {layout} ready full=1 mixed=1 skipped=1 bytes={payload(1,1,block_bytes)}',
+                                f'ds4: {layout} selected gate_up',f'ds4: {layout} selected down'],
+                        'unexpected readiness or dispatch markers')
+            if check.returncode==77:
                 continue
-            require(check.returncode==0, 'host fixture failed\n'+check.stderr[-550:])
-            require(check.stderr.splitlines()==[f'ds4: {kind} ready full=1 mixed=1 skipped=1 bytes={payload(1,1,block_bytes)}',
-                                                f'ds4: {kind} selected gate_up',f'ds4: {kind} selected down'],
-                    'unexpected readiness or dispatch markers')
             for value in ('0','10','1'):
                 failed = value=='1'
                 disabled = sp.run([exe,'control',*(['oom'] if failed else [])],cwd=root,
                                   env=dict(env,DS4_TEST_PLANES233=value,DS4_TEST_PLANES233_FILE='selection'),
                                   text=True,capture_output=True,timeout=180)
-                expected = f'ds4: {kind} unavailable, using original rows\n' if failed else ''
+                expected = f'ds4: {layout} unavailable, using original rows\n' if failed else ''
                 require(disabled.returncode==0 and disabled.stderr==expected and not disabled.stdout,
                         'unexpected control dispatch or failed setup')
             print('PASS ',exe.name,kind,check.stdout.strip())
@@ -149,7 +160,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--maya',type=Path)
     mode.add_argument('--trace',type=Path)
-    parser.add_argument('--trial',choices=tuple(LAYOUTS),default='planes233')
+    parser.add_argument('--trial',choices=(*LAYOUTS,*BUILD_LAYOUTS),default='planes233')
     parser.add_argument('--gb',type=int,choices=(1,4))
     parser.add_argument('--private-out',type=Path)
     parser.add_argument('--sanitize',action='store_true')

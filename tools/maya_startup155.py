@@ -27,7 +27,9 @@ PLANES = {'planes233-1gb': (78, 38), 'planes233-4gb': (308, 158),
           'tile238-1gb': (78, 38), 'tile238-4gb': (308, 158),
           'pack239-1gb': (84, 49), 'pack239-4gb': (348, 178)}
 COPY_NAMES = ('planes233','tile238','pack239')
-TRIALS = ('vote138', 'gate143', 'groups153', *PLANES)
+BUILD_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
+                for mode,layout in (('tile242','tile238'),('pack242','pack239'))}
+TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS)
 
 
 class Invalid(ValueError):
@@ -46,18 +48,23 @@ class Startup:
     timeout: bool
     vote: int
     capacities: tuple
+    build_us: int = 0
 
     def summary(self):
         lanes = ' '.join(f'lane{i}={same}/20480,{diff:.3g},{rel:.3g}'
                          for i, (same, diff, rel) in enumerate(self.lanes, 1))
         caps = ','.join(map(str, self.capacities)) or 'none'
+        suffix = f' copy_build_us={self.build_us}' if self.build_us else ''
         return (f'pinned_gb_rounded={self.pinned:.1f} {lanes} pull_timeout={int(self.timeout)} '
-                f'last_vote_marker={self.vote} selected_capacities={caps}')
+                f'last_vote_marker={self.vote} selected_capacities={caps}'+suffix)
 
 
-def inspect(lines, trial=None, profile=None):
+def inspect(lines, trial=None, profile=None, *, encoder=1):
     """One complete process log. Accept a reported timing fallback only for inspection."""
     require(trial in (None, *TRIALS), 'unsupported trial')
+    build = trial in BUILD_TRIALS
+    trial = BUILD_TRIALS.get(trial,trial)
+    build_us = 0
     pinned, table, stream, timeout = None, False, False, False
     caches, vote, profile_seen = 0, 0, False
     planners, layers, capacities, checks = set(), set(), set(), {}
@@ -107,6 +114,11 @@ def inspect(lines, trial=None, profile=None):
             require(stream and trial != 'vote138' and m and int(m[1]) < 40 and int(m[1]) not in layers,
                     'invalid or repeated ranked layer')
             layers.add(int(m[1]))
+        elif line.startswith('ds4: build242'):
+            m = re.fullmatch(r'ds4: build242 table=([01]) us=([1-9]\d{0,11})',line)
+            require(build and stream and not build_us and not layers and not copies_ready and m and
+                    int(m[1])==encoder,'wrong or repeated copy encoder')
+            build_us = int(m[2])
         elif line.startswith(tuple('ds4: '+name for name in COPY_NAMES)):
             require(stream and trial in PLANES, 'unexpected CPU copy marker')
             name = trial.partition('-')[0]
@@ -114,7 +126,7 @@ def inspect(lines, trial=None, profile=None):
             size = (3*full + 2*mixed)*46080*(62 if name=='pack239' else 70)
             ready = f'ds4: {name} ready full={full} mixed={mixed} skipped=0 bytes={size}'
             if line == ready:
-                require(not copies_ready and not layers, 'late or repeated CPU copy setup')
+                require(not copies_ready and not layers and (not build or build_us), 'late or repeated CPU copy setup')
                 copies_ready = True
             else:
                 selected = re.fullmatch(rf'ds4: {name} selected (gate_up|down)', line)
@@ -137,7 +149,7 @@ def inspect(lines, trial=None, profile=None):
     require(stream and (vote > 0 if trial == 'vote138' else len(layers) == 40), 'incomplete setup or routing markers')
     require(trial not in ('gate143', 'groups153') or capacities, 'no selected capacity')
     require(trial not in PLANES or len(projections) == 2, 'missing CPU copy dispatch')
-    return Startup(pinned, tuple(checks[f] for f in FORMATS), timeout, vote, tuple(sorted(capacities)))
+    return Startup(pinned, tuple(checks[f] for f in FORMATS), timeout, vote, tuple(sorted(capacities)),build_us)
 
 
 def audit(paths, trial=None, profile=None):
@@ -150,7 +162,9 @@ def audit(paths, trial=None, profile=None):
                 for raw in f:
                     digest.update(raw)
                     yield raw.decode('utf-8', 'replace')
-            result = inspect(decoded(), trial if len(paths) == 1 or i == 1 else None, profile)
+            selected = len(paths)==1 or i==1
+            result = inspect(decoded(), trial if selected or trial in BUILD_TRIALS else None, profile,
+                             encoder=int(selected))
         require(digest.digest() not in seen, 'reused process log')
         seen.add(digest.digest())
         results.append(result)

@@ -133,6 +133,7 @@ python3 -B tools/maya_refresh241_test.py || fail=1
 python3 -B tools/maya_refresh241.py | cmp - docs/data/maya-refresh241-summary.csv || fail=1
 python3 -B tools/maya_planes232_test.py || fail=1
 python3 -B tools/maya_tile236_test.py || fail=1
+python3 -B tools/maya_build242.py | cmp - docs/data/maya-build242-summary.csv || fail=1
 python3 -B tools/maya_planes233_test.py || fail=1
 python3 -B tools/maya_even161_test.py || fail=1
 python3 -B tools/maya_query165.py || fail=1
@@ -306,6 +307,9 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_planes233.py --maya "$w" &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial tile238 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial pack239 &&
+      python3 -B tools/maya_build242.py --maya "$w" &&
+      python3 -B tools/maya_planes233.py --maya "$w" --trial tile242 &&
+      python3 -B tools/maya_planes233.py --maya "$w" --trial pack242 &&
       git init -q "$w/llama" &&
       git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&
       python3 tools/maya_prepare.py --check --maya "$w" --llama "$w/llama" &&

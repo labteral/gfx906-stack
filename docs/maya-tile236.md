@@ -80,6 +80,41 @@ python3 -B tools/maya_startup155.py --fixed "$fixed" --trial "${kind}-${gb}gb" \
 
 Roll back by starting a fresh process with `DS4_TEST_PLANES233=0`. Return to the unpatched control executable for ordinary service. A dispatch event proves that at least one group ran. Check memory headroom, setup time, quality, latency and energy separately.
 
+## Preparing the copies with a table
+
+**Experiment 242 · Measured locally on Apple M1 Max, 30 December 2026.** A 16 KiB lookup table reduces conversion time for both layouts. The larger 70-byte layout still converts faster. This timer covers one synthetic expert with storage already allocated. It excludes file I/O, allocation, first-time table construction, model startup and generation. These timings apply only to this CPU.
+
+![Single-thread conversion times for both formats on an Apple M1 Max](img/maya-build242.svg)
+
+| Bytes per block | Expert | Bytes checked | Original median | Table median | Median paired ratio |
+|---|---|---:|---:|---:|---:|
+| 70 | Full | 9,676,800 | 9.56 ms | 2.91 ms | 3.29× |
+| 70 | Mixed | 6,451,200 | 6.40 ms | 1.95 ms | 3.29× |
+| 62 | Full | 8,570,880 | 28.48 ms | 5.03 ms | 5.66× |
+| 62 | Mixed | 5,713,920 | 19.00 ms | 3.37 ms | 5.64× |
+
+The [portable benchmark](../tools/maya_build242.cpp) uses the pinned ggml grid and the actual encoder functions. Apple Clang 15.0.0 compiled C++20 with `-O3`. One thread ran nine original, table, original groups per row on a shared machine without CPU pinning. For each group take the faster original and divide by the table time. All 36 paired ratios exceeded one. The [raw nanoseconds](data/maya-build242.csv) identify each group and arm, with 0 and 2 for the original. The [summary](data/maya-build242-summary.csv) reports separate medians for times and ratios. Repeat on the Xeon before drawing conclusions for Radeon VII sessions.
+
+The [encoder](../tools/maya_tile236.hpp) precomputes the two four-trit codes for each of the 2,048 grid entries once. The 70-byte layout combines four table entries into eight output bytes. The compact layout puts both low nibbles side by side and emits the two groups of high bits with one six-byte store. All 32 input positions exercise every grid index. The test fills the destination with a nonzero pattern and compares every byte with the original after conversion. The two formats matched across 30,412,800 bytes, including address and undefined behavior sanitizer runs. The table is built only when requested. It plays no part in the dot products.
+
+The [Linux AVX2 check of the underlying readers](https://github.com/labteral/gfx906-stack/actions/runs/52698995697) matched 30,296 copied and 3,584 fallback outputs per format. The [242 overlay](../tools/maya-build242.patch) changes how those copies are initialized. The [tile242](data/maya-tile242-linux.csv) and [pack242](data/maya-pack242-linux.csv) Linux cross-links retained all 33 device images byte for byte. No target session has run with this change.
+
+```sh
+python3 -B tools/maya_build242.py --maya "$maya" --sanitize
+python3 -B tools/maya_build242.py --maya "$maya" --time > "$timings"
+python3 -B tools/maya_build242.py --csv "$timings"
+python3 -B tools/maya_build242.py | cmp - docs/data/maya-build242-summary.csv
+```
+
+For the [isolated comparison](maya-pilot.md) use the preparation commands above with `kind=tile242` or `kind=pack242`. The 70-byte version reuses the 238 mask and the 62-byte version reuses the 239 mask. Both arms enable the same reader with `DS4_TEST_PLANES233=1`. Use the same binary and selection in three fresh processes. Change only `DS4_TEST_BUILD242` from 0 to 1 to 0. The checker requires the correct reader, counts, both projections and a `ds4: build242 table=… us=…` marker **in all three logs**. The reported `copy_build_us` includes allocation, first-use table creation in the candidate, memory checks inside the construction loop and conversion up to the last headroom check. Record overall startup, TTFT, A1 and B1 quality, elapsed time and energy separately.
+
+```sh
+python3 -B tools/maya_startup155.py --fixed "$fixed" --trial "${kind}-${gb}gb" \
+    --compare "$before" "$candidate" "$after"
+```
+
+Set `DS4_TEST_BUILD242=0` for the original conversion, or `DS4_TEST_PLANES233=0` to disable copies. Return to the unpatched control for normal operation. The [periodic replacement analysis](maya-choice240.md#replacing-ram-copies-while-keeping-the-gpu-plan) gives a separate bound on the visible cost of preparing copies during decode. This pilot keeps them fixed.
+
 ## Replay and decision
 
 The [small-domain checks](../tools/maya_tile236_test.py) cover the scale nibbles, table coverage, both 16-bit extraction windows and assignment of all 448 stored sign bits. Both layouts matched 79,832 single-position outputs and 547,408 pre-FMA integer vectors in scalar emulation, plus the 3,980 fallback outputs. The untimed 15-worker runs passed with AddressSanitizer and UndefinedBehaviorSanitizer. Apple Clang and MinGW GCC also produced x86-64 objects.

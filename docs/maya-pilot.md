@@ -28,6 +28,7 @@ The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changin
 | [planes233](maya-copies231.md#isolated-maya-pilot) | Read static copies for single-position IQ1_S groups on the CPU | 1 | Private 1 or 4 GB selection. Check RAM, zero skips and both dispatch markers |
 | [tile238](maya-tile236.md#one-activation-for-gate-and-up) | Share one Q8 transpose across gate/up with 70-byte copies | 1 | Use the 238 mask and both projection markers |
 | [pack239](maya-tile236.md#one-activation-for-gate-and-up) | Use the same interleaving with 62-byte copies | 1 | Use the 239 mask, check the larger selection fits and verify both markers |
+| [tile242 or pack242](maya-tile236.md#preparing-the-copies-with-a-table) | Build 70-byte or 62-byte copies with a 16 KiB table | 1 each | Keep the reader and mask fixed. Check build time and table modes 0, 1, 0 |
 | [width156](maya-width156.md) | Measure serial round time by width, context band and draft source | 1 | Diagnostic only, reconcile each span with the round counters |
 | [bonus166](maya-bonus166.md) | Sample the sixth row in the same verification launch | 1 | With the same seed check every prefix and its next token, then disable diagnostic logging |
 | [point167](maya-point167.md) | Pass five proposal IDs by value and share two probability tables per block | 1 | Check the sampler object, all six results and the number of eligible windows |
