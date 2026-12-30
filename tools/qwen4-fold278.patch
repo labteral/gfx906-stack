@@ -1,0 +1,67 @@
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -6678,4 +6678,33 @@
+ }
+
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_FOLD278 == 1
++// One result per 32 lanes. Only lane zero is consumed. In particular,
++// row_shl:4 supplies lanes 0..3 from 4..7, not a full-wave XOR shuffle.
++template<int Bit> __device__ __forceinline__ float add278(float v) {
++    if constexpr (Bit == 16)
++        return v + __int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(v), (16 << 10) | 31));
++    else {
++        constexpr int op = Bit == 8 ? 0x128 : Bit == 4 ? 0x104 : Bit == 2 ? 0x4e : 0xb1;
++        return v + __int_as_float(__builtin_amdgcn_mov_dpp(__float_as_int(v), op, 15, 15, true));
++    }
++}
++
++template<int Bit, int N> __device__ __forceinline__ void step278(float (&a)[N], float (&b)[N]) {
++#pragma unroll
++    for (int j = 0; j < N; ++j) {
++        a[j] = add278<Bit>(a[j]);
++        b[j] = add278<Bit>(b[j]);
++    }
++}
++
++template<int N> __device__ __forceinline__ void fold278(float (&a)[N], float (&b)[N]) {
++    step278<16>(a, b);
++    step278<8>(a, b);
++    step278<4>(a, b);
++    step278<2>(a, b);
++    step278<1>(a, b);
++}
++#endif
++
+ // ---- 7 (down): the group's q8_1 h rows in LDS, the tokens inside the k loop, the R2 row pairs of mode 2 -
+ // the same per-(row, entry) sums in the same order: bitwise the mode-2 output.
+@@ -6921,10 +6950,24 @@
+                     }
+                 }
+-#pragma unroll
+-                for (int j = 0; j < NTC; ++j) {
+-                    const float a = warp_sum(s0[j]) * sd, b = warp_sum(s1[j]) * sd;
+-                    if (lane == 0) {
+-                        out[(size_t) ent_dst[c0 + j] * L.n_embd + r0] = a;
+-                        if (two) out[(size_t) ent_dst[c0 + j] * L.n_embd + r1] = b;
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_FOLD278 == 1
++                if constexpr (TD == 12 && NT == 256 && !SKIP_HOT && !NV16_SUB8 && !HALO_SUB512) {
++                    fold278(s0, s1);
++#pragma unroll
++                    for (int j = 0; j < NTC; ++j) {
++                        if (lane == 0) {
++                            out[(size_t) ent_dst[c0 + j] * L.n_embd + r0] = s0[j] * sd;
++                            if (two) out[(size_t) ent_dst[c0 + j] * L.n_embd + r1] = s1[j] * sd;
++                        }
++                    }
++                } else
++#endif
++                {
++#pragma unroll
++                    for (int j = 0; j < NTC; ++j) {
++                        const float a = warp_sum(s0[j]) * sd, b = warp_sum(s1[j]) * sd;
++                        if (lane == 0) {
++                            out[(size_t) ent_dst[c0 + j] * L.n_embd + r0] = a;
++                            if (two) out[(size_t) ent_dst[c0 + j] * L.n_embd + r1] = b;
++                        }
+                     }
+                 }

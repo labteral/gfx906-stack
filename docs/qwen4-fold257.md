@@ -4,6 +4,8 @@
 
 ![The compiled gate and up kernel retains 190 lane transfers and combines 60 with additions. Wait instructions fall from 367 to 288.](img/qwen4-fold257.svg)
 
+[Experiment 278](qwen4-fold278.md) tests the same reduction order on the Q4_K down projection in an independent build.
+
 [Instruction counts and hashes](data/qwen4-fold257.csv) · [Standalone patch](../tools/qwen4-fold257.patch) · [Build and verification](../tools/qwen4_fold257.py) · [CPU replay](../tools/qwen4_fold257.cpp)
 
 ## Which work reaches this kernel

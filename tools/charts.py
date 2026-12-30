@@ -2501,11 +2501,15 @@ def qwen4_barrier_chart():
                 "gfx906 · Mode 8 · Four waves per block · Instruction counts from compiled code", out)
 
 
-def qwen4_fold_chart():
-    from qwen4_fold257 import TABLE, validate
-    validate(TABLE.read_text())
-    with TABLE.open() as stream:
-        data = list(csv.DictReader(stream))
+def qwen4_fold_chart(down=False):
+    if down:
+        from qwen4_fold278 import table
+        data = table()
+    else:
+        from qwen4_fold257 import TABLE, validate
+        validate(TABLE.read_text())
+        with TABLE.open() as stream:
+            data = list(csv.DictReader(stream))
     keys = ("bpermute", "swizzle", "dpp_add", "dpp_move")
     colors = (MUTED, "#8250df", BLUE, "#11695b")
     labels = ("Indexed exchange", "Fixed exchange", "DPP add", "DPP move")
@@ -2521,7 +2525,8 @@ def qwen4_fold_chart():
                 out += [f'<rect x="{x}" y="{y-13}" width="{w}" height="26" fill="{color}"/>',
                         text(x+w/2, y+5, str(n), 14, "#ffffff", "middle", "600")]
                 x += w
-    out.append(text(20, 190, "Both builds contain 190 lane transfers. In the trial, 60 of them also add two partial sums.", 14))
+    count = data[0]["bpermute"]
+    out.append(text(20, 190, f"Both builds contain {count} lane transfers. In the trial, 60 of them also add two partial sums.", 14))
     for x, label, key in ((20,"Instructions","instructions"), (160,"Waits","waits"), (255,"No-ops","nops"),
                           (365,"LDS writes","lds_writes"), (498,"Registers (VGPR)","vgpr"),
                           (675,"Spills","spills"), (755,"Code bytes","code_bytes")):
@@ -2529,8 +2534,9 @@ def qwen4_fold_chart():
         out += [text(x, 227, label, 13, MUTED),
                 text(x, 250, str(a) if a == b else f"{a} to {b}", 14, weight="600")]
     out.append(text(20, 287, "All counts cover the full compiled kernel. The paths for different group sizes run separately.", 13, MUTED))
-    return page(880, 308, "Qwen4-35B-A3B · Combining data movement and addition in IQ4_XS experts",
-                "gfx906 · Mode 8 gate and up projections · Offline compiler comparison · GPU timing pending", out)
+    fmt, projection = ("Q4_K", "down projection") if down else ("IQ4_XS", "gate and up projections")
+    return page(880, 308, f"Qwen4-35B-A3B · Combining data movement and addition in {fmt} experts",
+                f"gfx906 · Mode 8 {projection} · Offline compiler comparison · GPU timing pending", out)
 
 
 def qwen4_wide_chart():
@@ -2946,6 +2952,7 @@ def charts():
     yield "qwen4-lds243.svg", qwen4_lds_chart()
     yield "qwen4-wide252.svg", qwen4_wide_chart()
     yield "qwen4-fold257.svg", qwen4_fold_chart()
+    yield "qwen4-fold278.svg", qwen4_fold_chart(down=True)
     yield "qwen4-barrier274.svg", qwen4_barrier_chart()
     yield "qwen4-rows275.svg", qwen4_rows_chart()
     yield "qwen4-out277.svg", qwen4_out_chart()

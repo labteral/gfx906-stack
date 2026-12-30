@@ -121,9 +121,10 @@ def stats(tool, co, entry, label, *, target=TARGET):
         end += 4 * len(words.split())
         ops[op] += 1
     require(end == pc + len(code) and ops['s_endpgm'] == 1, 'incomplete kernel')
+    folded = label in ('fold257', 'fold278')
     for control in ('SWAP,16', 'row_ror:8', 'row_shl:4', 'quad_perm:[2,3,0,1]', 'quad_perm:[1,0,3,2]'):
-        require(text.count(control) == (20 if label == 'fold257' else 0), 'unexpected lane control')
-    require(text.count('row_mask:0xf bank_mask:0xf bound_ctrl:1') == (80 if label == 'fold257' else 0), 'DPP mask')
+        require(text.count(control) == (20 if folded else 0), 'unexpected lane control')
+    require(text.count('row_mask:0xf bank_mask:0xf bound_ctrl:1') == (80 if folded else 0), 'DPP mask')
 
     def count(prefix):
         return sum(n for op, n in ops.items() if op.startswith(prefix))
@@ -197,14 +198,14 @@ def encode(rows):
     return out.getvalue()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def cli(description, validate_table, restore, replay, rebuild):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument('--strata', type=Path, help='local Git checkout containing the pinned Strata commit')
     parser.add_argument('--sanitize', action='store_true')
     parser.add_argument('--inputs', type=Path, help='cached Linux and ROCm headers for three offline builds')
     parser.add_argument('--clang', default='clang++')
     args = parser.parse_args()
-    validate(TABLE.read_text())
+    validate_table()
     if not args.strata:
         require(not args.inputs and not args.sanitize, 'supply --strata for builds')
         print('PASS  Qwen 4 mode-8 reduction table')
@@ -219,9 +220,17 @@ def main():
         base, trial, apply = restore(work, args.strata.resolve(), env)
         replay(work, base, trial, args.sanitize)
         if args.inputs:
-            csv_text = encode(build(tmp, work, env, cc, args.inputs.resolve(), apply))
-            require(csv_text == TABLE.read_text(), 'published fold257 table differs')
-            print('PASS  gfx906 gate/up, full object pair reproduced')
+            rebuild(tmp, work, env, cc, args.inputs.resolve(), apply)
+
+
+def rebuild(tmp, work, env, cc, inputs, apply):
+    csv_text = encode(build(tmp, work, env, cc, inputs, apply))
+    require(csv_text == TABLE.read_text(), 'published fold257 table differs')
+    print('PASS  gfx906 gate/up, full object pair reproduced')
+
+
+def main():
+    cli(__doc__, lambda: validate(TABLE.read_text()), restore, replay, rebuild)
 
 
 if __name__ == '__main__':
