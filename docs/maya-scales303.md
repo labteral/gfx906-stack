@@ -21,6 +21,8 @@ Each IQ1_S block covers 256 weights. The [fixture patch](../tools/maya-scales303
 
 ## Equal RAM budgets
 
+The [shared bandwidth model](maya-cap304.md) also charges CPU and GPU payloads against the same channels and tests a per-visit copy limit.
+
 The [CPU selection replay](maya-copies231.md) learns from past CPU use, freezes a plan and then counts eligible groups in the next interval. Placement is recalculated independently for each format under the same payload cap in decimal GB. Each projection needs 46,080 blocks. A full IQ1_S expert has three eligible projections. A mixed expert has two because its down projection uses IQ2_XXS. All original weights remain available for other paths.
 
 The final interval has 373,987 singleton CPU groups across 70,920 layer visits of width 1–6. Width counts positions in **one historical sequence** containing prompt and verification work. The trace has no A1 or B1 labels. It cannot establish quality, concurrent capacity, tok/s, TTFT, wall time or energy.

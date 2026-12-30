@@ -1447,6 +1447,35 @@ def maya_scales303_chart():
                 "Equal extra RAM · The larger formats must recover the work lost when fewer experts fit in memory",out)
 
 
+def maya_cap304_chart():
+    with open(os.path.join(DATA,"maya-cap304.csv"),encoding="utf-8") as f:
+        rows = {(int(r["mbps"]),int(r["plan_mbps"])):r for r in csv.DictReader(f)
+                if (r["fold"],r["gb"],r["block_bytes"],r["rate_pct"])==("held","4","70","150")}
+    out = legend([("Use every copy",MUTED),("Limit set for 40 GB/s",ORANGE),("Limit matched to bandwidth",BLUE)],20,82)
+    def x(v):
+        return 314+v*87
+    for i in range(-2,3):
+        out += [text(x(i),110,f"{i}%",12,MUTED,"middle"),
+                f'<path d="M{x(i)} 119 V389" stroke="{INK if i==0 else GRID}"/>']
+    out += [text(20,110,"GB/s",13,weight="600"),text(562,110,"Always",13,MUTED,"end","600"),
+            text(658,110,"Fixed",13,INK,"end","600"),text(772,110,"Matched",13,BLUE,"end","600")]
+    for i,bw in enumerate((32000,36000,40000,48000,56000,76800)):
+        y=140+i*45
+        out.append(text(20,y+4,f"{bw/1000:g}",14,weight="600"))
+        row = rows[bw,bw]
+        for val,dy,col,right in [(row["always_pct"],-11,MUTED,562),
+                                 (rows[bw,40000]["limited_pct"],0,ORANGE,658),
+                                 (row["limited_pct"],11,BLUE,772)]:
+            v=float(val)
+            out += [f'<rect x="{min(x(0),x(v)):.2f}" y="{y+dy-4}" width="{abs(87*v):.2f}" height="8" fill="{col}"/>',
+                    text(right,y+4,f"{v:+.2f}%",14,INK if col==ORANGE else col,"end","600")]
+    out += [f'<path d="M20 394 H778" stroke="{GRID}"/>',
+            text(20,417,"Positive values save modeled time against reading the original weights. Negative values add time.",13),
+            text(20,438,"One sequence · Final interval · Widths 1–6 · Same CPU and GPU assignments · No session timings",12,MUTED)]
+    return page(800,456,"DeepSeek XS · CPU copies and GPU transfers share the RAM channels",
+                "Modeled time saved on missing experts · 4 GB of 70-byte copies · Assumed 1.5× rate on eligible projections",out)
+
+
 def maya_tile_chart():
     def data(name):
         with open(os.path.join(DATA, "maya-" + name + ".csv"), encoding="utf-8") as f:
@@ -3369,6 +3398,7 @@ def charts():
     yield "maya-read286.svg", maya_read286_chart()
     yield "maya-duo290.svg", maya_duo290_chart()
     yield "maya-scales303.svg", maya_scales303_chart()
+    yield "maya-cap304.svg", maya_cap304_chart()
     yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-share253.svg", maya_share_chart()

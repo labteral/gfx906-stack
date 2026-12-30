@@ -95,7 +95,7 @@ BUILD_LAYOUTS = {'tile242':'tile238','pack242':'pack239'}
 READ_LAYOUTS = {'tile286':'tile238','line286':'line247','trit286':'trit282'}
 # A control identifies an executable. A copy base identifies the on-disk mask.
 READER_CONTROLS = {**READ_LAYOUTS, 'duo290':'tile286'}
-COPY_BASES = {**BUILD_LAYOUTS, **READ_LAYOUTS, 'duo290':'tile238'}
+COPY_BASES = {**BUILD_LAYOUTS, **READ_LAYOUTS, 'duo290':'tile238', 'cap304':'tile238'}
 for name,base in BUILD_LAYOUTS.items():
     reader = COPY_TRIALS[base]
     COPY_TRIALS[name] = Trial('maya-build242.patch','DS4_TEST_BUILD242','CXX',
@@ -114,6 +114,12 @@ for name,base in READ_LAYOUTS.items():
 prior = COPY_TRIALS['tile286']
 COPY_TRIALS['duo290'] = Trial('maya-duo290.patch','DS4_TEST_DUO290','CXX',runtime=False,
                               extra=prior.extra,include=prior.include,
+                              prerequisites=(*prior.prerequisites,prior.patch),
+                              shared_hip=prior.shared_hip,shared_cxx=(*prior.shared_cxx,prior.switch))
+
+prior = COPY_TRIALS['duo290']
+COPY_TRIALS['cap304'] = Trial('maya-cap304.patch','DS4_TEST_CAP304','HIP',
+                              extra=prior.extra,include=prior.include,extra_headers=('maya_cap304.hpp',),
                               prerequisites=(*prior.prerequisites,prior.patch),
                               shared_hip=prior.shared_hip,shared_cxx=(*prior.shared_cxx,prior.switch))
 

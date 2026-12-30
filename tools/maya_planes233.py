@@ -121,7 +121,8 @@ def copy_source(source,cpu,h,root,paired):
     model = slice_code(source,'    // Immutable after publication.','    int recent_n = 0;')
     require(model.endswith('#endif\n'),'unclosed model snippet')
     (root/'setup.inc').write_text(model.removesuffix('#endif\n'))
-    (root/'pick.inc').write_text(slice_code(source,'        const Bank233* bank233 =','\n#endif')+'\n')
+    (root/'pick.inc').write_text(slice_code(source,'        const Bank233* bank233 =','\n        };')+
+                                 '\n        };\n')
     require(source.count('pick233(en,X)')==2 and source.count('setup233();')==1 and
             source.index('\n        lane_setup();')<source.index('        setup233();')<source.index(
                 '        reset();',source.index('\n        lane_setup();')), 'wrong placement hook')
@@ -178,6 +179,8 @@ def fixture(maya,sanitize,cross,kind='planes233'):
                  '-pthread','-I',root,f'-DFIXTURE_TAG={layout[-3:]}',f'-DFIXTURE_BYTES={block_bytes}']
         if layout in COPY_DEFS:
             flags.append(f'-D{COPY_DEFS[layout]}=DS4_TEST_PLANES233')
+        if kind=='cap304':
+            flags.append('-DDS4_TEST_CAP304=1')
         if sanitize:
             flags += ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer']
         else:
@@ -222,6 +225,9 @@ def fixture(maya,sanitize,cross,kind='planes233'):
                     break
                 require(check.returncode==0, 'host fixture failed\n'+check.stderr[-550:])
                 lines = check.stderr.splitlines()
+                if kind=='cap304':
+                    require(lines[1:2]==['ds4: cap304 selected original rows'],'missing copy bypass')
+                    lines.pop(1)
                 if kind in BUILD_LAYOUTS:
                     require(lines and re.fullmatch(rf"ds4: build242 table={int(value=='1')} us=[1-9]\d*",lines.pop(0)),
                             'wrong copy encoder or no timing')

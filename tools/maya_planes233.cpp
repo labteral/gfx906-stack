@@ -5,6 +5,9 @@
 #include <chrono>
 #include <memory>
 #include <thread>
+#if DS4_TEST_CAP304 == 1
+#include "maya_cap304.hpp"
+#endif
 #include "support.inc"
 
 namespace maya::ds4::gguf {
@@ -120,9 +123,20 @@ struct Model {
         return paired;
     }
 #else
+#if DS4_TEST_CAP304 == 1
+    const gg::Packed233* limited(const Layer& l,const std::vector<Ent>& ents,
+                                 uint64_t skip304,size_t pos,int node=0) const {
+#include "pick.inc"
+        return pick233(ents.at(pos),node);
+    }
+#endif
     const gg::Packed233* get(const Layer& l,const Ent& entry,int node=0) const {
+#if DS4_TEST_CAP304 == 1
+        return limited(l,{entry},0,0,node);
+#else
 #include "pick.inc"
         return pick233(entry,node);
+#endif
     }
 #endif
 };
@@ -296,6 +310,32 @@ int main(int argc, char** argv) {
     const auto* full=m.get(m.L[0],{});
     const auto* mixed=m.get(m.L[2],Ent{23});
     assert(full && mixed && full->codes.size()==3*46080 && mixed->codes.size()==2*46080);
+#if DS4_TEST_CAP304 == 1
+    {
+        maya::ds4::cap304::Controller controller;
+        std::vector<Ent> jobs={{1},{2},{3},{4}};
+        auto* bank=m.active233.load();
+        assert(!controller.mask(0,19,1,1,jobs,bank));
+        assert(controller.table.setup(40000,150));
+        // Share one immutable fixture copy under four keys only for this check.
+        auto testbank=*bank;
+        for (int i=2;i<=4;++i) testbank[i]=testbank[1];
+        const auto mask=controller.mask(0,19,1,1,jobs,&testbank);
+        assert(mask==12);
+        // The real bank contains only key 1. Its lookup follows the entry, even with shuffled jobs.
+        for (int i : {3,0,2,1}) {
+            std::swap(jobs[0],jobs[i]);
+            assert(m.limited(m.L[0],jobs,mask,i)==(i<2 ? full : nullptr));
+            std::swap(jobs[0],jobs[i]);
+        }
+        jobs[0].n=2;
+        jobs[1].src[2]=m.src[2];
+        assert(!controller.mask(0,19,2,1,jobs,&testbank));
+        jobs={{0},{12},{23}};
+        assert(controller.mask(2,16,1,2,jobs,bank)==4);
+        assert(!m.limited(m.L[2],jobs,4,2) && m.limited(m.L[2],jobs,0,2)==mixed);
+    }
+#endif
 #if FIXTURE_TAG == 247 || FIXTURE_TAG == 282
     for (auto* entry : {full,mixed}) {
 #if FIXTURE_TAG == 247

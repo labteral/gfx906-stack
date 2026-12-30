@@ -165,6 +165,8 @@ python3 -B tools/maya_read286_test.py || fail=1
 python3 -B tools/maya_duo290_test.py || fail=1
 python3 -B tools/maya_scales303_test.py || fail=1
 python3 -B tools/maya_scale_budget303.py | cmp - docs/data/maya-scales303-budget.csv || fail=1
+python3 -B tools/maya_cap304.py | cmp - docs/data/maya-cap304.csv || fail=1
+python3 -B tools/maya_cap304_test.py || fail=1
 python3 -B tools/qwen4_slots291_test.py || fail=1
 python3 -B tools/maya_signs263_test.py || fail=1
 python3 -B tools/maya_auto264_test.py || fail=1
@@ -425,6 +427,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_planes233.py --maya "$w" --trial line286 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial trit286 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial duo290 &&
+      python3 -B tools/maya_planes233.py --maya "$w" --trial cap304 &&
       python3 -B tools/maya_duo290.py --maya "$w" &&
       python3 -B tools/maya_scales303.py --maya "$w" &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial pair248 &&

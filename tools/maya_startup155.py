@@ -33,7 +33,7 @@ BUILD_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
                 for mode,layout in (('tile242','tile238'),('pack242','pack239'))}
 READ_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
                for mode,layout in (('tile286','tile238'),('line286','line247'),('trit286','trit282'),
-                                   ('duo290','tile238'))}
+                                   ('duo290','tile238'),('cap304','tile238'))}
 PAIRED = ('pair248','stage251','share253','index259')
 GROUPING = {'group261': 1, 'parallel261': 2}
 SIGNS = {'signs263': 1, 'iq2v263': 2}
@@ -82,10 +82,15 @@ class Startup:
                 f'last_vote_marker={self.vote} selected_capacities={caps}'+suffix)
 
 
-def inspect(lines, trial=None, profile=None, *, encoder=1, build_id=None):
+def inspect(lines, trial=None, profile=None, *, encoder=1, build_id=None, cap=None):
     """One complete process log. Accept a reported timing fallback only for inspection."""
     require(trial in (None, *TRIALS), 'unsupported trial')
     require((trial in READ_TRIALS) == (build_id is not None), 'missing or unexpected reader build ID')
+    capped = trial in ('cap304-1gb','cap304-4gb') and bool(encoder)
+    require(capped==(cap is not None),'missing or unexpected cap304 parameters')
+    if capped:
+        require(1<=cap[0]<=1000000 and cap[1] in (100,125,150,200),'invalid cap304 parameters')
+    configured = limited = False
     trial = READ_TRIALS.get(trial,trial)
     seen_build = False
     build = trial in BUILD_TRIALS
@@ -170,6 +175,15 @@ def inspect(lines, trial=None, profile=None, *, encoder=1, build_id=None):
                         pair_fma in (0,int(marker[2])), 'missing setup or inconsistent paired scales dispatch')
                 projections.add(marker[1])
                 pair_fma = int(marker[2])
+        elif line.startswith('ds4: cap304'):
+            require(capped,'unexpected cap304 marker')
+            if line=='ds4: cap304 selected original rows':
+                require(configured and copies_ready and not limited,'early or repeated copy limit')
+                limited = True
+            else:
+                require(not configured and line==f'ds4: cap304 mbps={cap[0]} rate={cap[1]}',
+                        'missing, repeated or wrong cap304 parameters')
+                configured = True
         elif line.startswith('ds4: build242'):
             m = re.fullmatch(r'ds4: build242 table=([01]) us=([1-9]\d{0,11})',line)
             require(build and stream and not build_us and not layers and not copies_ready and m and
@@ -206,6 +220,7 @@ def inspect(lines, trial=None, profile=None, *, encoder=1, build_id=None):
     require(stream and (vote > 0 if trial == 'vote138' else len(layers) == 40), 'incomplete setup or routing markers')
     require(trial not in ('gate143', 'groups153') or capacities, 'no selected capacity')
     require(trial not in PLANES or len(projections) == 2, 'missing CPU copy dispatch')
+    require(not capped or limited,'copy limit never used')
     require(trial not in PAIRED or len(projections)==2, 'missing paired scales dispatch')
     require(trial not in GROUPING or grouped, 'missing grouping dispatch')
     require(trial not in SIGNS or signs, 'missing IQ2 dispatch')
@@ -214,7 +229,7 @@ def inspect(lines, trial=None, profile=None, *, encoder=1, build_id=None):
                    build_us,pair_fma,readers)
 
 
-def audit(paths, trial=None, profile=None, *, plan=None):
+def audit(paths, trial=None, profile=None, *, plan=None, cap=None):
     require(len(paths) in (1, 3), 'expected one log or three logs')
     reader = trial in READ_TRIALS
     require(reader == (plan is not None), 'specify --reader-plan only for a paired reader build')
@@ -235,9 +250,13 @@ def audit(paths, trial=None, profile=None, *, plan=None):
                     yield raw.decode('utf-8', 'replace')
             selected = len(paths)==1 or i==1
             control = 'stage251' if trial=='share253' else None
-            label = build_id(spec, 'trial' if selected else 'control') if reader else None
+            if reader:
+                flavor = spec['arms']['trial' if selected else 'control']['build']
+                label = build_id(spec,flavor)
+            else:
+                label = None
             result = inspect(decoded(), trial if selected or reader or trial in BUILD_TRIALS or trial in AUTO265 else control,
-                             profile, encoder=int(selected), build_id=label)
+                             profile, encoder=int(selected), build_id=label,cap=cap if selected else None)
         require(digest.digest() not in seen, 'reused process log')
         seen.add(digest.digest())
         results.append(result)
@@ -261,7 +280,8 @@ def main():
     modes.add_argument('--compare', type=Path, nargs=3, metavar=('BEFORE', 'TRIAL', 'AFTER'))
     parser.add_argument('--trial', choices=TRIALS, help='require an additional dispatch marker for this trial')
     parser.add_argument('--fixed', type=Path, help='verify the 171 snapshot and exact profile marker')
-    parser.add_argument('--reader-plan', type=Path, help='prepared 286 tree to verify both --verbose build IDs')
+    parser.add_argument('--reader-plan', type=Path, help='prepared reader tree to verify --verbose build IDs')
+    parser.add_argument('--cap304',type=int,nargs=2,metavar=('MBPS','RATE'),help='expected trial MB/s and rate percent')
     args = parser.parse_args()
     try:
         profile = None
@@ -271,7 +291,7 @@ def main():
                 profile = verify(args.fixed)
             except (OSError, RuntimeError, ValueError):
                 raise Invalid('fixed input verification failed') from None
-        results = audit(args.compare or [args.log], args.trial, profile, plan=args.reader_plan)
+        results = audit(args.compare or [args.log], args.trial, profile, plan=args.reader_plan,cap=args.cap304)
     except Invalid as exc:
         sys.exit('FAIL  ' + str(exc))
     except OSError:

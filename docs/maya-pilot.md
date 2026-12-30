@@ -46,6 +46,7 @@ The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changin
 | [trit282](maya-tile236.md#one-activation-for-gate-and-up) | Use 58-byte copies with two setup tables | 1 | Use only the 282 mask. Verify both markers and 1 or 4 GB counts |
 | [tile286, line286 or trit286](maya-read286.md) | Move scale correction ahead of the dots at 70, 64 or 58 bytes | 2 each | Keep copies enabled. Check both `--verbose` build IDs with `--reader-plan` and the same mask in every process |
 | [duo290](maya-read286.md#pairing-adjacent-outputs) | Pair adjacent 70-byte rows with fused correction | 2 | Compare against `tile286` with the same `tile238` mask, FMA mode 1 or 3 and `--reader-plan` |
+| [cap304](maya-cap304.md) | Limit CPU copy reads while RAM also feeds PCIe | 1 | Same `duo290` reader, `tile238` mask, bandwidth and rate. Verify the shared build ID and selection marker with `--reader-plan` and `--cap304` |
 | [tile242 or pack242](maya-tile236.md#preparing-the-copies-with-a-table) | Build 70-byte or 62-byte copies with a 16 KiB table | 1 each | Keep the reader and mask fixed. Check build time and table modes 0, 1, 0 |
 | [width156](maya-width156.md) | Measure serial round time by width, context band and draft source | 1 | Diagnostic only, reconcile each span with the round counters |
 | [bonus166](maya-bonus166.md) | Sample the sixth row in the same verification launch | 1 | With the same seed check every prefix and its next token, then disable diagnostic logging |

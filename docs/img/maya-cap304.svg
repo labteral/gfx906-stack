@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 456" width="800" height="456" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek XS · CPU copies and GPU transfers share the RAM channels</title>
+<rect x="0.5" y="0.5" width="799" height="455" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek XS · CPU copies and GPU transfers share the RAM channels</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Modeled time saved on missing experts · 4 GB of 70-byte copies · Assumed 1.5× rate on eligible projections</text>
+<rect x="20" y="72" width="12" height="12" rx="2" fill="#59636e"/>
+<text x="37.0" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Use every copy</text>
+<rect x="147.8" y="72" width="12" height="12" rx="2" fill="#f0883e"/>
+<text x="164.8" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Limit set for 40 GB/s</text>
+<rect x="322.5" y="72" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="339.5" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Limit matched to bandwidth</text>
+<text x="140.0" y="110.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">-2%</text>
+<path d="M140 119 V389" stroke="#d8dee4"/>
+<text x="227.0" y="110.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">-1%</text>
+<path d="M227 119 V389" stroke="#d8dee4"/>
+<text x="314.0" y="110.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0%</text>
+<path d="M314 119 V389" stroke="#1f2328"/>
+<text x="401.0" y="110.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">1%</text>
+<path d="M401 119 V389" stroke="#d8dee4"/>
+<text x="488.0" y="110.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">2%</text>
+<path d="M488 119 V389" stroke="#d8dee4"/>
+<text x="20.0" y="110.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">GB/s</text>
+<text x="562.0" y="110.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Always</text>
+<text x="658.0" y="110.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Fixed</text>
+<text x="772.0" y="110.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">Matched</text>
+<text x="20.0" y="144.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">32</text>
+<rect x="134.28" y="125" width="179.72" height="8" fill="#59636e"/>
+<text x="562.0" y="144.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">-2.07%</text>
+<rect x="202.21" y="136" width="111.79" height="8" fill="#f0883e"/>
+<text x="658.0" y="144.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">-1.28%</text>
+<rect x="314.00" y="147" width="5.32" height="8" fill="#0969da"/>
+<text x="772.0" y="144.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">+0.06%</text>
+<text x="20.0" y="189.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">36</text>
+<rect x="314.00" y="170" width="9.79" height="8" fill="#59636e"/>
+<text x="562.0" y="189.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">+0.11%</text>
+<rect x="314.00" y="181" width="39.48" height="8" fill="#f0883e"/>
+<text x="658.0" y="189.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">+0.45%</text>
+<rect x="314.00" y="192" width="73.65" height="8" fill="#0969da"/>
+<text x="772.0" y="189.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">+0.85%</text>
+<text x="20.0" y="234.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">40</text>
+<rect x="314.00" y="215" width="132.02" height="8" fill="#59636e"/>
+<text x="562.0" y="234.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">+1.52%</text>
+<rect x="314.00" y="226" width="137.79" height="8" fill="#f0883e"/>
+<text x="658.0" y="234.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">+1.58%</text>
+<rect x="314.00" y="237" width="137.79" height="8" fill="#0969da"/>
+<text x="772.0" y="234.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">+1.58%</text>
+<text x="20.0" y="279.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">48</text>
+<rect x="314.00" y="260" width="147.96" height="8" fill="#59636e"/>
+<text x="562.0" y="279.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">+1.70%</text>
+<rect x="314.00" y="271" width="142.21" height="8" fill="#f0883e"/>
+<text x="658.0" y="279.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">+1.63%</text>
+<rect x="314.00" y="282" width="148.00" height="8" fill="#0969da"/>
+<text x="772.0" y="279.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">+1.70%</text>
+<text x="20.0" y="324.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">56</text>
+<rect x="314.00" y="305" width="148.13" height="8" fill="#59636e"/>
+<text x="562.0" y="324.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">+1.70%</text>
+<rect x="314.00" y="316" width="142.21" height="8" fill="#f0883e"/>
+<text x="658.0" y="324.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">+1.63%</text>
+<rect x="314.00" y="327" width="148.13" height="8" fill="#0969da"/>
+<text x="772.0" y="324.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">+1.70%</text>
+<text x="20.0" y="369.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">76.8</text>
+<rect x="314.00" y="350" width="148.13" height="8" fill="#59636e"/>
+<text x="562.0" y="369.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">+1.70%</text>
+<rect x="314.00" y="361" width="142.21" height="8" fill="#f0883e"/>
+<text x="658.0" y="369.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">+1.63%</text>
+<rect x="314.00" y="372" width="148.13" height="8" fill="#0969da"/>
+<text x="772.0" y="369.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">+1.70%</text>
+<path d="M20 394 H778" stroke="#d8dee4"/>
+<text x="20.0" y="417.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Positive values save modeled time against reading the original weights. Negative values add time.</text>
+<text x="20.0" y="438.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">One sequence · Final interval · Widths 1–6 · Same CPU and GPU assignments · No session timings</text>
+</svg>

@@ -582,9 +582,17 @@ def build(root, opt):
                         names = (f'XS{kind[-3:]}v1\n', f'ds4: {kind} ready full=', f'ds4: {kind} selected %s')
                         require(all((m.encode() in image)==(kind==COPY_BASES.get(mode,mode) and enabled) for m in names),
                                 'mixed IQ1_S layouts')
-                if mode in READER_CONTROLS:
-                    prior = READER_CONTROLS[mode]
-                    i = targets['ds4_iq_cpu.cpp']
+                if mode in READER_CONTROLS or mode=='cap304':
+                    if mode=='cap304':
+                        prior, i = 'duo290', targets['ds4_model.cu']
+                        require(TRIALS[mode].flags('trial','CXX')==TRIALS[prior].flags('trial','CXX'),
+                                'copy reader configuration changed')
+                        markers = (b'DS4_TEST_CAP304\0',b'DS4_TEST_CAP304_MBPS\0',b'DS4_TEST_CAP304_RATE\0',
+                                   b'ds4: cap304 selected original rows')
+                        image = candidate.read_bytes()
+                        require(all(m in image for m in markers),'missing cap304 gate')
+                    else:
+                        prior, i = READER_CONTROLS[mode], targets['ds4_iq_cpu.cpp']
                     objects[i] = compile_one(root, env, cc, rows[i], i, prior)
                     control = link(root, env, objects, prior)
                     reference, images = inspect(root, env, cc, control)
@@ -682,6 +690,8 @@ def main():
         arms = ('perm255', 'perm273')
     elif opt.isolated in IQ_CONTROLS:
         arms = (IQ_CONTROLS[opt.isolated], opt.isolated)
+    elif opt.isolated=='cap304':
+        arms = ('duo290','cap304')
     elif opt.isolated in READER_CONTROLS:
         arms = (READER_CONTROLS[opt.isolated], opt.isolated)
     elif opt.isolated in POLL or opt.isolated in QUANT:

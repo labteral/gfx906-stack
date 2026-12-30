@@ -62,6 +62,11 @@ class TrialTests(unittest.TestCase):
                     if label in p.BUILD_LAYOUTS:
                         self.assertIn('maya-build242.patch',spec['inputs'])
                         flags['CXX'].append('-DDS4_TEST_BUILD242=1')
+                    if label=='cap304':
+                        flags['CXX'].extend(['-DDS4_TEST_READ286=1','-DDS4_TEST_DUO290=1'])
+                        flags['HIP'].append('-DDS4_TEST_CAP304=1')
+                        self.assertIn('maya_cap304.hpp',spec['inputs'])
+                        self.assertIn('maya-duo290.patch',spec['inputs'])
                     if label in p.READER_CONTROLS:
                         self.assertIn('maya-read286.patch',spec['inputs'])
                         self.assertIn(p.COPY_TRIALS[p.COPY_BASES[label]].patch,spec['inputs'])
@@ -78,6 +83,9 @@ class TrialTests(unittest.TestCase):
                         settings = spec['arms'][arm]['environment']
                         if label in p.BUILD_LAYOUTS:
                             self.assertEqual(settings['DS4_TEST_BUILD242'],value)
+                            self.assertEqual(settings['DS4_TEST_PLANES233'],'1')
+                        elif label=='cap304':
+                            self.assertEqual(settings['DS4_TEST_CAP304'],value)
                             self.assertEqual(settings['DS4_TEST_PLANES233'],'1')
                         elif label in p.READER_CONTROLS:
                             self.assertEqual(settings['DS4_TEST_PLANES233'],'1')

@@ -81,6 +81,40 @@ class Planes(unittest.TestCase):
                     self.assertEqual([x.build_us for x in startup.audit(paths,trial)],[42,43,44])
                     self.assertRaises(startup.Invalid,startup.audit,paths[1:]+paths[:1],trial)
 
+    def test_cap304_profile(self):
+        import maya_prepare as prep
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for sub in ('maya','llama.cpp'):
+                (root/sub).mkdir()
+            spec = prep.plan(root,'cap304')
+            (root/'plan.json').write_text(prep.encoded(spec))
+            paths = [root/str(i) for i in range(3)]
+            build = f'ds4: build {prep.build_id(spec,"shared")} (Maya 1.2.35)'
+            params = 'ds4: cap304 mbps=40000 rate=150'
+            hit = 'ds4: cap304 selected original rows'
+            for gb in (1,4):
+                trial = f'cap304-{gb}gb'
+                full,mixed = startup.PLANES[f'tile238-{gb}gb']
+                size = p.payload(full,mixed,70)
+                ready = f'ds4: tile238 ready full={full} mixed={mixed} skipped=0 bytes={size}'
+                tail = [ready]+LAYERS+[f'ds4: tile238 selected {s}' for s in ('gate_up','down')]
+                for i,path in enumerate(paths):
+                    lines = [build]+start()+([params] if i==1 else [])+tail+([hit] if i==1 else [])
+                    path.write_text('\n'.join(lines+[str(i)]))
+                def check(cap=(40000,150)):
+                    return startup.audit(paths,trial,plan=root,cap=cap)
+                self.assertEqual(len(check()),3)
+                for cap in (None,(36000,150),(40000,200)):
+                    self.assertRaises(startup.Invalid,check,cap)
+                self.assertRaises(startup.Invalid,startup.audit,[paths[1],paths[0],paths[2]],trial,
+                                  plan=root,cap=(40000,150))
+                valid = paths[1].read_text()
+                for marker in (hit,params,build):
+                    for replacement in ('',marker+'\n'+marker):
+                        paths[1].write_text(valid.replace(marker,replacement))
+                        self.assertRaises(startup.Invalid,check)
+
     def test_two_reader_builds(self):
         import maya_prepare as prep
         for kind in prep.READER_CONTROLS:

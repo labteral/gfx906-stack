@@ -1,0 +1,101 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -12,4 +12,10 @@
+ // and after the last layer logits = head(rmsnorm(sum_s pre[s] h[s])).
+ #include "ds4_model.hpp"
++#if DS4_TEST_CAP304 == 1
++#if DS4_TEST_PLANES233 != 1
++#error "cap304 requires the tile238 CPU copy overlay"
++#endif
++#include "maya_cap304.hpp"
++#endif
+ #include "ds4_adapt.hpp"
+ #include "ds4_ar_plan.hpp"
+@@ -16183,8 +16189,16 @@
+     // number of entries take it, and each job its band of h straight into the down's int8 input.
+     // (ord: the order the entries are computed in - their slots, so the sums, stay the same; null: as they are)
+-    void cpu_experts_mx(const Layer& l, const float* x, const std::vector<Ent>& ents, size_t ldx, const int* ord) {
++    void cpu_experts_mx(const Layer& l, const float* x, const std::vector<Ent>& ents, size_t ldx, const int* ord
++#if DS4_TEST_CAP304 == 1
++                       , uint64_t skip304 = 0
++#endif
++                       ) {
+         if (lane_par_layer(l)) return cpu_experts_par(l, x, ents, ldx, ord);   // (DS4_LANE_PARITY: the device's bits)
+         const bool mx_gu = gg::expert_type(l.lay, 0) == gg::kTypeMXFP4, mx_d = gg::expert_type(l.lay, 2) == gg::kTypeMXFP4;
++#if DS4_TEST_CAP304 == 1
++        if (!mx_gu && !mx_d) return cpu_experts_iq(l, x, ents, ldx, ord, skip304);
++#else
+         if (!mx_gu && !mx_d) return cpu_experts_iq(l, x, ents, ldx, ord);
++#endif
+         if (!mx_gu || !mx_d) return cpu_experts_both(l, x, ents, ldx, ord, mx_gu);
+         const int E = g.dim, FF = g.ff, FFh = FF / NH, Eh = E / NH, ne = (int) ents.size();
+@@ -16472,5 +16486,9 @@
+         return on;
+     }
+-    void cpu_experts_iq(const Layer& l, const float* x, const std::vector<Ent>& ents, size_t ldx, const int* ord) {
++    void cpu_experts_iq(const Layer& l, const float* x, const std::vector<Ent>& ents, size_t ldx, const int* ord
++#if DS4_TEST_CAP304 == 1
++                       , uint64_t skip304 = 0
++#endif
++                       ) {
+         if (lane_par_layer(l)) return cpu_experts_par(l, x, ents, ldx, ord);
+ #if DS4_TEST_PLANES233 == 1
+@@ -16479,4 +16497,8 @@
+             if (!bank233 || X || NH!=1 || l.mtp || l.il<0 || l.il>=40 || en.n!=1 || en.e<0 || en.e>=384 ||
+                 en.src[0] || en.src[1] || en.src[2]) return nullptr;
++#if DS4_TEST_CAP304 == 1
++            // The original entry index stays fixed when workers process jobs out of order.
++            if (skip304 && ((skip304 >> (&en-ents.data())) & 1)) return nullptr;
++#endif
+             return (*bank233)[(size_t) l.il*384+en.e].get();
+         };
+@@ -17339,5 +17361,9 @@
+-
++
+     void cpu_experts(const Layer& l, const float* x, const std::vector<Ent>& ents, size_t ldx = 0,
+-                     const int* ord = nullptr) {
++                     const int* ord = nullptr
++#if DS4_TEST_CAP304 == 1
++                       , uint64_t skip304 = 0
++#endif
++                       ) {
+         if (ldx == 0) ldx = (size_t) g.dim;
+         static const bool stats = std::getenv("DS4_CPU_STATS") != nullptr;
+@@ -17356,5 +17382,9 @@
+         if (l.lay.fmt == fq::kFmtFITQ) return cpu_experts_fitq(l, x, ents, ldx, ord);
+         if (l.packed_host) return cpu_experts_packed(l, x, ents, ldx, ord);
++#if DS4_TEST_CAP304 == 1
++        if (l.lay.fmt == gg::kFmtMXFP4) return cpu_experts_mx(l, x, ents, ldx, ord, skip304);
++#else
+         if (l.lay.fmt == gg::kFmtMXFP4) return cpu_experts_mx(l, x, ents, ldx, ord);
++#endif
+         const int E = g.dim, FF = g.ff;
+         Exl3Lane& c = lane_x;
+@@ -22061,4 +22091,8 @@
+     }
+     void serve_lane() {
++#if DS4_TEST_CAP304 == 1
++        cap304::Controller limit304;
++        limit304.start();
++#endif
+         unsigned next = 1;
+         rtrace_open();
+@@ -22338,5 +22372,18 @@
+                     const double tc = now_ms();
+                     if (store && store->covers(l.il)) cpu_experts_store(l, &r.x[0][0], ents, (size_t) kMaxDim, po);
++#if DS4_TEST_CAP304 == 1
++                    else {
++                        uint64_t blocked=0;
++                        if (limit304.table.active && !store && cache123 && !rank131.empty() && lc>=0 &&
++                            lt.warm && ln_force.empty() && !hon && !dsk && !rsk && !l.mtp && l.il==li &&
++                            l.k_exp==6 && l.n_exp==384 && !l.packed_host && l.lay.fmt==gg::kFmtMXFP4 &&
++                            !lane_par_layer(l) && NH==1 && ln_dev.size()==1)
++                            blocked=limit304.mask(li,gg::expert_type(l.lay,2),T,lt.n_s,ents,
++                                                  active233.load(std::memory_order_acquire));
++                        cpu_experts(l, &r.x[0][0], ents, (size_t) kMaxDim, po, blocked);
++                    }
++#else
+                     else cpu_experts(l, &r.x[0][0], ents, (size_t) kMaxDim, po);
++#endif
+                     lt.c_ms = now_ms() - tc;
+                     lt.n_cpu = (int) ents.size();
