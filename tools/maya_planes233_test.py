@@ -36,24 +36,48 @@ class Planes(unittest.TestCase):
             self.assertRaises(FileExistsError,p.save,indirect,data)
             self.assertFalse(indirect.exists())
 
+    def test_isolation(self):
+        from maya_prepare import COPY_TRIALS
+        self.assertEqual(set(p.LAYOUTS),set(COPY_TRIALS))
+        self.assertEqual(set(p.LAYOUTS),set(startup.COPY_NAMES))
+        blobs=[p.encoded([(39,383),(0,0),(2,37)],kind)[0] for kind in p.LAYOUTS]
+        self.assertEqual(len({b[8:] for b in blobs}),1)
+        self.assertEqual({b[:8] for b in blobs},{b'XS233v1\n',b'XS238v1\n',b'XS239v1\n'})
+        # A compact 4 GB selection cannot be applied to either 70-byte format.
+        full=[(l,e) for l in range(40) if p.size(l)==p.IQ1 for e in range(384)][:348]
+        mixed=[(l,e) for l in range(40) if p.size(l)!=p.IQ1 for e in range(384)][:178]
+        self.assertEqual(p.encoded(full+mixed,'pack239')[1],(348,178))
+        for kind in ('planes233','tile238'):
+            self.assertRaises(ValueError,p.encoded,full+mixed,kind)
+
     def test_budget_and_dispatch(self):
-        gate,down = ['ds4: planes233 selected '+s for s in ('gate_up','down')]
-        rows = p.load(p.SLOTS,('fold','gb','policy','full','mixed'))
+        for kind in p.LAYOUTS:
+            with self.subTest(kind=kind):
+                self.check_dispatch(kind)
+
+    def check_dispatch(self,kind):
+        _,block_bytes,slots=p.LAYOUTS[kind]
+        gate,down = [f'ds4: {kind} selected '+s for s in ('gate_up','down')]
+        rows = p.load(slots,('fold','gb','policy','full','mixed'))
         for gb in (1,4):
-            trial = f'planes233-{gb}gb'
+            trial = f'{kind}-{gb}gb'
             row, = [v for v in rows if (v['fold'],v['gb'],v['policy'])==('held',gb,'cpu')]
             full,mixed = startup.PLANES[trial]
             self.assertEqual((row['full'],row['mixed']),(full,mixed))
-            size = p.payload(full,mixed)
-            ready = f'ds4: planes233 ready full={full} mixed={mixed} skipped=0 bytes={size}'
+            size = p.payload(full,mixed,block_bytes)
+            ready = f'ds4: {kind} ready full={full} mixed={mixed} skipped=0 bytes={size}'
             good = start()+[ready]+LAYERS+[gate,down]
             self.assertEqual(startup.inspect(good,trial),startup.inspect(BASE))
             self.assertRaises(startup.Invalid,startup.inspect,good)
-            self.assertRaises(startup.Invalid,startup.inspect,good,f'planes233-{5-gb}gb')
+            for other in startup.PLANES:
+                if other!=trial:
+                    self.assertRaises(startup.Invalid,startup.inspect,good,other)
+            for other in p.LAYOUTS.keys()-{kind}:
+                self.assertRaises(startup.Invalid,startup.inspect,good[:-1]+[down.replace(kind,other)],trial)
             for bad in (BASE,BASE+[ready,gate,down],good[:-1],good[:-2]+[down],
                         start()+[gate,ready,down]+LAYERS,good+[gate],good+[ready],
                         start()+[ready,ready,gate,down]+LAYERS,
-                        start()+['ds4: planes233 unavailable, using original rows']+LAYERS,
+                        start()+[f'ds4: {kind} unavailable, using original rows']+LAYERS,
                         start()+[ready.replace('skipped=0','skipped=1'),gate,down]+LAYERS,
                         start()+[ready[:-1]+'1',gate,down]+LAYERS):
                 self.assertRaises(startup.Invalid,startup.inspect,bad,trial)

@@ -12,13 +12,15 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from maya_cache_replay import IQ1, LAYERS, read_trace, require
-from maya_copies231 import FOLDS, PACKED, SLOTS, choose, load, payload, size, train
+from maya_copies231 import FOLDS, PROJECTION, SLOTS, choose, load, payload, size, train
 
-MAGIC = b'XS233v1\n'
+LAYOUTS = {'planes233': (b'XS233v1\n',70,SLOTS), 'tile238': (b'XS238v1\n',70,SLOTS),
+           'pack239': (b'XS239v1\n',62,SLOTS.with_name('maya-pack237-slots.csv'))}
 COUNT = LAYERS*384
 
 
-def encoded(selected):
+def encoded(selected,kind='planes233'):
+    magic,block_bytes,_ = LAYOUTS[kind]
     mask = bytearray(COUNT)
     full = mixed = 0
     for layer,e in selected:
@@ -28,8 +30,8 @@ def encoded(selected):
             full += 1
         else:
             mixed += 1
-    require(0<payload(full,mixed)<=4_000_000_000,'empty or oversized mask')
-    return MAGIC+mask,(full,mixed)
+    require(0<payload(full,mixed,block_bytes)<=4_000_000_000,'empty or oversized mask')
+    return magic+mask,(full,mixed)
 
 
 def save(path,data):
@@ -40,21 +42,22 @@ def save(path,data):
     require(path.read_bytes()==data,'profile write failed')
 
 
-def export(trace,gb,dest):
+def export(trace,gb,dest,kind='planes233'):
+    _,block_bytes,slots = LAYOUTS[kind]
     headers,windows,_ = read_trace(trace.read_bytes())
     fold,start,_ = FOLDS[-1]
     require(fold=='held' and gb in (1,4),'unsupported prefix or budget')
     scores = train(headers,windows,start)['cpu']
-    selected,counts = choose(scores,gb*10**9//PACKED)
-    data,check = encoded(selected)
-    expected, = [v for v in load(SLOTS,('fold','gb','policy','full','mixed'))
+    selected,counts = choose(scores,gb*10**9//(block_bytes*PROJECTION))
+    data,check = encoded(selected,kind)
+    expected, = [v for v in load(slots,('fold','gb','policy','full','mixed'))
                  if (v['fold'],v['gb'],v['policy'])==(fold,gb,'cpu')]
     require(check==counts==(expected['full'],expected['mixed']),'placement counts differ')
     save(dest,data)
-    print(f'Private CPU mask written, full={check[0]} mixed={check[1]} payload={payload(*check)}')
+    print(f'Private CPU mask written for {kind}, full={check[0]} mixed={check[1]} payload={payload(*check,block_bytes)}')
 
 
-def fixture(maya,sanitize,cross):
+def fixture(maya,sanitize,cross,kind='planes233'):
     from maya_cpu_offline import public_tree, slice_code
     from maya_hip_build import build_env
     from maya_prepare import TRIALS, inventory, overlay, patch
@@ -68,7 +71,9 @@ def fixture(maya,sanitize,cross):
         path, folder = public_tree(root,maya.resolve(),env,False)
         patch(root,'maya-rounds142.patch')
         original = inventory(root/'maya')
-        trial = TRIALS['planes233']
+        trial = TRIALS[kind]
+        _,block_bytes,_ = LAYOUTS[kind]
+        paired = kind!='planes233'
         overlay(root,trial)
         source = path.read_text()
         cpu = (folder/'ds4_iq_cpu.cpp').read_text()
@@ -85,19 +90,25 @@ def fixture(maya,sanitize,cross):
         header = slice_code(h,'struct IqCpu {','/// The layer') + slice_code(h,'struct Packed233;','\n#endif')
         (root/'decl.inc').write_text(header+'\n')
         body = slice_code(cpu,'#if DS4_TEST_PLANES233 == 1\n// Static host copies','void iq_cpu_row_hint(')
-        require(body.count('rows233(*copy233,')==3 and body.count('own_rows(')==3,'wrong dispatch hooks')
+        require(body.count('rows233(*copy233,')==(2 if paired else 3) and body.count('own_rows(')==3,
+                'wrong dispatch hooks')
         (root/'cpu.inc').write_text(body)
         shutil.copyfile(folder/trial.include,root/trial.include)
         adapter = (TOOLS/'maya_planes232_test.hpp').read_text()
-        extra, marker, _ = adapter.partition('// Select the reader after the shared emulation helpers.')
+        extra, marker, other = adapter.partition('// Select the reader after the shared emulation helpers.')
         require(marker, 'missing common emulation helpers')
+        if paired:
+            extra += slice_code(other, '#ifdef MAYA_EMULATE', '#include "maya_tile236.hpp"')
+            require('buf.data(),2*r0,2*r1' in body,'missing paired row dispatch')
         (root/'extra.inc').write_text(extra)
         text = (root/'maya_iq1_single.cpp').read_text()
         (root/'support.inc').write_text(text[:text.index('void check(const Case& c) {')]+'}\n')
         overlay(root,trial,reverse=True)
         require(inventory(root/'maya')==original,'incomplete reversal')
         flags = ['-std=c++20','-fno-fast-math','-ffp-contract=off','-DDS4_TEST_PLANES233=1',
-                 '-pthread','-I',root]
+                 '-pthread','-I',root,f'-DFIXTURE_TAG={kind[-3:]}',f'-DFIXTURE_BYTES={block_bytes}']
+        if kind=='pack239':
+            flags.append('-DMAYA_PACK237=DS4_TEST_PLANES233')
         if sanitize:
             flags += ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer']
         else:
@@ -119,18 +130,18 @@ def fixture(maya,sanitize,cross):
                 print('SKIP  native host lacks AVX2, F16C or FMA')
                 continue
             require(check.returncode==0, 'host fixture failed\n'+check.stderr[-550:])
-            require(check.stderr.splitlines()==['ds4: planes233 ready full=1 mixed=1 skipped=1 bytes=16128000',
-                                                'ds4: planes233 selected gate_up','ds4: planes233 selected down'],
+            require(check.stderr.splitlines()==[f'ds4: {kind} ready full=1 mixed=1 skipped=1 bytes={payload(1,1,block_bytes)}',
+                                                f'ds4: {kind} selected gate_up',f'ds4: {kind} selected down'],
                     'unexpected readiness or dispatch markers')
             for value in ('0','10','1'):
                 failed = value=='1'
                 disabled = sp.run([exe,'control',*(['oom'] if failed else [])],cwd=root,
                                   env=dict(env,DS4_TEST_PLANES233=value,DS4_TEST_PLANES233_FILE='selection'),
                                   text=True,capture_output=True,timeout=180)
-                expected = 'ds4: planes233 unavailable, using original rows\n' if failed else ''
+                expected = f'ds4: {kind} unavailable, using original rows\n' if failed else ''
                 require(disabled.returncode==0 and disabled.stderr==expected and not disabled.stdout,
                         'unexpected control dispatch or failed setup')
-            print('PASS ',exe.name,check.stdout.strip())
+            print('PASS ',exe.name,kind,check.stdout.strip())
 
 
 def main():
@@ -138,6 +149,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--maya',type=Path)
     mode.add_argument('--trace',type=Path)
+    parser.add_argument('--trial',choices=tuple(LAYOUTS),default='planes233')
     parser.add_argument('--gb',type=int,choices=(1,4))
     parser.add_argument('--private-out',type=Path)
     parser.add_argument('--sanitize',action='store_true')
@@ -147,14 +159,14 @@ def main():
         if not opt.gb or not opt.private_out or opt.sanitize or opt.cross:
             parser.error('--trace requires --gb and --private-out only')
         try:
-            export(opt.trace,opt.gb,opt.private_out)
+            export(opt.trace,opt.gb,opt.private_out,opt.trial)
         except (ValueError,OSError) as exc:
             sys.exit('FAIL  cannot create private mask, check capture and unused output path ('+
                      type(exc).__name__+')')
     else:
         if opt.gb or opt.private_out or (opt.cross and opt.sanitize):
             parser.error('use --maya with optional --sanitize or --cross')
-        fixture(opt.maya,opt.sanitize,opt.cross)
+        fixture(opt.maya,opt.sanitize,opt.cross,opt.trial)
 
 
 if __name__ == '__main__':

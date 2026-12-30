@@ -300,6 +300,8 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_iq1_single.py --maya "$w" --pack237 | cmp - docs/data/maya-iq1-single.csv &&
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --pack237 &&
       python3 -B tools/maya_planes233.py --maya "$w" &&
+      python3 -B tools/maya_planes233.py --maya "$w" --trial tile238 &&
+      python3 -B tools/maya_planes233.py --maya "$w" --trial pack239 &&
       git init -q "$w/llama" &&
       git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&
       python3 tools/maya_prepare.py --check --maya "$w" --llama "$w/llama" &&

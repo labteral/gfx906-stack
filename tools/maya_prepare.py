@@ -65,6 +65,17 @@ class Trial:
         return env
 
 
+COPY_SETTINGS = (('DS4_IQ_OWN','1'),('DS4_IQ_AVX2','1'),('DS4_FAST_IQ1S','0'))
+COPY_TRIALS = {
+    'planes233': Trial('maya-planes233.patch','DS4_TEST_PLANES233','CXX+HIP',
+                       extra=COPY_SETTINGS,include='maya_planes232.hpp'),
+    'tile238': Trial('maya-tile238.patch','DS4_TEST_PLANES233','CXX+HIP',
+                     extra=COPY_SETTINGS,include='maya_tile236.hpp',prerequisites=('maya-planes233.patch',)),
+    'pack239': Trial('maya-pack239.patch','DS4_TEST_PLANES233','CXX+HIP',
+                     extra=COPY_SETTINGS,include='maya_tile236.hpp',
+                     prerequisites=('maya-planes233.patch','maya-tile238.patch')),
+}
+
 TRIALS = {
     'xq134': Trial('maya-xq134.patch', 'DS4_TEST_XQ134',
                    extra=(('DS4_CPU_FLOW', '1'), ('MAYA_DS4_LANE_XQ', '1'), ('MAYA_DS4_LANE_PAR_QUANT', '0'))),
@@ -135,9 +146,7 @@ TRIALS = {
     'ticks226': Trial('maya-ticks226.patch', 'DS4_TEST_SAMPLE150', 'CXX+HIP',
                       prerequisites=('maya-sample150.patch',)),
     'cost230': Trial('maya-cost230.patch', 'DS4_TEST_COST230', 'HIP', include='maya_cost230.hpp'),
-    'planes233': Trial('maya-planes233.patch','DS4_TEST_PLANES233','CXX+HIP',
-                       extra=(('DS4_IQ_OWN','1'),('DS4_IQ_AVX2','1'),('DS4_FAST_IQ1S','0')),
-                       include='maya_planes232.hpp'),
+    **COPY_TRIALS,
     'width156': Trial('maya-width156.patch', 'DS4_TEST_WIDTH156', 'CXX'),
     'bonus166': Trial('maya-bonus166.patch', 'DS4_TEST_BONUS166', 'HIP',
                       extra=(('DS4_TEST_BONUS166_AUDIT', '0'),)),
@@ -201,7 +210,7 @@ def overlay(root, trial, reverse=False):
 def plan(root, name):
     trial = TRIALS[name]
     required = {'DS4_TEST_RANK131': TABLE_BYTES}
-    if name == 'planes233':
+    if name in COPY_TRIALS:
         required['DS4_TEST_PLANES233_FILE'] = 8+40*384
     files = ['maya_prepare.py', *BASE, *trial.prerequisites, trial.patch, *([trial.include] if trial.include else [])]
     builds, arms = {}, {}

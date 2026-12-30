@@ -66,6 +66,27 @@ class Linux(unittest.TestCase):
         for field in ('hip_bytes', 'device_images', 'descriptors', 'iq_index'):
             self.assertEqual(candidate[field], baseline[field])
 
+    def test_static_copies(self):
+        folder = Path(__file__).resolve().parents[1] / 'docs/data'
+        with (folder / 'maya-linux.csv').open() as f:
+            baseline = next(csv.DictReader(f))
+        sizes = dict(planes233=57176832,tile238=57179984,pack239=57180032)
+        self.assertEqual(set(sizes),set(linux.COPY_TRIALS))
+        records = [baseline]
+        for name,size in sizes.items():
+            with (folder / f'maya-{name}-linux.csv').open() as f:
+                before,after = csv.DictReader(f)
+            self.assertEqual(before,baseline)
+            self.assertEqual(after['arm'],name)
+            self.assertEqual(int(after['binary_bytes']),size)
+            for k in ('hip_bytes','device_images','descriptors','iq_index'):
+                self.assertEqual(after[k],baseline[k])
+            records.append(after)
+        for key in ('binary_sha256','outside_iq_sha256'):
+            self.assertEqual(len({r[key] for r in records}),4)
+            for row in records:
+                self.assertRegex(row[key],r'^[0-9a-f]{64}$')
+
     def test_quantizers(self):
         from maya_stages import samples, STAGES
         folder = Path(__file__).resolve().parents[1] / 'docs/data'

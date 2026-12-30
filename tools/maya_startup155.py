@@ -23,7 +23,10 @@ TIMEOUT = ("ds4: PCIe lane: the device's pull of streamed experts not seen by th
 VOTE = re.compile(r"ds4: vote138 windows=(\d{1,15}) resets=0 skipped=0")
 GATE = re.compile(r"maya ds4 ne143 selected projection=gate_up type=19 capacity=([23])")
 GROUPS = re.compile(r"maya ds4 groups153 selected capacity=([4568]) blocks=(\d{1,4}) full=(\d{1,4})")
-PLANES = {'planes233-1gb': (78, 38), 'planes233-4gb': (308, 158)}
+PLANES = {'planes233-1gb': (78, 38), 'planes233-4gb': (308, 158),
+          'tile238-1gb': (78, 38), 'tile238-4gb': (308, 158),
+          'pack239-1gb': (84, 49), 'pack239-4gb': (348, 178)}
+COPY_NAMES = ('planes233','tile238','pack239')
 TRIALS = ('vote138', 'gate143', 'groups153', *PLANES)
 
 
@@ -104,16 +107,17 @@ def inspect(lines, trial=None, profile=None):
             require(stream and trial != 'vote138' and m and int(m[1]) < 40 and int(m[1]) not in layers,
                     'invalid or repeated ranked layer')
             layers.add(int(m[1]))
-        elif line.startswith('ds4: planes233'):
+        elif line.startswith(tuple('ds4: '+name for name in COPY_NAMES)):
             require(stream and trial in PLANES, 'unexpected CPU copy marker')
+            name = trial.partition('-')[0]
             full, mixed = PLANES[trial]
-            size = (3*full + 2*mixed)*46080*70
-            ready = f'ds4: planes233 ready full={full} mixed={mixed} skipped=0 bytes={size}'
+            size = (3*full + 2*mixed)*46080*(62 if name=='pack239' else 70)
+            ready = f'ds4: {name} ready full={full} mixed={mixed} skipped=0 bytes={size}'
             if line == ready:
                 require(not copies_ready and not layers, 'late or repeated CPU copy setup')
                 copies_ready = True
             else:
-                selected = re.fullmatch(r'ds4: planes233 selected (gate_up|down)', line)
+                selected = re.fullmatch(rf'ds4: {name} selected (gate_up|down)', line)
                 require(copies_ready and selected and selected[1] not in projections,
                         'missing, incomplete or repeated CPU copy setup or dispatch')
                 projections.add(selected[1])

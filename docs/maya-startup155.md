@@ -40,6 +40,7 @@ python3 -B tools/maya_startup155.py --compare "$before" "$trial" "$after" --tria
 - Use `--trial vote138` for voting windows starting at one and continuing every 256 windows with zero reported resets and skips. The vote path replaces the usual layer markers. The last marker bounds the observed prefix. A tail shorter than 256 windows can go unreported.
 - Use `--trial gate143` for the extra IQ1_S gate/up capacities or `--trial groups153` for the paired IQ2_XXS down grid. The reference processes must use the ordinary dispatch. A marker proves selection at the host call site. Check completion and actual device work separately.
 - For [static CPU copies](maya-copies231.md#isolated-maya-pilot), choose `--trial planes233-1gb` or `--trial planes233-4gb` to match the private mask. Require the exact full and mixed counts before the first ranked layer, zero skips and one marker each for gate/up and down. Both control logs must be free of copy events.
+- For the [interleaved readers](maya-tile236.md#one-activation-for-gate-and-up), specify `--trial tile238-1gb`, `tile238-4gb`, `pack239-1gb` or `pack239-4gb`. A mixed layout or mismatched budget invalidates the comparison, even if the storage totals match.
 - For other candidates this checks the shared setup only. Use the individual [pilot instructions](maya-pilot.md) to verify binary identity, activation and outputs. A log alone cannot prove the process identity, task, coefficient digest or absence of inherited flags.
 
 ## Changes to the common plan

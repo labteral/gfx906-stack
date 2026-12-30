@@ -4,7 +4,7 @@
 
 ![Broadwell loop estimates and CPU copy coverage at 12 GB](img/maya-tile236.svg)
 
-This is one sequence of mixed prompt and verification work. Width is the number of positions, and each eligible CPU group uses one position. There is no new measurement of A1, B1, concurrent serving, TTFT, task time, power or tok/s. [Measured task results](../README.md) remain unchanged. The two new formats are isolated [row and worker fixtures](../tools/maya_tile236.hpp). The [Maya pilot](maya-copies231.md#isolated-maya-pilot) still uses layout 232.
+This is one sequence of mixed prompt and verification work. Width is the number of positions, and each eligible CPU group uses one position. There is no new measurement of A1, B1, concurrent serving, TTFT, task time, power or tok/s. [Measured task results](../README.md) remain unchanged. The [row and worker fixtures](../tools/maya_tile236.hpp) also have [separate Maya pilots](#one-activation-for-gate-and-up). The [earlier pilot](maya-copies231.md#isolated-maya-pilot) still uses layout 232.
 
 ## Work per 256 weights
 
@@ -45,6 +45,40 @@ Layout 236 stores four signs per byte. Layout 237 uses seven bits per quartet. T
 The 12 GB compact selection uses 1,088 full and 468 mixed copies, totaling 11,999,232,000 bytes. The original weights remain available for GPU transfers, multiple positions and mixed IQ2_XXS down projections. A full compact copy needs 8,570,880 bytes. Reading it once in 212 µs would require 40.43 GB/s of payload from RAM if nothing were cached. The larger copy requires 45.65 GB/s at the same time. Neither figure is a measured memory rate.
 
 The [62-byte aggregate](data/maya-pack237-summary.csv) and [70-byte aggregate](data/maya-copies231-summary.csv) retain the same hypothetical speed multipliers to isolate the placement effect. For example, at 1.25× on copied CPU work, the modeled cost of serving missing experts falls 3.00% and 2.73% respectively at 12 GB. The compact reader would have to achieve that assumed throughput despite the extra instructions. The loop estimates do not supply that rate. [Anonymous counts](data/maya-pack237-copies.csv) and [placements by size](data/maya-pack237-slots.csv) contain no route IDs.
+
+## One activation for gate and up
+
+The [238 overlay](../tools/maya-tile238.patch) interleaves whole gate and up rows for each copied expert. One call over rows `[2*r0, 2*r1)` prepares the Q8 activation and its sums once per range. The existing scratch buffer receives alternating gate and up values. The SiLU and clamping code consumes the original pairs in row order. The down projection stays contiguous. The [239 overlay](../tools/maya-pack239.patch) makes the same change with the 62-byte reader and its own selection. Each adds to the [233 setup](maya-copies231.md#isolated-maya-pilot), which retains the original weights for fallback.
+
+| Pilot | Reader | Full / mixed at 1 GB | Full / mixed at 4 GB | Mask header | Linked Linux bytes |
+|---|---|---:|---:|---|---:|
+| planes233 | Two-bit 232 | 78 / 38 | 308 / 158 | `XS233v1` | [57,176,832](data/maya-planes233-linux.csv) |
+| tile238 | Transposed 236 | 78 / 38 | 308 / 158 | `XS238v1` | [57,179,984](data/maya-tile238-linux.csv) |
+| pack239 | Compact 237 | 84 / 49 | 348 / 178 | `XS239v1` | [57,180,032](data/maya-pack239-linux.csv) |
+
+Each header ends in a newline and precedes 15,360 private selection bytes. All three readers use 999,936,000 or 3,999,744,000 bytes of extra weight storage before allocation overhead. The 70-byte pilots select identical experts with distinct headers. The smaller layout fits 17 more experts at 1 GB and 60 more at 4 GB. None of the larger replay budgets is enabled.
+
+Both Linux cross-links rebuilt the CPU reader and the model unit, reusing 94 objects after verifying the complete control digest. All 33 device images were byte-identical to the control, with 4,172 descriptors. No executable ran on the card. The [host check](../tools/maya_planes233.cpp) matched **30,296 copied and 3,584 fallback outputs per new layout** in emulation, also with address and undefined behavior sanitizers. It separately compared **19,112** gate/up values before clamping across all four FMA modes, including a partial range ending at the last row. The mixed IQ2_XXS down test checks dispatch only. The 35 rejected setups include both foreign masks and one byte less than the required headroom.
+
+After qualifying the individual reader below, prepare one pilot at a time in a fresh directory. Use an unused private path for each mask. The private trace and the separate predictor coefficients must stay local.
+
+```sh
+kind=tile238  # or pack239
+gb=1          # or 4 after checking memory pressure
+python3 -B tools/maya_planes233.py --trial "$kind" --maya "$maya" --sanitize
+python3 -B tools/maya_prepare.py --trial "$kind" --maya "$maya" --llama "$llama" --out "$out"
+python3 -B tools/maya_prepare.py --verify "$out"
+python3 -B tools/maya_planes233.py --trial "$kind" --trace "$trace" --gb "$gb" --private-out "$mask"
+```
+
+Follow the [isolated build and controls](maya-pilot.md) after migration. Keep `DS4_IQ_OWN=1 DS4_IQ_AVX2=1 DS4_FAST_IQ1S=0` and `DS4_TEST_PLANES233_FILE="$mask"` fixed. All three pilots inherit the same switch `DS4_TEST_PLANES233`. Use `0, 1, 0` in fresh processes with the same executable and pinned mask digest. A missing or incompatible mask can leave the original rows active. Check for the exact layout, counts, zero skips and both projection markers in the middle process only.
+
+```sh
+python3 -B tools/maya_startup155.py --fixed "$fixed" --trial "${kind}-${gb}gb" \
+    --compare "$before" "$candidate" "$after"
+```
+
+Roll back by starting a fresh process with `DS4_TEST_PLANES233=0`. Return to the unpatched control executable for ordinary service. A dispatch event proves that at least one group ran. Check memory headroom, setup time, quality, latency and energy separately.
 
 ## Replay and decision
 

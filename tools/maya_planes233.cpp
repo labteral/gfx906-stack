@@ -121,6 +121,13 @@ static void rejected(Model& m) {
 
 static void failures(Model& m, const std::vector<uint8_t>& plan) {
     rejected(m);  // no file
+    for (const char* other : {"XS233v1\n","XS238v1\n","XS239v1\n"}) {
+        if (std::memcmp(plan.data(),other,8)==0) continue;
+        auto different=plan;
+        std::memcpy(different.data(),other,8);
+        write_profile(different);
+        rejected(m);
+    }
     for (int how=0; how<6; ++how) {
         auto f=plan;
         switch (how) {
@@ -148,7 +155,7 @@ static void failures(Model& m, const std::vector<uint8_t>& plan) {
     }
     m.rank131.clear(); rejected(m); m.rank131.push_back(1);
     m.room=~uint64_t{0}; rejected(m);
-    m.room=(8ull<<30)+16127999; rejected(m);
+    m.room=(8ull<<30)+5*46080*FIXTURE_BYTES-1; rejected(m);
     m.room=16ull<<30;
     for (unsigned calls : {1u,2u}) {
         m.exhaust_after=calls;
@@ -173,7 +180,10 @@ int main(int argc, char**) {
     fill({"xs",2,20,0,2304,0},w,y);
     for (int i=0; i<3; ++i) m.src[i]=reinterpret_cast<const uint8_t*>(w.data()+46080*i);
     std::vector<uint8_t> plan(8+40*384);
-    std::memcpy(plan.data(),"XS233v1\n",8);
+    static_assert(sizeof(gg::planes232::Codes)+sizeof(gg::planes232::Meta)==FIXTURE_BYTES);
+#define XS_STRING(x) #x
+#define XS_TAG(x) XS_STRING(x)
+    std::memcpy(plan.data(),"XS" XS_TAG(FIXTURE_TAG) "v1\n",8);
     plan[8+1]=plan[8+2*384+23]=plan[8+3*384+7]=1;
     if (argc>1) {
         write_profile(plan);
@@ -262,6 +272,24 @@ int main(int argc, char**) {
             compare(down,full,1,64,128,down ? 6 : 4,false,0);
         }
         compare(false,full,1,64,128,5,false,0);
+#if FIXTURE_TAG != 233
+        compare(false,full,1,2303,2304,0,true,0);
+        compare(false,mixed,1,2219,2304,0,true,0.07f);
+        // Check every gate and up before clamping or SiLU can mask a mismatch.
+        // Start on an odd row in the second check and include both endpoints.
+        for (int first : {0,2219}) {
+            const int count=2304-first;
+            std::vector<float> raw(2*count+2,1234.5f),ref(count);
+            gg::rows233(*full,0,input[0],raw.data()+1,2*first,2*2304);
+            assert(raw.front()==1234.5f && raw.back()==1234.5f);
+            for (int matrix : {0,1}) {
+                float* dst=ref.data();
+                original::iq1s_rows_n(m.src[matrix],1000,5120,input,1,&dst,first,2304);
+                for (int j=0;j<count;++j)
+                    assert(!std::memcmp(&ref[j],&raw[1+2*j+matrix],sizeof(float)));
+            }
+        }
+#endif
     }
     std::printf("%d rejected setups, %u packed outputs, %u fallback outputs, %u bytes checked\n",
                 rejects,eligible,fallback,bytes);

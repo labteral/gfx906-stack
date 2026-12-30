@@ -1,0 +1,48 @@
+--- a/src/ds4/ds4_iq_cpu.cpp
++++ b/src/ds4/ds4_iq_cpu.cpp
+@@ -2134,6 +2134,8 @@
+ using ::maya::ds4::gguf::mul_exact;
+ }
++#define MAYA_PACK237 DS4_TEST_PLANES233
+ #include "maya_tile236.hpp"
+-static_assert(sizeof(planes232::Codes)+sizeof(planes232::Meta)==70);
++#undef MAYA_PACK237
++static_assert(sizeof(planes232::Codes)+sizeof(planes232::Meta)==62);
+
+ struct Packed233 {
+@@ -2175,5 +2177,5 @@
+     auto& flag = seen[matrix==2];
+     if (!flag.load(std::memory_order_relaxed) && !flag.exchange(true,std::memory_order_relaxed))
+-        std::fprintf(stderr,"ds4: tile238 selected %s\n",matrix==2 ? "down" : "gate_up");
++        std::fprintf(stderr,"ds4: pack239 selected %s\n",matrix==2 ? "down" : "gate_up");
+ }
+
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -3038,10 +3038,10 @@
+             L.size() < 40 || g.dim != 5120 || g.ff != 2304 || g.n_exp != 384 || !gg::ready233()) return false;
+         constexpr int count = 40*384;
+-        constexpr uint64_t per = 46080ull*70;
++        constexpr uint64_t per = 46080ull*62;
+         unsigned char plan[count+8];
+         FILE* in = std::fopen(file, "rb");
+         if (!in) return false;
+         const bool ok = std::fread(plan,1,sizeof(plan),in)==sizeof(plan) &&
+-                        std::fgetc(in)==EOF && !std::ferror(in) && std::memcmp(plan,"XS238v1\n",8)==0;
++                        std::fgetc(in)==EOF && !std::ferror(in) && std::memcmp(plan,"XS239v1\n",8)==0;
+         if (std::fclose(in)!=0 || !ok) return false;
+         uint64_t bytes = 0;
+@@ -3080,5 +3080,5 @@
+         owner233 = std::move(bank);
+         active233.store(owner233.get(),std::memory_order_release);
+-        std::fprintf(stderr,"ds4: tile238 ready full=%u mixed=%u skipped=%u bytes=%llu\n",
++        std::fprintf(stderr,"ds4: pack239 ready full=%u mixed=%u skipped=%u bytes=%llu\n",
+                      full,mixed,skipped,(unsigned long long) bytes);
+         return true;
+@@ -3091,5 +3091,5 @@
+             if (install233()) return;
+         } catch (const std::bad_alloc&) {}
+-        std::fprintf(stderr,"ds4: tile238 unavailable, using original rows\n");
++        std::fprintf(stderr,"ds4: pack239 unavailable, using original rows\n");
+     }
+ #endif

@@ -1,0 +1,82 @@
+--- a/src/ds4/ds4_iq_cpu.cpp
++++ b/src/ds4/ds4_iq_cpu.cpp
+@@ -22,4 +22,5 @@
+ #include <algorithm>
+ #if DS4_TEST_PLANES233 == 1
++#include <array>
+ #include <bit>
+ #endif
+@@ -2133,5 +2134,6 @@
+ using ::maya::ds4::gguf::mul_exact;
+ }
+-#include "maya_planes232.hpp"
++#include "maya_tile236.hpp"
++static_assert(sizeof(planes232::Codes)+sizeof(planes232::Meta)==70);
+
+ struct Packed233 {
+@@ -2154,5 +2156,6 @@
+     dst->meta.resize(count*Packed233::blocks);
+     for (int r=0; r<count; ++r) for (int i=0; i<Packed233::blocks; ++i) {
+-        const size_t j = (size_t) r*Packed233::blocks+i;
++        // Interleave gate and up by complete 20-block rows. Down stays contiguous.
++        const size_t j = r==2 ? 2*Packed233::blocks+i : (size_t)(2*(i/20)+r)*20+i%20;
+         block_iq1_s x;
+         std::memcpy(&x,dst->src[r]+size_t(i)*sizeof(x),sizeof(x));
+@@ -2171,6 +2174,6 @@
+     static std::atomic<bool> seen[2]{};
+     auto& flag = seen[matrix==2];
+-    if (matrix!=0 && !flag.load(std::memory_order_relaxed) && !flag.exchange(true,std::memory_order_relaxed))
+-        std::fprintf(stderr,"ds4: planes233 selected %s\n",matrix==2 ? "down" : "gate_up");
++    if (!flag.load(std::memory_order_relaxed) && !flag.exchange(true,std::memory_order_relaxed))
++        std::fprintf(stderr,"ds4: tile238 selected %s\n",matrix==2 ? "down" : "gate_up");
+ }
+
+@@ -2213,9 +2216,10 @@
+         }
+ #if DS4_TEST_PLANES233 == 1
+-        if (copy233 && nt==1 && f.tg==GGML_TYPE_IQ1_S && f.gu_act==GGML_TYPE_Q8_K &&
++        const bool paired238 = copy233 && nt==1 && f.tg==GGML_TYPE_IQ1_S && f.gu_act==GGML_TYPE_Q8_K &&
+             f.n_embd==5120 && f.n_ff==2304 && f.gu_row==1000 && r0>=0 && r1<=2304 &&
+-            gate==copy233->src[0] && up==copy233->src[1]) {
+-            rows233(*copy233,0,act[0],go[0],r0,r1);
+-            rows233(*copy233,1,act[0],uo[0],r0,r1);
++            gate==copy233->src[0] && up==copy233->src[1];
++        if (paired238) {
++            // One call, one Q8 transpose. With nt==1 the scratch holds exactly 2*nr floats.
++            rows233(*copy233,0,act[0],buf.data(),2*r0,2*r1);
+         } else
+ #endif
+@@ -2226,5 +2230,10 @@
+         for (int t = 0; t < nt; ++t)
+             for (int r = 0; r < nr; ++r) {
++#if DS4_TEST_PLANES233 == 1
++                float g = paired238 ? buf[2*r] : go[(size_t) t][r];
++                float u = paired238 ? buf[2*r+1] : uo[(size_t) t][r];
++#else
+                 float g = go[(size_t) t][r], u = uo[(size_t) t][r];
++#endif
+ #ifdef MAYA_LING_SWIGLU   // (maya-ling only: the post-SiLU clamp)
+                 if (limit < 0.0f) {
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -3043,5 +3043,5 @@
+         if (!in) return false;
+         const bool ok = std::fread(plan,1,sizeof(plan),in)==sizeof(plan) &&
+-                        std::fgetc(in)==EOF && !std::ferror(in) && std::memcmp(plan,"XS233v1\n",8)==0;
++                        std::fgetc(in)==EOF && !std::ferror(in) && std::memcmp(plan,"XS238v1\n",8)==0;
+         if (std::fclose(in)!=0 || !ok) return false;
+         uint64_t bytes = 0;
+@@ -3080,5 +3080,5 @@
+         owner233 = std::move(bank);
+         active233.store(owner233.get(),std::memory_order_release);
+-        std::fprintf(stderr,"ds4: planes233 ready full=%u mixed=%u skipped=%u bytes=%llu\n",
++        std::fprintf(stderr,"ds4: tile238 ready full=%u mixed=%u skipped=%u bytes=%llu\n",
+                      full,mixed,skipped,(unsigned long long) bytes);
+         return true;
+@@ -3091,5 +3091,5 @@
+             if (install233()) return;
+         } catch (const std::bad_alloc&) {}
+-        std::fprintf(stderr,"ds4: planes233 unavailable, using original rows\n");
++        std::fprintf(stderr,"ds4: tile238 unavailable, using original rows\n");
+     }
+ #endif
