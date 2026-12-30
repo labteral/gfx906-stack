@@ -50,6 +50,8 @@ The [Linux x86-64 run](https://github.com/labteral/gfx906-stack/actions/runs/527
 
 ## Timing complete CPU calls
 
+The [expanded CPU cases](maya-fan270.md) now cover one to eight experts. Use `--common` to check 16 frequent input patterns without timing. The original cases below remain available individually.
+
 **Experiment 256** compares four experts in one `cpu_experts_iq` call. It includes activation quantization, job dispatch, worker waits and both projections. The [driver](../tools/maya_calls256.py) and [fixture](../tools/maya_calls256.hpp) use generated weights and inputs. The default checks are untimed. One bank reuses the same weights. Four banks rotate through separate allocations. With IQ1_S down that changes the working set of weights from 27,648,000 to 110,592,000 bytes. Cache residency remains hardware dependent.
 
 | Input arrangement | Positions per expert | Inputs | Schedule | Banks | Workers | Down | Bytes compared per path |

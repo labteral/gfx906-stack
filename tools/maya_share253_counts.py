@@ -15,8 +15,9 @@ FANOUT = tuple(f'positions_{i}' for i in range(1,7))
 
 
 class Positions:
-    def __init__(self, windows, blob, hist):
+    def __init__(self, windows, blob, hist, observe=None):
         self.windows,self.blob,self.hist = windows,blob,hist
+        self.observe = observe
 
     def begin(self,t,width,capacity):
         return capacity,()
@@ -31,9 +32,12 @@ class Positions:
         per_position = Counter(j//6 for j,e in enumerate(picks) if counts[e]==1 and e in cpu)
         for n in per_position.values():
             self.hist[band(width),self.blob,n] += 1
+        if self.observe is not None:
+            totals = Counter(j//6 for j,e in enumerate(picks) if e in cpu)
+            self.observe(band(width),self.blob,len(cpu),per_position,totals)
 
 
-def replay(trace):
+def replay(trace, observe=None):
     headers,ordered,_ = read_trace(trace.read_bytes(),ordered=True)
     windows = [[(w,Counter(p),m) for w,p,m in layer] for layer in ordered]
     rows = []
@@ -45,7 +49,8 @@ def replay(trace):
             def rank(t,e,f,last=None):
                 return table[t][e] + 512*f
             blob = size(layer)
-            observer = Positions(ordered[layer][start:end],blob,hist)
+            callback = None if observe is None else lambda *values: observe(fold,*values)
+            observer = Positions(ordered[layer][start:end],blob,hist,callback)
             replay_layer(header,group,blob,'lfu',32,True,retention=rank,promote=rank,layout=observer)
         for b in BANDS:
             for blob in (IQ1,IQ2):

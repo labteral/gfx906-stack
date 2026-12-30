@@ -52,8 +52,7 @@ def instrument(root,patched):
     (root/'iq_down264.inc').write_text(calibration(patched))
     data = (TOOLS/'maya_cpu_native.cpp').read_text()
     weights = slice_code(data,'struct Native {','    void test(')+'};\n'
-    (root/'weights264.inc').write_text(modified(weights,'explicit Native(int td) {',
-                           'explicit Native(int td,uint32_t seed=0x128191u) : state(seed) {'))
+    (root/'weights264.inc').write_text(calls.weights(weights))
     for name in ('maya_auto264.cpp','maya_auto264_probe.cpp','maya_banks.hpp'):
         shutil.copyfile(TOOLS/name,root/name)
 
@@ -99,8 +98,8 @@ def verify(case,width,pair,passes,zone,limit,lines,raw,*,require_native,iq1=1,ca
             len({raw[i*case.size:(i+1)*case.size] for i in range(case.banks)})==case.banks,
             'missing or repeated bank')
     for arm in range(3):
-        live = case.banks*5120*(2 if case.layout=='mixed' else 4) if native and arm else 0
-        orig = case.banks*5120*4-live
+        live = case.banks*5120*(2 if case.layout=='mixed' else case.groups) if native and arm else 0
+        orig = case.banks*5120*case.groups-live
         require(rows[1+arm]==f'auto264 dry={arm} jobs={case.jobs*case.banks} chosen={live} original={orig}',
                 'unexpected job count or IQ2 reader coverage')
     calls_n = passes or case.banks
@@ -158,6 +157,8 @@ def matrix(root,exe,env,require_native=None,*,compare_avx2=False):
         digests = {exercise(root,exe,env,case,w,require_native=require_native,iq1=iq1,capped=capped)[0]
                    for capped in modes for iq1 in (1,0) for w in WIDTHS}
         require(len(digests)==1,'automatic calibration, ISA limit or IQ1 setting changed CPU output')
+    for case in (calls.Case('fan-21',4,1,16,'tickets'),calls.Case('fan-3221',4,1,16,'split')):
+        exercise(root,exe,env,case,2304,require_native=require_native)
 
 
 def main():
@@ -166,7 +167,8 @@ def main():
     parser.add_argument('--llama',type=Path,required=True)
     parser.add_argument('--jobs',type=int,default=4)
     action = parser.add_mutually_exclusive_group()
-    action.add_argument('--matrix',action='store_true',help='check all layouts and both widths without timing')
+    action.add_argument('--matrix',action='store_true',help='check representative layouts and both widths without timing')
+    action.add_argument('--common',action='store_true',help='untimed check of 16 input-sharing patterns at the chosen width')
     action.add_argument('--run-native',choices=PAIRS,help='time nine brackets on an idle Linux x86-64 host')
     parser.add_argument('--require-native',action='store_true',help='reject fallback-only checks')
     parser.add_argument('--width',type=int,choices=WIDTHS,default=4096,help='IQ2 streaming calibration width')
@@ -189,6 +191,9 @@ def main():
         exe = build(root,env,args.jobs)
         if args.matrix:
             matrix(root,exe,env,native)
+        elif args.common:
+            for case in calls.common_cases(16):
+                exercise(root,exe,env,case,args.width,require_native=native,iq1=args.iq1_rows)
         else:
             case = calls.Case(args.layout,args.workers,args.banks,16,args.schedule)
             _,out = exercise(root,exe,env,case,args.width,trial=args.run_native,passes=args.passes,

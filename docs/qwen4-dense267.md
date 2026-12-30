@@ -23,6 +23,8 @@ Each pair of DPP adds produces one useful result. The trial reduces synchronizat
 
 ## Verification
 
+The [Linux host check](https://github.com/labteral/gfx906-stack/actions/runs/52758838170) reproduced all 245,760 FP32 outputs across 64 shapes. The independent integer check passed for 40,960 values. The negative control caught 2,048 changed outputs.
+
 ```sh
 python3 -B tools/qwen4_dense267.py
 python3 -B tools/qwen4_dense267.py --sanitize

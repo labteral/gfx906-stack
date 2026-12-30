@@ -1,4 +1,5 @@
 // Compare automatic, v1 and paired IQ2_XXS within one CPU process.
+#include <array>
 #include <memory>
 #include <string_view>
 #define MAYA_REAL_IQ
@@ -21,7 +22,7 @@ static int run264(char** argv) {
     const int workers=std::atoi(argv[2]),banks=std::atoi(argv[3]),width=std::atoi(argv[4]);
     const int control=std::atoi(argv[5]),trial=std::atoi(argv[6]);
     const int passes=std::atoi(argv[7]),zone=std::atoi(argv[8]);
-    assert(layout=="shared" || layout=="distinct" || layout=="mixed");
+    assert(groups256(layout)>0);
     assert(workers>=1 && workers<=64 && (banks==1 || banks==4) && (width==4096 || width==2304));
     assert(0<=control && control<trial && trial<=2);
     assert((!passes || passes==64 || passes==256) && zone>=-1 && zone<256 && (passes || zone==-1));

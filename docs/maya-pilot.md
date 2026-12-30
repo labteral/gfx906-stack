@@ -18,6 +18,8 @@ The first command applies and reverses each overlay in turn and checks the resto
 
 ## Choose the test
 
+For CPU trials, check the [input sharing patterns](maya-fan270.md) before choosing a layout. The three original four-expert cases match only 1.45% of active calls in the last replay interval at widths 1–6.
+
 Before timing `stage251`, `share253` or `index259` with an agent, use the [complete CPU call check](maya-share253.md#isolating-index-calculation) to distinguish input reuse and index calculation from the cost of worker coordination.
 
 For IQ2_XXS down, first run the [whole CPU comparison](maya-signs263.md#comparing-complete-cpu-calls). It tests the XS sessions' IQ1_S setting and the bare HIP default separately. Use `iq2v263` and `signs263` to isolate the reader with fixed tables. Use the 265 plans to test against automatic selection with the XS sessions' IQ1_S setting.

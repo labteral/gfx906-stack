@@ -12,7 +12,7 @@ static int calls256(char** argv) {
     const int workers=std::atoi(argv[3]),banks=std::atoi(argv[4]),td=std::atoi(argv[5]);
     const int passes=std::atoi(argv[6]),zone=std::atoi(argv[7]);
     assert(arm=="stock" || arm=="stage251" || arm=="share253");
-    assert(layout=="shared" || layout=="distinct" || layout=="mixed");
+    assert(groups256(layout)>0);
     assert(workers>=1 && workers<=64 && (banks==1 || banks==4) && (td==19 || td==16));
     assert((!passes || passes==64 || passes==256) && zone>=-1 && zone<256 && (passes || zone==-1));
 #if defined(MAYA_EMULATE) || !defined(__linux__) || !defined(__x86_64__)

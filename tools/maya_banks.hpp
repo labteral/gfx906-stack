@@ -1,19 +1,41 @@
 // Shared synthetic weights and guarded CPU scratch snapshots. Include inside the fixture namespace.
+static int groups256(std::string_view layout) {
+    if (layout=="shared" || layout=="distinct" || layout=="mixed") return Native::ne;
+    assert(layout.starts_with("fan-") && layout.size()>4 && layout.size()<=8);
+    int total=0;
+    char prev='6';
+    for (char digit : layout.substr(4)) {
+        assert(digit>='1' && digit<=prev);
+        total+=digit-'0';
+        prev=digit;
+    }
+    assert(total<=8);
+    return total;
+}
+
 struct Bank256 {
     Native data;
     std::vector<LaneEnt> ents;
     int inputs=0, slots=0;
 
     Bank256(int td,int index,std::string_view layout) :
-        data(td,0x128191u + 7919u*index), ents(Native::ne) {
+        data(td,0x128191u + 7919u*index,groups256(layout)), ents(data.matrices.size()) {
         for (auto& v : data.x) v=(int(data.next()>>16)-32768)/32768.f;
-        for (int j=0;j<Native::ne;++j) {
+        for (int j=0;j<int(ents.size());++j) {
             auto& e=ents[j];
             e.e=j;
             e.slot0=slots;
             e.n=1+(layout=="mixed" && j>=2);
             for (int i=0;i<e.n;++i) {
                 int t=layout=="distinct"?j:(layout=="mixed" && j>=2?j-2+i:0);
+                if (layout.starts_with("fan-")) {
+                    int remaining=j;
+                    while (remaining>=layout[4+t]-'0') {
+                        remaining-=layout[4+t]-'0';
+                        ++t;
+                        assert(4+t<int(layout.size()));
+                    }
+                }
                 e.tok[i]=t;
                 inputs=std::max(inputs,t+1);
             }

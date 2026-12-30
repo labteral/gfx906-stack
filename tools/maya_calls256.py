@@ -25,8 +25,12 @@ TRIALS = {'stage251': ('stock','stage251'), 'share253': ('stage251','share253'),
           'combined': ('stock','share253'), 'index259': ('stage251','index259'),
           'shared259': ('share253','shared259'), 'reuse259': ('index259','shared259')}
 SCHEDULES = {r[0]: r for r in lane.SCHEDULES}
-# Positions with distinct inputs, expert slots.
+# Most frequent singleton shapes in the two development intervals. Each
+# digit counts the CPU experts using one input. "4" already has a name.
+COMMON = ('21','1','31','22','321','2','32','211','11','3','42','221','33','2211','3221','4')
+# Distinct inputs and output slots.
 LAYOUTS = {'shared': (1,4), 'distinct': (4,4), 'mixed': (3,6)}
+LAYOUTS.update({'fan-'+s: (len(s),sum(map(int,s))) for s in COMMON if s!='4'})
 
 
 @dataclass(frozen=True)
@@ -38,9 +42,13 @@ class Case:
     schedule: str
 
     @property
+    def groups(self):
+        return 4 if self.layout=='mixed' else LAYOUTS[self.layout][1]
+
+    @property
     def jobs(self):
         _,flow,tickets,_ = SCHEDULES[self.schedule]
-        return 4*(36+80+flow) + tickets*LAYOUTS[self.layout][0]
+        return self.groups*(36+80+flow) + tickets*LAYOUTS[self.layout][0]
 
     @property
     def size(self):
@@ -49,13 +57,28 @@ class Case:
         return 4*((16+slots+1)*5120 + (slots+1)*(2304+5120))
 
 
+def common_cases(td):
+    """Run each shape once with a single weight bank and rotate the four schedules."""
+    for i, shape in enumerate(COMMON):
+        layout = 'shared' if shape=='4' else 'fan-'+shape
+        yield Case(layout,4,1,td,tuple(SCHEDULES)[i%len(SCHEDULES)])
+
+
+def weights(src):
+    """Size the synthetic weight bank to the requested group count only."""
+    src = lane.modified(src,'std::vector<uint8_t> matrices[ne][3];',
+                        'std::vector<std::array<std::vector<uint8_t>,3>> matrices;')
+    return lane.modified(src,'explicit Native(int td) {',
+                         'explicit Native(int td,uint32_t seed=0x128191u,int count=ne) '
+                         ': state(seed), matrices(size_t(count)) {')
+
+
 def prepare(root,args,env):
     base = lane.prepare(root,args.maya,args.llama,env)
     for name in ('maya_calls256.hpp','maya_calls256_probe.cpp','maya_banks.hpp'):
         shutil.copyfile(lane.TOOLS/name,root/name)
     w = root/'weights254.inc'
-    w.write_text(lane.modified(w.read_text(),'explicit Native(int td) {',
-                               'explicit Native(int td,uint32_t seed=0x128191u) : state(seed) {'))
+    w.write_text(weights(w.read_text()))
     return base,index.build(root,env,lambda: lane.build(root,env,args.jobs,calls=True))
 
 
@@ -179,6 +202,7 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument('--run-native',choices=TRIALS,help='time nine matched brackets on an idle Linux x86-64 host')
     action.add_argument('--matrix',action='store_true',help='untimed linked lane and bank tests for CI')
+    action.add_argument('--common',action='store_true',help='untimed check of 16 input-sharing patterns with both down formats')
     parser.add_argument('--require-native',action='store_true',help='reject emulation and a skipped AVX2 check')
     parser.add_argument('--schedule',choices=SCHEDULES,default='serial')
     parser.add_argument('--layout',choices=LAYOUTS,default='shared')
@@ -201,8 +225,14 @@ def main():
             mode = lane.exercise(root,exe,env,indices=True,require_native=args.require_native)
             if mode:
                 for case in (Case('shared',15,4,19,'serial'),Case('distinct',1,1,19,'tickets'),
-                             Case('mixed',4,1,16,'parallel'),Case('shared',4,1,16,'split')):
+                             Case('mixed',4,1,16,'parallel'),Case('shared',4,1,16,'split'),
+                             Case('fan-1',4,1,19,'tickets'),Case('fan-21',4,1,16,'serial'),
+                             Case('fan-3221',4,1,19,'split')):
                     exercise(root,exe,env,case,expected=mode)
+        elif args.common:
+            for td in (19,16):
+                for case in common_cases(td):
+                    exercise(root,exe,env,case)
         else:
             case = Case(args.layout,args.workers,args.banks,19 if args.down=='IQ1_S' else 16,args.schedule)
             output = exercise(root,exe,env,case,trial=args.run_native,passes=args.passes,zone=args.rapl_zone,limit=limit)

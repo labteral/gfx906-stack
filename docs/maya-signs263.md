@@ -80,6 +80,8 @@ One bank contains 30,597,120 weight bytes. Four banks rotate through 122,388,480
 
 The [native Linux run](https://github.com/labteral/gfx906-stack/actions/runs/52753828987) passed all 16 combinations, comparing 16,601,088 bytes per path. That runner reported IQ1 `fast-3` and IQ2 `v3` at both widths in every case. The calibration change alone did not alter its reported choices. The target Xeon has its own calibration.
 
+The [input sharing study](maya-fan270.md) adds `--common` to check 16 frequent layouts at one calibration width. To compare two readers at a specific group count, select a layout such as `--layout fan-21`. Two of its three experts share an input.
+
 ### Measuring on an idle Xeon
 
 Use the [pinned sources](maya-linux.md). The first command checks the table without collecting performance samples. Each later invocation times one comparison. Use the same CPU affinity and memory placement on every run.

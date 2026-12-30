@@ -1518,6 +1518,29 @@ def maya_perm_chart():
                 "Maya-XS · Original to byte permutation · Linked HIP code · Clang 23.1.8 · Static instruction counts",out)
 
 
+def maya_fan270_chart():
+    from maya_fan270 import load, summary
+    data = {r["fold"]:r for r in summary(load()) if r["widths"]=="1-6" and r["down"]=="both"}
+    out = [text(20, 85, "Interval", 13, weight="600"),
+           text(172, 85, "Calls with CPU work", 13, weight="600"),
+           text(533, 85, "CPU expert groups", 13, weight="600")]
+    for i, (fold,label) in enumerate((("dev1","Development 1"),("dev2","Development 2"),("held","Final"))):
+        y = 124+54*i
+        out.append(text(20, y+5, label, 14, weight="600"))
+        row = data[fold]
+        for x,key,total in ((172,"calls","cpu_calls"),(533,"groups","groups")):
+            for value,dy,color in (("old",-13,MUTED),("union",3,BLUE)):
+                fraction = row[value+"_"+key]/row[total]
+                out.append(f'<rect x="{x}" y="{y+dy}" width="240" height="11" fill="{GRID}"/>')
+                out.append(f'<rect x="{x}" y="{y+dy}" width="{240*fraction:.2f}" height="11" fill="{color}"/>')
+                out.append(text(x+307, y+dy+10, f"{100*fraction:.2f}%", 13, color, "end"))
+    out.extend([f'<path d="M20 96 H861 M20 261 H861" stroke="{GRID}"/>',
+                text(20, 285, "Matching input sharing and group sizes in one sequence, widths 1 to 6. Each full bar represents 100%.", 13),
+                text(20, 306, "A group is one CPU expert in one layer visit. Large calls account for much of the remaining work.", 13, MUTED)])
+    return page(880,326,"DeepSeek V4.1 Flash 1214 · Which CPU calls do the fixtures cover?",
+                "Maya-XS · Offline rank131 replay · Gray original three patterns, blue all 18 · No timing",out)
+
+
 def maya_share_chart():
     with open(os.path.join(DATA,"maya-share253.csv"),encoding="utf-8") as f:
         rows=[r for r in csv.DictReader(f) if r["fold"]=="held" and r["band"] in ("1","2-6")]
@@ -2697,6 +2720,7 @@ def charts():
     yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-share253.svg", maya_share_chart()
+    yield "maya-fan270.svg", maya_fan270_chart()
     yield "maya-perm255.svg", maya_perm_chart()
     yield "maya-sign269.svg", maya_sign269_chart()
     yield "maya-fold258.svg", maya_fold_chart()

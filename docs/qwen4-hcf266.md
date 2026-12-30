@@ -26,6 +26,8 @@ The table counts static instructions across the entire kernel. Loads, register c
 
 ## Reproduce and revert
 
+The [Linux host check](https://github.com/labteral/gfx906-stack/actions/runs/52757751083) matched all 4,209,664 bytes across 32 windows, including 2,560 Q8 blocks. It also caught all 8,192 changed outputs in the negative control.
+
 ```sh
 python3 -B tools/qwen4_hcq262.py --hcf266
 python3 -B tools/qwen4_hcq262.py --hcf266 --sanitize
