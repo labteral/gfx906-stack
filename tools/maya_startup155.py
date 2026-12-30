@@ -25,8 +25,9 @@ GATE = re.compile(r"maya ds4 ne143 selected projection=gate_up type=19 capacity=
 GROUPS = re.compile(r"maya ds4 groups153 selected capacity=([4568]) blocks=(\d{1,4}) full=(\d{1,4})")
 PLANES = {'planes233-1gb': (78, 38), 'planes233-4gb': (308, 158),
           'tile238-1gb': (78, 38), 'tile238-4gb': (308, 158),
-          'pack239-1gb': (84, 49), 'pack239-4gb': (348, 178)}
-COPY_NAMES = ('planes233','tile238','pack239')
+          'pack239-1gb': (84, 49), 'pack239-4gb': (348, 178),
+          'line247-1gb': (83, 45), 'line247-4gb': (334, 177)}
+COPY_NAMES = {'planes233':70,'tile238':70,'pack239':62,'line247':64}
 BUILD_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
                 for mode,layout in (('tile242','tile238'),('pack242','pack239'))}
 TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS)
@@ -123,7 +124,7 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
             require(stream and trial in PLANES, 'unexpected CPU copy marker')
             name = trial.partition('-')[0]
             full, mixed = PLANES[trial]
-            size = (3*full + 2*mixed)*46080*(62 if name=='pack239' else 70)
+            size = (3*full + 2*mixed)*46080*COPY_NAMES[name]
             ready = f'ds4: {name} ready full={full} mixed={mixed} skipped=0 bytes={size}'
             if line == ready:
                 require(not copies_ready and not layers and (not build or build_us), 'late or repeated CPU copy setup')

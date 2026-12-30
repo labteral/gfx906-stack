@@ -314,6 +314,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_planes233.py --maya "$w" &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial tile238 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial pack239 &&
+      python3 -B tools/maya_planes233.py --maya "$w" --trial line247 &&
       python3 -B tools/maya_build242.py --maya "$w" &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial tile242 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial pack242 &&

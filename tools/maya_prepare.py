@@ -76,6 +76,9 @@ COPY_TRIALS = {
     'pack239': Trial('maya-pack239.patch','DS4_TEST_PLANES233','CXX+HIP',
                      extra=COPY_SETTINGS,include='maya_tile236.hpp',
                      prerequisites=('maya-planes233.patch','maya-tile238.patch')),
+    'line247': Trial('maya-line247.patch','DS4_TEST_PLANES233','CXX+HIP',
+                     extra=COPY_SETTINGS,include='maya_tile236.hpp',
+                     prerequisites=('maya-planes233.patch','maya-tile238.patch')),
 }
 
 BUILD_LAYOUTS = {'tile242':'tile238','pack242':'pack239'}

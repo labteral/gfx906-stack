@@ -87,7 +87,7 @@ def add_planes(tmp, kind="planes232"):
     if kind == "pack237":
         flags.append("-DMAYA_PACK237")
     if kind == "line246":
-        flags.extend(["-DMAYA_LINE246","-DDS4_TEST_BUILD242=1"])
+        flags.append("-DMAYA_LINE246")
     return flags
 
 

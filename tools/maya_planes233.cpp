@@ -122,7 +122,7 @@ static void rejected(Model& m) {
 
 static void failures(Model& m, const std::vector<uint8_t>& plan) {
     rejected(m);  // no file
-    for (const char* other : {"XS233v1\n","XS238v1\n","XS239v1\n"}) {
+    for (const char* other : {"XS233v1\n","XS238v1\n","XS239v1\n","XS247v1\n"}) {
         if (std::memcmp(plan.data(),other,8)==0) continue;
         auto different=plan;
         std::memcpy(different.data(),other,8);
@@ -181,7 +181,11 @@ int main(int argc, char**) {
     fill({"xs",2,20,0,2304,0},w,y);
     for (int i=0; i<3; ++i) m.src[i]=reinterpret_cast<const uint8_t*>(w.data()+46080*i);
     std::vector<uint8_t> plan(8+40*384);
+#if FIXTURE_TAG == 247
+    static_assert(sizeof(gg::planes232::Codes)==FIXTURE_BYTES && alignof(gg::planes232::Codes)==64);
+#else
     static_assert(sizeof(gg::planes232::Codes)+sizeof(gg::planes232::Meta)==FIXTURE_BYTES);
+#endif
 #define XS_STRING(x) #x
 #define XS_TAG(x) XS_STRING(x)
     std::memcpy(plan.data(),"XS" XS_TAG(FIXTURE_TAG) "v1\n",8);
@@ -209,7 +213,23 @@ int main(int argc, char**) {
     reader.join();
     const auto* full=m.get(m.L[0],{});
     const auto* mixed=m.get(m.L[2],Ent{23});
-    assert(full && mixed && full->codes.size()==3*46080 && mixed->meta.size()==2*46080);
+    assert(full && mixed && full->codes.size()==3*46080 && mixed->codes.size()==2*46080);
+#if FIXTURE_TAG == 247
+    for (auto* entry : {full,mixed}) {
+        assert(reinterpret_cast<uintptr_t>(entry->codes.data())%64==0);
+        // Check every record after gate/up interleaving, including the
+        // high bits of the two vectors, before testing the row kernels.
+        for (size_t j=0;j<entry->codes.size();++j) {
+            const size_t src=j<2*46080 ? (j/20%2)*46080+j/40*20+j%20 : j;
+            gg::planes232::Codes expected;
+            gg::planes232::Meta temp;
+            gg::planes232::encode(w[src],expected,temp);
+            assert(!std::memcmp(&entry->codes[j],&expected,sizeof(expected)));
+        }
+    }
+#else
+    assert(full->meta.size()==3*46080 && mixed->meta.size()==2*46080);
+#endif
     assert(!m.get(m.L[3],Ent{7}) && !m.get(m.L[0],{},1) && !m.get(m.L[0],Ent{1,2}));
     for (int e : {-1,0,2,384}) assert(!m.get(m.L[0],Ent{e}));
     for (int i=0;i<3;++i) {

@@ -60,22 +60,23 @@ The [62-byte aggregate](data/maya-pack237-summary.csv) and [70-byte aggregate](d
 
 ## One activation for gate and up
 
-The [238 overlay](../tools/maya-tile238.patch) interleaves whole gate and up rows for each copied expert. One call over rows `[2*r0, 2*r1)` prepares the Q8 activation and its sums once per range. The existing scratch buffer receives alternating gate and up values. The SiLU and clamping code consumes the original pairs in row order. The down projection stays contiguous. The [239 overlay](../tools/maya-pack239.patch) makes the same change with the 62-byte reader and its own selection. Each adds to the [233 setup](maya-copies231.md#isolated-maya-pilot), which retains the original weights for fallback.
+The [238 overlay](../tools/maya-tile238.patch) interleaves whole gate and up rows for each copied expert. One call over rows `[2*r0, 2*r1)` prepares the Q8 activation and its sums once per range. The existing scratch buffer receives alternating gate and up values. The SiLU and clamping code consumes the original pairs in row order. The down projection stays contiguous. The [239 overlay](../tools/maya-pack239.patch) makes the same change with the 62-byte reader and its own selection. The [247 overlay](../tools/maya-line247.patch) uses the single-line layout and its 16 KiB startup table. It holds temporary scale metadata only while encoding a block. Each adds to the [233 setup](maya-copies231.md#isolated-maya-pilot), which retains the original weights for fallback.
 
 | Pilot | Reader | Full / mixed at 1 GB | Full / mixed at 4 GB | Mask header | Linked Linux bytes |
 |---|---|---:|---:|---|---:|
 | planes233 | Two-bit 232 | 78 / 38 | 308 / 158 | `XS233v1` | [57,176,832](data/maya-planes233-linux.csv) |
 | tile238 | Transposed 236 | 78 / 38 | 308 / 158 | `XS238v1` | [57,179,984](data/maya-tile238-linux.csv) |
+| line247 | One line 246 | 83 / 45 | 334 / 177 | `XS247v1` | [57,195,288](data/maya-line247-linux.csv) |
 | pack239 | Compact 237 | 84 / 49 | 348 / 178 | `XS239v1` | [57,180,032](data/maya-pack239-linux.csv) |
 
-Each header ends in a newline and precedes 15,360 private selection bytes. All three readers use 999,936,000 or 3,999,744,000 bytes of extra weight storage before allocation overhead. The 70-byte pilots select identical experts with distinct headers. The smaller layout fits 17 more experts at 1 GB and 60 more at 4 GB. None of the larger replay budgets is enabled.
+Each header ends in a newline and precedes 15,360 private selection bytes. The 70- and 62-byte readers use 999,936,000 or 3,999,744,000 bytes of extra weight storage before allocation overhead. The single-line reader uses 999,751,680 or 3,999,006,720 bytes. The 70-byte pilots select identical experts with distinct headers. The single-line layout fits 12 more experts at 1 GB and 45 more at 4 GB. The compact layout adds a further 5 and 15. None of the larger replay budgets is enabled.
 
-Both Linux cross-links rebuilt the CPU reader and the model unit, reusing 94 objects after verifying the complete control digest. All 33 device images were byte-identical to the control, with 4,172 descriptors. No executable ran on the card. The [host check](../tools/maya_planes233.cpp) matched **30,296 copied and 3,584 fallback outputs per new layout** in emulation, also with address and undefined behavior sanitizers. It separately compared **19,112** gate/up values before clamping across all four FMA modes, including a partial range ending at the last row. The mixed IQ2_XXS down test checks dispatch only. The 35 rejected setups include both foreign masks and one byte less than the required headroom.
+The three interleaved Linux cross-links rebuilt the CPU reader and the model unit, reusing 94 objects after verifying the complete control digest. All 33 device images were byte-identical to the control, with 4,172 descriptors. No executable ran on the card. The [host check](../tools/maya_planes233.cpp) matched **30,296 copied and 3,584 fallback outputs per new layout** in emulation, also with address and undefined behavior sanitizers. It separately compared **19,112** gate/up values before clamping across all four FMA modes, including a partial range ending at the last row. The mixed IQ2_XXS down test checks dispatch only. For 247 the fixture verifies alignment and compares all 230,400 records of a full and a mixed copy (14,745,600 bytes) with an independent traversal using the scalar encoder. The 36 rejected setups per layout include three foreign mask headers and one byte less than the required headroom.
 
 After qualifying the individual reader below, prepare one pilot at a time in a fresh directory. Use an unused private path for each mask. The private trace and the separate predictor coefficients must stay local.
 
 ```sh
-kind=tile238  # or pack239
+kind=tile238  # or line247 or pack239
 gb=1          # or 4 after checking memory pressure
 python3 -B tools/maya_planes233.py --trial "$kind" --maya "$maya" --sanitize
 python3 -B tools/maya_prepare.py --trial "$kind" --maya "$maya" --llama "$llama" --out "$out"
@@ -129,7 +130,7 @@ Set `DS4_TEST_BUILD242=0` for the original conversion, or `DS4_TEST_PLANES233=0`
 
 ## Replay and decision
 
-The [small-domain checks](../tools/maya_tile236_test.py) cover the scale nibbles, table coverage, both 16-bit extraction windows and assignment of all 448 stored sign bits. Both layouts matched 79,832 single-position outputs and 547,408 pre-FMA integer vectors in scalar emulation, plus the 3,980 fallback outputs. The untimed 15-worker runs passed with AddressSanitizer and UndefinedBehaviorSanitizer. Apple Clang and MinGW GCC also produced x86-64 objects.
+The [small-domain checks](../tools/maya_tile236_test.py) cover the scale nibbles, table coverage, both 16-bit extraction windows and assignment of all 448 stored sign bits. For 246 they also check the adjacent index and metadata bits for every possible 16-bit input word and all 256 scale-byte values. All three transposed layouts matched 79,832 single-position outputs and 547,408 pre-FMA integer vectors in scalar emulation, plus the 3,980 fallback outputs. The untimed 15-worker runs passed with AddressSanitizer and UndefinedBehaviorSanitizer. Apple Clang and MinGW GCC also produced x86-64 objects.
 
 ```sh
 python3 -B tools/maya_tile236_test.py

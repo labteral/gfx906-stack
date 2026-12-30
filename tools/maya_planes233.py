@@ -17,7 +17,8 @@ from maya_copies231 import FOLDS, PROJECTION, SLOTS, choose, load, payload, size
 from maya_prepare import BUILD_LAYOUTS
 
 LAYOUTS = {'planes233': (b'XS233v1\n',70,SLOTS), 'tile238': (b'XS238v1\n',70,SLOTS),
-           'pack239': (b'XS239v1\n',62,SLOTS.with_name('maya-pack237-slots.csv'))}
+           'pack239': (b'XS239v1\n',62,SLOTS.with_name('maya-pack237-slots.csv')),
+           'line247': (b'XS247v1\n',64,SLOTS.with_name('maya-line246-slots.csv'))}
 COUNT = LAYERS*384
 
 
@@ -112,6 +113,8 @@ def fixture(maya,sanitize,cross,kind='planes233'):
                  '-pthread','-I',root,f'-DFIXTURE_TAG={layout[-3:]}',f'-DFIXTURE_BYTES={block_bytes}']
         if layout=='pack239':
             flags.append('-DMAYA_PACK237=DS4_TEST_PLANES233')
+        if layout=='line247':
+            flags.append('-DMAYA_LINE246=DS4_TEST_PLANES233')
         if sanitize:
             flags += ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer']
         else:

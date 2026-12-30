@@ -153,7 +153,7 @@ inline void encode(const block_iq1_s& x, Codes& out, Meta& m) {
 #endif
 }
 
-#if defined(DS4_TEST_BUILD242) && DS4_TEST_BUILD242 == 1
+#if (defined(DS4_TEST_BUILD242) && DS4_TEST_BUILD242 == 1) || defined(MAYA_LINE246)
 // Startup only. Keep the table local to the selected layout and share it
 // between experts. No entry is read during generation.
 using Grid242 = std::array<uint64_t,2048>;

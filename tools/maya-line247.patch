@@ -1,0 +1,76 @@
+--- a/src/ds4/ds4_iq_cpu.cpp
++++ b/src/ds4/ds4_iq_cpu.cpp
+@@ -2134,6 +2134,8 @@
+ using ::maya::ds4::gguf::mul_exact;
+ }
++#define MAYA_LINE246 DS4_TEST_PLANES233
+ #include "maya_tile236.hpp"
+-static_assert(sizeof(planes232::Codes)+sizeof(planes232::Meta)==70);
++#undef MAYA_LINE246
++static_assert(sizeof(planes232::Codes)==64 && alignof(planes232::Codes)==64);
+
+ struct Packed233 {
+@@ -2141,5 +2143,4 @@
+     const uint8_t* src[3]{};
+     std::vector<planes232::Codes> codes;
+-    std::vector<planes232::Meta> meta;
+ };
+
+@@ -2154,5 +2155,5 @@
+     dst->src[0]=g; dst->src[1]=u; dst->src[2]=d;
+     dst->codes.resize(count*Packed233::blocks);
+-    dst->meta.resize(count*Packed233::blocks);
++    const auto& grid = planes232::grid242();
+     for (int r=0; r<count; ++r) for (int i=0; i<Packed233::blocks; ++i) {
+         // Interleave gate and up by complete 20-block rows. Down stays contiguous.
+@@ -2160,5 +2161,6 @@
+         block_iq1_s x;
+         std::memcpy(&x,dst->src[r]+size_t(i)*sizeof(x),sizeof(x));
+-        planes232::encode(x,dst->codes[j],dst->meta[j]);
++        planes232::Meta scales;
++        planes232::encode242(grid,x,dst->codes[j],scales);
+     }
+     return dst;
+@@ -2169,5 +2171,5 @@
+     const size_t offset = (size_t) matrix*Packed233::blocks;
+     const auto fn = (g_iq1_fma&1) ? planes232::rows<true> : planes232::rows<false>;
+-    fn(p.codes.data()+offset,p.meta.data()+offset,(size_t) nb,nb,
++    fn(p.codes.data()+offset,nullptr,(size_t) nb,nb,
+        static_cast<const block_q8_K*>(input),out,r0,r1,(g_iq1_fma&2)!=0);
+     // One audit event per projection kind across the process.
+@@ -2175,5 +2177,5 @@
+     auto& flag = seen[matrix==2];
+     if (!flag.load(std::memory_order_relaxed) && !flag.exchange(true,std::memory_order_relaxed))
+-        std::fprintf(stderr,"ds4: tile238 selected %s\n",matrix==2 ? "down" : "gate_up");
++        std::fprintf(stderr,"ds4: line247 selected %s\n",matrix==2 ? "down" : "gate_up");
+ }
+
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -3038,10 +3038,10 @@
+             L.size() < 40 || g.dim != 5120 || g.ff != 2304 || g.n_exp != 384 || !gg::ready233()) return false;
+         constexpr int count = 40*384;
+-        constexpr uint64_t per = 46080ull*70;
++        constexpr uint64_t per = 46080ull*64;
+         unsigned char plan[count+8];
+         FILE* in = std::fopen(file, "rb");
+         if (!in) return false;
+         const bool ok = std::fread(plan,1,sizeof(plan),in)==sizeof(plan) &&
+-                        std::fgetc(in)==EOF && !std::ferror(in) && std::memcmp(plan,"XS238v1\n",8)==0;
++                        std::fgetc(in)==EOF && !std::ferror(in) && std::memcmp(plan,"XS247v1\n",8)==0;
+         if (std::fclose(in)!=0 || !ok) return false;
+         uint64_t bytes = 0;
+@@ -3080,5 +3080,5 @@
+         owner233 = std::move(bank);
+         active233.store(owner233.get(),std::memory_order_release);
+-        std::fprintf(stderr,"ds4: tile238 ready full=%u mixed=%u skipped=%u bytes=%llu\n",
++        std::fprintf(stderr,"ds4: line247 ready full=%u mixed=%u skipped=%u bytes=%llu\n",
+                      full,mixed,skipped,(unsigned long long) bytes);
+         return true;
+@@ -3091,5 +3091,5 @@
+             if (install233()) return;
+         } catch (const std::bad_alloc&) {}
+-        std::fprintf(stderr,"ds4: tile238 unavailable, using original rows\n");
++        std::fprintf(stderr,"ds4: line247 unavailable, using original rows\n");
+     }
+ #endif

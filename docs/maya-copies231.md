@@ -94,7 +94,7 @@ python3 -B tools/maya_prepare.py --verify "$out"
 python3 -B tools/maya_planes233.py --trace "$trace" --gb 1 --private-out "$mask"
 ```
 
-The [host fixture](../tools/maya_planes233.cpp) runs the patched setup and dispatch with synthetic matrices, simulated memory pressure and the original IQ1_S row functions. Scalar emulation matched **29,952** copied and **3,584** fallback outputs byte for byte, including the gate/up activation and clamping. The IQ2_XXS case checks dispatch only. The fixture now rejects 35 invalid setups, including masks from the [two interleaved readers](maya-tile236.md#one-activation-for-gate-and-up). It tests disabled controls and simulated allocation failure. The [Linux AVX2 run](https://github.com/labteral/gfx906-stack/actions/runs/52691349072) verified both output paths with the original 33 rejection cases. Model quality remains unverified.
+The [host fixture](../tools/maya_planes233.cpp) runs the patched setup and dispatch with synthetic matrices, simulated memory pressure and the original IQ1_S row functions. Scalar emulation matched **29,952** copied and **3,584** fallback outputs byte for byte, including the gate/up activation and clamping. The IQ2_XXS case checks dispatch only. The fixture now rejects 36 invalid setups, including masks from the [three interleaved readers](maya-tile236.md#one-activation-for-gate-and-up). It tests disabled controls and simulated allocation failure. The [Linux AVX2 run](https://github.com/labteral/gfx906-stack/actions/runs/52691349072) verified both output paths with the original 33 rejection cases. Model quality remains unverified.
 
 ### After migration
 
