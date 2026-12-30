@@ -3025,6 +3025,35 @@ def qwen4_sign_chart():
                 "gfx906  ·  Wave instructions per full block  ·  2,048 inputs  ·  Nonzero output maxima", out)
 
 
+def qwen4_fold307_chart():
+    from qwen4_fold307 import recorded
+    _, rows = recorded()
+    labels = ("Series 0067", "Sign table", "Reduction", "Both")
+    colors = (MUTED, "#8556a8", "#237b72", BLUE)
+    out = [text(x, 86, heading, 13, weight="600") for x, heading in (
+        (20, "Positions"), (106, "Build"), (222, "Wave instructions"), (562, "Wait instructions"))]
+    out.append(text(858, 86, "Total vs 0067", 13, anchor="end", weight="600"))
+    for i in range(4):
+        y = 113 + 108*i
+        out.append(text(49, y+34, str(i+1), 18, anchor="middle", weight="600"))
+        for j, (row, label, color) in enumerate(zip(rows[i::4], labels, colors)):
+            cy = y + 23*j
+            out.append(text(106, cy+4, label, 13, color, weight="600"))
+            for key, x, scale in (("instructions", 222, 266/16500), ("waits", 562, 143/1450)):
+                count = row[key]
+                width = count*scale
+                out += [f'<rect x="{x}" y="{cy-6}" width="{width:.1f}" height="12" rx="2" fill="{color}"/>',
+                        text(x+width+7, cy+4, f"{count:,}", 13, color, weight="600")]
+            if j:
+                delta = 100*(row['instructions']/rows[i]['instructions']-1)
+                out.append(text(858, cy+4, f"{delta:.1f}%", 13, color, "end", "600"))
+        out.append(f'<path d="M20 {y+88}H860" stroke="{GRID}"/>')
+    out += [text(20, 551, "Both changes together give the fewest instructions at every width.", 14, weight="600"),
+            text(20, 573, "Wait counts include waits that could finish immediately. GPU timing and energy are pending.", 13, MUTED)]
+    return page(880, 594, "Qwen4-35B-A3B · IQ2_XXS gate and up projections",
+                "gfx906 · One expert · Four waves per block · Nonzero output maxima · Counts from compiled paths", out)
+
+
 def qwen4_iq_chart():
     from qwen4_iq299 import recorded
     _, rows = recorded()
@@ -3537,6 +3566,7 @@ def charts():
     yield "qwen4-batch298.svg", qwen4_batch_chart()
     yield "qwen4-iq299.svg", qwen4_iq_chart()
     yield "qwen4-sign305.svg", qwen4_sign_chart()
+    yield "qwen4-fold307.svg", qwen4_fold307_chart()
     yield "qwen4-barrier274.svg", qwen4_barrier_chart()
     yield "qwen4-rows275.svg", qwen4_rows_chart()
     yield "qwen4-out277.svg", qwen4_out_chart()

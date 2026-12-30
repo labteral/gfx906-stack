@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 594" width="880" height="594" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · IQ2_XXS gate and up projections</title>
+<rect x="0.5" y="0.5" width="879" height="593" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · IQ2_XXS gate and up projections</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · One expert · Four waves per block · Nonzero output maxima · Counts from compiled paths</text>
+<text x="20.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Positions</text>
+<text x="106.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Build</text>
+<text x="222.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Wave instructions</text>
+<text x="562.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Wait instructions</text>
+<text x="858.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Total vs 0067</text>
+<text x="49.0" y="147.0" font-size="18" fill="#1f2328" text-anchor="middle" font-weight="600">1</text>
+<text x="106.0" y="117.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">Series 0067</text>
+<rect x="222" y="107" width="149.7" height="12" rx="2" fill="#59636e"/>
+<text x="378.7" y="117.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">9,287</text>
+<rect x="562" y="107" width="37.5" height="12" rx="2" fill="#59636e"/>
+<text x="606.5" y="117.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">380</text>
+<text x="106.0" y="140.0" font-size="13" fill="#8556a8" text-anchor="start" font-weight="600">Sign table</text>
+<rect x="222" y="130" width="125.6" height="12" rx="2" fill="#8556a8"/>
+<text x="354.6" y="140.0" font-size="13" fill="#8556a8" text-anchor="start" font-weight="600">7,791</text>
+<rect x="562" y="130" width="50.1" height="12" rx="2" fill="#8556a8"/>
+<text x="619.1" y="140.0" font-size="13" fill="#8556a8" text-anchor="start" font-weight="600">508</text>
+<text x="858.0" y="140.0" font-size="13" fill="#8556a8" text-anchor="end" font-weight="600">-16.1%</text>
+<text x="106.0" y="163.0" font-size="13" fill="#237b72" text-anchor="start" font-weight="600">Reduction</text>
+<rect x="222" y="153" width="141.2" height="12" rx="2" fill="#237b72"/>
+<text x="370.2" y="163.0" font-size="13" fill="#237b72" text-anchor="start" font-weight="600">8,759</text>
+<rect x="562" y="153" width="21.7" height="12" rx="2" fill="#237b72"/>
+<text x="590.7" y="163.0" font-size="13" fill="#237b72" text-anchor="start" font-weight="600">220</text>
+<text x="858.0" y="163.0" font-size="13" fill="#237b72" text-anchor="end" font-weight="600">-5.7%</text>
+<text x="106.0" y="186.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">Both</text>
+<rect x="222" y="176" width="117.1" height="12" rx="2" fill="#0969da"/>
+<text x="346.1" y="186.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">7,263</text>
+<rect x="562" y="176" width="34.3" height="12" rx="2" fill="#0969da"/>
+<text x="603.3" y="186.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">348</text>
+<text x="858.0" y="186.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">-21.8%</text>
+<path d="M20 201H860" stroke="#d8dee4"/>
+<text x="49.0" y="255.0" font-size="18" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
+<text x="106.0" y="225.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">Series 0067</text>
+<rect x="222" y="215" width="189.3" height="12" rx="2" fill="#59636e"/>
+<text x="418.3" y="225.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">11,742</text>
+<rect x="562" y="215" width="89.3" height="12" rx="2" fill="#59636e"/>
+<text x="658.3" y="225.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">905</text>
+<text x="106.0" y="248.0" font-size="13" fill="#8556a8" text-anchor="start" font-weight="600">Sign table</text>
+<rect x="222" y="238" width="160.0" height="12" rx="2" fill="#8556a8"/>
+<text x="389.0" y="248.0" font-size="13" fill="#8556a8" text-anchor="start" font-weight="600">9,926</text>
+<rect x="562" y="238" width="64.0" height="12" rx="2" fill="#8556a8"/>
+<text x="633.0" y="248.0" font-size="13" fill="#8556a8" text-anchor="start" font-weight="600">649</text>
+<text x="858.0" y="248.0" font-size="13" fill="#8556a8" text-anchor="end" font-weight="600">-15.5%</text>
+<text x="106.0" y="271.0" font-size="13" fill="#237b72" text-anchor="start" font-weight="600">Reduction</text>
+<rect x="222" y="261" width="173.3" height="12" rx="2" fill="#237b72"/>
+<text x="402.3" y="271.0" font-size="13" fill="#237b72" text-anchor="start" font-weight="600">10,750</text>
+<rect x="562" y="261" width="60.8" height="12" rx="2" fill="#237b72"/>
+<text x="629.8" y="271.0" font-size="13" fill="#237b72" text-anchor="start" font-weight="600">617</text>
+<text x="858.0" y="271.0" font-size="13" fill="#237b72" text-anchor="end" font-weight="600">-8.4%</text>
+<text x="106.0" y="294.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">Both</text>
+<rect x="222" y="284" width="144.0" height="12" rx="2" fill="#0969da"/>
+<text x="373.0" y="294.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">8,934</text>
+<rect x="562" y="284" width="35.6" height="12" rx="2" fill="#0969da"/>
+<text x="604.6" y="294.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">361</text>
+<text x="858.0" y="294.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">-23.9%</text>
+<path d="M20 309H860" stroke="#d8dee4"/>
+<text x="49.0" y="363.0" font-size="18" fill="#1f2328" text-anchor="middle" font-weight="600">3</text>
+<text x="106.0" y="333.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">Series 0067</text>
+<rect x="222" y="323" width="226.2" height="12" rx="2" fill="#59636e"/>
+<text x="455.2" y="333.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">14,029</text>
+<rect x="562" y="323" width="115.3" height="12" rx="2" fill="#59636e"/>
+<text x="684.3" y="333.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">1,169</text>
+<text x="106.0" y="356.0" font-size="13" fill="#8556a8" text-anchor="start" font-weight="600">Sign table</text>
+<rect x="222" y="346" width="195.3" height="12" rx="2" fill="#8556a8"/>
+<text x="424.3" y="356.0" font-size="13" fill="#8556a8" text-anchor="start" font-weight="600">12,117</text>
+<rect x="562" y="346" width="80.6" height="12" rx="2" fill="#8556a8"/>
+<text x="649.6" y="356.0" font-size="13" fill="#8556a8" text-anchor="start" font-weight="600">817</text>
+<text x="858.0" y="356.0" font-size="13" fill="#8556a8" text-anchor="end" font-weight="600">-13.6%</text>
+<text x="106.0" y="379.0" font-size="13" fill="#237b72" text-anchor="start" font-weight="600">Reduction</text>
+<rect x="222" y="369" width="206.3" height="12" rx="2" fill="#237b72"/>
+<text x="435.3" y="379.0" font-size="13" fill="#237b72" text-anchor="start" font-weight="600">12,797</text>
+<rect x="562" y="369" width="75.8" height="12" rx="2" fill="#237b72"/>
+<text x="644.8" y="379.0" font-size="13" fill="#237b72" text-anchor="start" font-weight="600">769</text>
+<text x="858.0" y="379.0" font-size="13" fill="#237b72" text-anchor="end" font-weight="600">-8.8%</text>
+<text x="106.0" y="402.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">Both</text>
+<rect x="222" y="392" width="175.7" height="12" rx="2" fill="#0969da"/>
+<text x="404.7" y="402.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">10,901</text>
+<rect x="562" y="392" width="41.1" height="12" rx="2" fill="#0969da"/>
+<text x="610.1" y="402.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">417</text>
+<text x="858.0" y="402.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">-22.3%</text>
+<path d="M20 417H860" stroke="#d8dee4"/>
+<text x="49.0" y="471.0" font-size="18" fill="#1f2328" text-anchor="middle" font-weight="600">4</text>
+<text x="106.0" y="441.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">Series 0067</text>
+<rect x="222" y="431" width="259.0" height="12" rx="2" fill="#59636e"/>
+<text x="488.0" y="441.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">16,068</text>
+<rect x="562" y="431" width="140.2" height="12" rx="2" fill="#59636e"/>
+<text x="709.2" y="441.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">1,422</text>
+<text x="106.0" y="464.0" font-size="13" fill="#8556a8" text-anchor="start" font-weight="600">Sign table</text>
+<rect x="222" y="454" width="234.7" height="12" rx="2" fill="#8556a8"/>
+<text x="463.7" y="464.0" font-size="13" fill="#8556a8" text-anchor="start" font-weight="600">14,556</text>
+<rect x="562" y="454" width="146.6" height="12" rx="2" fill="#8556a8"/>
+<text x="715.6" y="464.0" font-size="13" fill="#8556a8" text-anchor="start" font-weight="600">1,486</text>
+<text x="858.0" y="464.0" font-size="13" fill="#8556a8" text-anchor="end" font-weight="600">-9.4%</text>
+<text x="106.0" y="487.0" font-size="13" fill="#237b72" text-anchor="start" font-weight="600">Reduction</text>
+<rect x="222" y="477" width="234.8" height="12" rx="2" fill="#237b72"/>
+<text x="463.8" y="487.0" font-size="13" fill="#237b72" text-anchor="start" font-weight="600">14,564</text>
+<rect x="562" y="477" width="86.6" height="12" rx="2" fill="#237b72"/>
+<text x="655.6" y="487.0" font-size="13" fill="#237b72" text-anchor="start" font-weight="600">878</text>
+<text x="858.0" y="487.0" font-size="13" fill="#237b72" text-anchor="end" font-weight="600">-9.4%</text>
+<text x="106.0" y="510.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">Both</text>
+<rect x="222" y="500" width="210.4" height="12" rx="2" fill="#0969da"/>
+<text x="439.4" y="510.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">13,052</text>
+<rect x="562" y="500" width="92.9" height="12" rx="2" fill="#0969da"/>
+<text x="661.9" y="510.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">942</text>
+<text x="858.0" y="510.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">-18.8%</text>
+<path d="M20 525H860" stroke="#d8dee4"/>
+<text x="20.0" y="551.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Both changes together give the fewest instructions at every width.</text>
+<text x="20.0" y="573.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Wait counts include waits that could finish immediately. GPU timing and energy are pending.</text>
+</svg>

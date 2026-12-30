@@ -1,32 +1,6 @@
 // Compare the staged IQ2_XXS readers and check each result against signed bytes.
-#include "qwen4_dot.hpp"
-#include <cstdio>
-#include <cstring>
+#include "qwen4_sign305.hpp"
 
-#define __device__
-#define __forceinline__ inline
-#define STRATA_HIP_GFX906 1
-#define __gfx906__ 1
-#define STRATA_TEST_SIGN305 1
-struct alignas(8) uint2 { uint32_t x, y; };
-static unsigned __popc(unsigned x) { return __builtin_popcount(x); }
-static float __half2float(uint16_t h) { return widen(h); }
-static float __fadd_rn(float a, float b) { return a + b; }
-using ggml_half = uint16_t;
-constexpr int QK_K = 256;
-template<int> struct Split;
-template<int> inline constexpr bool kSplit = false;
-#include "ref305.inc"
-#include "trial305.inc"
-
-static bool equal(float x, float y) { return !std::memcmp(&x, &y, sizeof x); }
-static uint32_t next_word() {
-    static uint32_t state = 0x7d407c59u;
-    state ^= state << 13;
-    state ^= state >> 17;
-    state ^= state << 5;
-    return state;
-}
 static int scalar(unsigned index, unsigned mask, int i) {
     const int value = (iq2xxs_grid[index] >> (8*i)) & 255;
     if (value != 8 && value != 25 && value != 43) std::abort();
@@ -35,9 +9,6 @@ static int scalar(unsigned index, unsigned mask, int i) {
         if (i == j || i == 7) negate ^= (mask >> j) & 1;
     return negate ? -value : value;
 }
-
-static uint32_t old_grid[512], grid[384];
-using Base = Split<16>;
 
 // The 80-item branch reads 10 blocks per row. Compare both inputs to the
 // unchanged shuffle loop after adding the two sets of partial sums.
@@ -58,12 +29,7 @@ static bool sub16(const block_iq2_xxs* rows, const block_q8_1* x) {
 }
 
 int main() {
-    static_assert(sizeof(block_iq2_xxs) == 66 && sizeof(uint2) == 8);
-    for (int tid = 255; tid >= 0; --tid) {
-        old_grid[tid] = uint32_t(iq2xxs_grid[tid]);
-        old_grid[256+tid] = uint32_t(iq2xxs_grid[tid] >> 32);
-        Sign305::stage(grid, tid);
-    }
+    stage_grids();
     // Sweep each sign code and grid entry in every byte position.
     block_iq2_xxs one{};
     for (unsigned v = 0; v < 128; ++v) for (unsigned i = 0; i < 256; ++i) {

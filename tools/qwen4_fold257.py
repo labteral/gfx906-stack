@@ -58,11 +58,15 @@ def overlay(work, env, path, prior, blob, guard, occurrences):
     return base, trial, apply
 
 
-def replay(work, base, trial, sanitize):
+def wave_code(base, trial, guard):
     original = between(base, '__device__ __forceinline__ float warp_sum(float v)', '\n}\n') + '\n}\n'
-    helper = between(trial, GUARD, '#endif').split('\n', 1)[1]
+    helper = between(trial, guard, '#endif').split('\n', 1)[1]
     require('fold257(s0, s1);' in trial and 'if (lane == 0) { res[j][i0] = s0[j];' in trial, 'output lanes')
-    code = (original + helper).replace('__device__ __forceinline__ ', '').replace('float ', 'Wave ')
+    return (original + helper).replace('__device__ __forceinline__ ', '').replace('float ', 'Wave ')
+
+
+def replay(work, base, trial, sanitize, *, guard=GUARD):
+    code = wave_code(base, trial, guard)
     source = Path(__file__).with_suffix('.cpp').resolve()
     opt = ['-std=c++17', '-O2', '-ffp-contract=off', '-fno-fast-math', '-I', work]
     if sanitize:
@@ -91,11 +95,18 @@ def compile_images(tmp, work, env, cc, inputs, apply, flag, variants=('fold',), 
     for bc in ('ockl.bc', 'ocml.bc', 'oclc_isa_version_906.bc', 'oclc_wavefrontsize64_on.bc'):
         require(str(root / staged.hip.DEVICE / bc) in plan.stderr, 'missing ' + bc)
     print('PASS  nine build inputs and LLVM tools', flush=True)
+    if isinstance(flag, tuple):
+        require(len(flag) == 2 and len(set(flag)) == 2 and len(variants) == 3, 'expected a two-factor trial')
     for label, macro in (('base', None), ('off', 0), *zip(variants, range(1, len(variants)+1))):
         if label == 'off':
             apply()
         obj = tmp / (label + '.o')
-        extra = [] if macro is None else [f'-D{flag}={macro}']
+        extra = []
+        if macro is not None:
+            if isinstance(flag, tuple):
+                extra = [f'-D{name}={(macro >> bit) & 1}' for bit, name in enumerate(flag)]
+            else:
+                extra = [f'-D{flag}={macro}']
         sp.run([cc, *flags, *common, *extra, '-c', IQ, '-o', obj], env=env, cwd=work, check=True)
         if label == 'off':
             require(obj.read_bytes() == (tmp / 'base.o').read_bytes(), 'disabled object differs')
@@ -128,7 +139,7 @@ def stats(tool, co, entry, label, *, target=TARGET):
     require(end == pc + len(code) and ops['s_endpgm'] == 1, 'incomplete kernel')
     # Each specialized position adds two reductions to the generic branches.
     reductions = {'fold257': 20, 'fold278': 20, 'dest285': 20, 'slots291': 22, 'batch298': 40,
-                  'read299': 20, 'iq299': 20}.get(label, 0)
+                  'read299': 20, 'iq299': 20, 'fold307': 20, 'both307': 20}.get(label, 0)
     for control in ('SWAP,16', 'row_ror:8', 'row_shl:4', 'quad_perm:[2,3,0,1]', 'quad_perm:[1,0,3,2]'):
         require(text.count(control) == reductions, 'unexpected lane control')
     require(text.count('row_mask:0xf bank_mask:0xf bound_ctrl:1') == 4 * reductions, 'DPP mask')

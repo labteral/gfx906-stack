@@ -18,6 +18,8 @@ For each group of eight weights, the model stores one of 256 grid indices and se
 
 ## Cost per block
 
+The [four-build follow-up](qwen4-fold307.md) tests the table and a different reduction separately and together. It retains both controls below.
+
 One active expert receives one to four positions from a verification window. Each block computes 32 gate and up pairs with 2,048 inputs. One conversation can supply all four positions. Concurrency and session throughput require separate tests.
 
 | Positions | Control instructions | sign305 instructions | Change | Control waits | sign305 waits |

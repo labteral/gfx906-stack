@@ -84,16 +84,20 @@ def report(text, arm, length):
     """Trace one full block, 2,048 inputs, 32 gate/up pairs, one to four positions."""
     ops, jumps = instructions(text, length)
     br = list(jumps)
-    require(len(br) == 70 and ops.count('s_barrier') == 3, 'gate/up branches')
-    new = arm == 'sign305'
+    folded = arm in ('fold307', 'both307')
+    new = arm in ('sign305', 'both307')
+    require((folded or arm in ARMS) and len(br) == (66 if folded else 70) and ops.count('s_barrier') == 3,
+            'gate/up branches')
+    dispatch = 16 if folded else 12
+    maximum = br[63 if folded else 67]
     width, passes = (50, 51) if new else (52, 38)
     for pos, condition in ((br[0]-1, 's_cmp_ge_i32 s7, s0'), (br[1]-1, 's_cmp_le_i32 s11, s10'),
                            (br[4]-1, 's_cmp_lt_i32 s10, s11'), (br[10]-1, f's_cmp_lg_u32 s{passes}, 4'),
-                           (br[11]-2, f's_cmp_lt_i32 s{width}, 2'), (br[12]-1, f's_cmp_gt_i32 s{width}, 2'),
-                           (br[13]-2, f's_cmp_eq_u32 s{width}, 3')):
+                           (br[11]-2, f's_cmp_lt_i32 s{width}, 2'), (br[dispatch]-1, f's_cmp_gt_i32 s{width}, 2'),
+                           (br[dispatch+1]-2, f's_cmp_eq_u32 s{width}, 3')):
         require(ops[pos] == condition, 'group or width dispatch')
     require(('s_movk_i32 s20, 0x7f' if new else 's_movk_i32 s7, 0xff') in ops[:br[2]] and
-            ops[br[67]-13].startswith('v_cmp_neq_f32_e32 vcc, 0, ') and jumps[br[67]] == br[67]+23,
+            ops[maximum-13].startswith('v_cmp_neq_f32_e32 vcc, 0, ') and jumps[maximum] == maximum+23,
             'staging or zero maximum branch')
 
     def walk(n, wave, zero):
@@ -101,12 +105,20 @@ def report(text, arm, length):
         # activations and run four row passes with two k steps per pass.
         copy = ([True, True, False] if wave == 0 else [True, False]) * n
         choice = {0: False, 1: False, 2: new and wave >= 2, 4: True, 5: False, 6: iter(copy),
-                  7: iter([True]*(n-1)+[False]), 8: False, 10: iter([False]*3+[True]),
-                  11: n == 1, 12: n == 2, 13: n == 4, 14: False, 16: False, 17: False,
-                  19: True, 21: n != 2, 22: False, 24: False, 26: n == 4, 27: n == 1,
-                  28: False, 30: False, 32: False, 33: False, 34: False, 36: False,
-                  38: False, 40: True, 66: 2*wave >= n, 67: zero, 68: False}
-        for branch in (15, 23, 31, 37):
+                  7: iter([True]*(n-1)+[False]), 8: False, 10: iter([False]*3+[True])}
+        # LLVM lays out the four width cases differently with the single-writer fold.
+        if folded:
+            choice.update({11: n != 1, 12: True, 13: n == 4, 14: n != 1, 16: n == 2, 17: n == 4,
+                           18: False, 20: False, 21: n > 2, 22: False, 24: False, 26: True, 27: False,
+                           29: False, 31: False, 33: False, 35: True, 62: 2*wave >= n, 63: zero, 64: False})
+            loops = (19, 23, 28, 32)
+        else:
+            choice.update({11: n == 1, 12: n == 2, 13: n == 4, 14: False, 16: False, 17: False,
+                           19: True, 21: n != 2, 22: False, 24: False, 26: n == 4, 27: n == 1,
+                           28: False, 30: False, 32: False, 33: False, 34: False, 36: False,
+                           38: False, 40: True, 66: 2*wave >= n, 67: zero, 68: False})
+            loops = (15, 23, 31, 37)
+        for branch in loops:
             choice[branch] = iter([True, False]*4)
         counts = walk_wave(ops, jumps, {br[k]: value for k, value in choice.items()}, limit=4608)
         active = int(2*wave < n)
@@ -114,7 +126,9 @@ def report(text, arm, length):
                 counts['global_load_dwordx2'] == 1 and counts['global_load_dword'] == (3+(wave == 0))*n and
                 counts['ds_write_b32'] == (2+(wave == 0))*n + (1+(wave < 2) if new else 0) and
                 counts['global_store_dword'] == counts['global_store_byte'] == active and
-                counts['ds_bpermute_b32'] == 40*n+10*active and counts['v_dot4_i32_i8'] == 128*n,
+                counts['ds_bpermute_b32'] == (0 if folded else 40*n) + 10*active and
+                counts['ds_swizzle_b32'] == counts['v_mov_b32_dpp'] == (8*n if folded else 0) and
+                counts['v_add_f32_dpp'] == (24*n if folded else 0) and counts['v_dot4_i32_i8'] == 128*n,
                 'staging, reduction or output changed')
         return counts
 
