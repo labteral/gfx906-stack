@@ -1,0 +1,102 @@
+diff --git a/engine/src/kernels/cuda/native_mmvq.cu b/engine/src/kernels/cuda/native_mmvq.cu
+index 2a595c1307977f3b5292ae99764c524e401e6ff0..a104a58a457d3cfa4f5da202e5922529f4ea40ef 100644
+--- a/engine/src/kernels/cuda/native_mmvq.cu
++++ b/engine/src/kernels/cuda/native_mmvq.cu
+@@ -2628,4 +2628,81 @@
+ }
+
++#if defined(STRATA_TEST_FC221) && STRATA_TEST_FC221 == 1
++// 32 lanes own an output row. Lanes 16 apart split each Q8_0 block.
++__launch_bounds__(128)
++__global__ __attribute__((amdgpu_waves_per_eu(5))) void fc221_kernel(const Q80Block* __restrict__ w, const Q81Block* __restrict__ x, float* __restrict__ y) {
++    const int g = int(threadIdx.x) & 15;
++    const int h = (int(threadIdx.x) >> 4) & 1;
++    const int row = int(blockIdx.x) * 4 + int(threadIdx.x) / 32;
++    float first[16] = {}, last[8] = {};
++#pragma unroll 1
++    for (int step = 0; step < 4; ++step) {
++        const int k = g + 16 * step;
++        const auto* p = w + row * 64 + k;
++        // Each partner loads 16 signed weights and the common block scale.
++        int weights[4];
++        __builtin_memcpy(weights, p->qs + 16 * h, sizeof(weights));
++        const float dw = p->d;
++#pragma unroll
++        for (int j = 0; j < 8; ++j) {
++            const auto* q = x + j * 64 + k;
++            int a[4];
++            __builtin_memcpy(a, q->qs + 16 * h, sizeof(a));
++            float dx = __low2float(q->ds);
++            asm("" : "+v"(dx));
++#pragma unroll
++            for (int part = 0; part < 2; ++part) {
++                const int b = 2 * part;
++                int e = STRATA_DP4A(weights[b], a[b], 0);
++                e = STRATA_DP4A(weights[b + 1], a[b + 1], e);
++                first[j * 2 + part] += dw * dx * float(e);
++            }
++        }
++#pragma unroll
++        for (int pair = 0; pair < 2; ++pair) {
++            const auto* q = x + (8 + 2 * pair) * 64 + k;
++            int sums[2] = {};
++#pragma unroll
++            for (int side = 0; side < 2; ++side) {
++                int a[4];
++                __builtin_memcpy(a, q[side * 64].qs + 16 * h, sizeof(a));
++#pragma unroll
++                for (int i = 0; i < 4; ++i) sums[side] = STRATA_DP4A(weights[i], a[i], sums[side]);
++            }
++            // Two columns in flight. Exchange the partial for the partner column.
++            // Apply the activation scale only after the complete integer sum.
++            const int mine = h ? sums[1] : sums[0];
++            const int send = h ? sums[0] : sums[1];
++            const int e = mine + __builtin_amdgcn_ds_swizzle(send, (16 << 10) | 31);
++            float dx = __low2float(q[h * 64].ds);
++            asm("" : "+v"(dx));
++            const int b = pair * 4;
++#pragma unroll
++            for (int i = 0; i < 3; ++i) last[b + i] = last[b + i + 1];
++            last[b + 3] = fmaf(float(e) * dx, dw, 0.0f);
++        }
++    }
++    fc216_fold<8, 8>(first, g, g);
++    fc216_fold<4, 4>(first, g, g);
++    fc216_fold<2, 2>(first, g, g);
++#pragma unroll
++    for (int i = 0; i < 2; ++i) {
++        first[i] = fc216_sum<1>(first[i], first[i], g);
++        first[i] = fc216_sum<16>(first[i], first[i], h << 4);
++    }
++    // The pair of columns belongs to g bit zero, the column within it to h.
++    const int owner = ((row & 1) << 1) | ((row & 2) >> 1) | (h << 3) | ((g & 1) << 2);
++    const int flip = g ^ owner;
++    fc216_fold<4, 1>(last, g, flip);
++#pragma unroll
++    for (int i = 0; i < 4; ++i) {
++        last[i] = fc216_sum<2>(last[i], last[i], flip);
++        last[i] = fc216_sum<4>(last[i], last[i], flip);
++        last[i] = fc216_sum<8>(last[i], last[i], flip);
++    }
++    if (!h && !(g & 1)) y[(g / 2) * 2048 + row] = first[0] + first[1];
++    if (g < 2) y[(8 + 2 * g + h) * 2048 + row] = (last[0] + last[1]) + (last[2] + last[3]);
++}
++#else
+ __launch_bounds__(128)
+ __global__ void fc216_kernel(const Q80Block* __restrict__ w, const Q81Block* __restrict__ x, float* __restrict__ y) {
+@@ -2685,4 +2762,5 @@
+     if (g < 4) y[(8 + g) * 2048 + row] = (last[0] + last[1]) + (last[2] + last[3]);
+ }
++#endif
+ #endif
+
+@@ -3487,5 +3565,9 @@
+     const auto* x = static_cast<const Q81Block*>(xq);
+     const auto s = static_cast<cudaStream_t>(stream);
++#if defined(STRATA_TEST_FC221) && STRATA_TEST_FC221 == 1
++    fc221_kernel<<<512, 128, 0, s>>>(w, x, y);
++#else
+     fc216_kernel<<<256, 128, 0, s>>>(w, x, y);
++#endif
+     launch_check();
+ }

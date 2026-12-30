@@ -347,7 +347,7 @@ struct Fixture {
             assert(baseline.loads[i] == 2 && trial.loads[i] == 1);
         std::cout << "PASS  " << cols * 64 << " Q8_1 blocks and " << count
                   << " fp32 outputs bitwise equal, guard words and inputs intact\n"
-                  << "PASS  4 -> 2 launches, 2 -> 1 visits per 8-weight slice, 4456448 logical bytes saved\n";
+                  << "PASS  4 -> 2 launches, 2 -> 1 visits per 8-weight slice, one matrix pass removed\n";
 #if STRATA_TEST_FC216 == 1
         wrong_scale = true;
         Run negative;

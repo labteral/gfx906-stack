@@ -182,7 +182,7 @@ def extract(work, old, new):
          fn(m, 'void native_q8_0_mmvq('), common, fn(m, 'void native_quantize_q8_1('))
 
 
-def run(work, env, compiler, sanitize, old, new, width_limit, paired=False, mixed=False):
+def run(work, env, compiler, sanitize, old, new, width_limit, paired=False, mixed=False, halves=False):
     flags = ['-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-g'] if sanitize else []
     cmd = [compiler, '-std=c++20', '-ffp-contract=off', '-fno-strict-aliasing', '-UNDEBUG',
            '-I.', '-Igeo', '-Iengine/include', '-Wno-pass-failed']
@@ -216,9 +216,18 @@ def run(work, env, compiler, sanitize, old, new, width_limit, paired=False, mixe
                 if path != MTP:
                     opts.append('-D__HIPCC__=1')
                 check((target in ' '.join(tokens(new[path], opts))) == (value == 1), 'mixed gate: ' + path)
+    if halves:
+        for parent in (0, 1):
+            for value in (0, 1, 2):
+                defs = ['-DSTRATA_HIP_GFX906=1', '-DSTRATA_VERIFY_MAX_T=64', '-DSTRATA_TEST_FC210=1',
+                        '-D__HIPCC__=1', f'-DSTRATA_TEST_FC216={parent}', f'-DSTRATA_TEST_FC221={value}']
+                code = ' '.join(tokens(new[MM], defs))
+                check(('fc221_kernel' in code) == (parent == 1 and value == 1) and
+                      ('fc216_kernel' in code) == (parent == 1 and value != 1), 'wrong half-block gate')
     call([*cmd, '-DSTRATA_HIP_GFX906=1', '-DSTRATA_TEST_FC210=1', '-DSTRATA_VERIFY_MAX_T=' + str(width_limit),
           *(['-DSTRATA_TEST_FC212=1'] if paired else []),
           *(['-DSTRATA_TEST_FC216=1'] if mixed else []),
+          *(['-DSTRATA_TEST_FC221=1'] if halves else []),
           '-O2', *flags, ROOT/'qwen4_fc210.cpp', '-o', 'check'])
     runtime = 'STRATA_GFX906_FC216' if mixed else FLAG
     cases = [({} if v is None else {runtime: v}, 'yes' if v == '1' else 'no')
@@ -266,7 +275,7 @@ def check_table():
     print('PASS  four-row projection sizes and recorded wave64 resources', flush=True)
 
 
-def build(tmp, work, env, cc, inputs, apply, verify_pair=None, verify_mixed=None):
+def build(tmp, work, env, cc, inputs, apply, verify_pair=None, verify_mixed=None, halves=False):
     from maya_ack177 import fetch_records
 
     def tool(name, *args):
@@ -298,12 +307,14 @@ def build(tmp, work, env, cc, inputs, apply, verify_pair=None, verify_mixed=None
         trial = mode == 'trial'
         parent = trial or verify_pair is not None or verify_mixed is not None
         pair = trial and verify_pair is not None
-        mixed = trial and verify_mixed is not None
+        mixed = (trial or halves) and verify_mixed is not None
         defines = ['-DSTRATA_TEST_FC210=1'] if parent else []
         if pair:
             defines.append('-DSTRATA_TEST_FC212=1')
         if mixed:
             defines.append('-DSTRATA_TEST_FC216=1')
+        if halves and trial:
+            defines.append('-DSTRATA_TEST_FC221=1')
         names = {}
         units = [('mtp', MTP), ('wide', WIDE), ('wave', MM)]
         if verify_mixed:
@@ -325,6 +336,8 @@ def build(tmp, work, env, cc, inputs, apply, verify_pair=None, verify_mixed=None
             check((b'STRATA_GFX906_FC216\0' in raw) == (mixed and label == 'mtp'), 'mixed runtime gate')
             if mode == 'off':
                 check((tmp / f'control-{label}.o').read_bytes() == raw, 'compiled-out object drift')
+            if halves and mode == 'control' and label != 'wave':
+                check((tmp / f'trial-{label}.o').read_bytes() == raw, 'unrelated half-block object drift')
             if label == 'mtp':
                 continue
             fat = tmp / 'unit.fat'

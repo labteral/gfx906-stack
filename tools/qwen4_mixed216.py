@@ -111,7 +111,7 @@ def narrow(work, env):
     (work / 'narrow216.inc').write_text(head + body + '\n')
 
 
-def extract(work, env, original, new):
+def extract(work, env, original, new, halves=False):
     fc.extract(work, original, new)
     narrow(work, env)
     n, m = new[fc.NARROW], new[fc.MM]
@@ -135,7 +135,7 @@ def extract(work, env, original, new):
     src = sub(math.read_text(), 'tmp[j][i] += F::apply(', 'tmp[j][i] = F::apply(')
     math.write_text(sub(src, ' + kby, kqs);', ' + kby, kqs, tmp[j][i]);'))
 
-    # Expand the five fixed shuffle stages, retaining their masks, operands and order.
+    # Expand fixed shuffle stages, retaining their masks, operands and order.
     check('return __int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(v), (Bit << 10) | 31));' in m,
           'lane permutation')
     combine = fn(m, 'template<int Bit>\n__device__ __forceinline__ float fc216_sum(')
@@ -144,12 +144,25 @@ def extract(work, env, original, new):
     fold = fn(m, 'template<int M, int Bit>\n__device__ __forceinline__ void fc216_fold(')
     fold = fold[fold.index('    const bool high'):fold.rindex('}')]
     fold = sub(fold, 'mine, peer, flip', 'mine, co_await shuffle(peer, Bit, 64), flip')
-    k = fn(m, '__global__ void fc216_kernel(')
-    k = sub(k, '__global__ void', 'Lane')
-    k = sub(k, 'int weights[8];', 'count_full(p);\n        int weights[8];')
-    k = sub(k, 'asm("" : "+v"(dx));', 'static_assert(std::is_same_v<decltype(dx), float>);')
-    k = sub(k, 'first[j * 4 + part] += dw * dx * float(e);',
-            'first[j * 4 + part] = wave_sum(dw * dx, float(e), first[j * 4 + part]);')
+    if halves:
+        prefix = '__global__ __attribute__((amdgpu_waves_per_eu(5))) void'
+        k = sub(fn(m, prefix + ' fc221_kernel('), prefix, 'Lane')
+        k = sub(k, 'int weights[4];', 'count_load(p, 4*h); count_load(p, 4*h+2);\n        int weights[4];')
+        # A partial dot has at most 16 signed byte products. All sums fit exactly in FP32.
+        k = sub(k, '__builtin_amdgcn_ds_swizzle(send, (16 << 10) | 31)',
+                'int(co_await shuffle(float(send), 16, 64))')
+        parts = 2
+        reductions = ((1, 'first'), (16, 'first'), (2, 'last'), (4, 'last'), (8, 'last'))
+    else:
+        k = sub(fn(m, '__global__ void fc216_kernel('), '__global__ void', 'Lane')
+        k = sub(k, 'int weights[8];', 'count_full(p);\n        int weights[8];')
+        parts = 4
+        reductions = ((1, 'first'), (4, 'last'), (8, 'last'))
+    barrier = 'asm("" : "+v"(dx));'
+    check(k.count(barrier) == 1+int(halves), 'scale conversions')
+    k = k.replace(barrier, 'static_assert(std::is_same_v<decltype(dx), float>);')
+    slot = f'first[j * {parts} + part]'
+    k = sub(k, slot+' += dw * dx * float(e);', f'{slot} = wave_sum(dw * dx, float(e), {slot});')
     k = sub(k, 'fmaf(float(e) * dx, dw, 0.0f);', 'wrong_scale ? float(e) * (dx * dw) : fmaf(float(e) * dx, dw, 0.0f);')
 
     def inline_fold(match):
@@ -158,13 +171,15 @@ def extract(work, env, original, new):
                 fold.replace('64), flip)', '64), ' + flip + ')') + '}')
 
     k, count = re.subn(r'fc216_fold<(\d+), (\d+)>\((first|last), g, (g|flip)\);', inline_fold, k)
-    check(count == 5, 'fold count')
-    for bit, arr in ((1, 'first'), (4, 'last'), (8, 'last')):
+    check(count == (4 if halves else 5), 'fold count')
+    for bit, arr in reductions:
         k = sub(k, f'fc216_sum<{bit}>({arr}[i], {arr}[i],',
                 f'fc216_sum<{bit}>({arr}[i], co_await shuffle({arr}[i], {bit}, 64),')
     (work / 'kernel216.inc').write_text(combine + '\n' + k + '\n')
     launch = fn(m, 'void native_fc216_hidden(')
     launch = sub(launch, 'fc216_kernel<<<256, 128, 0, s>>>(w, x, y)', 'record216(256, 128, 0, s, w, x, y)')
+    if halves:
+        launch = sub(launch, 'fc221_kernel<<<512, 128, 0, s>>>(w, x, y)', 'record216(512, 128, 0, s, w, x, y)')
     (work / 'launch216.inc').write_text(launch + '\n')
 
 

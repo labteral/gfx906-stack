@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 253" width="860" height="253" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · Splitting a weight block between two lanes</title>
+<rect x="0.5" y="0.5" width="859" height="252" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · Splitting a weight block between two lanes</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · One session · Three draft positions · Compiled registers and loads per projection</text>
+<text x="20.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Row layout</text>
+<text x="185.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">VGPRs per thread</text>
+<text x="468.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Waves</text>
+<text x="575.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Weights</text>
+<text x="713.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Activations</text>
+<text x="20.0" y="121.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="normal">216 · 16 lanes</text>
+<rect x="185" y="103" width="224" height="26" fill="#59636e"/>
+<text x="417.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">112</text>
+<text x="484.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">512</text>
+<text x="603.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4.25 MiB</text>
+<text x="750.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">54 MiB</text>
+<text x="20.0" y="168.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="normal">221 · 32 lanes</text>
+<rect x="185" y="150" width="94" height="26" fill="#0969da"/>
+<text x="287.0" y="168.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">47</text>
+<text x="484.0" y="168.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">1,024</text>
+<text x="603.0" y="168.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4.50 MiB</text>
+<text x="750.0" y="168.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">58 MiB</text>
+<text x="20.0" y="212.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Both read each signed weight once. The second layout repeats some scale loads to reduce register use.</text>
+<text x="20.0" y="234.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Bytes sum the loads requested by all lanes. Cache traffic, execution time and energy need device tests.</text>
+</svg>

@@ -229,6 +229,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**30 Dec · Register use in the three-row projection.** [Splitting each block between two lanes](docs/qwen4-mixed216.md#splitting-a-weight-block-between-two-lanes) cuts the compiled vector register count from 112 to 47 per thread. The [comparison](docs/img/qwen4-half221.svg) also shows twice as many waves and extra scale loads. Both versions matched the same CPU reference. Only a hardware test can rank them.
+
 **30 Dec · Three-row MTP projection.** The [mixed reduction trial](docs/qwen4-mixed216.md) keeps the two original summation orders in a single pass through the weights. All 24,576 CPU outputs matched at four graph capacities. A deliberately reordered scale product changed 809 outputs. The [resource chart](docs/img/qwen4-mixed216.svg) shows the lower logical reads and the higher register count. Device timing is pending.
 
 **29 Dec · Four-row MTP projection.** The [one-pass Q8_0 projection](docs/qwen4-fc210.md) halves logical weight reads from 8.50 to 4.25 MiB. Its kernel uses 127 vector registers per thread, up from 63. [Sharing inputs between two output rows](docs/qwen4-fc210.md#sharing-activations-in-the-same-projection) brings that down to 62 or 82 while keeping one pass. The [comparison](docs/img/qwen4-wave212.svg) shows the tradeoff in memory wait instructions. CPU results match at three graph capacities. The effect on decode and energy remains open.

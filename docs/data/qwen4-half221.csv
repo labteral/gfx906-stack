@@ -1,0 +1,3 @@
+case,lanes_per_row,blocks,threads,weight_payload,lane_weight_bytes,activation_bytes,vgpr,sgpr,code_bytes,vm_waits,lgkm_waits,swizzles_per_wave,isa_sha256
+mixed,16,256,128,4456448,4456448,56623104,112,26,3592,32,40,52,6f635f9dbb296965c1857037a60284bafcbd645752418f61f9e90ed613d0ed19
+halves,32,512,128,4456448,4718592,60817408,47,18,2376,22,35,42,a57173fdabea958623ae2ff82d74f921c08d8a716f9c58cbe671628d120eaf9e

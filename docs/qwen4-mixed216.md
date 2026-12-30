@@ -42,3 +42,36 @@ For an isolated hardware test, apply [210](../tools/qwen4-fc210.patch) after 006
 The three-row gate requires two or more allowed drafts, graph capacity 3–8, a zero starting row, the [210 model and device checks](qwen4-fc210.md), and the actual cached wave and narrow paths. Any narrow type filter declines the trial. A weight pointer change falls back to the original loop. Full catch-up, prefill, individual steps and coupled or batched drafting are excluded.
 
 Count eligible rounds and verify the two reference kernels first. Compare quantized blocks, all output bits and accepted tokens before timing held-out text, edits and tool responses. Record single-session decode, first payload, time to complete the task and GPU Wh. Keep concurrent throughput separate and revert on any difference or instability.
+
+## Splitting a weight block between two lanes
+
+**Experiment 221 · 30 December 2026 · Offline.** The [alternative kernel](../tools/qwen4-half221.patch) assigns 32 lanes to each output row. Two lanes 16 apart take opposite halves of the same block. Each keeps only 16 floating-point partials for the first eight columns and eight for the last four. They still visit all 64 weight blocks in the original order within each sum.
+
+![Compiled registers per thread fall from 112 to 47 while waves rise from 512 to 1,024 and scale loads increase](img/qwen4-half221.svg)
+
+For columns 0–7, the partners exchange partials at XOR offset 16 to form `s0 + s2` and `s1 + s3` before the final addition. For columns 8–11, each partner computes both half-block integer dots of a column pair for its own 16 weights. Each sends one sum and receives its missing half. Only the complete 32-product integer dot enters the scale calculation. The last four columns keep the narrow kernel's original operand order.
+
+| Three-row projection | 216 | 221 |
+|---|---:|---:|
+| Workgroups of 128 threads | 256 | 512 |
+| Vector registers per thread | 112 | 47 |
+| Scalar registers per wave | 26 | 18 |
+| Compiled code in bytes | 3,592 | 2,376 |
+| Lane exchanges per wave including loop iterations | 52 | 42 |
+| Lane exchange instructions across the launch | 26,624 | 43,008 |
+| Weight bytes requested by lanes | 4,456,448 | 4,718,592 |
+| Activation bytes requested by lanes | 56,623,104 | 60,817,408 |
+
+[Counts and code hashes](data/qwen4-half221.csv) · [Checker](../tools/qwen4_half221.py)
+
+Both kernels visit each signed weight once. Over 2,048 × 64 blocks, the two halves repeat a two-byte weight scale and eight four-byte activation scale words per block. The extra requests total 256 KiB for weights and 4 MiB for activations. Caches and coalescing determine how much reaches memory. The five-wave compiler hint lowers register use without reported spills or private scratch on the pinned build. It does not measure occupancy. The extra waves and lane exchanges could offset any latency benefit.
+
+Each CPU replay again matched the original two kernels for 768 quantized blocks and 24,576 floating-point results at graph capacities 3, 4, 6 and 8, with both wave rounding modes. Changing the scale order deliberately still broke 809 outputs. The HIP comparison checks that only one of 2,153 native kernels changes, both dense kernels' translation units stay identical and compiling the change out reproduces all four control objects byte for byte.
+
+```sh
+python3 -B tools/qwen4_half221.py --strata "$strata"
+python3 -B tools/qwen4_half221.py --strata "$strata" --sanitize
+python3 -B tools/qwen4_half221.py --strata "$strata" --inputs "$inputs" --clang "$clang"
+```
+
+For a device comparison, use the 216 build above as both controls around a separate build with the 221 patch and `STRATA_TEST_FC221=1`. Keep `STRATA_GFX906_FC216=1` in all three processes and the four-row trial off. First check each arm against the original graph. Require the same eligible calls, identical outputs, accepted tokens and correct tasks before comparing latency and GPU joules per completed task. Unset `STRATA_GFX906_FC216` and restart to restore the normal graph. Reverse 221 and rebuild to recover the 216 binary.

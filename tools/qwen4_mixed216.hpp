@@ -35,13 +35,24 @@ void record_narrow(const void* weights, const void* x, float* y, int in, int out
 
 #include "kernel216.inc"
 void record216(int blocks, int threads, int smem, cudaStream_t s, const Q80Block* w, const Q81Block* x, float* y) {
-    assert(w == weights_begin && s && !smem && blocks == 256 && threads == 128);
+    assert(w == weights_begin && s && !smem && threads == 128);
     assert(active->launches == std::vector<int>{-12});
     active->launches.push_back(12);
     std::vector<int> order;
+#if STRATA_TEST_FC221 == 1
+    assert(blocks == 512);
+    order.insert(order.end(), 8, 16);
+    for (auto [times, bit] : {std::pair{8,8}, {4,4}, {2,2}}) order.insert(order.end(), times, bit);
+    for (int i = 0; i < 2; ++i) order.insert(order.end(), {1,16});
+    order.insert(order.end(), 4, 1);
+    for (int i = 0; i < 4; ++i) order.insert(order.end(), {2,4,8});
+    replay<64>(blocks, threads, 42, [&] { return fc221_kernel(w, x, y); }, order);
+#else
+    assert(blocks == 256);
     for (auto [times, bit] : {std::pair{16,8}, {8,4}, {4,2}, {8,1}, {4,2}})
         order.insert(order.end(), times, bit);
     for (int i = 0; i < 4; ++i) order.insert(order.end(), {1,4,8});
     replay<64>(blocks, threads, 52, [&] { return fc216_kernel(w, x, y); }, order);
+#endif
 }
 #include "launch216.inc"

@@ -1668,6 +1668,26 @@ def qwen4_mixed_chart():
                 "Q4 Lite · Hidden projection in one session · Four hidden streams per position", out)
 
 
+def qwen4_half_chart():
+    from qwen4_half221 import table
+    out = [text(x, 86, title, 13, weight="600") for x, title in (
+        (20, "Row layout"), (185, "VGPRs per thread"), (468, "Waves"), (575, "Weights"), (713, "Activations"))]
+    for i, (row, label, color) in enumerate(zip(table(), ("216 · 16 lanes", "221 · 32 lanes"), (MUTED, BLUE))):
+        y = 116 + 47*i
+        width = 2*row["vgpr"]
+        waves = row["blocks"] * row["threads"] // 64
+        out += [text(20, y+5, label, 15),
+                f'<rect x="185" y="{y-13}" width="{width}" height="26" fill="{color}"/>',
+                text(193+width, y+5, str(row["vgpr"]), 14, weight="600"),
+                text(484, y+5, f"{waves:,}", 14, INK, "middle"),
+                text(603, y+5, f'{row["lane_weight_bytes"]/1048576:.2f} MiB', 14, INK, "middle"),
+                text(750, y+5, f'{row["activation_bytes"]/1048576:.0f} MiB', 14, INK, "middle")]
+    out += [text(20, 212, "Both read each signed weight once. The second layout repeats some scale loads to reduce register use.", 13),
+            text(20, 234, "Bytes sum the loads requested by all lanes. Cache traffic, execution time and energy need device tests.", 13, MUTED)]
+    return page(860, 253, "Qwen4-35B-A3B · Splitting a weight block between two lanes",
+                "gfx906 · One session · Three draft positions · Compiled registers and loads per projection", out)
+
+
 def qwen4_wave_chart():
     with open(os.path.join(DATA, "qwen4-wave212.csv"), encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -1960,6 +1980,7 @@ def charts():
     yield "qwen4-mapped205.svg", qwen4_mapped_chart()
     yield "qwen4-wave212.svg", qwen4_wave_chart()
     yield "qwen4-mixed216.svg", qwen4_mixed_chart()
+    yield "qwen4-half221.svg", qwen4_half_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
     yield "maya-policy.svg", policy_chart()
