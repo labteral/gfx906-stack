@@ -1,7 +1,10 @@
 // Vega V_PERM_B32, low four source bytes from src1. Only emulate the
 // selector classes reached by code294. Check the effective signed weights
 // independently with ggml's CPU table, including the zero integer product.
+#include <cassert>
+#ifndef TEST_GATE295
 static size_t permutations;
+#endif
 static uint32_t perm294(uint32_t src0, uint32_t src1, uint32_t selector) {
     const uint64_t in = (uint64_t(src0) << 32) | src1;
     uint32_t out = 0;
@@ -22,7 +25,11 @@ static uint32_t perm294(uint32_t src0, uint32_t src1, uint32_t selector) {
 }
 
 #define __builtin_amdgcn_perm perm294
+#ifdef TEST_GATE295
+#include "decode255.inc"
+#else
 #include "decode294.inc"
+#endif
 #undef __builtin_amdgcn_perm
 
 static void check294(const uint32_t* table) {
@@ -45,7 +52,7 @@ static void check294(const uint32_t* table) {
             block[17] = hs << 12;
             const uint32_t entry = selector294((pair%3 + 16*(pair/3)) * 0x01010101u);
             Sub s{};
-            decode293(reinterpret_cast<const uint8_t*>(block), 0, &entry, s);
+            decode294(reinterpret_cast<const uint8_t*>(block), 0, &entry, s);
             for (int side : {0, 1})
                 for (int x = -128; x <= 127; ++x) {
                     int4 a{}, b{};
@@ -79,7 +86,7 @@ static void check294(const uint32_t* table) {
                 Raw1 r{};
                 iq1_load<kIQ1_S>(row, kb, r);
                 iq1_decode<kIQ1_S>(r, kb, iq1s_grid_gpu, ref);
-                decode293(row, kb, table, got);
+                decode294(row, kb, table, got);
                 assert(std::bit_cast<uint32_t>(ref.d) == std::bit_cast<uint32_t>(got.d));
                 const int scale = 2*(hs & 7) + 1;
                 assert(got.s0 == got.s1 && got.s0 == (hs < 8 ? -scale : scale));

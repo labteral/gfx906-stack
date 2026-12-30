@@ -24,14 +24,13 @@ def metrics(tool, co, kernels, table, arm, paths, inspect=None):
     for key, pc, code, fields, body, ops in elf.disassemble(tool, co, kernels, TARGETS):
         n = TARGETS[key]
         loop = dot_loop(body, pc, len(code))
-        if inspect:
-            inspect(arm, n, body, pc, len(code), loop)
+        fill_perms = (inspect(arm, n, body, pc, len(code), loop) or 0) if inspect else 0
         paths.extend(pick.ranges(arm, 'IQ1_S', n, dot_paths(body, pc, len(code)), projections=2))
 
         def count(prefix):
             return sum(c for op, c in loop.items() if op.startswith(prefix))
-        require(count('v_dot4') == ops['v_dot4_i32_i8'] and count('v_perm') == ops['v_perm_b32'],
-                'unexpected dot or permutation outside loop')
+        require(count('v_dot4') == ops['v_dot4_i32_i8'] and count('v_perm') + fill_perms == ops['v_perm_b32'],
+                'unexpected dot or permutation outside loop and grid fill')
         yield dict(arm=arm, capacity=n, code_bytes=len(code), instructions=sum(ops.values()),
                    waits=ops['s_waitcnt'], loop_instructions=sum(loop.values()), loop_waits=loop['s_waitcnt'],
                    branches=count(('s_branch', 's_cbranch')), fmac=count('v_fmac_f32'), dots=count('v_dot4'),
@@ -97,7 +96,7 @@ def check(rows, paths):
                 require(r[field] < int(src[field]), 'expected smaller '+field)
 
 
-def check_gate(rows, paths, keys, resources, early):
+def check_gate(rows, paths, keys, resources, early, *, permutes=None):
     require(len(rows) == len(keys), 'missing gate kernels')
     for r, (arm, n) in zip(rows, keys, strict=True):
         require((r['arm'], r['capacity']) == (arm, n), 'gate kernel order')
@@ -105,7 +104,8 @@ def check_gate(rows, paths, keys, resources, early):
         require(r['spills'] == r['private_bytes'] == 0 and r['barriers'] == 2, 'kernel resources')
         require(r['dots'] == 16*n and r['fmac'] == 2*n and r['vector_loads'] == 6+3*n and r['lds_reads'] == 8+n,
                 'loop operations')
-        require(r['permutes'] == 16*arm.startswith('perm') and re.fullmatch('[a-f0-9]{64}', r['normalized_sha256']),
+        expected = 16*arm.startswith('perm') if permutes is None else permutes[arm]
+        require(r['permutes'] == expected and re.fullmatch('[a-f0-9]{64}', r['normalized_sha256']),
                 'decoder or code digest')
         require(0 < r['loop_instructions'] < r['instructions'] and 0 < r['loop_waits'] < r['waits'], 'loop bounds')
     kernels = {(r['arm'],r['capacity']): r for r in rows}

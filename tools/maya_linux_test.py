@@ -128,33 +128,43 @@ class Linux(unittest.TestCase):
         for field in ('capacity', 'spills', 'lds_bytes', 'private_bytes', 'waits', 'loop_waits', 'vgpr', 'sgpr',
                       'vector_loads', 'loop_instructions', 'instructions', 'code_bytes', 'lds_reads', 'barriers'):
             self.assertRaises(ValueError, grid.check, rows[:-1] + [dict(rows[-1], **{field: 9999})], paths)
-        for i in (0, 15, 30, 44):
+        for i in (0, 15, 30, 44, 45, 59):
             bad = paths.copy()
             bad[i] = dict(paths[i], instructions_min=25, instructions_max=25)
             self.assertRaises(ValueError, grid.check, rows, bad)
         data = {(r['arm'], r['grid_blocks']): r for r in grid.scenarios()}
-        self.assertEqual(len(data), 9)
+        self.assertEqual(len(data), 12)
         for blocks in (60, 120, 180):
-            a, b, c = [data[arm, blocks] for arm in grid.ARMS]
+            a, b, c, d = [data[arm, blocks] for arm in grid.ARMS]
             self.assertEqual((a['items'], a['visits']), (174432384, 65680))
             self.assertEqual(b['loop_per_item'], a['loop_per_item'])
             self.assertAlmostEqual(float(b['loop_per_item']) - float(c['loop_per_item']), 24*4*5)
-            self.assertEqual([x['fill_per_wave'] for x in (a, b, c)], [94, 8, 34])
+            self.assertEqual([x['fill_per_wave'] for x in (a, b, c, d)], [94, 8, 34, 48])
+            self.assertAlmostEqual(float(b['loop_per_item']) - float(d['loop_per_item']), 10*4*5)
+            self.assertEqual(d['wait_sites'], b['wait_sites'])
+            self.assertTrue(.94 < float(d['instructions']) / float(b['instructions']) < .95)
             self.assertLess(float(b['saving_pct']), 1)
             self.assertTrue(12 < float(c['saving_pct']) < 14)
-        with (perm.DATA / 'maya-perm276-linux.csv').open() as f:
-            _, reference = csv.DictReader(f)
-        for name in (grid.PACKED, grid.WIDE):
+        for name in (grid.PACKED, grid.WIDE, grid.GATE):
+            control = grid.PACKED if name == grid.GATE else grid.BASE
+            with (perm.DATA / f'maya-{control}-linux.csv').open() as f:
+                _, reference = csv.DictReader(f)
             self.assertIn(name, linux.ISOLATED)
-            self.assertEqual(linux.IQ_CONTROLS[name], grid.BASE)
+            self.assertEqual(linux.IQ_CONTROLS[name], control)
             with (perm.DATA / f'maya-{name}-linux.csv').open() as f:
                 before, after = csv.DictReader(f)
             self.assertEqual(before, reference)
             self.assertEqual(after['arm'], name)
             self.assertRegex(after['binary_sha256'], r'^[0-9a-f]{64}$')
             self.assertNotEqual(before['binary_sha256'], after['binary_sha256'])
-            for key in ('binary_bytes', 'hip_bytes', 'device_images', 'descriptors', 'iq_index', 'outside_iq_sha256'):
+            for key in ('binary_bytes', 'hip_bytes', 'device_images', 'descriptors', 'iq_index'):
                 self.assertEqual(before[key], after[key])
+            # outside_iq includes the unpadded IQ size and the bundle header.
+            # gate295 consumes 768 bytes of padding. The linked comparison
+            # validates both lengths and every byte outside those regions.
+            expected = ('7b1d92d46f995cea44a9c1724bea687341565728e637f217a7e70c03c6c31b33'
+                        if name == grid.GATE else before['outside_iq_sha256'])
+            self.assertEqual(after['outside_iq_sha256'], expected)
 
     def test_down_tables(self):
         rows, paths = down.load()

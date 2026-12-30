@@ -12,18 +12,21 @@ from maya_dot_loop import _dot_graph
 from maya_step273 import TARGETS, elf, pick
 import maya_step273 as step
 
-BASE, PACKED, WIDE = ARMS = ('perm276', 'perm292-fill', 'perm292')
+BASE, PACKED, WIDE, GATE = ARMS = ('perm276', 'perm292-fill', 'perm292', 'gate295')
 CSV = elf.DATA / 'maya-perm292.csv'
 PATHS = elf.DATA / 'maya-perm292-paths.csv'
 # Dynamic instructions and wait sites in the first-use branch per wave.
 CODE = 'code294'
-FILL = {BASE: (94, 8), PACKED: (8, 2), WIDE: (34, 2), CODE: (48, 2)}
+FILL = {BASE: (94, 8), PACKED: (8, 2), WIDE: (34, 2), CODE: (48, 2), GATE: (48, 2)}
+SAVING = {BASE: 0, PACKED: 0, WIDE: 24, GATE: 10}
 ITEMS = 2304 // 8
 WAVES, PASSES = 256 // 64, 5120 // (32*32)
 
 
 def registers(arm, n):
     v, s = addr.registers(BASE, n)
+    if arm == GATE:
+        return v - 3, s + 5
     return v + 5*(arm == WIDE), s - 4*(arm == PACKED)
 
 
@@ -31,6 +34,7 @@ def verify_fill(arm, n, body, pc, length, loop):
     addr.verify_setup(BASE, n, body, pc, length, loop, selectors=arm == WIDE)
     code, edges, _, _ = _dot_graph(body, pc, length)
     verify_table(arm, code, edges)
+    return 8 if arm == GATE else 0
 
 
 def verify_table(arm, code, edges):
@@ -57,7 +61,7 @@ def verify_table(arm, code, edges):
         require(jumps == [tail] and edges[tail] == {head, tail+1} and ops[tail] == 's_cbranch_execnz' and
                 ops[head] == 'global_load_dword' and ops[tail-3] == 'ds_write_b32', 'packed fill loop')
         region += 7 * ops[head:tail+1]
-    elif arm == CODE:
+    elif arm in (CODE, GATE):
         require(not jumps and all(region.count(op) == 8 for op in
                 ('v_lshl_add_u32', 'v_lshrrev_b32_e32', 'v_add_u32_e32', 'v_and_b32_e32', 'v_perm_b32')),
                 'ternary pair fill')
@@ -71,21 +75,31 @@ def verify_table(arm, code, edges):
 
 
 def compare(tool, first, second, arm):
-    require(arm in (PACKED, WIDE), 'unknown grid layout')
+    require(arm in (PACKED, WIDE, GATE), 'unknown grid layout')
     lds = {n: (old, old + 8192) for n, (_, old) in addr.LDS.items()} if arm == WIDE else None
-    # Clang also changes bits 6..9 of COMPUTE_PGM_RSRC1 on the wider layout.
+    # Clang changes bits 6..9 of COMPUTE_PGM_RSRC1 on the wider layout
+    # and on the six-entry kernel using the packed pair codes.
     # Check the emitted field separately from the SGPR count in the note.
     rsrc = {n: (10, 12) for n in TARGETS.values()} if arm == WIDE else None
-    return step.compare_pair(tool, first, second, arm, BASE, registers, lds=lds, inspect=verify_fill, rsrc=rsrc)
+    if arm == GATE:
+        rsrc = {n: (10, 10 + (n == 6)) for n in TARGETS.values()}
+    return step.compare_pair(tool, first, second, arm, PACKED if arm == GATE else BASE,
+                             registers, lds=lds, inspect=verify_fill, rsrc=rsrc)
 
 
 def verify_images(root, cc, env, original, candidate, left, right, obj, *, arm):
-    step.verify_pair(root, cc, env, original, candidate, left, right, obj, arm, BASE, compare, load)
+    if arm == GATE:
+        # The IQ size in the bundle header changes, but the padded extent
+        # does not. verify_pair checks that field, zero padding and host bytes.
+        require(candidate.with_suffix('.co').stat().st_size -
+                original.with_suffix('.co').stat().st_size == 768, 'paired gate IQ extent')
+    step.verify_pair(root, cc, env, original, candidate, left, right, obj, arm,
+                     PACKED if arm == GATE else BASE, compare, load)
 
 
 def check(rows, paths):
     keys = [(arm, n) for arm in ARMS for n in TARGETS.values()]
-    step.check_gate(rows, paths, keys, registers, ARMS)
+    step.check_gate(rows, paths, keys, registers, ARMS, permutes={a: 24 if a == GATE else 16 for a in ARMS})
     for data, prior in zip((rows, paths), addr.load(), strict=True):
         require([r for r in data if r['arm'] == BASE] == [r for r in prior if r['arm'] == BASE],
                 'perm276 control drift')
@@ -93,13 +107,14 @@ def check(rows, paths):
     for r in rows:
         arm, n = r['arm'], r['capacity']
         original = baseline[n]
-        delta = 24 * (arm == WIDE)
+        delta = SAVING[arm]
         require(r['lds_bytes'] == original['lds_bytes'] + 8192*(arm == WIDE) and
                 r['loop_instructions'] == original['loop_instructions'] - delta and
                 r['loop_waits'] == original['loop_waits'], 'table storage or loop drift')
         if arm != BASE:
-            require(r['instructions'] == original['instructions'] - (5 if arm == WIDE else 12) and
-                    r['code_bytes'] == original['code_bytes'] - (40 if arm == WIDE else 44) and
+            ins, size = {PACKED: (-12, -44), WIDE: (-5, -40), GATE: (25, 120)}[arm]
+            require(r['instructions'] == original['instructions'] + ins and
+                    r['code_bytes'] == original['code_bytes'] + size and
                     r['waits'] == original['waits'] + 2 and
                     r['normalized_sha256'] != original['normalized_sha256'], 'unexpected code shape')
     control = {(r['capacity'], r['live']): r for r in paths if r['arm'] == BASE}
@@ -107,7 +122,7 @@ def check(rows, paths):
         ref = control[r['capacity'], r['live']]
         expected = dict(ref, arm=r['arm'])
         for key in ('instructions_min', 'instructions_max'):
-            expected[key] -= 24 * (r['arm'] == WIDE)
+            expected[key] -= SAVING[r['arm']]
         require(r == expected, 'expected only a fixed decode saving')
 
 

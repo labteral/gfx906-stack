@@ -1,0 +1,41 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -232,4 +232,8 @@
+ #endif
+ #define DS4_IQ_FILL292
++#if DS4_TEST_GATE295 == 1 && DS4_TEST_FILL292 == 1
++#define DS4_IQ_GATE295
++#include "maya-code294.cuh"
++#endif
+ // Each thread loads two runs of four entries. Keep the packed grid or
+ // expand its selectors once. The sign still comes from the weight block.
+@@ -245,4 +249,6 @@
+             tab[2 * j] = g & 0x03030303u;
+             tab[2 * j + 1] = (g >> 4) & 0x03030303u;
++#elif defined(DS4_IQ_GATE295)
++            tab[j] = selector294(g);
+ #else
+             tab[j] = g;
+@@ -1185,8 +1191,13 @@
+                     if constexpr (T == kIQ1_S && PS && !PAIR && !AH && RP == 1 && RW == 1 && EPI == 0 &&
+                                   (NE == 1 || NE == 4 || NE == 5 || NE == 6)) {
+-#ifdef DS4_IQ_SELECTORS292
++#if defined(DS4_IQ_SELECTORS292) || defined(DS4_IQ_GATE295)
+                         if constexpr (step273) {
++#ifdef DS4_IQ_GATE295
++                            decode294(g, kb, tab, sg);
++                            decode294(u, kb, tab, su);
++#else
+                             iq1s_perm292(g, kb, tab, sg);
+                             iq1s_perm292(u, kb, tab, su);
++#endif
+                         } else {
+                             iq1s_perm255(g, kb, tab, sg);
+@@ -1265,4 +1276,7 @@
+ #ifdef DS4_IQ_FILL292
+ #undef DS4_IQ_FILL292
++#endif
++#ifdef DS4_IQ_GATE295
++#undef DS4_IQ_GATE295
+ #endif
+ #ifdef DS4_IQ_SELECTORS292

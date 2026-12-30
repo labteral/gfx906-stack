@@ -27,9 +27,27 @@ static void finish292(bool loaded) {
 }
 #endif
 
+#ifdef TEST_GATE295
+#include "maya_code294_math.hpp"
+static size_t tables295;
+static void check295(const uint32_t* tab) {
+    constexpr uint32_t code[] = {7, 1, 2, 3, 255, 4, 5, 6, 0};
+    for (int j = 0; j < 2048; ++j) {
+        uint32_t expected = 0;
+        for (int k = 0; k < 4; ++k) {
+            const int a = int8_t(iq1s_grid[j] >> (8*k)) + 1;
+            const int b = int8_t(iq1s_grid[j] >> (8*k + 32)) + 1;
+            expected |= code[a+3*b] << (8*k);
+        }
+        check(tab[j] == expected, "wrong pair byte");
+    }
+    ++tables295;
+}
+#else
 #define __builtin_amdgcn_perm perm255
 #include "decode255.inc"
 #undef __builtin_amdgcn_perm
+#endif
 
 #ifdef TEST_PERM292
 static size_t tables292;
@@ -97,4 +115,12 @@ static void grid255() {
     check(permutations == 8*samples, "permutation count");
     std::printf("Byte decoder CPU simulation, %u sub-blocks, %u signed codes, %zu permutations\n",
                 samples, 32*samples, permutations);
+#ifdef TEST_GATE295
+    alignas(16) uint32_t grouped[2048];
+    std::fill_n(grouped, 2048, 0xdeadbeefu);
+    for (threadIdx.x = 0; threadIdx.x < kThreads; ++threadIdx.x) iq1s_table292(grouped);
+    finish292(true);
+    check295(grouped);
+    check294(grouped);
+#endif
 }

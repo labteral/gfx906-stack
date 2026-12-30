@@ -10,6 +10,7 @@
 | [IQ1_S grid fill and selectors](maya-perm292.md) · [packed](data/maya-perm292-fill-linux.csv) · [expanded](data/maya-perm292-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [IQ1_S down rows and selectors](maya-down293.md) · [packed](data/maya-down293-8k-linux.csv) · [expanded](data/maya-down293-linux.csv) | 57,157,944 | 4,172 | 1 of 33 |
 | [IQ1_S ternary pairs](maya-down293.md#two-ternary-values-in-one-byte) · [digests](data/maya-code294-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
+| [IQ1_S gate and up pairs](maya-perm292.md#paired-codes-in-gate-and-up-projections) · [digests](data/maya-gate295-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [IQ2_XXS sign selection](maya-sign269.md) · [digests](data/maya-sign269-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [IQ1_S and IQ2_XXS reductions](maya-fold258.md) · [gate/up](data/maya-gate258-linux.csv) · [down](data/maya-down258-linux.csv) · [combined](data/maya-fold258-linux.csv) | 57,162,040 each | 4,172 | 1 of 33 each |
 | [Stage observer with distinct CPU experts](maya-sample150.md) | 57,168,928 | 4,172 | 0 of 33 |
@@ -76,6 +77,8 @@ Use `--perm292-fill` and `--perm292` separately for the [two grid layouts](maya-
 Use `--down293-8k` and `--down293` separately for [expert output rows](maya-down293.md). Each uses `stop272` as its control. Both shrink the executable by one page. Compare the host objects after removing the HIP bundle, the other 32 images and the 1,442 unaffected IQ kernels.
 
 Use `--code294` to compare [paired trits](maya-down293.md#two-ternary-values-in-one-byte) with `down293-8k`. Both use the same amount of shared memory. The extra code adds one page back to the executable.
+
+Use `--gate295` to compare [the same encoding in gate and up](maya-perm292.md#paired-codes-in-gate-and-up-projections) with `perm292-fill`. The 8 KiB table size is fixed and down is unchanged in both builds.
 
 Use `--sign269` for the [IQ2_XXS down projection](maya-sign269.md). The check covers the same image boundaries and verifies the four loops containing the dot products. The scalar register allocation changes at capacity six.
 

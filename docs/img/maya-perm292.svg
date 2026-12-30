@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 411" width="860" height="411" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 472" width="860" height="472" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title>DeepSeek V4.1 Flash 1214  ·  IQ1_S expert tables on gfx906</title>
-<rect x="0.5" y="0.5" width="859" height="410" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<rect x="0.5" y="0.5" width="859" height="471" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214  ·  IQ1_S expert tables on gfx906</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Modeled instructions for gate and up projections  ·  Four waves per item  ·  GPU timing pending</text>
 <text x="20.0" y="87.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">First use</text>
@@ -17,42 +17,56 @@
 <text x="235.8" y="152.0" font-size="14" fill="#397c88" text-anchor="start" font-weight="600">8</text>
 <text x="712.0" y="152.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">3,567.9</text>
 <text x="840.0" y="152.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">175.7</text>
-<text x="20.0" y="183.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Selectors, 16 KiB</text>
-<rect x="200" y="171" width="113.9" height="14" rx="2" fill="#0969da"/>
-<text x="322.9" y="183.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">34</text>
-<text x="712.0" y="183.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">3,087.9</text>
+<text x="20.0" y="183.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Pair codes, 8 KiB</text>
+<rect x="200" y="171" width="160.8" height="14" rx="2" fill="#7b42a4"/>
+<text x="369.8" y="183.0" font-size="14" fill="#7b42a4" text-anchor="start" font-weight="600">48</text>
+<text x="712.0" y="183.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">3,367.9</text>
 <text x="840.0" y="183.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">175.7</text>
-<path d="M20 205 H840" stroke="#d8dee4"/>
-<text x="20.0" y="236.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Including the first fill, shared across items</text>
-<text x="20.0" y="265.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">60 blocks per launch</text>
-<rect x="20" y="284" width="138.829661" height="14" rx="2" fill="#59636e"/>
-<text x="213.0" y="295.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,752</text>
-<text x="284.0" y="295.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Control</text>
-<rect x="20" y="314" width="138.54209699999998" height="14" rx="2" fill="#397c88"/>
-<text x="213.0" y="325.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,744</text>
-<text x="284.0" y="325.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="600">−0.21%</text>
-<rect x="20" y="344" width="120.86904700000001" height="14" rx="2" fill="#0969da"/>
-<text x="213.0" y="355.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,267</text>
-<text x="284.0" y="355.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">−12.94%</text>
-<text x="300.0" y="265.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">120 blocks per launch</text>
-<rect x="300" y="284" width="139.143976" height="14" rx="2" fill="#59636e"/>
-<text x="493.0" y="295.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,761</text>
-<text x="564.0" y="295.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Control</text>
-<rect x="300" y="314" width="138.56884799999997" height="14" rx="2" fill="#397c88"/>
-<text x="493.0" y="325.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,745</text>
-<text x="564.0" y="325.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="600">−0.41%</text>
-<rect x="300" y="344" width="120.982711" height="14" rx="2" fill="#0969da"/>
-<text x="493.0" y="355.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,270</text>
-<text x="564.0" y="355.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">−13.05%</text>
-<text x="580.0" y="265.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">180 blocks per launch</text>
-<rect x="580" y="284" width="139.45825399999998" height="14" rx="2" fill="#59636e"/>
-<text x="773.0" y="295.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,769</text>
-<text x="844.0" y="295.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Control</text>
-<rect x="580" y="314" width="138.595599" height="14" rx="2" fill="#397c88"/>
-<text x="773.0" y="325.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,746</text>
-<text x="844.0" y="325.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="600">−0.62%</text>
-<rect x="580" y="344" width="121.096412" height="14" rx="2" fill="#0969da"/>
-<text x="773.0" y="355.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,273</text>
-<text x="844.0" y="355.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">−13.17%</text>
-<text x="20.0" y="391.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">605,668 expert groups in one mixed sequence. Grid sizes are hypothetical. Each item covers eight rows.</text>
+<text x="20.0" y="214.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Selectors, 16 KiB</text>
+<rect x="200" y="202" width="113.9" height="14" rx="2" fill="#0969da"/>
+<text x="322.9" y="214.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">34</text>
+<text x="712.0" y="214.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">3,087.9</text>
+<text x="840.0" y="214.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">175.7</text>
+<path d="M20 236 H840" stroke="#d8dee4"/>
+<text x="20.0" y="267.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Including the first fill, shared across items</text>
+<text x="20.0" y="296.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">60 blocks per launch</text>
+<rect x="20" y="315" width="138.829661" height="14" rx="2" fill="#59636e"/>
+<text x="213.0" y="326.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,752</text>
+<text x="284.0" y="326.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Control</text>
+<rect x="20" y="345" width="138.54209699999998" height="14" rx="2" fill="#397c88"/>
+<text x="213.0" y="356.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,744</text>
+<text x="284.0" y="356.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="600">−0.21%</text>
+<rect x="20" y="375" width="131.275852" height="14" rx="2" fill="#7b42a4"/>
+<text x="213.0" y="386.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,548</text>
+<text x="284.0" y="386.0" font-size="13" fill="#7b42a4" text-anchor="end" font-weight="600">−5.44%</text>
+<rect x="20" y="405" width="120.86904700000001" height="14" rx="2" fill="#0969da"/>
+<text x="213.0" y="416.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,267</text>
+<text x="284.0" y="416.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">−12.94%</text>
+<text x="300.0" y="296.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">120 blocks per launch</text>
+<rect x="300" y="315" width="139.143976" height="14" rx="2" fill="#59636e"/>
+<text x="493.0" y="326.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,761</text>
+<text x="564.0" y="326.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Control</text>
+<rect x="300" y="345" width="138.56884799999997" height="14" rx="2" fill="#397c88"/>
+<text x="493.0" y="356.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,745</text>
+<text x="564.0" y="356.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="600">−0.41%</text>
+<rect x="300" y="375" width="131.43635799999998" height="14" rx="2" fill="#7b42a4"/>
+<text x="493.0" y="386.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,552</text>
+<text x="564.0" y="386.0" font-size="13" fill="#7b42a4" text-anchor="end" font-weight="600">−5.54%</text>
+<rect x="300" y="405" width="120.982711" height="14" rx="2" fill="#0969da"/>
+<text x="493.0" y="416.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,270</text>
+<text x="564.0" y="416.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">−13.05%</text>
+<text x="580.0" y="296.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">180 blocks per launch</text>
+<rect x="580" y="315" width="139.45825399999998" height="14" rx="2" fill="#59636e"/>
+<text x="773.0" y="326.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,769</text>
+<text x="844.0" y="326.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="600">Control</text>
+<rect x="580" y="345" width="138.595599" height="14" rx="2" fill="#397c88"/>
+<text x="773.0" y="356.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,746</text>
+<text x="844.0" y="356.0" font-size="13" fill="#397c88" text-anchor="end" font-weight="600">−0.62%</text>
+<rect x="580" y="375" width="131.596827" height="14" rx="2" fill="#7b42a4"/>
+<text x="773.0" y="386.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,557</text>
+<text x="844.0" y="386.0" font-size="13" fill="#7b42a4" text-anchor="end" font-weight="600">−5.64%</text>
+<rect x="580" y="405" width="121.096412" height="14" rx="2" fill="#0969da"/>
+<text x="773.0" y="416.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">3,273</text>
+<text x="844.0" y="416.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">−13.17%</text>
+<text x="20.0" y="452.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">605,668 expert groups in one mixed sequence. Grid sizes are hypothetical. Each item covers eight rows.</text>
 </svg>

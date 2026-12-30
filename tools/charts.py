@@ -1616,15 +1616,16 @@ def maya_fold_chart():
 
 
 def maya_perm292_chart():
-    from maya_perm292 import ARMS, scenarios
+    from maya_perm292 import BASE, PACKED, GATE, WIDE, scenarios
+    order = [BASE, PACKED, GATE, WIDE]
     data = {(r["arm"], r["grid_blocks"]): r for r in scenarios()}
-    labels = ["Control, 8 KiB", "Vector fill, 8 KiB", "Selectors, 16 KiB"]
-    colors = [MUTED, "#397c88", BLUE]
+    labels = ["Control, 8 KiB", "Vector fill, 8 KiB", "Pair codes, 8 KiB", "Selectors, 16 KiB"]
+    colors = [MUTED, "#397c88", "#7b42a4", BLUE]
     out = [text(20, 87, "First use", 14, weight="600"),
            text(200, 87, "Grid fill per wave", 13, weight="600"),
            text(585, 87, "Five passes per item", 13, weight="600"),
            text(840, 87, "Setup", 13, anchor="end", weight="600")]
-    for i, arm in enumerate(ARMS):
+    for i, arm in enumerate(order):
         y = 116 + 31*i
         r = data[arm, 120]
         cost = r["fill_per_wave"]
@@ -1633,21 +1634,21 @@ def maya_perm292_chart():
                 text(200+cost*3.35+9, y+5, str(cost), 14, colors[i], weight="600"),
                 text(712, y+5, f'{float(r["loop_per_item"]):,.1f}', 14, anchor="end"),
                 text(840, y+5, f'{float(r["setup_per_item"]):,.1f}', 14, anchor="end")]
-    out += [f'<path d="M20 205 H840" stroke="{GRID}"/>',
-            text(20, 236, "Including the first fill, shared across items", 14, weight="600")]
+    out += [f'<path d="M20 236 H840" stroke="{GRID}"/>',
+            text(20, 267, "Including the first fill, shared across items", 14, weight="600")]
     for i, blocks in enumerate((60, 120, 180)):
         x = 20 + i*280
-        out.append(text(x, 265, f"{blocks} blocks per launch", 13, weight="600"))
-        for j, arm in enumerate(ARMS):
-            y = 291 + j*30
+        out.append(text(x, 296, f"{blocks} blocks per launch", 13, weight="600"))
+        for j, arm in enumerate(order):
+            y = 322 + j*30
             r = data[arm, blocks]
             count = float(r["instructions"])
             change = f'−{float(r["saving_pct"]):.2f}%' if j else "Control"
             out += [f'<rect x="{x}" y="{y-7}" width="{count*.037}" height="14" rx="2" fill="{colors[j]}"/>',
                     text(x+193, y+4, f"{count:,.0f}", 13, anchor="end"),
                     text(x+264, y+4, change, 13, colors[j], "end", "600")]
-    out.append(text(20, 391, "605,668 expert groups in one mixed sequence. Grid sizes are hypothetical. Each item covers eight rows.", 13, MUTED))
-    return page(860, 411, "DeepSeek V4.1 Flash 1214  ·  IQ1_S expert tables on gfx906",
+    out.append(text(20, 452, "605,668 expert groups in one mixed sequence. Grid sizes are hypothetical. Each item covers eight rows.", 13, MUTED))
+    return page(860, 472, "DeepSeek V4.1 Flash 1214  ·  IQ1_S expert tables on gfx906",
                 "Modeled instructions for gate and up projections  ·  Four waves per item  ·  GPU timing pending", out)
 
 

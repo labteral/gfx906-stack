@@ -29,6 +29,8 @@ The extra 40 first-use instructions per wave cost 12.8 instructions per item at 
 
 The [CPU test](../tools/maya_code294_math.hpp) checks all 6,561 input words, 73,728 isolated products covering both sides of each pair, both signs, all eight scales and every signed byte, then 8,388,608 effective weights against ggml. Ignoring the scale inversion fails 4,194,304 comparisons. The 188 ordered-sum cases also passed with sanitizers. The [linked build](data/maya-code294-linux.csv) matched `down293-8k` when disabled, including the host object. Enabling it changed the same three kernels and added one page to the executable.
 
+The [gate and up comparison](maya-perm292.md#paired-codes-in-gate-and-up-projections) uses the same helper with a separate control. Run the two experiments independently to isolate each projection.
+
 ## How much work changes
 
 The [held mix](data/maya-pick271-work.csv) contains **430,835** GPU groups and **661,938** active slots in the 28 layers with IQ1_S down weights at window widths two through six. One slot is active in 264,085 groups. These are positions in a single mixed prompt and verification sequence. They do not measure separate A1 or B1 sessions or concurrent clients. The [gate and up trial](maya-perm292.md) covers a different set of layers and has a different control. Its percentages cannot be added to these.

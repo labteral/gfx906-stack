@@ -230,6 +230,10 @@ static Bits run(Kernel fn, const Args& a, int groups, bool use_wave, bool select
             if (selectors) check292(block.table);
             else
 #endif
+#ifdef TEST_GATE295
+            if (visits292) check295(block.table);
+            else
+#endif
                 check(std::memcmp(block.table, iq1s_grid_gpu, sizeof iq1s_grid_gpu) == 0, "incomplete codebook");
         }
     }
@@ -332,8 +336,13 @@ static void compare(Counts& counts, const Args& a, int groups, int blocks, bool 
 #endif
 #ifdef TEST_PERM255
             constexpr bool active = PS && !Off && (NE == 1 || NE == 4 || NE == 5 || NE == 6);
-            // Each batch visits eight rows of two matrices, eight permutes per 32 weights.
-            check(permutations == (active ? block.work.size() * 8 * 2 * 8 * (a.n_embd / 32) : 0),
+            // Each batch visits eight rows of two matrices. The coded table also
+            // permutes once per fill word and four times to assemble the indices.
+            size_t per = 8, fill = 0;
+#ifdef TEST_GATE295
+            if (filled) { per = 12; fill = 2048; }
+#endif
+            check(permutations == (active ? fill + block.work.size() * 8 * 2 * per * (a.n_embd / 32) : 0),
                   "permutations per batch");
 #endif
             check(block.entries == fetches * (expect_wave ? kThreads / wave : 1), "entry fetch total");
@@ -456,6 +465,10 @@ int main() {
 #ifdef TEST_FILL292
     check(blocks292 > 0, "missing vector fill");
     std::printf("Grouped table CPU simulation, %zu blocks, %zu grid reads\n", blocks292, 2048 * blocks292);
+#ifdef TEST_GATE295
+    check(tables295 == blocks292 + 1, "missing pair tables");
+    std::printf("gate295 CPU simulation, %zu block tables checked against the CPU grid\n", tables295 - 1);
+#endif
 #ifdef TEST_PERM292
     check(tables292 == blocks292 + 1, "missing expanded codebooks");
     std::printf("perm292 CPU simulation, %zu block tables checked against the CPU grid\n", tables292 - 1);

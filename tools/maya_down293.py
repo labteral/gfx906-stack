@@ -14,7 +14,7 @@ import maya_pick271 as pick
 from maya_step273 import read
 
 BASE, PACKED, WIDE, CODE = ARMS = ('stop272', 'down293-8k', 'down293', grid.CODE)
-LAYOUT = dict(zip(ARMS, (*grid.ARMS, CODE), strict=True))
+LAYOUT = {BASE: grid.BASE, PACKED: grid.PACKED, WIDE: grid.WIDE, CODE: CODE}
 CSV = pick.elf.DATA / 'maya-down293.csv'
 PATHS = pick.elf.DATA / 'maya-down293-paths.csv'
 TARGETS = {k: v for k, v in pick.EARLY.items() if v[0] == 'IQ1_S'}

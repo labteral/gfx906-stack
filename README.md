@@ -81,7 +81,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 
 **30 Dec · DeepSeek expert output.** [Encoding two IQ1_S values in one byte](docs/maya-down293.md#two-ternary-values-in-one-byte) raises the modeled instruction saving at 8 KiB from **20.7% to 24.1%** at 120 blocks per launch. [The 16 KiB version saves 29.1%](docs/img/maya-down293.svg) and reserves more registers. These counts cover part of the output projection. All three builds await Radeon tests.
 
-**30 Dec · DeepSeek expert tables.** [Preparing byte selectors once per block](docs/maya-perm292.md) removes 24 instructions per wave from each pass over the gate and up weights. [Three assumed grid sizes](docs/img/maya-perm292.svg) give about 13% fewer instructions in this section. The table doubles to 16 KiB. Timing, energy and end-to-end quality await a Radeon test.
+**30 Dec · DeepSeek expert tables.** [Paired codes](docs/maya-perm292.md#paired-codes-in-gate-and-up-projections) keep the gate and up table at 8 KiB and remove 10 instructions per wave per pass. [Separate selectors](docs/maya-perm292.md) remove 24 at 16 KiB. [Three assumed grid sizes](docs/img/maya-perm292.svg) give 5.4–5.6% and about 13% fewer instructions in this section against the same control. Timing, energy and end-to-end quality await a Radeon test.
 
 **30 Dec · DeepSeek input rows.** [Preparing addresses once per expert group](docs/maya-addr276.md) costs eight extra instructions on the first wave. Across all four waves, [the estimated count including setup](docs/img/maya-addr276.svg) falls from 3,939 to 3,744 with byte selection. Wider shared memory reads may offset that saving. GPU speed and energy remain unmeasured.
 

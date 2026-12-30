@@ -118,32 +118,49 @@ def patched(work, repo, cxx, patch, *extra):
     return src, changed, preprocess
 
 
-def selectors(work, repo, cxx, series, control, flags, preprocess, wide):
-    _, trial, _ = patched(work, repo, cxx, *series, HERE / 'maya-addr276.patch', HERE / 'maya-perm292.patch')
+def selectors(work, repo, cxx, series, control, flags, preprocess, wide, coded):
+    patches = (*series, HERE / 'maya-addr276.patch', HERE / 'maya-perm292.patch')
+    _, trial, _ = patched(work, repo, cxx, *patches)
     start = '#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_PERM255'
+    if coded:
+        require(not wide, 'pair codes require the packed table')
+        (work / 'maya-code294.cuh').write_bytes((HERE / 'maya-code294.cuh').read_bytes())
+        _, changed, _ = patched(work, repo, cxx, *patches, HERE / 'maya-gate295.patch')
+        before, after = (part(src, start, "// CT: IQ1_M's codes") + gate(src) for src in (trial, changed))
+        macro = 'DS4_TEST_GATE295'
+        for layout in ('DS4_TEST_FILL292', 'DS4_TEST_PERM292'):
+            for value in (None, '0', '2', '1'):
+                if layout == 'DS4_TEST_FILL292' and value == '1':
+                    continue
+                opts = (*flags, layout) + ((macro+'='+value,) if value is not None else ())
+                require(preprocess(before, opts).split() == preprocess(after, opts).split(), 'different table fallback')
+        trial = changed
+        flags = (*flags, macro)
     old, new = (part(src, start, "// CT: IQ1_M's codes") for src in (control, trial))
     require(trial.replace(new, old).replace(gate(trial), gate(control)) == control, 'selector scope')
     knob = 'DS4_TEST_PERM292' if wide else 'DS4_TEST_FILL292'
     active = (*flags, knob)
     guards = [(*flags, knob+'=0'), (*flags, knob+'=2'),
               tuple('__gfx908__' if x == '__gfx906__' else x for x in active)]
-    guards += [tuple(x for x in active if x != omit) for omit in active]
-    guard = '\n#if defined(DS4_IQ_SELECTORS292) || defined(DS4_IQ_FILL292) || defined(DS4_Q8_ROWS276)\n#error macro leaked\n#endif'
+    guards += [tuple(x for x in active if x != omit) for omit in active if omit != 'DS4_TEST_GATE295']
+    guard = ('\n#if defined(DS4_IQ_SELECTORS292) || defined(DS4_IQ_FILL292) || defined(DS4_Q8_ROWS276) || '
+             'defined(DS4_IQ_GATE295)\n#error macro leaked\n#endif')
     for opts in guards:
         require(preprocess(new + gate(trial) + guard, opts).split() ==
                 preprocess(old + gate(control), opts).split(), 'different selector fallback ' + str(opts))
     text = preprocess(new + gate(trial) + guard, active)
     decode, marker, kernel = text.partition('template <int T, int NE,')
-    require(marker and decode.count('__builtin_amdgcn_perm(') == 2+2*wide and kernel.count('iq1s_perm292(') == 2*wide and
+    require(marker and decode.count('__builtin_amdgcn_perm(') == 2+2*wide+4*coded and
+            kernel.count('iq1s_perm292(') == 2*wide and kernel.count('decode294(') == 2*coded and
             kernel.count('if constexpr (step273) iq1s_table292(tab);') == 1, 'selector dispatch')
     read = 'const uint32_t g = iq1s_grid_gpu[j];'
     require(decode.count(read) == 1, 'grid read marker')
     (work / 'decode255.inc').write_text(decode.replace(read, 'record292(j); ' + read))
-    print(f'PASS  {len(guards)} {knob} fallbacks and patch reversal', file=sys.stderr)
+    print(f'PASS  {len(guards)+7*coded} {macro if coded else knob} fallbacks and patch reversal', file=sys.stderr)
     return marker + kernel
 
 
-def early_exit(work, repo, cxx, perm, addresses=False, wide=False, fill=False):
+def early_exit(work, repo, cxx, perm, addresses=False, wide=False, fill=False, coded=False):
     decoder = HERE / 'maya-perm255.patch'
     series = [decoder] if perm else []
     series.append(HERE / 'maya-step273.patch')
@@ -182,7 +199,7 @@ def early_exit(work, repo, cxx, perm, addresses=False, wide=False, fill=False):
         active = preprocess(body + '\n#ifdef DS4_Q8_ROWS276\n#error rows macro leaked\n#endif',
                             (*base, *flags, knob))
         if wide or fill:
-            active = selectors(work, repo, cxx, series, prepared, (*base, *flags, knob), preprocess, wide)
+            active = selectors(work, repo, cxx, series, prepared, (*base, *flags, knob), preprocess, wide, coded)
         store = 'rows276[threadIdx.x].d ='
         rows = 'for (int p = 0; p < RP; ++p)'
         require(active.count(store) == active.count(rows) == 1, 'address markers')
@@ -202,9 +219,9 @@ def early_exit(work, repo, cxx, perm, addresses=False, wide=False, fill=False):
     print(f'PASS  {len(guards)} step273 fallbacks and patch reversal', file=sys.stderr)
 
 
-def prepare(work, repo, cxx, perm=False, step=False, addresses=False, wide=False, fill=False):
+def prepare(work, repo, cxx, perm=False, step=False, addresses=False, wide=False, fill=False, coded=False):
     if wide or fill:
-        return early_exit(work, repo, cxx, True, True, wide, fill)
+        return early_exit(work, repo, cxx, True, True, wide, fill, coded)
     if step or addresses:
         return early_exit(work, repo, cxx, perm, addresses)
     src, changed, preprocess = patched(work, repo, cxx, HERE / 'maya-perm255.patch' if perm else PATCH)
@@ -250,7 +267,10 @@ def main():
     table = parser.add_mutually_exclusive_group()
     table.add_argument('--perm292-fill', action='store_true', help='fill the packed grid four entries at a time')
     table.add_argument('--perm292', action='store_true', help='include perm255, step273, addr276 and paired selectors')
+    table.add_argument('--gate295', action='store_true', help='encode two ternary values per selector byte')
     opt = parser.parse_args()
+    if opt.gate295:
+        opt.perm292_fill = True
     if opt.perm292 or opt.perm292_fill:
         opt.perm255 = opt.addr276 = True
     require(not Path(tempfile.gettempdir()).resolve().is_relative_to(HERE.parent), 'set TMPDIR outside checkout')
@@ -263,7 +283,8 @@ def main():
                           GIT_CONFIG_NOSYSTEM='1', GIT_CEILING_DIRECTORIES=str(work.parent),
                           TMPDIR=str(work), CLANG_MODULE_CACHE_PATH=str(work / 'cache'))
         cxx = shlex.split(os.environ.get('CXX', 'c++'))
-        prepare(work, opt.maya.resolve(), cxx, opt.perm255, opt.step273, opt.addr276, opt.perm292, opt.perm292_fill)
+        prepare(work, opt.maya.resolve(), cxx, opt.perm255, opt.step273, opt.addr276, opt.perm292,
+                opt.perm292_fill, opt.gate295)
         flags = ['-std=c++20', '-O2', '-fno-fast-math', '-ffp-contract=off']
         if opt.perm255:
             flags.append('-DTEST_PERM255=1')
@@ -275,6 +296,8 @@ def main():
             flags.append('-DTEST_FILL292=1')
         if opt.perm292:
             flags.append('-DTEST_PERM292=1')
+        if opt.gate295:
+            flags.append('-DTEST_GATE295=1')
         if opt.sanitize:
             flags += ['-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-fno-omit-frame-pointer']
         sp.run([*cxx, *flags, '-I', work, HERE / 'maya_lane145_math.cpp', '-o', 'cpu'], check=True, cwd=work)
