@@ -6,6 +6,8 @@ This result establishes no change in decode speed, TTFT, energy or task accuracy
 
 ## Where alignment is lost
 
+The [combined wide projection build](qwen4-wide252.md) includes these packed loads in every explicit mode, including its control. It checks the alignment of the ten quantized specializations after scheduling and exchange changes.
+
 Each original vector load casts a packed address to a pointer to a 16-byte-aligned `int4`. The following counts are per synthetic row of 2,048 inputs starting on a 16-byte boundary. They count source expressions across the four quarters of each super-block, including repeated reads. The same fractions hold at 8,192 inputs.
 
 | Source | Vector starts off a 16-byte boundary | Why | Host alignment sanitizer |

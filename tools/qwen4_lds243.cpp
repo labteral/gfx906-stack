@@ -23,7 +23,11 @@ struct DIq4xs { static constexpr int BYTES=136, KH=0, KM=0; };
 #include "active.inc"
 
 static int outputs, cells, guards, wrong_order;
+#if defined(STRATA_TEST_WIDE252)
+static constexpr int mode=STRATA_TEST_WIDE252;
+#else
 static constexpr int mode=STRATA_TEST_LDS243;
+#endif
 static constexpr float sentinel=-12345678.0f;
 
 static float partial(int pattern, int wave, int k) {
@@ -79,8 +83,13 @@ static void block(int pattern, int ncols=0, int nout=0, int c0=0) {
     for (int step=0; step<4; ++step) {
         const int w=(step+1)%4;
         if (!w && pattern==0) {
+#if defined(STRATA_TEST_WIDE252)
+            constexpr bool pair=!hc && TN==4 && (std::is_same_v<D,DQ8> || std::is_same_v<D,DKq<true>>);
+            verify_slots<TN>(ls,mode==4 || (mode==2 && pair) || (mode==3 && !pair));
+#else
             if constexpr (hc) verify_slots<TN>(ls,mode==1);
             else verify_slots<TN>(ls,mode==2 && (TN==2 || (!std::is_same_v<D,DQ8> && !std::is_same_v<D,DKq<true>>)));
+#endif
         }
         for (int l=0; l<64; ++l) {
             const int lane=(l*17+step*11)%64;

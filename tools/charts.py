@@ -2069,6 +2069,31 @@ def qwen4_lds_chart():
                 "One session · 17 to 64 positions · Read counts cover only the final exchange · Gray original, blue trial",out)
 
 
+def qwen4_wide_chart():
+    from qwen4_wide252 import table
+    data = {(r['kernel'], int(r['mode'])):r for r in table()}
+    out = [text(x, 86, heading, 13, weight="600") for x, heading in (
+        (20,"Projection"), (125,"Build"), (323,"VGPRs"), (408,"Spills"),
+        (492,"LDS reads"), (626,"Wait instructions"), (809,"Code bytes"))]
+    for i, label in enumerate(("Q5_K","Q8_0")):
+        for j,(name,color) in enumerate((("Control",MUTED),("Scheduling",BLUE),("With exchange",GREEN))):
+            r = data[label,j]
+            y = 116 + 119*i + 34*j
+            if not j:
+                out.append(text(20,y+4,label,14,weight="600"))
+            out.append(text(125,y+4,name,14,color,weight="600"))
+            for x,key in ((343,"vgpr_count"),(425,"vgpr_spill_count"),(525,"read_sites"),(842,"text_bytes")):
+                out.append(text(x,y+4,f'{int(r[key]):,}',14,INK,"middle"))
+            w = int(r['waits'])*2.65
+            out += [f'<rect x="626" y="{y-7}" width="{w:.1f}" height="14" fill="{color}" rx="2"/>',
+                    text(634+w,y+4,r['waits'],14,color,weight="600")]
+    out += [f'<path d="M20 209 H884 M20 327 H884" stroke="{GRID}"/>',
+            text(20,351,"Reads cover the final exchange. Each reader still loads 384 bytes. Waits cover the entire kernel.",13),
+            text(20,373,"One window of 17 to 64 positions. These are compiler counts. Device timings are pending.",13,MUTED)]
+    return page(904,394,"Qwen4 · Scheduling and shared memory on Radeon VII",
+                "gfx906 · LLVM 23.1.8 · Wide Q5_K and Q8_0 projections · 17 other kernels unchanged",out)
+
+
 def qwen4_hc_chart():
     from qwen4_hc235 import table
     out = [text(x, 85, heading, 13, weight="600") for x, heading in (
@@ -2444,6 +2469,7 @@ def charts():
     yield "qwen4-half221.svg", qwen4_half_chart()
     yield "qwen4-hc235.svg", qwen4_hc_chart()
     yield "qwen4-lds243.svg", qwen4_lds_chart()
+    yield "qwen4-wide252.svg", qwen4_wide_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
     yield "maya-policy.svg", policy_chart()

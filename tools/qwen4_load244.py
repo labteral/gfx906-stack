@@ -81,14 +81,14 @@ def validate(data):
     return sum(int(r['calls']) for r in rows),sum(int(r['source_bytes']) for r in rows)
 
 
-def ir_alignment(tmp,work,env,cc):
+def ir_alignment(tmp,work,env,cc,*,switch=SWITCH,modes=(0,1),packed_control=False):
     # Inspect the optimized IR before target selection merges adjacent loads.
     lines=(work/W).read_text().splitlines()
     first=next(i for i,l in enumerate(lines,1) if 'struct DIq4xs {' in l)
     start=next(i for i,l in enumerate(lines,1) if 'const Q81Block* b = xr' in l)
     stop=next(i for i,l in enumerate(lines,1) if 'float acc[TM][TN]' in l)
-    for mode in (0,1):
-        text=wide_ir(tmp,work,env,cc,SWITCH,mode,lines=True)
+    for mode in modes:
+        text=wide_ir(tmp,work,env,cc,switch,mode,lines=True)
         dbg={d:int(l) for d,l in re.findall(r'!(\d+) = !DILocation\(line: (\d+),',text)}
         seen=0
         for block in text.split('define ')[1:]:
@@ -101,9 +101,9 @@ def ir_alignment(tmp,work,env,cc):
             activations=[a for l,a in reads if start<l<stop]
             weights=[a for l,a in reads if first<=l<start]
             check(activations==[4]*18 and weights and
-                  (set(weights)=={1} if mode else max(weights)==16),'unexpected global address assumptions')
+                  (set(weights)=={1} if mode or packed_control else max(weights)==16),'unexpected global address assumptions')
         check(seen==10,'missing dense specializations')
-    print('PASS  weight i32 alignment up to 16 becomes 1, Q8_1 stays 4 across ten kernels')
+    print('PASS  weight i32 alignment 1 with packed reads, Q8_1 stays 4 across ten kernels')
 
 
 def main():

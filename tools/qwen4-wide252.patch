@@ -1,0 +1,63 @@
+--- a/engine/src/kernels/cuda/gfx906_wide.cu
++++ b/engine/src/kernels/cuda/gfx906_wide.cu
+@@ -29,6 +29,23 @@
+
+ namespace strata::kernels {
+ namespace {
++#if defined(STRATA_TEST_WIDE252)
++#if STRATA_TEST_WIDE252 < 0 || STRATA_TEST_WIDE252 > 4
++#error "STRATA_TEST_WIDE252 must be 0..4"
++#endif
++#if defined(STRATA_TEST_LDS243) || defined(STRATA_TEST_LOAD244) || defined(STRATA_TEST_SPILL245)
++#error "Use the combined switch alone"
++#endif
++// Read packed weights as bytes in every mode, including the control.
++#define STRATA_TEST_LOAD244 1
++#if STRATA_TEST_WIDE252 >= 1
++#define STRATA_TEST_SPILL245 1
++#endif
++#if STRATA_TEST_WIDE252 >= 2
++#define STRATA_TEST_LDS243 2
++#endif
++#endif
++
+ constexpr int Q8K = 32;
+ struct Q81Block { half2 ds; int8_t qs[32]; };
+ static_assert(sizeof(Q81Block) == 36, "q8_1");
+@@ -371,8 +388,16 @@
+         wave_fence();
+     }
+ #if STRATA_TEST_LDS243 == 2
+-    // Keep the original wide Q5_K and Q8_0 paths with their lower spill counts.
+-    if constexpr (TN == 2 || (D::BYTES != DQ8::BYTES && D::BYTES != DKq<true>::BYTES)) {
++    // In mode 2 isolate the two formerly spilling specializations. Mode 3
++    // combines the original disjoint changes. Mode 4 uses the exchange everywhere.
++    constexpr bool wide_pair = TN == 4 && (D::BYTES == DQ8::BYTES || D::BYTES == DKq<true>::BYTES);
++#if STRATA_TEST_WIDE252 == 2
++    if constexpr (wide_pair) {
++#elif STRATA_TEST_WIDE252 == 4
++    if constexpr (true) {
++#else
++    if constexpr (!wide_pair) {
++#endif
+         exchange243<TN>(ls.by_lane, acc);
+         if (wv == 0) {
+ #pragma unroll
+@@ -474,7 +499,7 @@
+ }
+
+ // The same wave-local tile for bf16 weight rows x fp32 window rows: wavefront `wv` multiplies `steps` steps of 16 values from k0
+-#if STRATA_TEST_LDS243 == 1
++#if STRATA_TEST_LDS243 == 1 || STRATA_TEST_WIDE252 >= 3
+ template <int TN> struct HcLds { struct Wave { float4 w[16][16]; float x[16][8 * TN]; }; union { Wave v[4]; Vec243<TN> by_lane[3][8][64]; }; };
+ #else
+ template <int TN> struct HcLds { struct Wave { float4 w[16][16]; float x[16][8 * TN]; }; union { Wave v[4]; float part[3][64][8 * TN]; }; };
+@@ -526,7 +551,7 @@
+ // the wavefronts' K quarters summed into wavefront 0's accumulators
+ template <int TN>
+ __device__ __forceinline__ void hc_quarters(HcLds<TN>& ls, float (&acc)[8][TN]) {
+-#if STRATA_TEST_LDS243 == 1
++#if STRATA_TEST_LDS243 == 1 || STRATA_TEST_WIDE252 >= 3
+     exchange243<TN>(ls.by_lane, acc);
+ #else
+     const int l64 = int(threadIdx.x) & 63, wv = int(threadIdx.x) >> 6, tr = l64 & 7, tc = l64 >> 3;

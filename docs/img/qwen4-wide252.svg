@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 904 394" width="904" height="394" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4 · Scheduling and shared memory on Radeon VII</title>
+<rect x="0.5" y="0.5" width="903" height="393" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4 · Scheduling and shared memory on Radeon VII</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · LLVM 23.1.8 · Wide Q5_K and Q8_0 projections · 17 other kernels unchanged</text>
+<text x="20.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Projection</text>
+<text x="125.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Build</text>
+<text x="323.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">VGPRs</text>
+<text x="408.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Spills</text>
+<text x="492.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">LDS reads</text>
+<text x="626.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Wait instructions</text>
+<text x="809.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Code bytes</text>
+<text x="20.0" y="120.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Q5_K</text>
+<text x="125.0" y="120.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">Control</text>
+<text x="343.0" y="120.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">128</text>
+<text x="425.0" y="120.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">7</text>
+<text x="525.0" y="120.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">48</text>
+<text x="842.0" y="120.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">6,156</text>
+<rect x="626" y="109" width="143.1" height="14" fill="#59636e" rx="2"/>
+<text x="777.1" y="120.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">54</text>
+<text x="125.0" y="154.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">Scheduling</text>
+<text x="343.0" y="154.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">120</text>
+<text x="425.0" y="154.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<text x="525.0" y="154.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">48</text>
+<text x="842.0" y="154.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">6,000</text>
+<rect x="626" y="143" width="127.2" height="14" fill="#0969da" rx="2"/>
+<text x="761.2" y="154.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">48</text>
+<text x="125.0" y="188.0" font-size="14" fill="#1a7f37" text-anchor="start" font-weight="600">With exchange</text>
+<text x="343.0" y="188.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">121</text>
+<text x="425.0" y="188.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<text x="525.0" y="188.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">24</text>
+<text x="842.0" y="188.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">5,660</text>
+<rect x="626" y="177" width="100.7" height="14" fill="#1a7f37" rx="2"/>
+<text x="734.7" y="188.0" font-size="14" fill="#1a7f37" text-anchor="start" font-weight="600">38</text>
+<text x="20.0" y="239.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Q8_0</text>
+<text x="125.0" y="239.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">Control</text>
+<text x="343.0" y="239.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">128</text>
+<text x="425.0" y="239.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">5</text>
+<text x="525.0" y="239.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">48</text>
+<text x="842.0" y="239.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">5,384</text>
+<rect x="626" y="228" width="143.1" height="14" fill="#59636e" rx="2"/>
+<text x="777.1" y="239.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">54</text>
+<text x="125.0" y="273.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">Scheduling</text>
+<text x="343.0" y="273.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">118</text>
+<text x="425.0" y="273.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<text x="525.0" y="273.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">48</text>
+<text x="842.0" y="273.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">5,260</text>
+<rect x="626" y="262" width="129.8" height="14" fill="#0969da" rx="2"/>
+<text x="763.9" y="273.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">49</text>
+<text x="125.0" y="307.0" font-size="14" fill="#1a7f37" text-anchor="start" font-weight="600">With exchange</text>
+<text x="343.0" y="307.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">119</text>
+<text x="425.0" y="307.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">0</text>
+<text x="525.0" y="307.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">24</text>
+<text x="842.0" y="307.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4,916</text>
+<rect x="626" y="296" width="100.7" height="14" fill="#1a7f37" rx="2"/>
+<text x="734.7" y="307.0" font-size="14" fill="#1a7f37" text-anchor="start" font-weight="600">38</text>
+<path d="M20 209 H884 M20 327 H884" stroke="#d8dee4"/>
+<text x="20.0" y="351.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Reads cover the final exchange. Each reader still loads 384 bytes. Waits cover the entire kernel.</text>
+<text x="20.0" y="373.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">One window of 17 to 64 positions. These are compiler counts. Device timings are pending.</text>
+</svg>

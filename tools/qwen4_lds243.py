@@ -24,13 +24,17 @@ SYMBOLS = {'hc_up_kernel':'HC-up', 'hc_down_kernel':'HC-down', 'bf16_tile_kernel
            '3DKqILb0':'Q4_K', '3DKqILb1':'Q5_K', '3DQ8E':'Q8_0', '3DQ6E':'Q6_K', '6DIq4xsE':'IQ4_XS'}
 
 
-def wide(work, patch, oid):
+def restore_wide(work):
     # File added in 0046. The ordinary CPU checks use only the public patch series.
     if not (work/W).exists():
         for number in (46,47,48):
             p, = SERIES.glob(f'{number:04d}-*.patch')
             run(work,['git','apply','--no-index','--include='+str(W),'-'],data=p.read_bytes(),stage=p.name)
     check(q.h.blob(work/W)==q.head.BLOBS[W],'unexpected wide source')
+
+
+def wide(work, patch, oid):
+    restore_wide(work)
     data = patch.read_bytes()
     stats = run(work,['git','apply','--no-index','--numstat','-'],data=data,stage='scope')
     check([Path(s.split('\t')[-1]) for s in stats.decode().splitlines()]==[W],'unexpected patch scope')
@@ -44,11 +48,13 @@ def wide(work, patch, oid):
     return apply
 
 
-def adapter(source):
+def adapter(source, combined=False):
     # Copy the actual two reductions, their union layouts and the dense masked stores.
     # Only the preceding matrix products are replaced with controlled partials.
-    types = between(source,'#if defined(STRATA_TEST_LDS243)','__device__ __forceinline__ void wave_fence')
-    types += between(source,'#if STRATA_TEST_LDS243 == 1\ntemplate <int TN> struct HcLds',
+    types = between(source,'#if defined(STRATA_TEST_WIDE252)','constexpr int Q8K') if combined else ''
+    types += between(source,'#if defined(STRATA_TEST_LDS243) && (','__device__ __forceinline__ void wave_fence')
+    types += between(source,'#if STRATA_TEST_LDS243 == 1'+(' || STRATA_TEST_WIDE252 >= 3' if combined else '')+
+                     '\ntemplate <int TN> struct HcLds',
                      'template <int TN, class RowW>')
     hc = fn(source,'template <int TN>\n__device__ __forceinline__ void hc_quarters')
     tile = fn(source,'__global__ void tile_kernel(')
@@ -60,8 +66,8 @@ void dense(Lds<D,TN>& ls, float (&acc)[8][TN], float* y, int n_out, int ncols, i
     return (types+hc+'\n'+dense+'\n').replace('__device__ __forceinline__ ','')
 
 
-def replay(work, sanitize):
-    (work/'active.inc').write_text(adapter((work/W).read_text()))
+def replay(work, sanitize, *, combined=False):
+    (work/'active.inc').write_text(adapter((work/W).read_text(),combined))
     env = {k:v for k,v in os.environ.items() if not k.startswith(('GIT_','STRATA_'))}
     args = ['-std=c++20','-fno-strict-aliasing','-fno-fast-math','-ffp-contract=off','-I.']
     if sanitize:
@@ -69,8 +75,9 @@ def replay(work, sanitize):
     else:
         args += ['-O2']
     exe = work/'replay'
-    for mode in (0,1,2):
-        sp.run([env.get('CLANGXX','clang++'),*args,'-D'+SWITCH+'='+str(mode),TOOLS/'qwen4_lds243.cpp',
+    switch = 'STRATA_TEST_WIDE252' if combined else SWITCH
+    for mode in range(5 if combined else 3):
+        sp.run([env.get('CLANGXX','clang++'),*args,'-D'+switch+'='+str(mode),TOOLS/'qwen4_lds243.cpp',
                 '-o',exe],check=True,cwd=work,env=env,timeout=180)
         sp.run([exe],check=True,cwd=work,env=env,timeout=180)
 
@@ -123,7 +130,7 @@ def wide_ir(tmp,work,env,cc,switch,mode,lines=False):
     return sp.check_output([cc,*flags,'-D'+switch+'='+str(mode),W,'-o','-'],cwd=work,env=env,text=True)
 
 
-def compile_wide(tmp, work, env, cc, inputs, apply, switch, modes, inspect):
+def compile_wide(tmp, work, env, cc, inputs, apply, switch, modes, inspect, *, explicit_control=False):
     def tool(name,*args):
         return sp.check_output([cc.with_name(name),*args],cwd=work,env=env,text=True)
     check('clang version 23.1.8' in tool(cc.name,'--version') and
@@ -140,6 +147,10 @@ def compile_wide(tmp, work, env, cc, inputs, apply, switch, modes, inspect):
         sp.run([cc,*flags,*defines,'-cuid=wide','-c',W,'-o',obj],check=True,cwd=work,env=env)
         if mode is None:
             check(obj.read_bytes()==(tmp/'0.o').read_bytes(),'compiled-out HIP object changed')
+            if explicit_control:
+                ctrl = tmp/'explicit.o'
+                sp.run([cc,*flags,'-D'+switch+'=0','-cuid=wide','-c',W,'-o',ctrl],check=True,cwd=work,env=env)
+                check(ctrl.read_bytes()==obj.read_bytes(),'explicit control changed host or device code')
             print('PASS  compiled out, byte-exact HIP object',flush=True)
             continue
         fat,co = tmp/'unit.fat',obj.with_suffix('.co')

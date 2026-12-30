@@ -251,6 +251,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**30 Dec · Wide Q5_K and Q8_0 projections.** [Combining scheduling and lane-order reads](docs/qwen4-wide252.md) removes the spills, halves the final shared-memory read instructions and reduces the wait count from 54 to 38 in both kernels. The [chart](docs/img/qwen4-wide252.svg) covers 17–64 positions in one window. The other 17 kernels match the control in the isolated build. Check actual tensor types and dispatch before timing.
+
 **30 Dec · Register spills.** A separate [Q5_K and Q8_0 scheduling change](docs/qwen4-lds243.md#keeping-the-wide-q5_k-and-q8_0-temporaries-in-registers) removes all seven and five vector spills in the two wide kernels that the lane-order trial skips. The compiler emits the same arithmetic and global load counts. Device timing is pending.
 
 **30 Dec · Packed weights in wide windows.** [The alignment check](docs/qwen4-load244.md) reproduced three host alignment faults in extracted Qwen4 code, including Q6_K. A source fix removes the incorrect assumptions. All 19 compiled gfx906 kernels were byte-identical with this compiler. No speed or quality gain is claimed.

@@ -8,6 +8,8 @@
 
 ## What changes
 
+The [combined follow-up](qwen4-wide252.md) extends the exchange to the wider Q5_K and Q8_0 kernels once the scheduling change removes their spills. It has a separate control and [compiler chart](img/qwen4-wide252.svg).
+
 The [packed weight alignment check](qwen4-load244.md) covers a separate issue in the same source file. Each overlay has its own control.
 
 A window contains positions in **one conversation**. The default lower bound is nine. A tile holds 64 weight rows and either 16 or 32 positions. A 256-thread block divides the dot product into four quarters. Waves 1, 2 and 3 write their partial sums into local data share (LDS). Wave 0 reads them and evaluates `(a + b) + (c + d)`. Every reader needs only the matching lane from each producer.
