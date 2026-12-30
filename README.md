@@ -281,6 +281,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**30 Dec · One position at an expert.** The [Q4_K down trial](docs/qwen4-slots291.md) reduces the [compiled path](docs/img/qwen4-slots291.svg) from 4,496 to 2,563 instructions per full block with one position. Two to four positions cost 80 extra instructions. The wider reads request more bytes per lane. CPU replay matched 72,192 outputs. Radeon timing and power remain unmeasured.
+
 **30 Dec · Q4_K down projection.** A separate [wave reduction](docs/qwen4-fold278.md) brings [compiled wait sites](docs/img/qwen4-fold278.svg) from 216 to 133. [Reusing output addresses](docs/qwen4-fold278.md#sharing-output-addresses) brings that count to 109 and adds [eight lane reads per wave](docs/img/qwen4-dest285.svg) even for a single position. CPU checks matched 61,440 reduction outputs and 361,080 destination writes. Device validation is pending.
 
 **30 Dec · Copying activations in groups of three words.** For one 2,048-value row, the [IQ4_XS gate and up kernel](docs/qwen4-rows275.md) issues [three wider reads](docs/img/qwen4-rows275.svg) in place of nine single-word reads. A separate [Q4_K down trial](docs/qwen4-out277.md) covers [one to four 512-value rows](docs/img/qwen4-out277.svg) in one to three wave reads. Both keep the same payload. The device may split the loads, so timing remains open.

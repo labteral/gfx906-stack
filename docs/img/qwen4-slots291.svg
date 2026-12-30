@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 854 348" width="854" height="348" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · Instructions per Q4_K down block</title>
+<rect x="0.5" y="0.5" width="853" height="347" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · Instructions per Q4_K down block</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · four waves per block · positions routed to one expert · fold278 compared with slots291</text>
+<rect x="130" y="73" width="12" height="12" rx="2" fill="#59636e"/>
+<text x="147.0" y="83.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Control</text>
+<rect x="210.9" y="73" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="227.9" y="83.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Trial</text>
+<text x="20.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Positions</text>
+<text x="615.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Change</text>
+<text x="833.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Vector loads per block</text>
+<text x="50.0" y="121.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">1</text>
+<rect x="130" y="101" width="179.84" height="12" rx="2" fill="#59636e"/>
+<text x="318.8" y="112.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">4,496</text>
+<rect x="130" y="119" width="102.52" height="12" rx="2" fill="#0969da"/>
+<text x="241.5" y="130.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">2,563</text>
+<text x="615.0" y="121.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">-43.0%</text>
+<text x="753.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">211 to 97</text>
+<text x="50.0" y="167.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
+<rect x="130" y="147" width="231.48" height="12" rx="2" fill="#59636e"/>
+<text x="370.5" y="158.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">5,787</text>
+<rect x="130" y="165" width="234.68" height="12" rx="2" fill="#0969da"/>
+<text x="373.7" y="176.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">5,867</text>
+<text x="615.0" y="167.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="600">+1.4%</text>
+<text x="753.0" y="167.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">229 to 229</text>
+<text x="50.0" y="213.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">3</text>
+<rect x="130" y="193" width="292.52" height="12" rx="2" fill="#59636e"/>
+<text x="431.5" y="204.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">7,313</text>
+<rect x="130" y="211" width="295.72" height="12" rx="2" fill="#0969da"/>
+<text x="434.7" y="222.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">7,393</text>
+<text x="615.0" y="213.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="600">+1.1%</text>
+<text x="753.0" y="213.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">247 to 247</text>
+<text x="50.0" y="259.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">4</text>
+<rect x="130" y="239" width="349.08" height="12" rx="2" fill="#59636e"/>
+<text x="488.1" y="250.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">8,727</text>
+<rect x="130" y="257" width="352.28" height="12" rx="2" fill="#0969da"/>
+<text x="491.3" y="268.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">8,807</text>
+<text x="615.0" y="259.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="600">+0.9%</text>
+<text x="753.0" y="259.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">265 to 265</text>
+<path d="M20 284 H834" stroke="#d8dee4"/>
+<text x="20.0" y="307.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">For one position the loop reuses its input across four passes. Wider weight reads increase bytes per lane.</text>
+<text x="20.0" y="329.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Counts follow the compiled branches for 64 output rows. GPU time, memory traffic and power remain unmeasured.</text>
+</svg>

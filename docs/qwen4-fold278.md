@@ -53,6 +53,8 @@ The [binary check](../tools/qwen4_dest285.py) verifies the masked load, its wait
 
 The [CPU replay](../tools/qwen4_dest285.cpp) checks the addresses and writes after reduction. It covers row counts 1 through 130 and 2,048, displaced groups, both halves of every wave and all four position counts. It matched 3,375,104 pointers and 361,080 outputs and verified 1,376,272 untouched slots under address and undefined behavior sanitizers. The [Linux check](https://github.com/labteral/gfx906-stack/actions/runs/52800546654) reproduced those counts. The tests reject a read past the group, duplicate half-wave reads, a stale index, a damaged high word and a missing second row.
 
+[Experiment 291](qwen4-slots291.md) compares a single-position path directly against 278. It tests full blocks with one activation row and counts the extra branch work for groups of two to four.
+
 ## Reproduce and roll back
 
 Use Strata commit `53f58154dc32c889d34be7ccd2a0985fc4fa97c7`. The checker restores the tree through patch 0067, verifies the inverse and optionally uses [the nine cached inputs](../tools/maya_hip_build.py) with Clang and LLD 23.1.8.

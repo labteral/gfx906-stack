@@ -2724,6 +2724,30 @@ def qwen4_dest_chart():
                 "gfx906 · 2,048 output rows · Calculated for full row pairs · GPU timing pending", out)
 
 
+def qwen4_slots_chart():
+    from qwen4_slots291 import recorded
+    _,data = recorded()
+    out = legend([("Control",MUTED),("Trial",BLUE)],130,83)
+    out.extend([text(20,83,"Positions",13,weight="600"),text(615,83,"Change",13,INK,"end","600"),
+                text(833,83,"Vector loads per block",13,INK,"end","600")])
+    for i,(before,after) in enumerate(zip(data[:4],data[4:])):
+        y = 116+i*46
+        out.append(text(50,y+5,str(before["positions"]),15,INK,"middle","600"))
+        for row,color,dy in [(before,MUTED,-9),(after,BLUE,9)]:
+            count = row["instructions"]
+            w = count*0.04
+            out.extend([f'<rect x="130" y="{y+dy-6}" width="{w:.2f}" height="12" rx="2" fill="{color}"/>',
+                        text(139+w,y+dy+5,f"{count:,}",13,color,weight="600")])
+        delta = 100*(after["instructions"]/before["instructions"]-1)
+        out.extend([text(615,y+5,f"{delta:+.1f}%",14,BLUE if delta<0 else RED,"end","600"),
+                    text(753,y+5,f'{before["vector_loads"]} to {after["vector_loads"]}',14,INK,"middle")])
+    out.extend([f'<path d="M20 284 H834" stroke="{GRID}"/>',
+                text(20,307,"For one position the loop reuses its input across four passes. Wider weight reads increase bytes per lane.",13),
+                text(20,329,"Counts follow the compiled branches for 64 output rows. GPU time, memory traffic and power remain unmeasured.",12,MUTED)])
+    return page(854,348,"Qwen4-35B-A3B · Instructions per Q4_K down block",
+                "gfx906 · four waves per block · positions routed to one expert · fold278 compared with slots291",out)
+
+
 def qwen4_wide_chart():
     from qwen4_wide252 import table
     data = {(r['kernel'], int(r['mode'])):r for r in table()}
@@ -3145,6 +3169,7 @@ def charts():
     yield "qwen4-fold257.svg", qwen4_fold_chart()
     yield "qwen4-fold278.svg", qwen4_fold_chart(down=True)
     yield "qwen4-dest285.svg", qwen4_dest_chart()
+    yield "qwen4-slots291.svg", qwen4_slots_chart()
     yield "qwen4-barrier274.svg", qwen4_barrier_chart()
     yield "qwen4-rows275.svg", qwen4_rows_chart()
     yield "qwen4-out277.svg", qwen4_out_chart()

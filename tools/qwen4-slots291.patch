@@ -1,0 +1,67 @@
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -6707,4 +6707,28 @@
+ #endif
+
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_FOLD278 == 1 && STRATA_TEST_SLOTS291 == 1
++// Each half of a 32-lane group reads one Q4_K block. Fetch its 16-byte
++// header together and select the two scale and minimum bytes in registers.
++__device__ __forceinline__ S27<12>::W weight291(const uint8_t* row, int kbx, unsigned lane) {
++    const auto* ptr = row + (size_t) kbx * sizeof(block_q4_K);
++    S27<12>::W r;
++    const int offset = 16 + (lane & 12) * 8 + (lane & 3) * 4;
++    __builtin_memcpy(&r.v[0], ptr + offset, 4);
++    __builtin_memcpy(&r.v[1], ptr + offset + 16, 4);
++    uint4 h;
++    __builtin_memcpy(&h, ptr, 16);
++    __builtin_memcpy(&r.dm, &h.x, 4);
++    const unsigned selector = lane & 4 ? 0x07060302u : 0x05040100u;
++    const unsigned m = __builtin_amdgcn_perm(h.z, h.y, selector);
++    const unsigned c = __builtin_amdgcn_perm(h.w, h.w, selector);
++    const unsigned l = (c & 0x0f0f) | ((c & 0xf0f0) << 12);
++    const unsigned high = (lane & 8) ? 0x30303030u : 0x3f3f3f3fu;
++    const unsigned low = (lane & 8) ? 0x0f0f0f0fu : 0u;
++    const unsigned aux = ((m >> ((lane & 8) >> 2)) & high) | (l & low);
++    __builtin_memcpy(r.aux, &aux, 4);
++    return r;
++}
++#endif
++
+ // ---- 7 (down): the group's q8_1 h rows in LDS, the tokens inside the k loop, the R2 row pairs of mode 2 -
+ // the same per-(row, entry) sums in the same order: bitwise the mode-2 output.
+@@ -6752,4 +6776,35 @@
+     }
+     const uint8_t* blob = (const uint8_t*) grp_ptr[g];
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_FOLD278 == 1 && STRATA_TEST_SLOTS291 == 1
++    if constexpr (TD == 12 && NT == 256 && !SKIP_HOT && !NV16_SUB8 && !HALO_SUB512) {
++        if (e1 - e0 == 1 && L.n_ff == 512 && L.d_row == 288 &&
++            ((int64_t) blockIdx.x + 1) * 64 <= L.n_embd) {
++            // One Q8_1 row, one item per lane, four pairs per group.
++            // Every thread reaches the copy barrier before this block returns.
++            const int kbx = lane >> 4, iqs = 2 * (lane & 15);
++            const auto* src = hq + (size_t) e0 * 16;
++            if (tid < 48) __builtin_memcpy(sh_raw + tid * 3, (const int*) src + tid * 3, 12);
++            __syncthreads();
++            const auto* xk = (const block_q8_1*) sh_raw + kbx * 8;
++            const uint8_t* w = blob + L.down_off + (size_t) (blockIdx.x * 64 + warp) * 288;
++            float* dst = out + (size_t) ent_dst[e0] * L.n_embd;
++#pragma clang loop unroll(disable)
++            for (int p = 0; p < 4; ++p) {
++                const auto rw0 = weight291(w + (p * 16) * 288, kbx, lane & 15);
++                const auto rw1 = weight291(w + (p * 16 + 8) * 288, kbx, lane & 15);
++                float s0[1] = {0.0f}, s1[1] = {0.0f};
++                s0[0] += Split<12>::apply(rw0, xk, iqs);
++                s1[0] += Split<12>::apply(rw1, xk, iqs);
++                const int r0 = blockIdx.x * 64 + p * 16 + warp;
++                fold278(s0, s1);
++                if (lane == 0) {
++                    dst[r0] = s0[0];
++                    dst[r0+8] = s1[0];
++                }
++            }
++            return;
++        }
++    }
++#endif
+     const float sd = (TD == 40 && L.tail_off) ? ld_tail_f32(blob, L.tail_off, 2) : 1.0f;
+     const int nb = (int) (L.n_ff / F::qk), hb = (int) (L.n_ff / 32);
