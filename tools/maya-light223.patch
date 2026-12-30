@@ -1,0 +1,48 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -2491,4 +2491,29 @@
+     return &b;
+ }
++#if DS4_TEST_LIGHT223 == 1 && defined(__HIP_PLATFORM_AMD__)
++// Separate stable storage for the two XS projections. Never resize or free a pointer used by a queued set.
++LightBuf* light_buf223(cudaStream_t s, const SetArgs& a, int k) {
++    constexpr size_t n = (size_t) 384 * kLightRows * 5120;
++    constexpr size_t bytes = n + n / 32 * sizeof(float);
++    static_assert(n % 256 == 0 && sizeof(float) == 4 && kLightRows == 16);
++    if (a.n_embd != 5120 || a.n_ff != 2304 || a.n_exp < 1 || a.n_exp > 384 || a.act != kActSwiglu ||
++        a.tg != kIQ1_S || (a.tu != 0 && a.tu != kIQ1_S) || (a.td != kIQ1_S && a.td != kIQ2_XXS))
++        return light_buf(s, k);
++    std::lock_guard<std::mutex> lk(g_lmu);
++    int dev = 0;
++    if (cudaGetDevice(&dev) != cudaSuccess) return nullptr;
++    static std::map<std::pair<int, cudaStream_t>, LightBuf> buffers;
++    LightBuf& b = buffers[{dev, s}];
++    if (!b.q) {
++        int8_t* q = nullptr;
++        if (cudaMalloc(&q, bytes) != cudaSuccess) {
++            std::fprintf(stderr, "ds4 iq: light223 allocation failed (%zu bytes)\n", bytes);
++            return nullptr;
++        }
++        b = LightBuf{q, reinterpret_cast<float*>(q + n), n};
++    }
++    return &b;
++}
++#endif
+ bool light_on() {   // MAYA_DS4_NO_LIGHT=1: every set through the GEMM tiles
+     static const bool on = [] {
+@@ -2538,8 +2563,15 @@
+     if (gu && a.act != kActSwiglu && (a.tg == kMXFP4 || (split_gu(a) && a.graw == nullptr))) return false;
+     if (gu && split_gu(a) && (a.graw == nullptr || a.tg == kMXFP4 || a.tu == kMXFP4)) return false;
++#if DS4_TEST_LIGHT223 == 1 && defined(__HIP_PLATFORM_AMD__)
++    const int lmax = light_max_rows(a.max_rows);
++    if (lmax <= 0) return false;
++    LightBuf* b = light_buf223(s, a, K);
++    if (b == nullptr) return false;
++#else
+     LightBuf* b = light_buf(s, K);
+     if (b == nullptr) return false;
+     const int lmax = light_max_rows(a.max_rows);
+     if (lmax <= 0) return false;
++#endif
+ #if defined(MAYA_USE_HIP) && MAYA_HAS_WMMA
+     static const bool skip_empty = [] {

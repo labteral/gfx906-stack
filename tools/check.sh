@@ -102,6 +102,7 @@ python3 tools/maya_static171.py || fail=1
 python3 tools/maya_width156_test.py || fail=1
 python3 tools/maya_calibration157.py || fail=1
 python3 tools/maya_linux_test.py || fail=1
+python3 -B tools/maya_buffers.py || fail=1
 python3 tools/maya_slots.py --check || fail=1
 python3 tools/maya_groups153.py || fail=1
 python3 tools/maya_cache_replay.py > /dev/null || fail=1
@@ -242,6 +243,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_ring213.py --maya "$w" &&
       python3 -B tools/maya_room219.py --maya "$w" &&
       python3 -B tools/maya_lifetime214.py --maya "$w" &&
+      python3 -B tools/maya_buffers.py --maya "$w" &&
       python3 -B tools/maya_route190.py --maya "$w" &&
       python3 -B tools/maya_route190.py --maya "$w" --dpp &&
       python3 -B tools/maya_finite191.py --maya "$w" &&

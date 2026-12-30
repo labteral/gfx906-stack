@@ -1,0 +1,32 @@
+--- a/src/ds4/ds4_gguf.cu
++++ b/src/ds4/ds4_gguf.cu
+@@ -1542,4 +1542,23 @@
+     const size_t nx = (size_t) kMaxEnt * kMaxEmbd, nh = (size_t) kMaxEnt * 8 * kMaxEmbd,
+                  nm = (size_t) x3::kMaxMvJobs * x3::kMaxMvCols * kMaxQK;
++#if DS4_TEST_SCRATCH224 == 1 && defined(__HIP_PLATFORM_AMD__)
++    void* held[7]{};
++    int used = 0;
++    auto reserve = [&](auto** p, size_t bytes) {
++        if (cudaMalloc(p, bytes) != cudaSuccess) return false;
++        held[used++] = *p;
++        return true;
++    };
++    if (!reserve(&sc.part, (size_t) 8 * kMaxEmbd * sizeof(float)) ||
++        !reserve(&sc.xq, nx) || !reserve(&sc.xd, nx / 32 * 4) ||
++        !reserve(&sc.hq, nh) || !reserve(&sc.hd, nh / 32 * 4) ||
++        !reserve(&sc.mq, nm) || !reserve(&sc.md, nm / 32 * 4)) {
++        while (used > 0) {
++            if (cudaFree(held[--used]) != cudaSuccess) fail("scratch224: cudaFree failed");
++        }
++        fail("scratch224: cudaMalloc failed");
++        return nullptr;
++    }
++#else
+     if (cudaMalloc(&sc.part, (size_t) 8 * kMaxEmbd * sizeof(float)) != cudaSuccess ||
+         cudaMalloc(&sc.xq, nx) != cudaSuccess || cudaMalloc(&sc.xd, nx / 32 * 4) != cudaSuccess ||
+@@ -1549,4 +1568,5 @@
+         return nullptr;
+     }
++#endif
+     return &g_scratch.emplace(std::make_pair(dev, s), sc).first->second;
+ }

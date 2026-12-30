@@ -107,6 +107,22 @@ class Linux(unittest.TestCase):
             self.assertEqual((len(grouped), len(events), round(experts, 2), round(total, 2),
                               round(10*total/len(grouped), 2)), expected)
 
+    def test_buffers(self):
+        folder = Path(__file__).resolve().parents[1] / 'docs/data'
+        with (folder / 'maya-linux.csv').open() as f:
+            baseline = next(csv.DictReader(f))
+        with (folder / 'maya-buffers-linux.csv').open() as f:
+            original, *trials = csv.DictReader(f)
+        self.assertEqual(original, baseline)
+        self.assertEqual([r['arm'] for r in trials], list(linux.BUFFERS))
+        self.assertEqual([int(r['binary_bytes']) for r in trials], [57162888, 57162264, 57162200])
+        for field in ('binary_sha256', 'outside_iq_sha256'):
+            self.assertEqual(len({r[field] for r in [original, *trials]}), 4)
+            for r in trials:
+                self.assertRegex(r[field], r'^[0-9a-f]{64}$')
+        for field in ('hip_bytes', 'device_images', 'descriptors', 'iq_index'):
+            self.assertEqual({r[field] for r in trials}, {baseline[field]})
+
     def test_record(self):
         path = Path(__file__).resolve().parents[1] / 'docs/data/maya-linux.csv'
         with path.open() as f:

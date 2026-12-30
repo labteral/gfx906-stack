@@ -19,6 +19,9 @@
 | [Model teardown](maya-events213.md#model-teardown) · [digests](data/maya-lifetime214-linux.csv) | 57,163,672 | 4,172 | 0 of 33 |
 | [Active Q8_K rows](maya-live152.md) · [digests](data/maya-wave222-linux.csv) | 57,167,640 | 4,173 | 1 of 33 |
 | [One wave per activation block](maya-live152.md#one-wave-per-block-of-256-values) · [digests](data/maya-wave222-linux.csv) | 57,163,544 | 4,173 | 1 of 33 |
+| [Maya-XS prompt storage](maya-buffers.md#maya-xs-prompt-storage) · [digests](data/maya-buffers-linux.csv) | 57,162,888 | 4,172 | 0 of 33 |
+| [Partial allocation cleanup](maya-buffers.md#partial-allocation-failure) · [digests](data/maya-buffers-linux.csv) | 57,162,264 | 4,172 | 0 of 33 |
+| [MXFP4 row coverage](maya-buffers.md#mxfp4-row-coverage) · [digests](data/maya-buffers-linux.csv) | 57,162,200 | 4,172 | 0 of 33 |
 
 [Full digests](data/maya-linux.csv) · [Source list and per-file flags](../tools/maya_linux_units.csv) · [Inspection tests](../tools/maya_linux_test.py)
 
@@ -64,6 +67,8 @@ The [next-layer observer](maya-next184.md) uses `--next184`. The [Linux build](d
 The [automatic edit pilot](maya-rewrite186.md) uses `--rewrite186`. The [Linux build](data/maya-rewrite186-linux.csv) changes the two C++ units that include the suffix drafter. All 33 device images remain identical.
 
 Use `--wave222` to link the control and [both activation quantizers](maya-live152.md#one-wave-per-block-of-256-values). The build compiles 96 control units and recompiles `ds4_gguf.cu` once per candidate. Each candidate adds one kernel. The other 32 images match byte for byte. All 79 original GGUF kernel bodies match after accounting for 12 verified table displacements. The new kernels match the [standalone instruction digests](data/maya-wave222.csv). Use `--live152` to stop after the first candidate.
+
+Use `--buffers` for the [three host changes](maya-buffers.md). Each starts from the same 96 control objects and replaces one or two independently rebuilt units. The check rejects a missing host marker, a second trial in the same binary or any difference in the 33 device images. Use `--light223`, `--scratch224` or `--limit225` to isolate one comparison.
 
 ## What the check covers
 

@@ -1,0 +1,59 @@
+--- a/src/ds4/ds4_iq.cuh
++++ b/src/ds4/ds4_iq.cuh
+@@ -152,4 +152,8 @@
+ /// (tg / td 39: ds4_gguf.cu's experts): false (nothing launched) when it is switched off - the caller's tiles take every
+ /// expert then; true: they take those of more rows (skip_le 16).
++#if DS4_TEST_LIMIT225 == 1 && defined(__HIP_PLATFORM_AMD__)
++// After a successful light launch, skip only the expert sizes covered by that launch.
++int light_limit225(int max_rows);
++#endif
+ bool light_gate_up(const SetArgs& a, cudaStream_t s);
+ bool light_down(const SetArgs& a, cudaStream_t s);
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -3100,4 +3100,7 @@
+ }
+
++#if DS4_TEST_LIMIT225 == 1 && defined(__HIP_PLATFORM_AMD__)
++int light_limit225(int max_rows) { return light_max_rows(max_rows); }
++#endif
+ bool light_gate_up(const SetArgs& a, cudaStream_t s) {   // (both roles' blocks whole, as for the down)
+     if (a.n_exp > kLightMaxExp || !light_on() || !k_whole(a.n_embd, a.n_ff, a.tg, a.tu, a.td)) return false;
+--- a/src/ds4/ds4_gguf.cu
++++ b/src/ds4/ds4_gguf.cu
+@@ -2333,4 +2333,11 @@
+         q.tg = q.td = kTypeMXFP4;
+         if (iq::light_gate_up(q, s)) {
++#if DS4_TEST_LIMIT225 == 1 && defined(__HIP_PLATFORM_AMD__)
++            skip = iq::light_limit225(sa.max_rows);
++            if (sa.max_rows <= skip) {
++                check("set_gate_up");
++                return;
++            }
++#else
+             if (sa.max_rows <= 16) {
+                 check("set_gate_up");
+@@ -2338,4 +2345,5 @@
+             }
+             skip = 16;
++#endif
+         }
+     }
+@@ -2394,4 +2402,11 @@
+         q.tg = q.td = kTypeMXFP4;
+         if (iq::light_down(q, s)) {
++#if DS4_TEST_LIMIT225 == 1 && defined(__HIP_PLATFORM_AMD__)
++            skip = iq::light_limit225(sa.max_rows);
++            if (sa.max_rows <= skip) {
++                check("set_down");
++                return;
++            }
++#else
+             if (sa.max_rows <= 16) {
+                 check("set_down");
+@@ -2399,4 +2414,5 @@
+             }
+             skip = 16;
++#endif
+         }
+     }

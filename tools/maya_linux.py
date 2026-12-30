@@ -31,8 +31,13 @@ HOST_ONLY = {'ring213': b'ds4: ring213 device=%d slots=%d',
              'lifetime214': b'ds4: lifetime214: CUDA%d stream state unknown'}
 KERNELS = ('route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203')
 QUANT = ('live152', 'wave222')
+BUFFERS = {
+    'light223': ({'ds4_iq.cu'}, b'light223 allocation failed'),
+    'scratch224': ({'ds4_gguf.cu'}, b'scratch224: cudaMalloc failed'),
+    'limit225': ({'ds4_iq.cu', 'ds4_gguf.cu'}, b'light_limit225'),
+}
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204',
-            'next184', 'rewrite186', 'resident209', *QUANT, *KERNELS, *FETCH, *HOST_ONLY)
+            'next184', 'rewrite186', 'resident209', *QUANT, *KERNELS, *FETCH, *HOST_ONLY, *BUFFERS)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -367,6 +372,29 @@ def build(root, opt):
         mode = opt.isolated
         point = mode == 'point167'
         original = root / 'maya-ds4-block'
+        if mode in BUFFERS or mode == 'buffers':
+            base, left = inspect(root, env, cc, original)
+            results = [base]
+            for label in BUFFERS if mode == 'buffers' else (mode,):
+                selected, marker = BUFFERS[label]
+                targets = {Path(r['source']).name: i for i, r in enumerate(rows)
+                           if Path(r['source']).name in selected}
+                require(targets.keys() == selected, 'buffer unit coverage')
+                overlay(root, TRIALS[label])
+                trial_objects = objects.copy()
+                for i in targets.values():
+                    trial_objects[i] = compile_one(root, env, cc, rows[i], i, label)
+                candidate = link(root, env, trial_objects, label)
+                trial, right = inspect(root, env, cc, candidate)
+                require(left == right, label + ' changed device images')
+                data = candidate.read_bytes()
+                require(not TRIALS[label].runtime and marker not in original.read_bytes() and
+                        [key for key, (_, token) in BUFFERS.items() if token in data] == [label],
+                        'wrong isolated host build')
+                results.append(trial)
+                overlay(root, TRIALS[label], reverse=True)
+                print('PASS ', label, 'isolated build, all device images identical', file=sys.stderr)
+            return results
         if mode in QUANT:
             from maya_resident209 import verify_images
             base, left = inspect(root, env, cc, original)
@@ -465,6 +493,8 @@ def main():
     for label, role in zip(PACKED_TAGS, ('single-projection', 'aligned output', 'aligned query'), strict=True):
         mode.add_argument('--'+label, action='store_const', dest='scoped', const=label,
                           help='only build the ' + role + ' Q6_K executable')
+    mode.add_argument('--buffers', action='store_const', dest='isolated', const='buffers',
+                      help='link the three isolated buffer and row limit trials against one control')
     for label in ISOLATED:
         mode.add_argument('--'+label, action='store_const', dest='isolated', const=label,
                           help='link baseline and ' + label + ' overlay')
@@ -487,6 +517,8 @@ def main():
     arms = ('block', 'wave', 'observer') if opt.observer else ('block', 'wave')
     if opt.scoped:
         arms = (opt.scoped,)
+    elif opt.isolated == 'buffers':
+        arms = ('block', *BUFFERS)
     elif opt.isolated:
         arms = ('block', *QUANT) if opt.isolated == 'wave222' else ('block', opt.isolated)
     for arm, row in zip(arms, result, strict=True):

@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · Expert memory and row coverage.** The [prompt buffer trial](docs/maya-buffers.md) requests 33.75 MiB per Maya-XS stream, down from 72 MiB. The [chart](docs/img/maya-buffers.svg) also shows the memory left after simulated failures. A separate MXFP4 fix covered every group in the CPU dispatch test. Radeon memory usage, task quality and speed still need live checks.
+
 **30 Dec · Expert activation conversion.** [One wave per 256 inputs](docs/maya-live152.md#one-wave-per-block-of-256-values) removes both workgroup barriers from the masked Q8_K conversion. The CPU replay matched 2,700,288 quantized bytes and 84,384 scales. The [chart](docs/img/maya-wave222.svg) separates compiled instructions from modeled work. The Radeon timing and power cost are still open.
 
 **30 Dec · Predicting expert transfers.** [Individual route matches](docs/maya-look220.md) anticipated 3,425 of 161,389 planned pulls at 81.12% precision under a strict filter. The [coverage chart](docs/img/maya-look220.svg) shows why speculative copies stay off. Preserving assignments left a modeled saving of just 0.103% in this phase.

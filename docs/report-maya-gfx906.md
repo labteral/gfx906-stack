@@ -1056,6 +1056,8 @@ For each trial verify both format markers in the engine log, tool calls and arti
 
 ### Avoiding unsupported hipBLASLt lookups
 
+The [later CPU replay](maya-buffers.md#maya-xs-prompt-storage) identifies a second 8 MiB scale allocation behind the 64 MiB diagnostic. It tests a smaller buffer for Maya-XS. The historical sessions below used the original allocator.
+
 **Memory audit · correction.** [Log counts](data/maya-memory.csv) cover the timed sessions since 105. The 117 run passed its task but logged 96 failed 64 MiB scratch allocations, followed by 63 gate/up and 33 down out-of-memory reports. The same issue occurred on the portable package. The light-set routine returns false on allocation failure and the caller can continue through tiled computation. Repeated attempts can affect latency and rounding. Removing the missing-library messages did not produce an error-free configuration. Treat affected rates as diagnostics only.
 
 **117 A1 · task passed with allocation errors.** Run the unchanged 105 executable with `DS4_LT=0`. The image lacks [hipBLASLt data for gfx906](report-stack.md). The default produced two library errors and three failed module loads on 115 and 116. This setting skips the direct hipBLASLt path in Maya and removed all five messages. The linked library is still required. Unset the variable to restore automatic selection.

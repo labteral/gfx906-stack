@@ -1239,6 +1239,29 @@ def maya_slots_chart():
                 "Modeled rank131 placement · Mixed prompt and decode windows · Width counts positions in one session", out)
 
 
+def maya_buffers_chart():
+    with open(os.path.join(DATA, "maya-buffers.csv"), encoding="utf-8") as f:
+        rows = {(r["case"], r["metric"]): [int(r[k]) for k in ("control", "candidate")]
+                for r in csv.DictReader(f)}
+    out = legend([("Control", MUTED), ("Candidate", BLUE)], 335, 83)
+    out.append(text(20, 84, "Requested or retained memory", 14, weight="600"))
+    cases = (("light", "bytes", "223 · XS prompt buffer", "Successful request per stream"),
+             ("light", "retained_after_failure", "223 · Failed request", "After the last allocation fails"),
+             ("scratch", "bytes", "224 · GGUF scratch", "Successful request per stream"),
+             ("scratch", "worst_retained", "224 · Failed request", "After the seventh allocation fails"))
+    for i, (case, field, title, caption) in enumerate(cases):
+        y = 116 + 63*i
+        out.extend([text(20, y+5, title, 15, weight="600"), text(20, y+24, caption, 13, MUTED)])
+        for j, (n, color) in enumerate(zip(rows[case, field], (MUTED, BLUE))):
+            w, yy = 6*n/2**20, y+21*j
+            value = f"{n / 2**20:.2f}" if n else "0"
+            out.extend([f'<rect x="335" y="{yy-10}" width="{w:.3f}" height="14" rx="2" fill="{color}"/>',
+                        text(343+w, yy+2, value+" MiB", 13, color, weight="600")])
+    out.append(text(20, 361, "The failure cases use simulated allocation errors. The rows describe separate scenarios and cannot be added.", 13, MUTED))
+    return page(880, 382, "DeepSeek · Temporary memory requested by Maya",
+                "CPU replay of the HIP host code · One device and stream · Actual Radeon VRAM usage remains unmeasured", out)
+
+
 def maya_wave222_chart():
     with open(os.path.join(DATA, "maya-wave222.csv"), encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -1977,6 +2000,7 @@ def charts():
     yield "maya-lane145.svg", lane145_chart()
     yield "maya-slots.svg", maya_slots_chart()
     yield "maya-wave222.svg", maya_wave222_chart()
+    yield "maya-buffers.svg", maya_buffers_chart()
     yield "maya-calibration157.svg", maya_calibration_chart()
     yield "maya-second207.svg", maya_second_chart()
     yield "maya-mask208.svg", maya_mask_chart()
