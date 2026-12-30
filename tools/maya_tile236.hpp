@@ -11,7 +11,9 @@ static_assert(std::endian::native==std::endian::little);
 struct Meta { uint8_t nibbles[4]; uint16_t d; };
 static_assert(sizeof(Meta)==6);
 
-#if defined(MAYA_LINE246)
+#if defined(MAYA_TRIT281)
+#include "maya_trit281.hpp"
+#elif defined(MAYA_LINE246)
 // Four trits have 81 possible values. Fourteen runs of eight bytes cover
 // them because either negative two-bit code gives the same signed product.
 // The top bit in each stored byte is free for the scales.
@@ -150,6 +152,9 @@ inline void encode(const block_iq1_s& x, Codes& out, Meta& m) {
     }
 #ifdef MAYA_LINE246
     store_scales246(out,m);
+#elif defined(MAYA_TRIT281)
+    std::memcpy(out.q+38,m.nibbles,4);
+    std::memcpy(out.q+52,&m.d,2);
 #endif
 }
 
@@ -247,9 +252,9 @@ IQ_F16C inline __m256i pairs(__m256i q, __m256i scales, const int8_t* y) {
     return _mm256_maddubs_epi16(scales,_mm256_sign_epi8(act,direction));
 }
 
-IQ_F16C inline __m256i half_dot(__m256i q, __m256i scales, const int8_t* y) {
+IQ_F16C inline __m256i half_dot(__m256i q, __m256i last, __m256i scales, const int8_t* y) {
     const __m256i a=_mm256_add_epi16(pairs<0>(q,scales,y),pairs<1>(q,scales,y));
-    const __m256i b=_mm256_add_epi16(pairs<2>(q,scales,y),pairs<3>(q,scales,y));
+    const __m256i b=_mm256_add_epi16(pairs<2>(q,scales,y),pairs<3>(last,scales,y));
     return _mm256_add_epi16(a,b);
 }
 
@@ -275,7 +280,7 @@ IQ_F16C void rows(const Codes* data, const Meta* meta, size_t stride, int nb,
     }
     for (int r=r0; r<r1; ++r) {
         const Codes* q=data+size_t(r)*stride;
-#ifndef MAYA_LINE246
+#if !defined(MAYA_LINE246) && !defined(MAYA_TRIT281)
         const Meta* m=meta+size_t(r)*stride;
 #else
         (void)meta;
@@ -288,6 +293,11 @@ IQ_F16C void rows(const Codes* data, const Meta* meta, size_t stride, int nb,
             const __m256i second=_mm256_load_si256(reinterpret_cast<const __m256i*>(q[i].q[1]));
             const int bits=_mm256_movemask_epi8(first);
             const int factor=_mm256_movemask_epi8(second);
+#elif defined(MAYA_TRIT281)
+            int bits;
+            uint16_t factor;
+            std::memcpy(&bits,q[i].q+38,4);
+            std::memcpy(&factor,q[i].q+52,2);
 #else
             int bits;
             std::memcpy(&bits,m[i].nibbles,sizeof(bits));
@@ -301,19 +311,27 @@ IQ_F16C void rows(const Codes* data, const Meta* meta, size_t stride, int nb,
             const __m256i ls=_mm256_broadcastsi128_si256(positive);
 #ifdef MAYA_LINE246
             const __m256i left=expand246(first),right=expand246(second);
+#elif defined(MAYA_TRIT281)
+            __m256i left,right,last;
+            decode(q[i],left,right,last);
 #else
             __m256i left,right;
             decode(q[i],left,right);
 #endif
-            const __m256i a=half_dot(left,_mm256_shuffle_epi8(ls,lo),in[i].qs);
-            const __m256i b=half_dot(right,_mm256_shuffle_epi8(ls,hi),in[i].qs+128);
+#ifdef MAYA_TRIT281
+            const __m256i a=half_dot(left,last,_mm256_shuffle_epi8(ls,lo),in[i].qs);
+            const __m256i b=half_dot(right,_mm256_slli_epi16(last,2),_mm256_shuffle_epi8(ls,hi),in[i].qs+128);
+#else
+            const __m256i a=half_dot(left,left,_mm256_shuffle_epi8(ls,lo),in[i].qs);
+            const __m256i b=half_dot(right,right,_mm256_shuffle_epi8(ls,hi),in[i].qs+128);
+#endif
             // 8 pairs times 2 signed bytes times 15 stays in [-30720,30480].
             const __m256i dot=_mm256_madd_epi16(_mm256_add_epi16(a,b),_mm256_set1_epi16(1));
             __m128i ps=_mm_madd_epi16(signed_scale,_mm_loadu_si128(reinterpret_cast<const __m128i*>(in[i].sums)));
             ps=_mm_add_epi32(ps,_mm_shuffle_epi32(ps,0x4e));
             ps=_mm_add_epi32(ps,_mm_shuffle_epi32(ps,0xb1));
             const float correction=_mm_cvtss_f32(_mm_cvtepi32_ps(ps));
-#ifdef MAYA_LINE246
+#if defined(MAYA_LINE246) || defined(MAYA_TRIT281)
             const float d=in[i].d*_mm_cvtss_f32(_mm_cvtph_ps(_mm_cvtsi32_si128(factor)));
 #else
             const float d=in[i].d*_mm_cvtss_f32(_mm_cvtph_ps(_mm_cvtsi32_si128(int(m[i].d))));

@@ -86,11 +86,40 @@ class Tiles(unittest.TestCase):
                 touched.extend(range(p,p+3))
         self.assertEqual(sorted(touched),list(range(56*8)))
 
+    def test_trit281(self):
+        source=Path(__file__).with_name('maya_trit281.hpp').read_text()
+        def table(name):
+            values,=re.findall(rf"uint8_t {name}\[16\]=\{{([^}}]+)\}};",source)
+            return [int(x,0) for x in values.split(',')]
+        starts,extra=table('starts281'),table('extras281')
+        triples=[trits(starts[k%16]+k//16)[:3] for k in range(27)]
+        self.assertEqual(set(triples),set(product((-1,0,1),repeat=3)))
+        # All nine fourth-trit pairs, including the zero pair escaped
+        # through a reserved low field. No two inputs collide.
+        used=set()
+        for i,k in product(range(27),range(9)):
+            byte=i+32*k if k<8 else i+36*((30-i)//4)
+            self.assertTrue(0<=byte<256 and byte not in used)
+            used.add(byte)
+            low,high=byte%32,byte//32
+            self.assertEqual(low-4*high if low>26 else low,i)
+            self.assertEqual(0 if low>26 else extra[high],extra[k])
+        self.assertEqual({trits(x)[2:] for x in extra[:9]},set(product((-1,0,1),repeat=2)))
+        bits=[]
+        for j in range(32):
+            pos=j if j<28 else j+26
+            offset=(28 if j<16 else 42)*8+(j%16//2)*10+5*(1-j%2)
+            bits.extend(range(8*pos,8*pos+8))
+            bits.extend(range(offset,offset+5))
+        bits.extend(range(38*8,42*8))
+        bits.extend(range(52*8,54*8))
+        self.assertEqual(sorted(bits),list(range(58*8)))
+
     def test_schedule(self):
         prev=load('maya-planes232.csv')
         base=[r for r in prev if r['path']=='original']
         table={}
-        for name in ('planes232','tile236','pack237','line246'):
+        for name in ('planes232','tile236','pack237','line246','trit281'):
             rows=load(f'maya-{name}.csv')
             self.assertEqual(len(rows),8)
             self.assertEqual([r for r in rows if r['path']=='original'],base)
@@ -99,8 +128,12 @@ class Tiles(unittest.TestCase):
                     self.assertEqual(r['ymm_maddwd'],'1')
                     self.assertEqual(int(r['uops']),4*float(r['block_rt']))
                 table[r['build'],r['path'],r['delta']]=r
-        self.assertEqual(len(table),20)
+        self.assertEqual(len(table),24)
         for build,mode in product(('attr','broadwell'),('fused','unfused')):
+            r=table[build,'trit281',mode]
+            for field in ('cycles_per_block_9','cycles_per_block_20'):
+                self.assertLess(float(table[build,'line246',mode][field]),float(r[field]))
+                self.assertLess(float(r[field]),float(table[build,'original',mode][field]))
             for middle in ('planes232','line246'):
                 order=['tile236',middle,'pack237','original']
                 for field in ('uops','cycles_per_block_9','cycles_per_block_20'):

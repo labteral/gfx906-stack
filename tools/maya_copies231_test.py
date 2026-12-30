@@ -75,6 +75,10 @@ class Copies(unittest.TestCase):
         self.check_layout('line246',64,(1045,467),11999969280,121987399680,
                           {1:12211,4:44395,12:115470,24:198961})
 
+    def test_trit281(self):
+        self.check_layout('trit281',58,(1161,503),11997480960,110551080960,
+                          {1:13548,4:48795,12:125163,24:213751})
+
     def check_layout(self,layout,size,held_slots,held_bytes,total,expected):
         rows = m.load(m.DATA.with_name(f'maya-{layout}-copies.csv'),m.INDEX+tuple(m.COLUMNS.values()))
         slots = m.load(m.DATA.with_name(f'maya-{layout}-slots.csv'),('fold','gb','policy','full','mixed'))

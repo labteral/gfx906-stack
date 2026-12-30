@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 462" width="860" height="462" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 526" width="860" height="526" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title>DeepSeek · Trading CPU work for smaller expert copies</title>
-<rect x="0.5" y="0.5" width="859" height="461" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<rect x="0.5" y="0.5" width="859" height="525" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek · Trading CPU work for smaller expert copies</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Offline · AVX2 inner loop on modeled Broadwell cores · Fused correction · Lower cycle counts are better</text>
 <text x="20.0" y="82.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Reader</text>
@@ -38,26 +38,37 @@
 <text x="462.5" y="242.0" font-size="14" fill="#1a7f37" text-anchor="start" font-weight="600">35.45</text>
 <text x="678.0" y="242.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">37.22</text>
 <text x="840.0" y="242.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">25 / 0</text>
-<path d="M20 263 H840" stroke="#d8dee4"/>
-<text x="20.0" y="290.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">12 GB of extra RAM</text>
-<text x="240.0" y="290.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Eligible CPU groups covered</text>
-<text x="678.0" y="290.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Groups</text>
-<text x="840.0" y="290.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Extra reads</text>
-<text x="20.0" y="324.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">70 bytes · 232 and 236</text>
-<rect x="240" y="312" width="256.95" height="15" rx="2" fill="#0969da"/>
-<text x="505.0" y="324.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">28.55%</text>
-<text x="678.0" y="324.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">106,775</text>
-<text x="840.0" y="324.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">263.74 GB</text>
-<text x="20.0" y="356.0" font-size="14" fill="#7646ae" text-anchor="start" font-weight="600">64 bytes · 246</text>
-<rect x="240" y="344" width="277.88" height="15" rx="2" fill="#7646ae"/>
-<text x="525.9" y="356.0" font-size="14" fill="#7646ae" text-anchor="start" font-weight="600">30.88%</text>
-<text x="678.0" y="356.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">115,470</text>
-<text x="840.0" y="356.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">199.24 GB</text>
-<text x="20.0" y="388.0" font-size="14" fill="#1a7f37" text-anchor="start" font-weight="600">62 bytes · 237</text>
-<rect x="240" y="376" width="284.59" height="15" rx="2" fill="#1a7f37"/>
-<text x="532.6" y="388.0" font-size="14" fill="#1a7f37" text-anchor="start" font-weight="600">31.62%</text>
-<text x="678.0" y="388.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">118,258</text>
-<text x="840.0" y="388.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">175.37 GB</text>
-<text x="20.0" y="420.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Bottom panel · One sequence, last interval, 1 to 6 positions. Extra logical reads relative to 50-byte weights.</text>
-<text x="20.0" y="441.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Loop estimates exclude preparation, memory stalls and worker scheduling. Hardware speed and energy are unknown.</text>
+<text x="20.0" y="274.0" font-size="14" fill="#a44808" text-anchor="start" font-weight="600">Ternary 281</text>
+<text x="214.0" y="274.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">58</text>
+<rect x="240" y="262" width="206.91" height="15" rx="2" fill="#a44808"/>
+<text x="454.9" y="274.0" font-size="14" fill="#a44808" text-anchor="start" font-weight="600">34.20</text>
+<text x="678.0" y="274.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">35.67</text>
+<text x="840.0" y="274.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">27 / 0</text>
+<path d="M20 295 H840" stroke="#d8dee4"/>
+<text x="20.0" y="322.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">12 GB of extra RAM</text>
+<text x="240.0" y="322.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Eligible CPU groups covered</text>
+<text x="678.0" y="322.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Groups</text>
+<text x="840.0" y="322.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Extra reads</text>
+<text x="20.0" y="356.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">70 bytes · 232 and 236</text>
+<rect x="240" y="344" width="256.95" height="15" rx="2" fill="#0969da"/>
+<text x="505.0" y="356.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">28.55%</text>
+<text x="678.0" y="356.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">106,775</text>
+<text x="840.0" y="356.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">263.74 GB</text>
+<text x="20.0" y="388.0" font-size="14" fill="#7646ae" text-anchor="start" font-weight="600">64 bytes · 246</text>
+<rect x="240" y="376" width="277.88" height="15" rx="2" fill="#7646ae"/>
+<text x="525.9" y="388.0" font-size="14" fill="#7646ae" text-anchor="start" font-weight="600">30.88%</text>
+<text x="678.0" y="388.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">115,470</text>
+<text x="840.0" y="388.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">199.24 GB</text>
+<text x="20.0" y="420.0" font-size="14" fill="#1a7f37" text-anchor="start" font-weight="600">62 bytes · 237</text>
+<rect x="240" y="408" width="284.59" height="15" rx="2" fill="#1a7f37"/>
+<text x="532.6" y="420.0" font-size="14" fill="#1a7f37" text-anchor="start" font-weight="600">31.62%</text>
+<text x="678.0" y="420.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">118,258</text>
+<text x="840.0" y="420.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">175.37 GB</text>
+<text x="20.0" y="452.0" font-size="14" fill="#a44808" text-anchor="start" font-weight="600">58 bytes · 281</text>
+<rect x="240" y="440" width="301.20" height="15" rx="2" fill="#a44808"/>
+<text x="549.2" y="452.0" font-size="14" fill="#a44808" text-anchor="start" font-weight="600">33.47%</text>
+<text x="678.0" y="452.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">125,163</text>
+<text x="840.0" y="452.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">123.79 GB</text>
+<text x="20.0" y="484.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Bottom panel · One sequence, last interval, 1 to 6 positions. Extra logical reads relative to 50-byte weights.</text>
+<text x="20.0" y="505.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Loop estimates exclude preparation, memory stalls and worker scheduling. Hardware speed and energy are unknown.</text>
 </svg>

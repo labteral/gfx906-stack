@@ -43,7 +43,9 @@ constexpr auto variant_name = "pair248";
 #elif defined(MAYA_PLANES232)
 namespace baseline = original;
 namespace variant = planes232;
-#if defined(MAYA_LINE246)
+#if defined(MAYA_TRIT281)
+constexpr auto variant_name = "trit281";
+#elif defined(MAYA_LINE246)
 constexpr auto variant_name = "line246";
 #elif defined(MAYA_PACK237)
 constexpr auto variant_name = "pack237";

@@ -1306,7 +1306,7 @@ def maya_tile_chart():
     def data(name):
         with open(os.path.join(DATA, "maya-" + name + ".csv"), encoding="utf-8") as f:
             return list(csv.DictReader(f))
-    loops = {r["path"]: r for table in ("planes232","tile236","pack237","line246") for r in data(table)
+    loops = {r["path"]: r for table in ("planes232","tile236","pack237","line246","trit281") for r in data(table)
              if r["build"]=="broadwell" and r["delta"]=="fused"}
     line = "#7646ae"
     out = [text(20,82,"Reader",13,weight="600"), text(214,82,"Bytes",13,anchor="end",weight="600"),
@@ -1316,7 +1316,7 @@ def maya_tile_chart():
     for i,(name,label,size,color) in enumerate((("original","Original",50,MUTED),
                   ("planes232","Two-bit 232",70,MUTED),("tile236","Transposed 236",70,BLUE),
                   ("line246","One line 246",64,line),
-                  ("pack237","Compact 237",62,GREEN))):
+                  ("pack237","Compact 237",62,GREEN),("trit281","Ternary 281",58,"#a44808"))):
         y = 110 + 32*i
         r = loops[name]
         width = 6.05*float(r["cycles_per_block_20"])
@@ -1325,28 +1325,29 @@ def maya_tile_chart():
                     text(248+width,y+4,f"{float(r['cycles_per_block_20']):.2f}",14,color,weight="600"),
                     text(678,y+4,f"{float(r['cycles_per_block_9']):.2f}",14,anchor="end"),
                     text(840,y+4,f"{r['loads']} / {r['stores']}",14,anchor="end")])
-    out.extend([f'<path d="M20 263 H840" stroke="{GRID}"/>',
-                text(20,290,"12 GB of extra RAM",14,weight="600"),
-                text(240,290,"Eligible CPU groups covered",13,weight="600"),
-                text(678,290,"Groups",13,anchor="end",weight="600"),
-                text(840,290,"Extra reads",13,anchor="end",weight="600")])
+    out.extend([f'<path d="M20 295 H840" stroke="{GRID}"/>',
+                text(20,322,"12 GB of extra RAM",14,weight="600"),
+                text(240,322,"Eligible CPU groups covered",13,weight="600"),
+                text(678,322,"Groups",13,anchor="end",weight="600"),
+                text(840,322,"Extra reads",13,anchor="end",weight="600")])
     for i,(name,label,color) in enumerate((("copies231","70 bytes · 232 and 236",BLUE),
                                            ("line246","64 bytes · 246",line),
-                                           ("pack237","62 bytes · 237",GREEN))):
+                                           ("pack237","62 bytes · 237",GREEN),
+                                           ("trit281","58 bytes · 281","#a44808"))):
         rows = {r["gb"]: r for r in data(name+"-summary") if r["fold"]=="held"
                 and r["widths"]=="1-6" and r["policy"] in ("cpu","all")}
         picked = rows["12"]
         pct = 100*int(picked["hits"])/int(rows["0"]["hits"])
         width = 9*pct
-        y = 320+32*i
+        y = 352+32*i
         out.extend([text(20,y+4,label,14,color,weight="600"),
                     f'<rect x="240" y="{y-8}" width="{width:.2f}" height="15" rx="2" fill="{color}"/>',
                     text(248+width,y+4,f"{pct:.2f}%",14,color,weight="600"),
                     text(678,y+4,f"{int(picked['hits']):,}",14,anchor="end"),
                     text(840,y+4,f"{int(picked['extra_weight_bytes'])/1e9:.2f} GB",14,anchor="end")])
-    out.extend([text(20,420,"Bottom panel · One sequence, last interval, 1 to 6 positions. Extra logical reads relative to 50-byte weights.",13,MUTED),
-                text(20,441,"Loop estimates exclude preparation, memory stalls and worker scheduling. Hardware speed and energy are unknown.",13,MUTED)])
-    return page(860,462,"DeepSeek · Trading CPU work for smaller expert copies",
+    out.extend([text(20,484,"Bottom panel · One sequence, last interval, 1 to 6 positions. Extra logical reads relative to 50-byte weights.",13,MUTED),
+                text(20,505,"Loop estimates exclude preparation, memory stalls and worker scheduling. Hardware speed and energy are unknown.",13,MUTED)])
+    return page(860,526,"DeepSeek · Trading CPU work for smaller expert copies",
                 "Offline · AVX2 inner loop on modeled Broadwell cores · Fused correction · Lower cycle counts are better",out)
 
 

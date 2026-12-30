@@ -141,6 +141,7 @@ python3 -B tools/maya_copies231_test.py || fail=1
 python3 -B tools/maya_copies231.py | cmp - docs/data/maya-copies231-summary.csv || fail=1
 python3 -B tools/maya_copies231.py --pack237 | cmp - docs/data/maya-pack237-summary.csv || fail=1
 python3 -B tools/maya_copies231.py --line246 | cmp - docs/data/maya-line246-summary.csv || fail=1
+python3 -B tools/maya_copies231.py --trit281 | cmp - docs/data/maya-trit281-summary.csv || fail=1
 python3 -B tools/maya_choice240_test.py || fail=1
 python3 -B tools/maya_choice240.py | cmp - docs/data/maya-choice240-summary.csv || fail=1
 python3 -B tools/maya_refresh241_test.py || fail=1
@@ -365,6 +366,8 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --pack237 &&
       python3 tools/maya_iq1_single.py --maya "$w" --line246 | cmp - docs/data/maya-iq1-single.csv &&
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --line246 &&
+      python3 tools/maya_iq1_single.py --maya "$w" --trit281 | cmp - docs/data/maya-iq1-single.csv &&
+      python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --trit281 &&
       python3 tools/maya_iq1_single.py --maya "$w" --pair248 | cmp - docs/data/maya-iq1-single.csv &&
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --pair248 &&
       python3 tools/maya_iq1_single.py --maya "$w" --stage251 | cmp - docs/data/maya-iq1-single.csv &&

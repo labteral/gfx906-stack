@@ -42,7 +42,15 @@ inline int _mm256_movemask_epi8(__m256i a) {
     return int(v);
 }
 #endif
-#ifdef MAYA_PACK237
+#ifdef MAYA_TRIT281
+inline auto _mm256_sub_epi8(__m256i a,__m256i b) {
+    return zip<uint8_t>(a,b,[](int x,int y){return x-y;});
+}
+inline auto _mm256_cmpgt_epi8(__m256i a,__m256i b) {
+    return zip<int8_t>(a,b,[](int x,int y){return x>y ? -1 : 0;});
+}
+#endif
+#if defined(MAYA_PACK237) || defined(MAYA_TRIT281)
 inline auto _mm256_mulhi_epu16(__m256i a,__m256i b) {
     return zip<uint16_t>(a,b,[](unsigned x,unsigned y){return (x*y)>>16;});
 }
@@ -73,6 +81,9 @@ struct View {
 
 inline void validate(const block_iq1_s& x, const Codes& a, const Meta& m) {
     if (m.d!=x.d) std::abort();
+#ifdef MAYA_TRIT281
+    if (std::memcmp(m.nibbles,a.q+38,4) || std::memcmp(&x.d,a.q+52,2)) std::abort();
+#endif
 #ifdef MAYA_LINE246
     for (int j=0;j<32;++j) {
         if ((a.q[0][j]>>7)!=((m.nibbles[j/8]>>(j%8))&1) ||
@@ -98,6 +109,18 @@ inline void validate(const block_iq1_s& x, const Codes& a, const Meta& m) {
             const int index=a.q[c/4][column]&127;
             if (index>=112) std::abort();
             const int code=starts246[index>>3]+(index&7);
+#elif defined(MAYA_TRIT281)
+            const int packed=a.q[column<28 ? column : column+26];
+            const int strip=column<16 ? 28 : 42;
+            const int bit=10*((column%16)/2)+5*(1-column%2);
+            int triple=0;
+            for (int k=0;k<5;++k) triple|=((a.q[strip+(bit+k)/8]>>((bit+k)%8))&1)<<k;
+            const int tag=packed>>5;
+            const bool zero=(packed&31)>26;
+            if (c>=4) triple=(packed&31)-(zero ? 4*tag : 0);
+            if (triple<0 || triple>=27) std::abort();
+            const int extra=zero ? 0 : extras281[tag];
+            const int code=(starts281[triple%16]+triple/16)|((extra<<(2*(c/4)))&192);
 #elif defined(MAYA_PACK237)
             // Independent, bit-at-a-time read across the byte boundaries.
             const int bit=6*(4*(column/4)+3-column%4)+3*(c/4);
@@ -112,7 +135,7 @@ inline void validate(const block_iq1_s& x, const Codes& a, const Meta& m) {
 #else
             const int v=(a.q[c/4][j]>>(2*(c%4)))&3;
 #endif
-#if !defined(MAYA_PACK237) && !defined(MAYA_LINE246)
+#if !defined(MAYA_PACK237) && !defined(MAYA_LINE246) && !defined(MAYA_TRIT281)
             if (v==2) std::abort();
 #endif
             if ((v>=2 ? -1 : v)!=expected) std::abort();
@@ -120,19 +143,60 @@ inline void validate(const block_iq1_s& x, const Codes& a, const Meta& m) {
     }
 }
 
+#if defined(MAYA_TRIT281) && defined(MAYA_PLANES_CHECK)
+// Every tuple in every SIMD column, including pairs of quartets from
+// unrelated original grid entries. Rotate the other columns on each pass.
+IQ_F16C inline void check281() {
+    for (int i=0;i<6561;++i) {
+        Codes x{};
+        for (int j=0;j<32;++j) {
+            int n=(i+97*j)%6561;
+            for (int side=0;side<2;++side) {
+                uint8_t q=0;
+                for (int k=0;k<4;++k,n/=3) q|=uint8_t((n%3==2 ? 3 : n%3)<<(2*k));
+                put(x,side,j,q);
+            }
+        }
+        // Fill all metadata gaps with changing bytes. Neither read may
+        // use those bits when recovering a direction.
+        for (int b : {38,39,40,41,52,53}) {
+            if (x.q[b]!=0) std::abort();
+            x.q[b]=uint8_t(i*17+b);
+        }
+        __m256i a,b,last;
+        decode(x,a,b,last);
+        alignas(32) uint8_t data[3][32];
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(data[0]),a);
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(data[1]),b);
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(data[2]),last);
+        for (int j=0;j<32;++j) {
+            int n=(i+97*j)%6561;
+            for (int k=0;k<8;++k,n/=3) {
+                const int v=k%4==3 ? data[2][j]>>(6-2*(k/4)) : data[k/4][j]>>(2*(k%4));
+                if (std::min(v&3,2)!=n%3) std::abort();
+            }
+        }
+    }
+}
+#endif
+
 struct Bank {
     const block_iq1_s* base;
     std::vector<Codes> codes;
-#ifdef MAYA_LINE246
+#if defined(MAYA_LINE246) || defined(MAYA_TRIT281)
     explicit Bank(const std::vector<block_iq1_s>& raw) : base(raw.data()), codes(raw.size()) {
+#ifdef MAYA_LINE246
         if (uintptr_t(codes.data())%64) std::abort();
+#endif
         for (size_t i=0;i<raw.size();++i) {
             Meta m;
             encode(base[i],codes[i],m);
             validate(base[i],codes[i],m);
+#ifdef MAYA_LINE246
             Codes fast;
             encode242(grid242(),base[i],fast,m);
             if (std::memcmp(&codes[i],&fast,sizeof(fast))) std::abort();
+#endif
         }
     }
     View at(size_t offset) const { return {base+offset,codes.data()+offset,nullptr}; }
@@ -158,7 +222,7 @@ inline thread_local size_t blocks_read;
 inline void iq1s_rows_n(const uint8_t* bank, size_t rb, int n, const void* const* act, int nt,
                         float* const* out, int r0, int r1) {
     const auto& v=*reinterpret_cast<const View*>(bank);
-#ifdef MAYA_LINE246
+#if defined(MAYA_LINE246) || defined(MAYA_TRIT281)
     if (nt!=1 || !v.codes) {
 #else
     if (nt!=1 || !v.codes || !v.meta) {

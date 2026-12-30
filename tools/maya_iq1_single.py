@@ -78,6 +78,7 @@ def layouts(group, *, stage=True):
     for kind, help_text in (("planes232", "two-bit copies"), ("tile236", "transposed two-bit copies"),
                             ("pack237", "transposed seven-bit groups of four trits"),
                             ("line246", "one cache line including the eight scales and FP16 factor"),
+                            ("trit281", "58 bytes including scales and FP16 factor"),
                             ("pair248", "share a scale vector across Q8 halves with original IQ1_S weights")):
         group.add_argument("--"+kind, dest="layout", action="store_const", const=kind, help=help_text)
 
@@ -103,7 +104,7 @@ def add_planes(tmp, kind="planes232", run=None):
     if kind == "pair248":
         shutil.copyfile(TOOLS / "maya_pair248.hpp", tmp / "maya_pair248.hpp")
         return ["-DMAYA_PAIR248"]
-    require(kind in ("planes232","tile236","pack237","line246"), "invalid IQ1_S layout")
+    require(kind in ("planes232","tile236","pack237","line246","trit281"), "invalid IQ1_S layout")
     for name in ("maya_planes232.hpp", "maya_planes232_test.hpp"):
         shutil.copyfile(TOOLS / name, tmp / name)
     flags = ["-DMAYA_PLANES232"]
@@ -114,6 +115,9 @@ def add_planes(tmp, kind="planes232", run=None):
         flags.append("-DMAYA_PACK237")
     if kind == "line246":
         flags.append("-DMAYA_LINE246")
+    if kind == "trit281":
+        shutil.copyfile(TOOLS / "maya_trit281.hpp", tmp / "maya_trit281.hpp")
+        flags.append("-DMAYA_TRIT281")
     return flags
 
 

@@ -249,7 +249,7 @@ void check(const Case& c) {
 #ifdef MAYA_PLANES232
     const planes232::Bank bank(w);
     auto encoded=bank.at(0), absent=encoded;
-#ifdef MAYA_LINE246
+#if defined(MAYA_LINE246) || defined(MAYA_TRIT281)
     absent.codes=nullptr;
 #else
     absent.meta=nullptr;
@@ -356,6 +356,9 @@ int main() {
 #endif
 #if DS4_TEST_INDEX259 == 1 && defined(MAYA_PLANES_CHECK)
     pair248::check_indices259();
+#endif
+#if defined(MAYA_TRIT281) && defined(MAYA_PLANES_CHECK)
+    planes232::check281();
 #endif
     std::puts("fixture,tokens,blocks,first_row,rows,pad_blocks,modes,outputs,block_results,mode0_vs1,mode0_vs2");
     for (int nt : {1, 2, 3, 5, 9}) check({"startup_shape", nt, 8, 0, 13, 0});

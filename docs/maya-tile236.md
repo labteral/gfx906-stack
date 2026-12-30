@@ -1,6 +1,6 @@
 # Maya XS · Fewer scale shuffles or smaller CPU copies
 
-**Offline AVX2 study, 30 December.** For the extra-copy comparisons, start with the transposed 70-byte reader. It has the shortest modeled loop on both row lengths. Test the [64-byte reader](#one-cache-line-per-block) next. It covers 8,695 more CPU groups at 12 GB in the final replay interval. The 62-byte reader adds another 2,788 groups at a higher decoding cost. The [replacement analysis](maya-replace249.md) explains why measuring a reader that uses the original weights takes priority.
+**Offline AVX2 study, 30 December.** The transposed 70-byte reader has the shortest modeled loop on both row lengths. The [64-byte reader](#one-cache-line-per-block) covers 8,695 more CPU groups at 12 GB in the final replay interval. The [58-byte reader](#eight-ternary-weights-in-13-bits) adds a further 9,693 groups at a higher decoding cost. It also reads fewer extra bytes than any other copy here. The [replacement analysis](maya-replace249.md) explains why measuring a reader that uses the original weights takes priority.
 
 ![Broadwell loop estimates and CPU copy coverage at 12 GB](img/maya-tile236.svg)
 
@@ -17,11 +17,13 @@ This is one sequence of mixed prompt and verification work. Width is the number 
 | Transposed 236 | Fused | 70 | 77 | 82 | 16 / 0 | 25.89 | 23.55 |
 | One line 246 | Fused | 64 | 88 | 95 | 17 / 0 | 31.00 | 28.25 |
 | Compact 237 | Fused | 62 | 95 | 109 | 25 / 0 | 37.22 | 35.45 |
+| Ternary 281 | Fused | 58 | 99 | 115 | 27 / 0 | 35.67 | 34.20 |
 | Original | Separate | 50 | 155 | 177 | 80 / 1 | 49.67 | 47.70 |
 | Two-bit 232 | Separate | 70 | 91 | 100 | 19 / 1 | 31.00 | 27.95 |
 | Transposed 236 | Separate | 70 | 79 | 86 | 17 / 1 | 26.67 | 24.15 |
 | One line 246 | Separate | 64 | 90 | 99 | 18 / 1 | 31.11 | 28.40 |
 | Compact 237 | Separate | 62 | 97 | 113 | 26 / 1 | 37.11 | 35.20 |
+| Ternary 281 | Separate | 58 | 101 | 119 | 28 / 1 | 37.00 | 34.65 |
 
 The original, [232](data/maya-planes232.csv), [236](data/maya-tile236.csv) and [237](data/maya-pack237.csv) comparisons include both compiler target settings. Each original row matches the prior results. Stack traffic and the conservative alias simulation are in those tables. In particular, 237 spills in the second target configuration. The fused 20-block estimate for 236 drops 14.67% from 232. None of these estimates includes preparing the activation, converting the weights, DRAM contention, lost cache locality or scheduling 15 workers.
 
@@ -41,16 +43,28 @@ The high bit of each byte is available for scale data. The first 32 bits hold ei
 
 The [cycle estimates](data/maya-line246.csv) put the fused 20-block loop 20.3% below 237 and 20.0% above 236. This suggests testing whether avoiding the second memory stream pays for the extra instructions. The alternate compiler target still generates a stack store and costs 29.05 cycles per block with the default memory model. That estimate rises to 55.04 if loads may alias stores. The native run needs to check which path the Xeon build actually emits.
 
+## Eight ternary weights in 13 bits
+
+The [281 reader](../tools/maya_trit281.hpp) stores 32 groups of eight ternary weights in 52 bytes, plus four bytes of signed scale nibbles and the original two-byte FP16 factor. Each group combines four signs from each half of the block. The encoder keeps all 3⁸ = 6,561 possibilities. It leaves the original IQ1_S files and the CPU accumulation order intact.
+
+The first three signs of each half use a number from 0 to 26. The first number gets five bits. The second number `x` shares a byte with the two remaining signs. The eight nonzero pairs fit directly in the high three bits `h`. For the all-zero pair, set `h = floor((30 − x) / 4)` and store `x + 4h` in the low five bits. The result is always 27 through 30. The decoder detects this range, subtracts `4h` and requests a zero byte from the shuffle. Two overlapping 32-byte loads at offsets 0 and 26 stay within the record. Some unaligned loads will cross cache lines.
+
+The [loop estimates](data/maya-trit281.csv) favor 281 over 237 on both row lengths with the Broadwell build. With only per-function target attributes the fused 20-block estimates reverse order at 33.90 cycles for 237 and 34.20 for 281. The 64- and 70-byte readers are still cheaper in both builds. A memory-constrained worker test is the reason to keep 281.
+
+The [fixture](../tools/maya_planes232_test.hpp) checks every group value in every one of the 32 columns against the decoded signs. Two local fault injections changed a shift or let a shuffle pull in a scale byte. Each failed the check. The unmodified code passed. This experiment provides an opt-in CPU fixture only.
+
 ## What fits in host RAM
 
-[The same chronological replay](maya-copies231.md#how-the-choices-were-made) selects copies using prior CPU work after the GPU split. It keeps expert choices, transfers, VRAM and CPU assignments fixed. In the last interval, 373,987 of 379,806 CPU groups at widths 1 to 6 handled one position. The compact copy covers more such groups in all three intervals at each budget. Extra reads count the logical weight payload above the original 50 bytes per block, once per copied projection.
+[The same chronological replay](maya-copies231.md#how-the-choices-were-made) selects copies using prior CPU work after the GPU split. It keeps expert choices, transfers, VRAM and CPU assignments fixed. In the last interval, 373,987 of 379,806 CPU groups at widths 1 to 6 handled one position. Extra reads count the logical weight payload above the original 50 bytes per block, once per copied projection. The table gives this extra traffic in decimal GB across the final interval.
 
-| Budget | 70 B groups | 64 B groups | 62 B groups | 70 B extra reads | 64 B extra reads | 62 B extra reads |
-|---|---:|---:|---:|---:|---:|---:|
-| 1 GB | 11,186 | 12,211 | 12,719 | 27.20 GB | 20.66 GB | 18.32 GB |
-| 4 GB | 40,862 | 44,395 | 45,516 | 99.67 GB | 75.57 GB | 66.56 GB |
-| 12 GB | 106,775 | 115,470 | 118,258 | 263.74 GB | 199.24 GB | 175.37 GB |
-| 24 GB | 186,774 | 198,961 | 203,674 | 463.03 GB | 345.31 GB | 302.79 GB |
+| Budget | 70 B groups | 64 B groups | 62 B groups | 58 B groups | 70 B extra GB | 64 B extra GB | 62 B extra GB | 58 B extra GB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 GB | 11,186 | 12,211 | 12,719 | 13,548 | 27.20 | 20.66 | 18.32 | 13.02 |
+| 4 GB | 40,862 | 44,395 | 45,516 | 48,795 | 99.67 | 75.57 | 66.56 | 47.55 |
+| 12 GB | 106,775 | 115,470 | 118,258 | 125,163 | 263.74 | 199.24 | 175.37 | 123.79 |
+| 24 GB | 186,774 | 198,961 | 203,674 | 213,751 | 463.03 | 345.31 | 302.79 | 211.61 |
+
+The [58-byte replay](data/maya-trit281-summary.csv) covers 33.47% of eligible groups with [1,161 full and 503 mixed copies](data/maya-trit281-slots.csv) in 11,997,480,960 bytes. A mixed copy serves gate and up only. Its IQ2_XXS down projection uses the original weights. Relative to the 62-byte copy this covers 6,905 more groups with 51.58 GB less extra payload. Applying the same hypothetical 1.25× rate to copied projections reduces the modeled cost of serving missing experts by 3.16%. The [public histogram](data/maya-trit281-copies.csv) reproduces these estimates without the capture.
 
 The [64-byte replay](data/maya-line246-summary.csv) covers 30.88% of eligible groups at 12 GB, using [1,045 full and 467 mixed copies](data/maya-line246-slots.csv) in 11,999,969,280 bytes. A full copy weighs 8,847,360 bytes, requiring 41.73 GB/s to read once in 212 µs without cache hits. The [anonymous histogram](data/maya-line246-copies.csv) reproduces the estimates for all three chronological intervals. At an assumed 1.25× CPU rate, the cost of serving missing experts falls 2.92% in the final interval at 12 GB. This is only one part of token time.
 
@@ -132,14 +146,15 @@ Set `DS4_TEST_BUILD242=0` for the original conversion, or `DS4_TEST_PLANES233=0`
 
 ## Replay and decision
 
-The [small-domain checks](../tools/maya_tile236_test.py) cover the scale nibbles, table coverage, both 16-bit extraction windows and assignment of all 448 stored sign bits. For 246 they also check the adjacent index and metadata bits for every possible 16-bit input word and all 256 scale-byte values. All three transposed layouts matched 79,832 single-position outputs and 547,408 pre-FMA integer vectors in scalar emulation, plus the 3,980 fallback outputs. The untimed 15-worker runs passed with AddressSanitizer and UndefinedBehaviorSanitizer. Apple Clang and MinGW GCC also produced x86-64 objects.
+The [small-domain checks](../tools/maya_tile236_test.py) cover the scale nibbles, table coverage, both 16-bit extraction windows and assignment of all 448 stored sign bits for 237. For 246 they also check the adjacent index and metadata bits for every possible 16-bit input word and all 256 scale-byte values. For 281 they check the 13-bit encoding and the extraction schedule. All four transposed layouts matched 79,832 single-position outputs and 547,408 pre-FMA integer vectors in scalar emulation, plus the 3,980 fallback outputs. The untimed 15-worker runs passed with AddressSanitizer and UndefinedBehaviorSanitizer. Apple Clang and MinGW GCC also produced x86-64 objects.
 
 ```sh
 python3 -B tools/maya_tile236_test.py
 python3 -B tools/maya_copies231_test.py
 python3 -B tools/maya_copies231.py --pack237 | cmp - docs/data/maya-pack237-summary.csv
 python3 -B tools/maya_copies231.py --line246 | cmp - docs/data/maya-line246-summary.csv
-for layout in tile236 pack237 line246; do
+python3 -B tools/maya_copies231.py --trit281 | cmp - docs/data/maya-trit281-summary.csv
+for layout in tile236 pack237 line246 trit281; do
     python3 -B tools/maya_iq1_single.py --maya "$maya" --"$layout" | cmp - docs/data/maya-iq1-single.csv
     python3 -B tools/maya_iq1_bench.py --maya "$maya" --workers 15 --sanitize --"$layout"
     python3 -B tools/maya_iq1_mca.py --maya "$maya" --"$layout" | cmp - "docs/data/maya-$layout.csv"
@@ -147,6 +162,7 @@ done
 # Only with the original private capture
 python3 -B tools/maya_copies231.py --pack237 --trace "$trace" | cmp - docs/data/maya-pack237-summary.csv
 python3 -B tools/maya_copies231.py --line246 --trace "$trace" | cmp - docs/data/maya-line246-summary.csv
+python3 -B tools/maya_copies231.py --trit281 --trace "$trace" | cmp - docs/data/maya-trit281-summary.csv
 ```
 
-After migration, run the [native CPU procedure](maya-iq1-bench.md#after-migration) separately with `--tile236`, `--line246` and `--pack237` on both the parity and timing commands. Keep the original kernel before and after each candidate. Require bitwise parity, inspect hot and rotating matrices and compare 1 and 15 workers separately. The rotating legs read 73,728,000 original, 103,219,200 transposed, 94,371,840 single-line or 91,422,720 compact payload bytes. Omit the option to restore the prior fixture. Do not mix the layouts, cached codes or placement masks. Any later serving test must check A1 and B1 separately with tools, exact outputs, first-token latency, task time and energy per correct task.
+After migration, run the [native CPU procedure](maya-iq1-bench.md#after-migration) separately with `--tile236`, `--line246`, `--pack237` and `--trit281` on both the parity and timing commands. Keep the original kernel before and after each candidate. Require bitwise parity, inspect hot and rotating matrices and compare 1 and 15 workers separately. The rotating legs read 73,728,000 original, 103,219,200 transposed, 94,371,840 single-line, 91,422,720 compact or 85,524,480 ternary payload bytes. Omit the option to restore the prior fixture. Do not mix the layouts, cached codes or placement masks. Any later serving test must check A1 and B1 separately with tools, exact outputs, first-token latency, task time and energy per correct task.
