@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · Predicting expert transfers.** [Individual route matches](docs/maya-look220.md) anticipated 3,425 of 161,389 planned pulls at 81.12% precision under a strict filter. The [coverage chart](docs/img/maya-look220.svg) shows why speculative copies stay off. Preserving assignments left a modeled saving of just 0.103% in this phase.
+
 **30 Dec · Prompt arithmetic.** [Reducing the prompt ring](docs/maya-room219.md) from 52 to 12 slots changed 574 of 6,656 synthetic FP32 results by at most 0.00000024. The [chart](docs/img/maya-room219.svg) separates possible cache savings from changes in batch count and rounding. The default stays in place.
 
 **30 Dec · Expert cache and prompt memory.** In a [single-sequence replay](docs/maya-ring217.md), saving evictions cut PCIe traffic by 4.49% and left CPU work unchanged. Using the space for 52 direct cache slots avoided 9,812 CPU assignments. The [chart](docs/img/maya-ring217.svg) compares modeled costs. Availability of the prompt buffer and live performance are unverified.

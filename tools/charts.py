@@ -988,6 +988,29 @@ def maya_capacity_chart():
                 "Route replay · Change in planned PCIe MB per input row at the same memory limit · No device timing", out)
 
 
+def maya_look_chart():
+    from maya_look220 import load, ratios, summaries
+    labels = {"row": "Row votes", "recent": "Recent counts", "past_pulls": "Add pull history",
+              "support": "Support ≥ 1.5", "strict": "Support ≥ 2", "joint": "Joint filter"}
+    held = [(key, r) for f, key, r in summaries(load()) if f == "held"]
+    out = [text(x, 81, s, 12, INK, anchor, "600") for x, s, anchor in (
+        (20, "Method", "start"), (186, "Guesses", "end"), (220, "Precision", "start"),
+        (457, "Coverage", "start"), (747, "Extra PCIe", "end"), (858, "Split saved", "end"))]
+    for i, (key, r) in enumerate(held):
+        y = 105 + i*31 + (7 if i >= 3 else 0)
+        _, prec, cov, extra, saved, _ = ratios(r)
+        out += [text(20, y+4, labels[key]), text(186, y+4, f"{r['issued']:,}", 12, INK, "end"),
+                text(747, y+4, f"{extra:+.2%}", 12, INK, "end"), text(858, y+4, f"{saved:.3%}", 12, INK, "end")]
+        for val, x, color in [(prec, 220, BLUE), (cov, 457, ORANGE)]:
+            w = 195*val
+            out += [f'<rect x="{x}" y="{y-7}" width="{w:.2f}" height="14" rx="2" fill="{color}"/>',
+                    text(x+w+6, y+4, f"{val:.2%}", 12, INK)]
+    out += [f'<path d="M20 183h838" stroke="{GRID}"/>',
+            text(20, 302, "Precision counts correct guesses. Coverage counts planned pulls anticipated. Extra traffic includes unused guesses.", 12, MUTED)]
+    return page(880, 320, "DeepSeek V4.1 Flash 1214 · Predicting the next layer’s transfers",
+                "Widths 1–6 · 161,389 planned pulls · Fixed assignments · Split savings assume free overlap · No device timing", out)
+
+
 def maya_room_chart():
     from maya_room219 import DATA as measurements, envelope, reductions, reference
     bounds = {n: (-hi[-1]/base[-1], -lo[-1]/base[-1]) for n, base, lo, hi in envelope(reference(measurements))}
@@ -1908,6 +1931,7 @@ def charts():
     yield "maya-capacity215.svg", maya_capacity_chart()
     yield "maya-ring217.svg", maya_ring_chart()
     yield "maya-room219.svg", maya_room_chart()
+    yield "maya-look220.svg", maya_look_chart()
     yield "maya-row162.svg", maya_row_chart()
     yield "maya-row165.svg", maya_query_chart()
     yield "maya-ready169.svg", maya_ready_chart()

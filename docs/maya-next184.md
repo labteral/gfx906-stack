@@ -6,6 +6,8 @@
 
 ## What to count
 
+The [historical route predictor](maya-look220.md) uses previous rows and completed transfers without hidden states. It provides a separate comparison for precision and coverage.
+
 The [optional overlay](../tools/maya-next184.patch) samples a request when its mailbox sequence modulo seven equals one, on eligible single-session target passes. The source must have another trunk layer on the same GPU. The pilot runs only when normal file lookahead has no prediction for that layer. It reuses the existing scratch space, matrix-vector kernel, [six-way selection](https://github.com/mw00/project-maya/blob/51748ca0ee993e970e7dd15f06bbac624531e102/src/ds4/ds4_kernels.cu#L5004-L5049) and mailbox. A signed count of −6 marks this observer's entries. The original file reader skips nonpositive counts.
 
 For each sampled request the [service thread](../tools/maya_next184.hpp) chooses at most one nonresident candidate **before** seeing the next route. More predicted rows win, then the best rank in any row, then the lowest expert index. The observer never modifies the actual gate, placement, pull set or CPU assignment. It records counts only, after the next planner has selected its transfers. A model-level output comparison remains essential because additional work can affect scheduling.
