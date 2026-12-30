@@ -6,6 +6,11 @@
 static size_t cases, partials, merged, fmas, mutations;
 
 #ifdef TEST_DOWN293
+#ifdef TEST_CODE294
+constexpr int perms_per_subblock = 12;
+#else
+constexpr int perms_per_subblock = 8;
+#endif
 static size_t table_calls, total_permutations, total_published;
 static const uint32_t* grid293() {
     alignas(16) static uint32_t table[wide293 ? 4096 : 2048];
@@ -13,8 +18,16 @@ static const uint32_t* grid293() {
     if (!ready) {
         std::fill_n(table, std::size(table), 0xdeadbeefu);
         const Dim saved = threadIdx;
+#ifdef TEST_CODE294
+        const auto initial = permutations;
+#endif
         for (threadIdx.x = 0; threadIdx.x < kThreads; ++threadIdx.x) fill293(table);
         threadIdx = saved;
+#ifdef TEST_CODE294
+        assert(permutations - initial == 2048);
+        check294(table);
+        permutations = initial;
+#else
         for (int j = 0; j < 2048; ++j) {
             if constexpr (wide293) {
                 for (int i = 0; i < 8; ++i) {
@@ -24,6 +37,7 @@ static const uint32_t* grid293() {
                 }
             } else assert(table[j] == iq1s_grid_gpu[j]);
         }
+#endif
         ready = true;
     }
     ++table_calls;
@@ -53,7 +67,7 @@ static Bits run(void (*fn)(Args, int), const Args& a, int live, bool changed) {
 #ifdef TEST_DOWN293
     const size_t active = changed && T == kIQ1_S ? lanes : 0;
     assert(table_calls == active && published293 == active * live);
-    assert(permutations == active * (padded / NE) * (a.n_ff / 256) * 8);
+    assert(permutations == active * (padded / NE) * (a.n_ff / 256) * perms_per_subblock);
 #endif
     assert(trace.size() == lanes * live && addends.size() == (Pair ? lanes * padded : 0));
     assert(selected == (changed ? lanes * live * (a.n_ff / 256) : 0));
@@ -171,7 +185,7 @@ int main() {
     exercise<kIQ2_XXS,8>(2304, 64, 7, 2);
 #ifdef TEST_DOWN293
     assert(total_permutations > 0 && total_published > 0);
-    std::printf("PASS  down293 %u KiB, %zu byte permutations, %zu staged rows in serial lanes\n",
+    std::printf("PASS  down %u KiB, %zu byte permutations, %zu staged rows in serial lanes\n",
                 wide293 ? 16 : 8, total_permutations, total_published);
 #endif
     std::printf("PASS  %s %zu cases, %zu selected FMAs, %zu live partials, %zu sums, %zu mutations detected\n",

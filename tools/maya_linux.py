@@ -41,7 +41,7 @@ BUFFERS = {
 PAIRED = ('pair248','stage251','share253','index259')
 FOLD = ('gate258', 'down258', 'fold258')
 IQ_CONTROLS = {'addr276': 'step273', 'perm276': 'perm273', 'perm292-fill': 'perm276', 'perm292': 'perm276',
-               'down293-8k': 'stop272', 'down293': 'stop272'}
+               'down293-8k': 'stop272', 'down293': 'stop272', 'code294': 'down293-8k'}
 GROUP = ('group261', 'parallel261')
 SIGNS = ('signs263', 'iq2v263', *AUTO265)
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', *PAIRED,
@@ -436,7 +436,7 @@ def build(root, opt):
                 from maya_addr276 import verify_images
             elif mode in ('perm292-fill', 'perm292'):
                 from maya_perm292 import verify_images
-            elif mode in ('down293-8k', 'down293'):
+            elif mode in ('down293-8k', 'down293', 'code294'):
                 from maya_down293 import verify_images
             else:
                 from maya_fold258 import verify_images

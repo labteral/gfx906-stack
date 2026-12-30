@@ -1,0 +1,36 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -1154,4 +1154,7 @@
+ constexpr bool wide293 = false;
+ #endif
++#if DS4_TEST_CODE294 == 1 && DS4_TEST_DOWN293_8K == 1
++#include "maya-code294.cuh"
++#endif
+ // Read each packed word once. In the 16 KiB build also split its selectors.
+ __device__ __forceinline__ void fill293(uint32_t* tab) {
+@@ -1163,12 +1166,19 @@
+             const int j = first + 4 * threadIdx.x + p;
+             const uint32_t g = iq1s_grid_gpu[j];
++#if DS4_TEST_CODE294 == 1 && DS4_TEST_DOWN293_8K == 1
++            tab[j] = selector294(g);
++#else
+             if constexpr (wide293) {
+                 tab[2 * j] = g & 0x03030303u;
+                 tab[2 * j + 1] = (g >> 4) & 0x03030303u;
+             } else tab[j] = g;
++#endif
+         }
+     }
+ }
+ __device__ __forceinline__ void decode293(const uint8_t* __restrict__ row, int kb, const uint32_t* tab, Sub& s) {
++#if DS4_TEST_CODE294 == 1 && DS4_TEST_DOWN293_8K == 1
++    decode294(row, kb, tab, s);
++#else
+     Raw1 r;
+     iq1_load<kIQ1_S>(row, kb, r);
+@@ -1184,4 +1194,5 @@
+     s.s0 = s.s1 = 2 * (int) ((r.h >> 12) & 7u) + 1;
+     s.d = __half2float(__ushort_as_half((unsigned short) r.s01)) * 0.125f;
++#endif
+ }
+ #endif

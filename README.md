@@ -79,7 +79,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
-**30 Dec · DeepSeek expert output.** [Sharing activation addresses and decoding IQ1_S bytes](docs/maya-down293.md) reduces the modeled instruction count by **20.7% with an 8 KiB table** and **29.1% with 16 KiB** at 120 blocks per launch. [The larger table also reserves more registers](docs/img/maya-down293.svg). These counts cover part of the output projection. Both builds await Radeon tests.
+**30 Dec · DeepSeek expert output.** [Encoding two IQ1_S values in one byte](docs/maya-down293.md#two-ternary-values-in-one-byte) raises the modeled instruction saving at 8 KiB from **20.7% to 24.1%** at 120 blocks per launch. [The 16 KiB version saves 29.1%](docs/img/maya-down293.svg) and reserves more registers. These counts cover part of the output projection. All three builds await Radeon tests.
 
 **30 Dec · DeepSeek expert tables.** [Preparing byte selectors once per block](docs/maya-perm292.md) removes 24 instructions per wave from each pass over the gate and up weights. [Three assumed grid sizes](docs/img/maya-perm292.svg) give about 13% fewer instructions in this section. The table doubles to 16 KiB. Timing, energy and end-to-end quality await a Radeon test.
 

@@ -161,25 +161,31 @@ class Linux(unittest.TestCase):
         for field in ('capacity', 'spills', 'lds_bytes', 'private_bytes', 'loop_waits', 'vgpr', 'sgpr',
                       'vector_loads', 'loop_instructions', 'lds_reads', 'barriers', 'dots', 'fmac'):
             self.assertRaises(ValueError, down.check, rows[:-1] + [dict(rows[-1], **{field: 9999})], paths)
-        for i in (0, 15, 30, 44):
+        for i in (0, 15, 30, 44, 45, 59):
             bad = paths.copy()
             bad[i] = dict(paths[i], waits_min=1, waits_max=1)
             self.assertRaises(ValueError, down.check, rows, bad)
+        bad = paths.copy()
+        bad[45] = dict(paths[45], instructions_min=90, instructions_max=90)
+        self.assertRaises(ValueError, down.check, rows, bad)
         data = {(r['arm'], r['grid_blocks']): r for r in down.scenarios()}
-        self.assertEqual(len(data), 9)
+        self.assertEqual(len(data), 12)
         for blocks in (60, 120, 160):
-            a, b, c = [data[arm, blocks] for arm in down.ARMS]
+            a, b, c, d = [data[arm, blocks] for arm in down.ARMS]
             self.assertEqual((a['items'], a['visits']), (68933600, 45976))
-            self.assertEqual([x['fill_per_wave'] for x in (a, b, c)], [94, 8, 34])
+            self.assertEqual([x['fill_per_wave'] for x in (a, b, c, d)], [94, 8, 34, 48])
+            self.assertEqual(d['wait_sites'], b['wait_sites'])
+            self.assertTrue(.95 < float(d['instructions']) / float(b['instructions']) < .96)
             self.assertEqual(b['wait_sites'], c['wait_sites'])
             self.assertLess(float(c['wait_sites']), float(a['wait_sites']))
             self.assertTrue(20 < float(b['saving_pct']) < 21)
             self.assertTrue(28 < float(c['saving_pct']) < 30)
-        with (perm.DATA / 'maya-stop272-linux.csv').open() as f:
-            _, reference = csv.DictReader(f)
-        for name in (down.PACKED, down.WIDE):
+        for name in (down.PACKED, down.WIDE, down.CODE):
+            control = down.PACKED if name == down.CODE else down.BASE
+            with (perm.DATA / f'maya-{control}-linux.csv').open() as f:
+                _, reference = csv.DictReader(f)
             self.assertIn(name, linux.ISOLATED)
-            self.assertEqual(linux.IQ_CONTROLS[name], down.BASE)
+            self.assertEqual(linux.IQ_CONTROLS[name], control)
             with (perm.DATA / f'maya-{name}-linux.csv').open() as f:
                 before, after = csv.DictReader(f)
             self.assertEqual(before, reference)
@@ -187,7 +193,7 @@ class Linux(unittest.TestCase):
             self.assertRegex(after['binary_sha256'], r'^[0-9a-f]{64}$')
             self.assertNotEqual(before['binary_sha256'], after['binary_sha256'])
             for key in ('binary_bytes', 'hip_bytes'):
-                self.assertEqual(int(before[key]) - int(after[key]), 4096)
+                self.assertEqual(int(before[key]) - int(after[key]), -4096 if name == down.CODE else 4096)
             for key in ('device_images', 'descriptors', 'iq_index'):
                 self.assertEqual(before[key], after[key])
 

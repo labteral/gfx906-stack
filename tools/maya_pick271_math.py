@@ -15,9 +15,26 @@ from maya_ne143_math import HERE, function, kernel, part, require, slices
 FLAGS = ('MAYA_USE_HIP', '__HIP_DEVICE_COMPILE__', '__gfx906__', 'DS4_TEST_PICK271')
 
 
-def staged(work, repo, cxx, control, flags, wide):
-    _, trial, preprocess = patched(work, repo, cxx, HERE / 'maya-stop272.patch', HERE / 'maya-down293.patch')
+def staged(work, repo, cxx, control, flags, arm):
+    wide, coded = arm == 'down293', arm == 'code294'
+    series = (HERE / 'maya-stop272.patch', HERE / 'maya-down293.patch')
+    _, trial, preprocess = patched(work, repo, cxx, *series)
     start = '#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_STOP272'
+    if coded:
+        _, code, preprocess = patched(work, repo, cxx, *series, HERE / 'maya-code294.patch')
+        (work / 'maya-code294.cuh').write_bytes((HERE / 'maya-code294.cuh').read_bytes())
+        anchor = '// grid (n_embd / (8 RW RP), groups):'
+        old, new = part(trial, start, anchor), part(code, start, anchor)
+        require(code.replace(new, old) == trial, 'unexpected edit outside decoder')
+        macro = 'DS4_TEST_CODE294'
+        for layout in ('DS4_TEST_DOWN293_8K', 'DS4_TEST_DOWN293'):
+            for value in (None, '0', '2', '1'):
+                if layout.endswith('_8K') and value == '1':
+                    continue
+                opts = (*flags, layout) + ((macro+'='+value,) if value is not None else ())
+                require(preprocess(new, opts).split() == preprocess(old, opts).split(), 'pair selector fallback')
+        trial = code
+        flags = (*flags, macro)
     helper = part(trial, start, '// grid (n_embd / (8 RW RP), groups):')
     marker = 'template <int T, int NE, int RP = 1, bool AH = false, int RW = kDnRW,'
     before, after = [function(src, marker) for src in (control, trial)]
@@ -26,12 +43,12 @@ def staged(work, repo, cxx, control, flags, wide):
     active = (*flags, knob)
     guards = [(*flags, knob+'=0'), (*flags, knob+'=2'),
               tuple('__gfx908__' if x == '__gfx906__' else x for x in active)]
-    guards += [tuple(x for x in active if x != omit) for omit in active]
+    guards += [tuple(x for x in active if x != omit) for omit in active if omit != 'DS4_TEST_CODE294']
     source = helper + after + '\n#ifdef DS4_IQ_DOWN293\n#error leaked scope\n#endif'
     for opts in guards:
         require(preprocess(source, opts).split() == preprocess(before, opts).split(), 'different staged fallback')
     head, sep, body = preprocess(source, active).partition(marker)
-    require(sep and head.count('__builtin_amdgcn_perm(') == 2 and
+    require(sep and head.count('__builtin_amdgcn_perm(') == (4 if coded else 2) and
             'constexpr bool wide293 = ' + str(wide).lower() + ';' in head, 'missing down decoder')
     body = sep + body
     # Each serial lane receives all group entries. The simulator checks a
@@ -44,11 +61,15 @@ def staged(work, repo, cxx, control, flags, wide):
             ('rows293[threadIdx.x].d =', 1, '++published293; rows293[threadIdx.x].d =')]:
         require(body.count(needle) == count, 'row preparation marker ' + needle)
         body = body.replace(needle, new)
-    emulator = (HERE / 'maya_perm255_math.hpp').read_text().partition('#ifdef TEST_FILL292')[0]
+    if coded:
+        (work / 'decode294.inc').write_text(head)
+        emulator = '#include "maya_code294_math.hpp"'
+    else:
+        emulator = (HERE / 'maya_perm255_math.hpp').read_text().partition('#ifdef TEST_FILL292')[0]
+        emulator += '\n#define __builtin_amdgcn_perm perm255\n' + head + '\n#undef __builtin_amdgcn_perm'
     support = '\n'.join(('#include <cassert>', 'static void check(bool ok, const char*) { assert(ok); }',
-                         emulator, '#define __builtin_amdgcn_perm perm255', head, '#undef __builtin_amdgcn_perm',
-                         'static size_t published293;', 'static const uint32_t* grid293();'))
-    print(f'PASS  {knob} {len(guards)} fallbacks and reversal', file=sys.stderr)
+                         emulator, 'static size_t published293;', 'static const uint32_t* grid293();'))
+    print(f'PASS  {arm} {len(guards) + 7*coded} fallbacks and reversal', file=sys.stderr)
     return support, body
 
 
@@ -75,7 +96,7 @@ def prepare(work, repo, cxx, stop=False, down=None):
     support = ''
     if down:
         require(stop, 'staged down requires the stop272 control')
-        support, active = staged(work, repo, cxx, changed, flags, down == 'down293')
+        support, active = staged(work, repo, cxx, changed, flags, down)
     pick = 'odd ? bd[i] : ad[i]'
     require(active.count(pick) == 1 and pick not in original, 'missing accumulator selection')
     if stop:
@@ -118,7 +139,7 @@ def main():
     parser.add_argument('--sanitize', action='store_true')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--stop272', action='store_true')
-    for arm in ('down293-8k', 'down293'):
+    for arm in ('down293-8k', 'down293', 'code294'):
         mode.add_argument('--'+arm, action='store_const', dest='down', const=arm)
     args = parser.parse_args()
     label = args.down or ('stop272' if args.stop272 else 'pick271')
@@ -136,6 +157,8 @@ def main():
         flags = ['-std=c++20', '-O2', '-fno-fast-math', '-ffp-contract=off']
         if args.down:
             flags.append('-DTEST_DOWN293=1')
+        if args.down == 'code294':
+            flags += ['-DTEST_CODE294=1', '-I', HERE]
         if args.sanitize:
             flags += ['-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-fno-omit-frame-pointer']
         exe = work / 'cpu'

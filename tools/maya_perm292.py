@@ -16,7 +16,8 @@ BASE, PACKED, WIDE = ARMS = ('perm276', 'perm292-fill', 'perm292')
 CSV = elf.DATA / 'maya-perm292.csv'
 PATHS = elf.DATA / 'maya-perm292-paths.csv'
 # Dynamic instructions and wait sites in the first-use branch per wave.
-FILL = {BASE: (94, 8), PACKED: (8, 2), WIDE: (34, 2)}
+CODE = 'code294'
+FILL = {BASE: (94, 8), PACKED: (8, 2), WIDE: (34, 2), CODE: (48, 2)}
 ITEMS = 2304 // 8
 WAVES, PASSES = 256 // 64, 5120 // (32*32)
 
@@ -56,6 +57,10 @@ def verify_table(arm, code, edges):
         require(jumps == [tail] and edges[tail] == {head, tail+1} and ops[tail] == 's_cbranch_execnz' and
                 ops[head] == 'global_load_dword' and ops[tail-3] == 'ds_write_b32', 'packed fill loop')
         region += 7 * ops[head:tail+1]
+    elif arm == CODE:
+        require(not jumps and all(region.count(op) == 8 for op in
+                ('v_lshl_add_u32', 'v_lshrrev_b32_e32', 'v_add_u32_e32', 'v_and_b32_e32', 'v_perm_b32')),
+                'ternary pair fill')
     else:
         require(not jumps and region.count('v_lshrrev_b32_e32') == 8*(arm == WIDE) and
                 region.count('v_and_b32_e32') == 16*(arm == WIDE), 'unrolled grid fill')

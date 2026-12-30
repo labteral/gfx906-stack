@@ -368,6 +368,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_pick271_math.py --maya "$w" --stop272 &&
       python3 -B tools/maya_pick271_math.py --maya "$w" --down293-8k &&
       python3 -B tools/maya_pick271_math.py --maya "$w" --down293 &&
+      python3 -B tools/maya_pick271_math.py --maya "$w" --code294 &&
       python3 -B tools/maya_fold258_math.py --maya "$w" &&
       python3 -B tools/maya_group261_math.py --maya "$w" &&
       python3 tools/maya_six149.py --maya "$w" &&

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 432" width="860" height="432" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 498" width="860" height="498" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title>DeepSeek V4.1 Flash 1214  ·  IQ1_S expert output on gfx906</title>
-<rect x="0.5" y="0.5" width="859" height="431" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<rect x="0.5" y="0.5" width="859" height="497" rx="8" fill="#ffffff" stroke="#d8dee4"/>
 <text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214  ·  IQ1_S expert output on gfx906</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Modeled work with 120 blocks per launch  ·  One mixed sequence  ·  GPU timing pending</text>
 <text x="20.0" y="91.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Output projection</text>
@@ -17,28 +17,37 @@
 <text x="593.0" y="166.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">4,068</text>
 <text x="718.0" y="166.0" font-size="14" fill="#397c88" text-anchor="end" font-weight="600">20.7%</text>
 <text x="840.0" y="166.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">152.3</text>
-<text x="20.0" y="203.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Staged, 16 KiB</text>
-<rect x="190" y="189" width="236.4" height="18" rx="2" fill="#0969da"/>
-<text x="593.0" y="203.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">3,637</text>
-<text x="718.0" y="203.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">29.1%</text>
+<text x="20.0" y="203.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Pair codes, 8 KiB</text>
+<rect x="190" y="189" width="253.1" height="18" rx="2" fill="#7b42a4"/>
+<text x="593.0" y="203.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">3,893</text>
+<text x="718.0" y="203.0" font-size="14" fill="#7b42a4" text-anchor="end" font-weight="600">24.1%</text>
 <text x="840.0" y="203.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">152.3</text>
-<path d="M20 229 H840" stroke="#d8dee4"/>
-<text x="20.0" y="261.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Compiled kernels at 4 / 5 / 6 slots</text>
-<text x="430.0" y="261.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">One active slot¹</text>
-<text x="603.0" y="261.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">VGPRs per thread</text>
-<text x="840.0" y="261.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Shared bytes per block</text>
-<text x="20.0" y="293.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">Control, 8 KiB</text>
-<text x="430.0" y="293.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">121 / 112 / 112</text>
-<text x="603.0" y="293.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">47 / 60 / 62</text>
-<text x="840.0" y="293.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">8,208 / 8,212 / 8,216</text>
-<text x="20.0" y="322.0" font-size="14" fill="#397c88" text-anchor="start" font-weight="600">Staged, 8 KiB</text>
-<text x="430.0" y="322.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">92 / 92 / 93</text>
-<text x="603.0" y="322.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">60 / 63 / 63</text>
-<text x="840.0" y="322.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">8,272 / 8,296 / 8,312</text>
-<text x="20.0" y="351.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">Staged, 16 KiB</text>
-<text x="430.0" y="351.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">80 / 80 / 80</text>
-<text x="603.0" y="351.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">61 / 63 / 66</text>
-<text x="840.0" y="351.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">16,464 / 16,488 / 16,504</text>
-<text x="20.0" y="390.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">¹ Instructions per wave per pass. The model includes first fill, setup and nine passes over 430,835 groups.</text>
-<text x="20.0" y="412.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Register counts come from compiler notes. The 16 KiB descriptors reserve 68 VGPRs at all three capacities.</text>
+<text x="20.0" y="240.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Staged, 16 KiB</text>
+<rect x="190" y="226" width="236.4" height="18" rx="2" fill="#0969da"/>
+<text x="593.0" y="240.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">3,637</text>
+<text x="718.0" y="240.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">29.1%</text>
+<text x="840.0" y="240.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">152.3</text>
+<path d="M20 266 H840" stroke="#d8dee4"/>
+<text x="20.0" y="298.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Compiled kernels at 4 / 5 / 6 slots</text>
+<text x="430.0" y="298.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">One active slot¹</text>
+<text x="603.0" y="298.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">VGPRs per thread</text>
+<text x="840.0" y="298.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Shared bytes per block</text>
+<text x="20.0" y="330.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">Control, 8 KiB</text>
+<text x="430.0" y="330.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">121 / 112 / 112</text>
+<text x="603.0" y="330.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">47 / 60 / 62</text>
+<text x="840.0" y="330.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">8,208 / 8,212 / 8,216</text>
+<text x="20.0" y="359.0" font-size="14" fill="#397c88" text-anchor="start" font-weight="600">Staged, 8 KiB</text>
+<text x="430.0" y="359.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">92 / 92 / 93</text>
+<text x="603.0" y="359.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">60 / 63 / 63</text>
+<text x="840.0" y="359.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">8,272 / 8,296 / 8,312</text>
+<text x="20.0" y="388.0" font-size="14" fill="#7b42a4" text-anchor="start" font-weight="600">Pair codes, 8 KiB</text>
+<text x="430.0" y="388.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">87 / 87 / 87</text>
+<text x="603.0" y="388.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">57 / 60 / 63</text>
+<text x="840.0" y="388.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">8,272 / 8,296 / 8,312</text>
+<text x="20.0" y="417.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">Staged, 16 KiB</text>
+<text x="430.0" y="417.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">80 / 80 / 80</text>
+<text x="603.0" y="417.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">61 / 63 / 66</text>
+<text x="840.0" y="417.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">16,464 / 16,488 / 16,504</text>
+<text x="20.0" y="456.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">¹ Instructions per wave per pass. The model includes first fill, setup and nine passes over 430,835 groups.</text>
+<text x="20.0" y="478.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Register counts come from compiler notes. The 16 KiB descriptors reserve 68 VGPRs at all three capacities.</text>
 </svg>

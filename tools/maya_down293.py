@@ -13,13 +13,13 @@ import maya_perm292 as grid
 import maya_pick271 as pick
 from maya_step273 import read
 
-BASE, PACKED, WIDE = ARMS = ('stop272', 'down293-8k', 'down293')
-LAYOUT = dict(zip(ARMS, grid.ARMS, strict=True))
+BASE, PACKED, WIDE, CODE = ARMS = ('stop272', 'down293-8k', 'down293', grid.CODE)
+LAYOUT = dict(zip(ARMS, (*grid.ARMS, CODE), strict=True))
 CSV = pick.elf.DATA / 'maya-down293.csv'
 PATHS = pick.elf.DATA / 'maya-down293-paths.csv'
 TARGETS = {k: v for k, v in pick.EARLY.items() if v[0] == 'IQ1_S'}
 ITEMS, WAVES, PASSES = 5120 // 32, 256 // 64, 2304 // (32*8)
-VGPR = {BASE: (47, 60, 62), PACKED: (60, 63, 63), WIDE: (61, 63, 66)}
+VGPR = {BASE: (47, 60, 62), PACKED: (60, 63, 63), WIDE: (61, 63, 66), CODE: (57, 60, 63)}
 
 
 def resources(arm, n):
@@ -27,7 +27,7 @@ def resources(arm, n):
     if arm != BASE:
         # Compiled layout includes padding after the five-entry index array.
         shared += 16*n + 4*(n == 5)
-    scalar = {BASE: 64, PACKED: 56, WIDE: 59}[arm] + 2*(n-4)
+    scalar = {BASE: 64, PACKED: 56, WIDE: 59, CODE: 64}[arm] + 2*(n-4)
     return VGPR[arm][n-4], scalar, shared
 
 
@@ -41,9 +41,10 @@ def inspect(arm, n, body, pc, length, loop, ops):
     code, edges, inside, head = _dot_graph(body, pc, length)
     grid.verify_table(LAYOUT[arm], code, edges)
     staged = arm != BASE
-    require(loop['v_perm_b32'] == ops['v_perm_b32'] == 8*staged and
+    require(loop['v_perm_b32'] == 8*staged + 4*(arm == CODE) and
+            ops['v_perm_b32'] == loop['v_perm_b32'] + 8*(arm == CODE) and
             loop['ds_read_b128'] == n*staged and loop['ds_read_b64'] == 4*(arm == WIDE) and
-            loop['ds_read_b32'] == (3+n if arm == BASE else 4*(arm == PACKED)) and
+            loop['ds_read_b32'] == (3+n if arm == BASE else 4*(arm != WIDE)) and
             loop['global_load_dwordx4'] == 2*n*(not staged) and loop['flat_load_dwordx4'] == 2*n*staged and
             loop['global_load_dword'] == n*(not staged) and loop['flat_load_dword'] == 1+n*staged and
             loop['flat_load_ushort'] == 2, 'down load width or permutation count')
@@ -75,11 +76,12 @@ def inspect(arm, n, body, pc, length, loop, ops):
 
 
 def compare(tool, first, second, arm):
-    require(arm in (PACKED, WIDE), 'unknown down layout')
+    require(arm in (PACKED, WIDE, CODE), 'unknown down layout')
+    control = PACKED if arm == CODE else BASE
     regs, lds, rsrc = {}, {}, {}
     for key in TARGETS.values():
         n = key[1]
-        va, sa, la = resources(BASE, n)
+        va, sa, la = resources(control, n)
         vb, sb, lb = resources(arm, n)
         regs[key], lds[key] = (va, vb, sa, sb), (la, lb)
         rsrc[key] = (10, 12 if arm == WIDE else 10)
@@ -88,7 +90,7 @@ def compare(tool, first, second, arm):
     field = dict.fromkeys(TARGETS.values(), 16) if arm == WIDE else None
     a, b, grids = pick.compare_images(tool, first, second, arm, TARGETS, regs, lds=lds, rsrc=rsrc, vgpr_field=field)
     paths = []
-    rows = [*pick.metrics(tool, first, a, BASE, grids, TARGETS, paths, inspect=inspect),
+    rows = [*pick.metrics(tool, first, a, control, grids, TARGETS, paths, inspect=inspect),
             *pick.metrics(tool, second, b, arm, grids, TARGETS, paths, inspect=inspect)]
     return rows, paths
 
@@ -98,11 +100,12 @@ def verify_images(root, cc, env, original, candidate, left, right, obj, *, arm):
         return sp.check_output([cc.with_name(name), *args], env=env, text=True, cwd=root)
     require(len(left) == len(right) == 33 and [i for i in range(33) if left[i] != right[i]] == [4],
             'expected a single changed IQ image')
-    # Both candidates shrink the linked executable across a 4096-byte boundary.
-    pick.check_host(root, tool, obj, arm, BASE, TARGETS)
+    # Each comparison crosses a 4096-byte boundary in the linked executable.
+    control = PACKED if arm == CODE else BASE
+    pick.check_host(root, tool, obj, arm, control, TARGETS)
     first, second = [path.with_suffix('.co') for path in (original, candidate)]
     for actual, expected in zip(compare(tool, first, second, arm), load(), strict=True):
-        subset = [r for r in expected if r['arm'] in (BASE, arm)]
+        subset = [r for r in expected if r['arm'] in (control, arm)]
         require(pick.to_csv(actual) == pick.to_csv(subset), arm + ' down compiler or path table drift')
 
 
@@ -139,6 +142,8 @@ def check(rows, paths):
                 require(lo < control[n, k][key+'_min'], 'missing saving')
         if arm != BASE:
             require(r['waits_min'] == 2*k+1, 'wait count')
+        if arm == CODE:
+            require(r['instructions_min'] == 87 + 30*(k-1) - 3*(k == n), 'pair selector path')
 
 
 def load():
