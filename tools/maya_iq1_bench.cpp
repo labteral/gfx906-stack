@@ -33,7 +33,11 @@ constexpr auto variant_name = "simd_delta";
 #elif defined(MAYA_PAIR248)
 namespace baseline = original;
 namespace variant = pair248;
+#if DS4_TEST_STAGE251 == 1
+constexpr auto variant_name = "stage251";
+#else
 constexpr auto variant_name = "pair248";
+#endif
 #elif defined(MAYA_PLANES232)
 namespace baseline = original;
 namespace variant = planes232;

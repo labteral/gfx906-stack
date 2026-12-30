@@ -1,8 +1,8 @@
 # Pairing Q8 halves while keeping the original IQ1_S weights
 
-**Test this reader first on the Xeon if Maya selects fused correction.** Both memory assumptions in the Broadwell simulation favor it for the two XS row lengths. It needs no additional expert copies, masks or PCIe transfers. The model omits activation preparation and real memory stalls. Throughput on a Xeon, agent quality, time to first token, task time and energy are all unmeasured.
+**Test `stage251` first on the Xeon if Maya selects fused correction.** The first pairing (`pair248`) lost ground under conservative memory ordering in the Linux build. The revision improves the modeled schedule for both XS row lengths under both memory assumptions. Neither pairing needs additional expert copies, masks or PCIe transfers. Throughput on a Xeon, agent quality, time to first token, task time and energy remain unmeasured for these changes.
 
-![Broadwell estimates for the two memory assumptions, including the regression under separate rounding](img/maya-pair248.svg)
+![Linux schedule estimates under two memory assumptions and the separate contribution of each change](img/maya-stage251.svg)
 
 ## What changes
 
@@ -10,7 +10,36 @@ The [reader](../tools/maya_pair248.hpp) leaves the 50-byte weight block and the 
 
 This trades shuffle work in each weight block for a one-time permutation per row range. Each call prepares up to 20 activation records of 288 bytes per worker (5,760 bytes of scratch, versus 320 for the previous pair sums). Gate and up each prepare their own input. The [interleaved readers](maya-tile236.md#one-activation-for-gate-and-up) share that step but also store separate copies of selected matrices. Keep those pilots separate.
 
+## Linux build
+
+The [Linux replay](../tools/maya_stage251.py) compiles the full `ds4_iq_cpu.cpp` translation unit with the [link recipe](maya-linux.md). In the first pairing, Clang turns one scale shuffle into four indexed permutations. It also writes and rereads a 16-byte temporary on the stack inside each dot iteration. This matters when the model makes later loads wait for earlier stores.
+
+The [revision](../tools/maya-stage251.patch) computes the independent correction earlier and keeps the shuffled scales in a vector register with an empty compiler constraint. It adds no instruction or memory fence. Each floating-point accumulator receives the same operations in the same order. The middle two variants below isolate the individual changes at compile time. Only the original, first pairing and combined revision have full Linux link checks.
+
+| Fused correction | Dot µops | Dot loads / stores | 9 blocks, no alias / conservative | 20 blocks, no alias / conservative |
+|---|---:|---:|---:|---:|
+| Original | 178 | 80 / 0 | 497 / 607 | 1,057 / 1,311 |
+| First pairing | 169 | 77 / 1 | 496 / 835 | 1,046 / 1,836 |
+| Early correction alone | 168 | 78 / 0 | 482 / 595 | 1,021 / 1,277 |
+| Single shuffle alone | 160 | 76 / 0 | 462 / 575 | 968 / 1,224 |
+| Both changes | 160 | 76 / 0 | **453 / 562** | **959 / 1,211** |
+
+The [table](data/maya-stage251.csv) gives micro-ops and memory instructions **per dot iteration**, and simulated cycles for both loops **per row**. LLVM MCA 23.1.8 on the Broadwell model runs the 20-instruction index loop 9 or 20 times, five instructions connecting the loops once, then the fused dot loop the same number of times. The control follows its taken correction branch. The two memory models differ in whether loads can bypass earlier stores. Neither reproduces real store forwarding, cache misses, branch prediction, input preparation, row setup or final reduction. The revised 20-block schedule costs 7.6–9.3% fewer cycles than the original in this model. A full projection can still be slower.
+
+Reproduce the table with the [Linux inputs](maya-linux.md) and Clang 23.1.8. Put `llvm-mca` beside `clang++`. Each assembly listing must reassemble byte for byte to the directly compiled object. The original loop instructions and constants must match across builds after normalizing function numbers. Every source overlay is reversed and the whole source inventory checked.
+
+```sh
+set -e
+python3 -B tools/maya_stage251.py --maya "$maya" --llama "$llama" \
+  --inputs "$inputs" --clang "$clang" > "$out/stage251.csv"
+cmp "$out/stage251.csv" docs/data/maya-stage251.csv
+```
+
 ## Comparing the loops
+
+The earlier comparison below uses an isolated fixture compiled for Windows with GCC. Use the Linux build above to prioritize the Xeon tests.
+
+![Earlier GCC schedule estimates for fused and separately rounded correction](img/maya-pair248.svg)
 
 The [fixed-route cost comparison](maya-replace249.md#how-much-extra-work-fits) gives an initial target for the Xeon. A 3.40% rate gain across all eligible projections would match or exceed the modeled 4 GB replacement policy in all three intervals at widths 1–6. This assumes a 25% gain on the selected replacement projections and zero conversion time.
 
@@ -34,23 +63,29 @@ The [Maya overlay](../tools/maya-pair248.patch) leaves startup and calibration o
 | [Single-token inputs](data/maya-iq1-single.csv) | The general reader matched 79,556 FP32 values. The guarded version selected 18,944 outputs covering 243,712 blocks. The rest used the original dispatcher. |
 | [Integrated CPU fixture](../tools/maya_planes233.cpp) | Per eligible mode, 7,490 paired and 960 fallback outputs matched bitwise, including partial rows, clamp and SiLU. 22 invalid setups were rejected. The IQ2_XXS fallback checks dispatch only. |
 | [Linux link](data/maya-pair248-linux.csv) | 57,167,592 bytes. Rebuilt the model and CPU units, reused 94 units against an identical control. All 33 device images were unchanged, with 4,172 descriptors. |
+| [Revised Linux link](data/maya-stage251-linux.csv) | 57,167,544 bytes. Same control and two rebuilt units. All 33 device images and 4,172 descriptors retained. |
 
-The CPU fixtures passed scalar emulation, address and undefined behavior sanitizers and x86-64 cross-compilation. Fifteen workers passed the untimed comparison. These checks use synthetic inputs. The linked binary has not run on the Radeon VII.
+The CPU fixtures passed scalar emulation, address and undefined behavior sanitizers and x86-64 cross-compilation. Fifteen workers passed the untimed comparison. The first pairing also passed [native AVX2 checks on Linux](https://github.com/labteral/gfx906-stack/actions/runs/52715915185). These checks use synthetic inputs. The linked binary has not run on the Radeon VII.
+
+The [startup fixture](../tools/maya_planes233.cpp) now runs the HIP branch of `one_gpu_path()` and the real `own_nt()` gate with simulated Broadwell features. With no `DS4_IQ1S_ROWS` override or a value of `0`, both one and four positions bypass the reader even when AVX2 is available. The [pilot plan](maya-pilot.md#measure-and-roll-back) pins `DS4_IQ1S_ROWS=1` in the control and trial. The actual row self-test and FMA selection still have to pass on the target machine.
 
 Use the [pinned sources](maya-pilot.md#prepare-offline), an empty output directory and the [MCA toolchain](maya-iq1-mca.md#limits-and-replay).
 
 ```sh
 set -e
-python3 -B tools/maya_iq1_single.py --maya "$maya" --pair248 --sanitize > "$out/rows.csv"
+python3 -B tools/maya_iq1_single.py --maya "$maya" --stage251 --sanitize > "$out/rows.csv"
 cmp "$out/rows.csv" docs/data/maya-iq1-single.csv
-python3 -B tools/maya_iq1_bench.py --maya "$maya" --pair248 --workers 15 --sanitize
-python3 -B tools/maya_planes233.py --maya "$maya" --trial pair248 --sanitize
+python3 -B tools/maya_iq1_bench.py --maya "$maya" --stage251 --workers 15 --sanitize
+python3 -B tools/maya_planes233.py --maya "$maya" --trial stage251 --sanitize
+# The earlier GCC table is specific to the first pairing.
 python3 -B tools/maya_iq1_mca.py --maya "$maya" --pair248 > "$out/mca.csv"
 cmp "$out/mca.csv" docs/data/maya-pair248.csv
-python3 -B tools/maya_prepare.py --trial pair248 --maya "$maya" --llama "$llama" --out "$out/pilot"
+python3 -B tools/maya_prepare.py --trial stage251 --maya "$maya" --llama "$llama" --out "$out/pilot"
 python3 -B tools/maya_prepare.py --verify "$out/pilot"
 ```
 
-After migration, run the [native worker comparison](maya-iq1-bench.md#after-migration) with `--pair248` for one and 15 workers. Charge the Q8 permutation on each call. Check the 9- and 20-block shapes with hot and rotating buffers. Advance only after repeatable improvement and exact native outputs.
+After migration, run the [native worker comparison](maya-iq1-bench.md#after-migration) with `--stage251` for one and 15 workers. Charge the Q8 permutation on each call. Check the 9- and 20-block shapes with hot and rotating buffers. Advance only after repeatable improvement and exact native outputs.
 
-For the [single-binary pilot](maya-pilot.md#measure-and-roll-back) set `DS4_TEST_PAIR248` to `0`, `1`, `0` in fresh processes. Hold the predictor, initial profile and CPU settings fixed. Use `maya_startup155.py --compare "$before" "$trial" "$after" --trial pair248`. Require readiness after the streaming setup and both projection markers in the middle process with the same FMA mode. These markers establish use after setup. They cannot establish how many calls were in decode. Compare A1 and B1 separately with every turn and tool checked, then compare decode, first payload, task duration and Wh per completed task. Set the switch to `0` for the matched control or discard the isolated tree and return to the original build.
+For the [single-binary pilot](maya-pilot.md#measure-and-roll-back) set `DS4_TEST_STAGE251` to `0`, `1`, `0` in fresh processes. Hold the predictor, initial profile and CPU settings fixed. Use `maya_startup155.py --compare "$before" "$trial" "$after" --trial stage251`. Require readiness after the streaming setup and both projection markers in the middle process with the same FMA mode. These markers establish use after setup. They cannot establish how many calls were in decode. Compare A1 and B1 separately with every turn and tool checked, then compare decode, first payload, task duration and Wh per completed task. Set the switch to `0` for the matched control or discard the isolated tree and return to the original build.
+
+To reproduce the first pairing separately, replace `stage251` with `pair248` in the fixture, preparation and log commands, and use `DS4_TEST_PAIR248` as its only runtime switch.

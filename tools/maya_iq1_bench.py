@@ -88,7 +88,7 @@ def main(args, tmp):
     cxx = shlex.split(args.cross or os.environ.get("CXX", "c++"))
     flags = ["-std=c++20", "-pthread", "-O3", "-fno-fast-math", "-ffp-contract=off"]
     if args.layout:
-        flags += add_planes(tmp, args.layout)
+        flags += add_planes(tmp, args.layout, run)
         print(f"Control = original IQ1_S, candidate = {args.layout}",file=sys.stderr)
     if args.simd_delta:
         add_simd_delta(tmp, not args.run_native and args.cross is None)

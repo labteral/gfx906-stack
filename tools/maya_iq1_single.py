@@ -69,7 +69,10 @@ def prepare(root, tmp, run):
     print("Maya source, ggml header and patch round trip OK", file=sys.stderr)
 
 
-def layouts(group):
+def layouts(group, *, stage=True):
+    if stage:
+        group.add_argument('--stage251',dest='layout',action='store_const',const='stage251',
+                           help='preserve the paired scale shuffle in a register')
     for kind, help_text in (("planes232", "two-bit copies"), ("tile236", "transposed two-bit copies"),
                             ("pack237", "transposed seven-bit groups of four trits"),
                             ("line246", "one cache line including the eight scales and FP16 factor"),
@@ -77,7 +80,18 @@ def layouts(group):
         group.add_argument("--"+kind, dest="layout", action="store_const", const=kind, help=help_text)
 
 
-def add_planes(tmp, kind="planes232"):
+def add_planes(tmp, kind="planes232", run=None):
+    if kind=='stage251':
+        path=tmp/'src/ds4/maya_pair248.hpp'
+        original=TOOLS/path.name
+        shutil.copyfile(original,path)
+        patch=['git','apply','--no-index','--whitespace=error','--include=src/ds4/maya_pair248.hpp']
+        run([*patch,TOOLS/'maya-stage251.patch'])
+        require(path.read_bytes()!=original.read_bytes(),'missing staged scale change')
+        shutil.copyfile(path,tmp/path.name)
+        run([*patch,'-R',TOOLS/'maya-stage251.patch'])
+        require(path.read_bytes()==original.read_bytes(),'paired scale reversal failed')
+        return ['-DMAYA_PAIR248','-DDS4_TEST_STAGE251=1']
     if kind == "pair248":
         shutil.copyfile(TOOLS / "maya_pair248.hpp", tmp / "maya_pair248.hpp")
         return ["-DMAYA_PAIR248"]
@@ -127,7 +141,7 @@ def check(args, tmp):
     flags = ["-std=c++20", "-O3", "-fno-fast-math", "-ffp-contract=off"]
     source = "maya_iq1_single.cpp"
     if args.layout:
-        flags += [*add_planes(tmp, args.layout), "-DMAYA_PLANES_CHECK"]
+        flags += [*add_planes(tmp, args.layout, run), "-DMAYA_PLANES_CHECK"]
     for command in args.cross:
         cxx = shlex.split(command)
         run([*cxx, *flags, "-march=broadwell", "-S", source, "-o", "probe.s"])
@@ -141,8 +155,8 @@ def check(args, tmp):
     run([*cxx, *flags, "-DMAYA_EMULATE", source, "-o", "emulated"])
     result = run([tmp / "emulated"]).stdout
     require(result == DATA.read_bytes(), "emulated result differs from the checked CSV")
-    if args.layout == "pair248":
-        print("IQ1_S pair248, original weights, one-position and fallback dispatch checked", file=sys.stderr)
+    if args.layout in ("pair248","stage251"):
+        print(f"IQ1_S {args.layout}, original weights, one-position and fallback dispatch checked", file=sys.stderr)
     elif args.layout:
         print(f"IQ1_S {args.layout}, all copied codes, partial-copy and multi-position fallbacks checked",file=sys.stderr)
     print("Emulated kernels, integer lanes, dispatch counts, scalar reference and CSV OK", file=sys.stderr)

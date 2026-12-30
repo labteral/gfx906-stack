@@ -1,6 +1,6 @@
 # Can one RAM representation serve the CPU and GPU?
 
-**Try the original-weight reader first.** In the last interval, improving all eligible IQ1_S projections by just **3.28% in rate** would match the modeled saving from 4 GB of carefully selected replacement records running 25% faster. The original weights would still fit the existing transfer and GPU formats. The [paired Q8 pilot](maya-pair248.md) is a way to test this threshold. Its instruction counts do not establish its rate.
+**Try the original-weight reader first.** In the last interval, improving all eligible IQ1_S projections by just **3.28% in rate** would match the modeled saving from 4 GB of carefully selected replacement records running 25% faster. The original weights would still fit the existing transfer and GPU formats. The [revised Linux reader](maya-pair248.md#linux-build) is a way to test this threshold. Its instruction counts do not establish its rate.
 
 ![Host coverage and extra transfer cost for 4 GB and the conversion time each interval can afford](img/maya-replace249.svg)
 

@@ -30,7 +30,8 @@ PLANES = {'planes233-1gb': (78, 38), 'planes233-4gb': (308, 158),
 COPY_NAMES = {'planes233':70,'tile238':70,'pack239':62,'line247':64}
 BUILD_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
                 for mode,layout in (('tile242','tile238'),('pack242','pack239'))}
-TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS, 'pair248')
+PAIRED = ('pair248','stage251')
+TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS, *PAIRED)
 
 
 class Invalid(ValueError):
@@ -58,7 +59,7 @@ class Startup:
         caps = ','.join(map(str, self.capacities)) or 'none'
         suffix = f' copy_build_us={self.build_us}' if self.build_us else ''
         if self.pair_fma:
-            suffix += f' pair248_fma={self.pair_fma}'
+            suffix += f' paired_fma={self.pair_fma}'
         return (f'pinned_gb_rounded={self.pinned:.1f} {lanes} pull_timeout={int(self.timeout)} '
                 f'last_vote_marker={self.vote} selected_capacities={caps}'+suffix)
 
@@ -119,13 +120,13 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
             require(stream and trial != 'vote138' and m and int(m[1]) < 40 and int(m[1]) not in layers,
                     'invalid or repeated ranked layer')
             layers.add(int(m[1]))
-        elif line.startswith('ds4: pair248'):
-            require(stream and trial=='pair248', 'early or unexpected paired scales marker')
-            if line=='ds4: pair248 ready':
+        elif line.startswith(tuple('ds4: '+name for name in PAIRED)):
+            require(stream and trial in PAIRED, 'early or unexpected paired scales marker')
+            if line==f'ds4: {trial} ready':
                 require(not pair_ready and not layers, 'late or repeated paired scales setup')
                 pair_ready = True
             else:
-                marker = re.fullmatch(r'ds4: pair248 selected n=(2304|5120) fma=([13])',line)
+                marker = re.fullmatch(rf'ds4: {trial} selected n=(2304|5120) fma=([13])',line)
                 require(pair_ready and marker and marker[1] not in projections and
                         pair_fma in (0,int(marker[2])), 'missing setup or inconsistent paired scales dispatch')
                 projections.add(marker[1])
@@ -165,7 +166,7 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
     require(stream and (vote > 0 if trial == 'vote138' else len(layers) == 40), 'incomplete setup or routing markers')
     require(trial not in ('gate143', 'groups153') or capacities, 'no selected capacity')
     require(trial not in PLANES or len(projections) == 2, 'missing CPU copy dispatch')
-    require(trial!='pair248' or len(projections)==2, 'missing paired scales dispatch')
+    require(trial not in PAIRED or len(projections)==2, 'missing paired scales dispatch')
     return Startup(pinned, tuple(checks[f] for f in FORMATS), timeout, vote, tuple(sorted(capacities)),build_us,pair_fma)
 
 

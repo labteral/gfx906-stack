@@ -367,7 +367,7 @@ def main():
     parser.add_argument("--cxx", default="x86_64-w64-mingw32-g++")
     parser.add_argument("--host-cxx", default="c++", help="local compiler for scalar emulation only")
     parser.add_argument("--mca", default="/opt/homebrew/opt/llvm/bin/llvm-mca")
-    layouts(parser.add_mutually_exclusive_group())
+    layouts(parser.add_mutually_exclusive_group(),stage=False)
     parser.add_argument("--show", metavar="BUILD/PATH/DELTA", help="print one loop only, skip simulation and parity")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="maya-iq1-mca-") as directory:

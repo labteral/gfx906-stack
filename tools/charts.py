@@ -1344,6 +1344,38 @@ def maya_pair_chart():
                 "Modeled cycles per row · Broadwell · Index loop and dot loop · Lower is better",out)
 
 
+def maya_stage_chart():
+    with open(os.path.join(DATA,"maya-stage251.csv"),encoding="utf-8") as f:
+        rows = {r["arm"]:r for r in csv.DictReader(f)}
+    out=[text(20,88,"Linux reader",13,weight="600"),text(310,83,"9 blocks",13,anchor="middle",weight="600"),
+         text(538,83,"20 blocks",13,anchor="middle",weight="600"),
+         text(757,83,"20 blocks, conservative",13,anchor="middle",weight="600"),
+         text(757,104,"Change vs original",12,MUTED,anchor="middle")]
+    for x in (318,546):
+        out.extend([text(x-15,104,"No alias",12,MUTED,anchor="end"),
+                    text(x+95,104,"Conservative",12,MUTED,anchor="end")])
+    for i,(arm,title) in enumerate((("block","Original"),("pair248","First pairing"),
+                                   ("early_only","Early correction"),("shuffle_only","Single shuffle"),
+                                   ("stage251","Both changes"))):
+        row=rows[arm]
+        y=131+i*35
+        weight="600" if i in (0,4) else "400"
+        out.append(text(20,y+4,title,14,weight=weight))
+        for x,key in zip((303,413,531,641),("noalias9","ordered9","noalias20","ordered20")):
+            out.append(text(x,y+4,f"{int(row[key]):,}",14,anchor="end",weight=weight))
+        pct=100*(int(row["ordered20"])/int(rows["block"]["ordered20"])-1)
+        if i:
+            x=729+2.55*pct
+            color=RED if pct>0 else GREEN
+            out.extend([f'<rect x="{min(729,x):.1f}" y="{y-7}" width="{abs(2.55*pct):.1f}" height="14" fill="{color}" rx="2"/>',
+                        text(x+(7 if pct>0 else -7),y+4,f"{pct:+.1f}%",13,color,
+                             anchor="start" if pct>0 else "end",weight="600")])
+    out.extend([f'<path d="M20 115 H890 M729 115 V285 M20 289 H890" stroke="{GRID}"/>',
+                text(20,315,"Estimates exclude input preparation, row finish and cache misses. Xeon timings are pending.",13,MUTED)])
+    return page(910,335,"DeepSeek · Pairing Q8 halves in the Linux build",
+                "Modeled cycles for the index and dot loops · Broadwell · Clang 23.1.8 · Fused correction · Lower is better",out)
+
+
 def maya_replace_chart():
     with open(os.path.join(DATA,"maya-replace249-summary.csv"),encoding="utf-8") as f:
         rows = {(r["fold"],r["policy"]):r for r in csv.DictReader(f) if r["gb"]=="4" and r["widths"]=="1-6"}
@@ -2366,6 +2398,7 @@ def charts():
     yield "maya-copies231.svg", maya_copies_chart()
     yield "maya-tile236.svg", maya_tile_chart()
     yield "maya-pair248.svg", maya_pair_chart()
+    yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-replace249.svg", maya_replace_chart()
     yield "maya-cpu250.svg", maya_cpu250_chart()
     yield "maya-choice240.svg", maya_choice_chart()

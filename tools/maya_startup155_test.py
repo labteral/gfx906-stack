@@ -80,6 +80,12 @@ class TestStartup(unittest.TestCase):
             lines=[s.replace('fma=3',f'fma={mode}') for s in valid]
             self.assertEqual(m.inspect(lines,'pair248').pair_fma,mode)
             self.assertRaises(m.Invalid,m.inspect,lines)
+            new=[s.replace('pair248','stage251') for s in lines]
+            self.assertEqual(m.inspect(new,'stage251').pair_fma,mode)
+            self.assertRaises(m.Invalid,m.inspect,lines,'stage251')
+            self.assertRaises(m.Invalid,m.inspect,new,'pair248')
+            self.assertRaises(m.Invalid,m.inspect,new)
+            self.assertRaises(m.Invalid,m.inspect,new[:-1]+lines[-1:],'stage251')
         for bad in ([ready]+BASE+[gu,down], BASE+[ready,gu,down], BASE+[gu,down], setup+[ready]+LAYERS+[gu,down],
                     setup+LAYERS+[gu], setup+LAYERS+[down], setup+LAYERS+[gu,gu], valid+[down],
                     valid[:-1]+[down.replace('2304','2048')], valid[:-1]+[down.replace('=3','=1')],

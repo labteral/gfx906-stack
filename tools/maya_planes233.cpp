@@ -21,14 +21,23 @@ namespace test233 {
 using ::original::g_iq1_fma;
 #include "decl.inc"
 enum {GGML_TYPE_IQ1_S=19, GGML_TYPE_IQ1_M=29, GGML_TYPE_IQ2_XXS=16, GGML_TYPE_Q8_K=15};
-struct ISA { bool avx2=true, f16c=true; } hw;
+struct ISA { bool avx2=true, f16c=true, w512=false; } hw;
 struct Config { bool ok=false; int fma=0; } mode;
 ISA isa() { return hw; }
 Config fast_iq1s_cfg() { return mode; }
 Config fast_iq1m_cfg() { return {}; }
 bool fast_iq2xxs_use(int) { return false; }
 bool can=true;
-bool own_nt(int,int) { return can; }
+// Exercise the real HIP startup gate and own_nt() with Broadwell features.
+// The CPU arithmetic self-test decision remains injectable for negative tests.
+enum { GGML_TYPE_IQ3_XXS=18, GGML_TYPE_IQ3_S=21, GGML_TYPE_IQ2_S=22, GGML_TYPE_IQ4_XS=23 };
+bool own(int) { return can; }
+bool pdep_slow_cpu() { return false; }
+bool x512_type(int) { return false; }
+int x512_from(int) { return 0; }
+int g_avx1_from[4]{}, g_iq2v=0, g_iq2sv=0;
+bool g_iq4v_multi=false, g_iq2v_multi=false, g_iq2sv_multi=false;
+#include "own.inc"
 int native(const IqCpu&) { return 0; }
 namespace kc {
 void native_gu_rows_split(...) { std::abort(); }
@@ -75,6 +84,11 @@ struct Layer {
 };
 
 struct Model {
+    bool ln_one=false,one_auto=false;
+    struct { bool gguf=false; } pk;
+#define MAYA_USE_HIP 1
+#include "path.inc"
+#undef MAYA_USE_HIP
     bool cache123=true,store=false,copy_mode=true,ln_win=true,ln_zc=true,ln_land=true;
     std::vector<int> rank131{1},ln_dev{0};
     int NH=1;
@@ -100,7 +114,7 @@ struct Model {
 
 #include "setup.inc"
 
-#if FIXTURE_TAG == 248
+#if DS4_TEST_PAIR248 == 1
     bool get(const Layer& l) const {
 #include "pick.inc"
         return paired;
@@ -114,7 +128,7 @@ struct Model {
 };
 
 static int rejects=0;
-#if FIXTURE_TAG == 248
+#if DS4_TEST_PAIR248 == 1
 using Pilot=bool;
 static void rejected(Model& m) {
     m.setup();
@@ -213,11 +227,23 @@ int main(int argc, char** argv) {
     if (!supported()) return 77;
 #endif
     Model m;
+    m.one_gpu_path();
+    assert(!m.ln_one && !m.one_auto && m.ln_win && m.ln_land);
+    if (argc==2 && std::string_view(argv[1])=="rows-off") {
+        assert(!gg::own_nt(19,1) && !gg::own_nt(19,4) && gg::own_nt(16,1));
+#if DS4_TEST_PAIR248 == 1
+        assert(!gg::ready248());
+#else
+        assert(!gg::ready233());
+#endif
+        return 0;
+    }
+    assert(gg::own_nt(19,1) && gg::own_nt(19,4) && gg::own_nt(16,1));
     std::vector<block_iq1_s> w(46080*3);
     std::vector<block_q8_K> y(40);
     fill({"xs",2,20,0,2304,0},w,y);
     for (int i=0; i<3; ++i) m.src[i]=reinterpret_cast<const uint8_t*>(w.data()+46080*i);
-#if FIXTURE_TAG == 248
+#if DS4_TEST_PAIR248 == 1
     original::g_iq1_fma=3;
     assert(!m.get(m.L[0]));
     if (argc==1) { rejected(m); return 0; }
@@ -334,7 +360,7 @@ int main(int argc, char** argv) {
         (packed ? eligible : fallback)+=nt*(end-start);
         bytes+=nt*(end-start)*sizeof(float);
     };
-#if FIXTURE_TAG == 248
+#if DS4_TEST_PAIR248 == 1
     for (int mode : {first_mode}) {
 #else
     for (int mode=0;mode<4;++mode) {
@@ -349,11 +375,11 @@ int main(int argc, char** argv) {
             compare(down,full,2,64,128,0,false,0);
             compare(down,full,1,64,128,1,false,0);
             compare(down,full,1,64,128,2,false,0);
-#if FIXTURE_TAG != 248
+#if DS4_TEST_PAIR248 != 1
             compare(down,full,1,64,128,down ? 6 : 4,false,0);
 #endif
         }
-#if FIXTURE_TAG == 248
+#if DS4_TEST_PAIR248 == 1
         compare(false,full,1,2303,2304,0,true,0);
         compare(true,full,1,5119,5120,0,true,0);
         for (int off : {0,2}) {
@@ -382,7 +408,7 @@ int main(int argc, char** argv) {
 #endif
 #endif
     }
-#if FIXTURE_TAG == 248
+#if DS4_TEST_PAIR248 == 1
     assert(rejects==22 && eligible==7490 && fallback==960);
     std::printf("%d rejected setups, %u paired outputs, %u fallback outputs, %u bytes checked\n",
 #else

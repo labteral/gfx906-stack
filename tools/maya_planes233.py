@@ -78,19 +78,35 @@ def pair_source(source,cpu,h,text,root):
     (root/'extra.inc').write_text(slice_code(text,'inline auto _mm256_load_si256(','\n#endif')+'\n')
 
 
-def check_pair(exe,root,env,native):
+def startup_source(source,cpu,root):
+    from maya_cpu_offline import slice_code
+    require(source.index('\n        one_gpu_path();') < source.index('\n        lane_setup();') <
+            source.index('\n        one_gpu_plan();') and
+            'void one_gpu_plan() {\n        if (!one_auto) return;' in source, 'HIP startup order')
+    (root/'path.inc').write_text(
+        slice_code(source,'    static int env_tri(', '\n    }\n')+'\n    }\n'+
+        slice_code(source,'    void one_gpu_path() {','\n    }\n')+'\n    }\n')
+    (root/'own.inc').write_text(
+        slice_code(cpu,'bool iq1_no_pdep() {','\n}\n')+'\n}\n'+
+        slice_code(cpu,'std::atomic<bool> g_iq1_on{true};','\n}  // namespace')+'\n'+
+        slice_code(cpu,'void iq_cpu_iq1s_rows(bool on) {','\n')+'\n')
+
+
+def check_pair(exe,root,env,native,kind):
+    switch='DS4_TEST_'+kind.upper()
+    other='DS4_TEST_'+('STAGE251' if kind=='pair248' else 'PAIR248')
     for mode in (1,3):
-        opts=dict(env,DS4_TEST_PAIR248='1')
+        opts={**env,switch:'1',other:'0'}
         run=sp.run([exe,str(mode)],cwd=root,env=opts,text=True,capture_output=True,timeout=180)
         if native and run.returncode==77:
             print('SKIP  native host lacks AVX2, F16C or FMA')
             return
         require(run.returncode==0,'paired scales fixture failed\n'+run.stderr[-550:])
-        require(run.stderr.splitlines()==['ds4: pair248 ready',f'ds4: pair248 selected n=5120 fma={mode}',
-                                          f'ds4: pair248 selected n=2304 fma={mode}'],'wrong paired scales markers')
-        print('PASS ',exe.name,'pair248 fma='+str(mode),run.stdout.strip())
+        require(run.stderr.splitlines()==[f'ds4: {kind} ready',f'ds4: {kind} selected n=5120 fma={mode}',
+                                          f'ds4: {kind} selected n=2304 fma={mode}'],'wrong paired scales markers')
+        print('PASS ',exe.name,kind,'fma='+str(mode),run.stdout.strip())
     for flag in ('0','10',''):
-        disabled=sp.run([exe],cwd=root,env=dict(env,DS4_TEST_PAIR248=flag),
+        disabled=sp.run([exe],cwd=root,env={**env,switch:flag,other:'1'},
                         text=True,capture_output=True,timeout=180)
         require(disabled.returncode==0 and not disabled.stdout and not disabled.stderr,
                 'unexpected paired scales control dispatch')
@@ -112,15 +128,17 @@ def fixture(maya,sanitize,cross,kind='planes233'):
         original = inventory(root/'maya')
         trial = TRIALS[kind]
         layout = BUILD_LAYOUTS.get(kind,kind)
-        block_bytes = 50 if kind=='pair248' else LAYOUTS[layout][1]
+        original_weights = kind in ('pair248','stage251')
+        block_bytes = 50 if original_weights else LAYOUTS[layout][1]
         paired = kind!='planes233'
         overlay(root,trial)
         source = path.read_text()
         cpu = (folder/'ds4_iq_cpu.cpp').read_text()
+        startup_source(source,cpu,root)
         h = (folder/'ds4_gguf_cpu.hpp').read_text()
         shutil.copyfile(folder/trial.include,root/trial.include)
         text = (root/'maya_iq1_single.cpp').read_text()
-        if kind=='pair248':
+        if original_weights:
             pair_source(source,cpu,h,text,root)
         else:
             model = slice_code(source,'    // Immutable after publication.','    int recent_n = 0;')
@@ -166,8 +184,25 @@ def fixture(maya,sanitize,cross,kind='planes233'):
                 continue
             exe = root/('native' if native else 'emulated')
             run([*cc,*flags,*([] if native else ['-DMAYA_EMULATE']),src,'-o',exe])
-            if kind=='pair248':
-                check_pair(exe,root,env,native)
+            env = {**env, **trial.settings('trial')}
+            env.pop('DS4_IQ1_PDEP',None)
+            for value in (None,'0'):
+                off = env.copy()
+                if value is None:
+                    off.pop('DS4_IQ1S_ROWS')
+                else:
+                    off['DS4_IQ1S_ROWS'] = value
+                result = sp.run([exe,'rows-off'],cwd=root,env=off,text=True,capture_output=True,timeout=30)
+                if native and result.returncode==77:
+                    break
+                require(result.returncode==0 and not result.stdout and not result.stderr,
+                        'HIP row gate did not reject disabled setup\n'+result.stderr[-500:])
+            if result.returncode==77:
+                print('SKIP  native host lacks AVX2, F16C or FMA')
+                continue
+            print('PASS ',exe.name,kind,'HIP row gate, unset and zero both bypass IQ1_S')
+            if original_weights:
+                check_pair(exe,root,env,native,kind)
                 continue
             common = dict(env,DS4_TEST_PLANES233='1',DS4_TEST_PLANES233_FILE='selection')
             for value in (('0','1','10') if kind in BUILD_LAYOUTS else ('0',)):
@@ -203,15 +238,15 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--maya',type=Path)
     mode.add_argument('--trace',type=Path)
-    parser.add_argument('--trial',choices=(*LAYOUTS,*BUILD_LAYOUTS,'pair248'),default='planes233')
+    parser.add_argument('--trial',choices=(*LAYOUTS,*BUILD_LAYOUTS,'pair248','stage251'),default='planes233')
     parser.add_argument('--gb',type=int,choices=(1,4))
     parser.add_argument('--private-out',type=Path)
     parser.add_argument('--sanitize',action='store_true')
     parser.add_argument('--cross',action='append',default=[],metavar='CXX')
     opt = parser.parse_args()
     if opt.trace:
-        if opt.trial=='pair248':
-            parser.error('pair248 uses the original weights and needs no mask')
+        if opt.trial in ('pair248','stage251'):
+            parser.error('this trial uses the original weights and needs no mask')
         if not opt.gb or not opt.private_out or opt.sanitize or opt.cross:
             parser.error('--trace requires --gb and --private-out only')
         try:

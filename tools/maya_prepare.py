@@ -67,7 +67,9 @@ class Trial:
         return env
 
 
-COPY_SETTINGS = (('DS4_IQ_OWN','1'),('DS4_IQ_AVX2','1'),('DS4_FAST_IQ1S','0'))
+# HIP leaves one_gpu_path() off. own_nt() checks the separate IQ1_S row
+# switch before the AVX2 choice on Broadwell, including single-position calls.
+COPY_SETTINGS = (('DS4_IQ1S_ROWS','1'),('DS4_IQ_OWN','1'),('DS4_IQ_AVX2','1'),('DS4_FAST_IQ1S','0'))
 COPY_TRIALS = {
     'planes233': Trial('maya-planes233.patch','DS4_TEST_PLANES233','CXX+HIP',
                        extra=COPY_SETTINGS,include='maya_planes232.hpp'),
@@ -125,10 +127,12 @@ TRIALS = {
                      include='maya_next184.hpp'),
     'vote138': Trial('maya-vote138.patch', 'DS4_TEST_VOTE138', include=HEADER),
     'even161': Trial('maya-even161.patch', 'DS4_TEST_EVEN161', extra=(('DS4_TEST_EVEN161_AUDIT', '1'),)),
-    'iq1': Trial('maya_iq1_single.patch', 'DS4_TEST_IQ1_SINGLE', 'CXX', False,
-                 (('DS4_IQ_OWN', '1'), ('DS4_IQ_AVX2', '1'), ('DS4_FAST_IQ1S', '0'))),
+    'iq1': Trial('maya_iq1_single.patch', 'DS4_TEST_IQ1_SINGLE', 'CXX', False, COPY_SETTINGS),
     'pair248': Trial('maya-pair248.patch','DS4_TEST_PAIR248','CXX+HIP',
                      extra=COPY_SETTINGS,include='maya_pair248.hpp'),
+    'stage251': Trial('maya-stage251.patch','DS4_TEST_STAGE251','CXX',
+                      extra=COPY_SETTINGS,include='maya_pair248.hpp',prerequisites=('maya-pair248.patch',),
+                      shared_cxx=('DS4_TEST_PAIR248',),shared_hip=('DS4_TEST_PAIR248',)),
     'q6140': Trial('maya-q6-140.patch', 'DS4_TEST_Q6140', 'HIP'),
     **{f'scope158-{scope}': Trial('maya-scope158.patch', 'DS4_TEST_Q6140', 'HIP',
                                  extra=(('DS4_TEST_Q6140_SCOPE', scope),),
@@ -209,17 +213,17 @@ def export(root, maya, llama):
 
 
 def overlay(root, trial, reverse=False):
-    if trial.include:
-        dest = root / 'maya/src/ds4' / trial.include
-        if reverse:
-            require(digest(dest) == digest(HERE / trial.include), 'unexpected pilot header')
-            dest.unlink()
-        else:
-            require(not dest.exists(), 'pilot header already present')
-            shutil.copyfile(HERE / trial.include, dest)
+    dest = root / 'maya/src/ds4' / trial.include
+    if trial.include and not reverse:
+        require(not dest.exists(), 'pilot header already present')
+        shutil.copyfile(HERE / trial.include, dest)
     series = (*trial.prerequisites, trial.patch)
     for name in (reversed(series) if reverse else series):
         patch(root, name, reverse)
+    if trial.include and reverse:
+        # A follow-up patch can change the copied header as well as Maya.
+        require(digest(dest) == digest(HERE / trial.include), 'unexpected pilot header')
+        dest.unlink()
 
 
 def plan(root, name):

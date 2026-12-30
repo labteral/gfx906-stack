@@ -37,7 +37,8 @@ BUFFERS = {
     'scratch224': ({'ds4_gguf.cu'}, b'scratch224: cudaMalloc failed'),
     'limit225': ({'ds4_iq.cu', 'ds4_gguf.cu'}, b'light_limit225'),
 }
-ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', 'pair248',
+PAIRED = ('pair248','stage251')
+ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', *PAIRED,
             'next184', 'rewrite186', 'resident209', 'cost230', *COPY_TRIALS, *QUANT, *KERNELS, *FETCH, *HOST_ONLY, *BUFFERS)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
@@ -108,14 +109,14 @@ def libraries(root, folder, env):
     require(not wanted, 'missing startup objects or libraries')
 
 
-def compile_one(root, env, cc, r, index, mode):
+def compile_one(root, env, cc, r, index, mode, *, assembly=False):
     src, target = r['source'], r['target']
     path = Path(src)
     hip = path.suffix == '.cu'
     c = path.suffix == '.c'
     sysroot = root / 'headers'
     rocm = sysroot / 'opt/rocm-7.2.4'
-    obj = root / ('unit-%02d-%s.o' % (index, mode))
+    obj = root / ('unit-%02d-%s.%s' % (index,mode,'s' if assembly else 'o'))
     require((root / src).is_file() and not obj.exists(), 'missing source or reused object')
     args = [cc.with_name('clang') if c else cc, '--target=x86_64-linux-gnu', f'--sysroot={sysroot}',
             '-O3', '-DNDEBUG', '-fPIC', '-ffile-prefix-map=' + str(root) + '=.', '-fdebug-compilation-dir=.',
@@ -162,7 +163,7 @@ def compile_one(root, env, cc, r, index, mode):
     else:
         require(mode == 'block', 'unknown build')
     print(f'{index+1:02d} {mode} {src}', file=sys.stderr, flush=True)
-    sp.run([*args, *r['options'].split(), '-c', src, '-o', obj], env=env, cwd=root, check=True)
+    sp.run([*args, *r['options'].split(), '-S' if assembly else '-c', src, '-o', obj], env=env, cwd=root, check=True)
     return obj
 
 
@@ -432,7 +433,7 @@ def build(root, opt):
             selected = {'ds4_main.cpp', 'suffix_drafter.cpp'}
         elif mode == 'ticks226':
             selected = OBS_UNITS
-        elif mode in COPY_TRIALS or mode == 'pair248':
+        elif mode in COPY_TRIALS or mode in PAIRED:
             selected = {'ds4_model.cu','ds4_iq_cpu.cpp'}
         elif mode in KERNELS:
             selected = {'ds4_kernels.cu'}
@@ -467,11 +468,12 @@ def build(root, opt):
         else:
             require(left == right, 'host trial changed device images')
             print('PASS  all device images identical across builds', file=sys.stderr)
-            if mode == 'pair248':
+            if mode in PAIRED:
                 for path, enabled in ((original,False),(candidate,True)):
                     image = path.read_bytes()
-                    for marker in (b'DS4_TEST_PAIR248\0',b'ds4: pair248 ready',b'ds4: pair248 selected n=%d fma=%d'):
-                        require((marker in image)==enabled,'wrong paired scales build')
+                    for kind in PAIRED:
+                        for marker in (TRIALS[kind].switch+'\0',f'ds4: {kind} ready',f'ds4: {kind} selected n=%d fma=%d'):
+                            require((marker.encode() in image)==(enabled and kind==mode),'wrong paired scales build')
                     require(b'DS4_TEST_PLANES233_FILE\0' not in image,'unexpected CPU copies')
                 return [base,trial]
             if mode in COPY_TRIALS:

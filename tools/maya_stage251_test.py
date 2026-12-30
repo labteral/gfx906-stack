@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Check the Linux IQ1_S loop boundaries and both memory schedules without a compiler."""
+import sys
+import unittest
+
+sys.dont_write_bytecode = True
+from maya_stage251 import ARMS, FIELDS, extract, function, normalized
+from maya_planes232_test import load
+
+
+def fixture():
+    # Use only the opcodes, branch targets and strides needed to distinguish
+    # the stock branch from the paired path. No assembly is executed.
+    index = ['vpmovzxbw', 'vpmullw', 'vpshufb']*2 + ['vpor']*8 + [
+        'vmovdqa\t%ymm1, -32(%rax)', 'vmovdqa\t%ymm3, (%rax)',
+        'addq\t$50, %rax', 'addq\t$64, %rdx', 'cmpq', 'jne\t.LBB8_1']
+    dot = (['movzwl', 'vmovq']*32 + ['vpunpcklqdq']*16 + ['vpsignb', 'vpmaddubsw']*8 +
+           ['vpsignw', 'vcvtph2ps', 'vpmaddwd', 'vpmaddwd', 'vpshufb',
+            'vfmadd231ss', 'vfmadd231ps', 'addq\t$64, %r11', 'addq\t$288, %rax',
+            'addq\t$50, %r13', 'cmpq', 'jne\t.LBB8_3'])
+    return '\n'.join(['_ZN7pair2484rowsILb1EE:', '.LBB8_1:', *index,
+                      'vpxor', 'vpxor', 'xorl', 'movq', 'leaq', '.LBB8_3:', '#APP',
+                      '#NO_APP', *dot, 'jmp\t.LBB8_4', '.Lfunc_end8:'])
+
+
+class LinuxSchedule(unittest.TestCase):
+    def test_extract(self):
+        body = function(fixture(), True)
+        index, middle, dot = extract(body, 'stage251')
+        self.assertEqual((len(index), len(middle), dot[-1]), (20, 5, 'jne\t.LBB8_3'))
+        for old, new in (('movzwl', 'movslq'), ('vpsignb', 'vpsignw'), ('vpshufb', 'vpermd'),
+                         ('vfmadd231ss', 'vmulss'), ('$288,', '$292,'), ('jne\t.LBB8_3', 'jne\t.LBB8_1'),
+                         ('jne\t.LBB8_1', 'jne\t.LBB8_3'), ('xorl', 'jmp'), ('vpmullw', 'vpmulhw')):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                extract(body.replace(old, new), 'stage251')
+        for wrong in ('block', 'pair248', 'early_only', 'shuffle_only'):
+            with self.assertRaises(ValueError):
+                extract(body, wrong)
+        with self.assertRaises(ValueError):
+            function(fixture()+'\n'+fixture(), True)
+
+    def test_numeric_labels(self):
+        def clean(n, value):
+            return normalized([[f'vpand\t.LCPI{n}_4(%rip)', f'jne\t.LBB{n}_3']],
+                              f'.LCPI{n}_4:\n\t.short\t{value} # imm\n')
+        self.assertEqual(clean(7, 14), clean(12, 14))
+        self.assertNotEqual(clean(7, 14), clean(12, 15))
+
+    def test_tables(self):
+        rows = load('maya-stage251.csv')
+        self.assertEqual(tuple(rows[0]), FIELDS)
+        self.assertEqual(tuple(r['arm'] for r in rows), ARMS)
+        for key in ('object_sha256', 'loops_sha256'):
+            self.assertEqual(len({r[key] for r in rows}), 5)
+            for row in rows:
+                self.assertRegex(row[key], '^[0-9a-f]{64}$')
+        for key, values in dict(index_insns=[20]*5, bridge_insns=[5]*5,
+                                dot_stores=[0, 1, 0, 0, 0], dot_vpermd=[0, 4, 4, 0, 0],
+                                dot_vpshufb=[0, 0, 0, 1, 1], dot_uops=[178, 169, 168, 160, 160],
+                                dot_loads=[80, 77, 78, 76, 76]).items():
+            self.assertEqual([int(r[key]) for r in rows], values)
+        for key in ('noalias9', 'ordered9', 'noalias20', 'ordered20'):
+            original, first, early, shuffle, both = [int(r[key]) for r in rows]
+            self.assertTrue(both < shuffle < early < min(original, first))
+            self.assertEqual(first > original, key.startswith('ordered'))
+        for r in rows:
+            self.assertTrue(int(r['dot_cycles20']) < int(r['noalias20']) < int(r['ordered20']))
+            self.assertLess(int(r['noalias9']), int(r['ordered9']))
+
+
+if __name__ == '__main__':
+    unittest.main()
