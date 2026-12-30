@@ -307,6 +307,8 @@ With three streams the event reduced enqueue time in all six warm pairs. The com
 
 ## IQ4_XS expert reduction on gfx906 (30 Dec)
 
+The [31 December follow-up](qwen4-probe309.md) compares the modeled work of the IQ4_XS and IQ2_XXS gate and up projections and the Q4_K down projection for three levels of expert sharing. Device timing is pending for these trials.
+
 The [fused gate and up trial](qwen4-fold257.md) covers the mode 8 kernel for IQ4_XS experts. The compiler emits 4,060 instructions in place of 4,294, with the same 79 vector registers and zero spills. The [chart](img/qwen4-fold257.svg) includes the extra no-ops and shared-memory stores. The [table](data/qwen4-fold257.csv) records both code digests. One to four entries in an expert group can come from the same conversation. Timing and quality checks on the Radeon remain open.
 
 ## Wide verification on gfx906 (30 Dec)

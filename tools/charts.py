@@ -3050,6 +3050,36 @@ def qwen4_sign_chart():
                 "gfx906  ·  Wave instructions per full block  ·  2,048 inputs  ·  Nonzero output maxima", out)
 
 
+def qwen4_probe_chart():
+    from qwen4_probe import recorded
+    data = recorded()
+    out = [text(x, 86, heading, 13, weight="600") for x, heading in (
+        (20, "Projection"), (199, "Experts"), (302, "Active wave instructions, millions"),
+        (622, "Control to trial"), (765, "Reduction"))]
+    for k, (family, label, comparison) in enumerate((
+            ("qwen-iq2", "IQ2_XXS gate + up", "0067 to both307"),
+            ("qwen-gate", "IQ4_XS gate + up", "fold257 to iq299"),
+            ("qwen-down", "Q4_K down", "slots291 to batch298"))):
+        y = 116 + 114*k
+        out += [f'<path d="M20 {y-16} H863" stroke="{GRID}"/>',
+                text(20, y+5, label, 14, weight="600"), text(20, y+26, comparison, 13, MUTED)]
+        for i in range(3):
+            cy = y+34*i
+            samples = [r for r in data if r['family'] == family and r['shape'] == i+3
+                       and r['modeled_wave_instructions']]
+            control, trial = [r['modeled_wave_instructions']/1e6 for r in (samples[0], samples[-1])]
+            out += [text(199, cy+5, str(samples[0]['experts']), 14),
+                    f'<rect x="302" y="{cy-9}" width="{control*62:.2f}" height="8" fill="{MUTED}"/>',
+                    f'<rect x="302" y="{cy+1}" width="{trial*62:.2f}" height="8" fill="{BLUE}"/>',
+                    text(622, cy+5, f"{control:.3f} to {trial:.3f}", 13),
+                    text(844, cy+5, f"{100*(1-trial/control):.2f}%", 14, BLUE, "end", "600")]
+    out += legend([("Control", MUTED), ("Trial", BLUE)], 20, 461)
+    out += [text(240, 461, "8 shared experts, 15 in a mixed window or 32 distinct experts.", 13),
+            text(20, 488, "Full blocks with row work only. Gate counts assume nonzero maxima. Device time and energy remain unmeasured.", 13, MUTED)]
+    return page(885, 509, "Qwen4-35B-A3B  ·  How expert reuse changes the projected savings",
+                "gfx906  ·  One conversation  ·  Four positions  ·  Eight selections each  ·  Embedding width 2,048", out)
+
+
 def qwen4_fold307_chart():
     from qwen4_fold307 import recorded
     _, rows = recorded()
@@ -3593,6 +3623,7 @@ def charts():
     yield "qwen4-iq299.svg", qwen4_iq_chart()
     yield "qwen4-sign305.svg", qwen4_sign_chart()
     yield "qwen4-fold307.svg", qwen4_fold307_chart()
+    yield "qwen4-probe309.svg", qwen4_probe_chart()
     yield "qwen4-barrier274.svg", qwen4_barrier_chart()
     yield "qwen4-rows275.svg", qwen4_rows_chart()
     yield "qwen4-out277.svg", qwen4_out_chart()

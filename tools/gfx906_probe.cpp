@@ -152,23 +152,7 @@ struct Maya {
 }
 
 int main(int argc, char** argv) {
-    // Device, target, symbol, projection, timing and one path/resource tuple per build.
-    if (argc != 18) return 2;
-    const int device = number(argv[1]), gate = number(argv[4]), timed = number(argv[5]);
-    if (device < 0 || (gate != 0 && gate != 1) || (timed != 0 && timed != 1)) return 2;
-    hipDeviceProp_t prop{};
-    int version = 0;
-    if (!select_device(device, argv[2], prop, version)) return 3;
-    try {
-        Image images[3];
-        for (int i = 0; i < 3; ++i) {
-            const int pos = 6 + 4*i;
-            images[i].load(argv[pos], argv[3], 0, number(argv[pos+1]), number(argv[pos+2]), number(argv[pos+3]));
-        }
-        Maya fixture(gate != 0);
-        compare(images, fixture, timed != 0);
-    } catch (const Failure&) {
-        return 4;
-    }
-    return closed ? 0 : 5;
+    const int gate = argc > 4 ? number(argv[4]) : -1;
+    if (gate != 0 && gate != 1) return 2;
+    return run_probe<Maya, 3>(argc, argv, gate, 0);
 }

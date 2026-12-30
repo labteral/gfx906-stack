@@ -112,3 +112,27 @@ static void compare(Image (&images)[N], Fixture& fixture, bool timed) {
     }
     fixture.verify_inputs();
 }
+
+// Device, target, symbol, fixture mode, timing and one path/resource tuple per build.
+template<class Fixture, int N>
+static int run_probe(int argc, char** argv, int mode, int dynamic) {
+    if (argc != 6+4*N) return 2;
+    const int device = number(argv[1]), timed = number(argv[5]);
+    if (device < 0 || (timed != 0 && timed != 1)) return 2;
+    hipDeviceProp_t prop{};
+    int version = 0;
+    if (!select_device(device, argv[2], prop, version)) return 3;
+    try {
+        Image images[N];
+        for (int i = 0; i < N; ++i) {
+            const int pos = 6 + 4*i;
+            images[i].load(argv[pos], argv[3], dynamic, number(argv[pos+1]),
+                           number(argv[pos+2]), number(argv[pos+3]));
+        }
+        Fixture fixture(mode);
+        compare(images, fixture, timed != 0);
+    } catch (const Failure&) {
+        return 4;
+    }
+    return closed ? 0 : 5;
+}

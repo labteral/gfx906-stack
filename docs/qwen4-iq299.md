@@ -39,6 +39,8 @@ Counts include staging, arithmetic, synchronization and stores. A wave instructi
 
 ## One verification window
 
+The [synthetic device test](qwen4-probe309.md) adds an original 0067 control to the three IQ4_XS builds and compares their Q8_1 output bytes over six windows.
+
 A position here is a row of activations for a selected expert. One conversation can supply several positions while verifying proposals. These scenarios give no concurrent throughput result. The [Pro VII profile](report-qwen4-gfx906.md#where-the-time-goes-internal-profiler) recorded rounded mean distinct expert counts. The [bounds](data/qwen4-iq299-groups.csv) assume that all eight selections per position use this kernel. They cover possible group sizes at each reported mean.
 
 | Width | Mean distinct experts | Fewer wave instructions with read299 | Fewer with iq299 |

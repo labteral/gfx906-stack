@@ -12,11 +12,10 @@ import gfx906_occupancy_test as fake
 import gfx906_probe as probe
 
 # Extend the existing CPU stand-in. Keep the module path for fault injection.
-HEADER = fake.HEADER.replace('*f = symbol;', '*f = m;') + r'''
+COMMON = fake.HEADER.replace('*f = symbol;', '*f = m;') + r'''
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include "gfx906_maya.hpp"
 using hipEvent_t = int*;
 enum hipMemcpyKind { hipMemcpyHostToDevice, hipMemcpyDeviceToHost };
 int hipMalloc(void** p, size_t n) {
@@ -39,6 +38,10 @@ int hipEventElapsedTime(float* t, hipEvent_t a, hipEvent_t b) {
     *t = mode("zero") ? 0.0f : 2.0f;
     return !*a || !*b;
 }
+'''
+
+HEADER = COMMON + r'''
+#include "gfx906_maya.hpp"
 static float marker(const uint8_t* row, int x) {
     // Decode the constructed zero grid index independently of the probe.
     if (row[0] || row[1] != 0x3c || row[2] || row[34] || (row[35] & 15)) std::abort();

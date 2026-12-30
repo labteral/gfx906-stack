@@ -27,6 +27,8 @@ The combined kernel uses 2,560 fixed bytes of shared memory plus 9,216 dynamic b
 
 ## Checks and rollback
 
+The [synthetic launch test](qwen4-probe309.md) prepares all four variants together. It checks both the 64-item and the alternate 80-item reader on the same weights across builds for each width.
+
 Use the [pinned Strata checkout and offline LLVM toolchain](qwen4-fold257.md#reproduce-and-reverse). The verifier restores series 0067 in a temporary directory, tests the reduction patch alone and after the [table patch](../tools/qwen4-sign305.patch), and checks exact reversal.
 
 ```sh

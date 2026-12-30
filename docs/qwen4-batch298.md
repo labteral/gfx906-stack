@@ -29,6 +29,8 @@ The [checker](../tools/qwen4_batch298.py) follows signed branches in both pinned
 
 ## One-window scenarios
 
+The [synthetic device test](qwen4-probe309.md) holds the number of selections at 32 while varying how many positions share each expert. The down trial saves only 0.16% of modeled instructions with no sharing. The test compares every FP32 output to a scalar calculation as well as the original kernel.
+
 The [Pro VII profile](report-qwen4-gfx906.md#where-the-time-goes-internal-profiler) recorded rounded mean distinct expert counts. The full group histogram is unknown. The following ranges assume all eight selections per position pass through this kernel, grouped by expert. The [bounds](../tools/qwen4_slots291.py) consider each possible extreme mix at the reported mean. They apply **only to active, full Q4_K down blocks**.
 
 | Window | Mean distinct experts | Fewer instructions vs [291](data/qwen4-batch298-groups.csv) | Fewer vs [278](data/qwen4-batch298-fold.csv) |

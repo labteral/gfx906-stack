@@ -69,7 +69,7 @@ def validate(row, data):
     flags = 0x52f if row['target'] == 'gfx906' else 0xe2f
     require(data[:6] == b'\x7fELF\x02\x01' and struct.unpack_from('<HH', data, 16) == (3, 224)
             and struct.unpack_from('<I', data, 48)[0] == flags, 'incompatible gfx906 code object')
-    symbol = SYMBOLS[row['family']].encode()
+    symbol = (row.get('symbol') or SYMBOLS[row['family']]).encode()
     require(symbol + b'\0' in data and symbol + b'.kd\0' in data, 'missing device symbol or descriptor')
     return data
 

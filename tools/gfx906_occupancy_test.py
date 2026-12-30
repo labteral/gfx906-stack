@@ -81,7 +81,7 @@ def sample(row):
     struct.pack_into('<HH', body, 16, 3, 224)
     struct.pack_into('<I', body, 48, 0x52f if row['target'] == 'gfx906' else 0xe2f)
     struct.pack_into('<iiii', body, 64, row['vgpr'], row['static_lds'], row['dynamic_lds'], row['blocks_per_cu'])
-    name = probe.SYMBOLS[row['family']].encode()
+    name = (row.get('symbol') or probe.SYMBOLS[row['family']]).encode()
     body += name+b'\0'+name+b'.kd\0'
     return dict(row, sha256=sha256(body).hexdigest()), bytes(body)
 

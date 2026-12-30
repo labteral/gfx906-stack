@@ -299,6 +299,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**31 Dec · Expert reuse in one conversation.** At four positions the Q4_K down change saves [34.95% of modeled wave instructions with eight shared experts and 0.16% with 32 different experts](docs/img/qwen4-probe309.svg). The [synthetic test](docs/qwen4-probe309.md) compares all three projections against the original kernels. [Launch configurations and counts](docs/data/qwen4-probe309.csv) are ready for device checks.
+
 **31 Dec · IQ2_XXS reductions.** [Combining the sign table with a different final sum](docs/qwen4-fold307.md) cuts [wave instructions by 18.8–23.9%](docs/img/qwen4-fold307.svg) per full block. Wait counts drop below the original at all four widths. The CPU replay matched 81,920 outputs per variant before activation. Timing, quality and energy on Radeon VII are pending.
 
 **30 Dec · IQ2_XXS gate and up projections.** The [compact sign table](docs/qwen4-sign305.md) saves 512 bytes of shared memory per block. The [compiled paths](docs/img/qwen4-sign305.svg) use 9.4–16.1% fewer instructions, with extra waits for one and four positions. CPU checks matched all 32,768 grid and sign pairs. Radeon timing is pending.

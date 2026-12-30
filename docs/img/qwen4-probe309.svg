@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 885 509" width="885" height="509" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B  ·  How expert reuse changes the projected savings</title>
+<rect x="0.5" y="0.5" width="884" height="508" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B  ·  How expert reuse changes the projected savings</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906  ·  One conversation  ·  Four positions  ·  Eight selections each  ·  Embedding width 2,048</text>
+<text x="20.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Projection</text>
+<text x="199.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Experts</text>
+<text x="302.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Active wave instructions, millions</text>
+<text x="622.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Control to trial</text>
+<text x="765.0" y="86.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Reduction</text>
+<path d="M20 100 H863" stroke="#d8dee4"/>
+<text x="20.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">IQ2_XXS gate + up</text>
+<text x="20.0" y="142.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">0067 to both307</text>
+<text x="199.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">8</text>
+<rect x="302" y="107" width="127.52" height="8" fill="#59636e"/>
+<rect x="302" y="117" width="103.58" height="8" fill="#0969da"/>
+<text x="622.0" y="121.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">2.057 to 1.671</text>
+<text x="844.0" y="121.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">18.77%</text>
+<text x="199.0" y="155.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">15</text>
+<rect x="302" y="141" width="177.52" height="8" fill="#59636e"/>
+<rect x="302" y="151" width="139.15" height="8" fill="#0969da"/>
+<text x="622.0" y="155.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">2.863 to 2.244</text>
+<text x="844.0" y="155.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">21.61%</text>
+<text x="199.0" y="189.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">32</text>
+<rect x="302" y="175" width="294.81" height="8" fill="#59636e"/>
+<rect x="302" y="185" width="230.56" height="8" fill="#0969da"/>
+<text x="622.0" y="189.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">4.755 to 3.719</text>
+<text x="844.0" y="189.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">21.79%</text>
+<path d="M20 214 H863" stroke="#d8dee4"/>
+<text x="20.0" y="235.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">IQ4_XS gate + up</text>
+<text x="20.0" y="256.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">fold257 to iq299</text>
+<text x="199.0" y="235.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">8</text>
+<rect x="302" y="221" width="107.45" height="8" fill="#59636e"/>
+<rect x="302" y="231" width="99.39" height="8" fill="#0969da"/>
+<text x="622.0" y="235.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1.733 to 1.603</text>
+<text x="844.0" y="235.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">7.50%</text>
+<text x="199.0" y="269.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">15</text>
+<rect x="302" y="255" width="155.14" height="8" fill="#59636e"/>
+<rect x="302" y="265" width="139.51" height="8" fill="#0969da"/>
+<text x="622.0" y="269.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">2.502 to 2.250</text>
+<text x="844.0" y="269.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">10.07%</text>
+<text x="199.0" y="303.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">32</text>
+<rect x="302" y="289" width="271.95" height="8" fill="#59636e"/>
+<rect x="302" y="299" width="238.68" height="8" fill="#0969da"/>
+<text x="622.0" y="303.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">4.386 to 3.850</text>
+<text x="844.0" y="303.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">12.23%</text>
+<path d="M20 328 H863" stroke="#d8dee4"/>
+<text x="20.0" y="349.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Q4_K down</text>
+<text x="20.0" y="370.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">slots291 to batch298</text>
+<text x="199.0" y="349.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">8</text>
+<rect x="302" y="335" width="139.78" height="8" fill="#59636e"/>
+<rect x="302" y="345" width="90.93" height="8" fill="#0969da"/>
+<text x="622.0" y="349.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">2.255 to 1.467</text>
+<text x="844.0" y="349.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">34.95%</text>
+<text x="199.0" y="383.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">15</text>
+<rect x="302" y="369" width="158.83" height="8" fill="#59636e"/>
+<rect x="302" y="379" width="111.78" height="8" fill="#0969da"/>
+<text x="622.0" y="383.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">2.562 to 1.803</text>
+<text x="844.0" y="383.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">29.62%</text>
+<text x="199.0" y="417.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">32</text>
+<rect x="302" y="403" width="162.72" height="8" fill="#59636e"/>
+<rect x="302" y="413" width="162.47" height="8" fill="#0969da"/>
+<text x="622.0" y="417.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">2.625 to 2.620</text>
+<text x="844.0" y="417.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0.16%</text>
+<rect x="20" y="451" width="12" height="12" rx="2" fill="#59636e"/>
+<text x="37.0" y="461.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Control</text>
+<rect x="100.9" y="451" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="117.9" y="461.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Trial</text>
+<text x="240.0" y="461.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">8 shared experts, 15 in a mixed window or 32 distinct experts.</text>
+<text x="20.0" y="488.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Full blocks with row work only. Gate counts assume nonzero maxima. Device time and energy remain unmeasured.</text>
+</svg>

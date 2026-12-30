@@ -114,9 +114,10 @@ def schedule(count, timed):
                     yield shape, r+1, slot, (r//2 + (count-1-slot if r%2 else slot)) % count
 
 
-def observations(family, rows, timed, output):
+def observations(family, rows, timed, output, *, table=None):
     """Emit nothing until the child and every expected comparison have succeeded."""
-    table = list(configurations(family, rows))
+    if table is None:
+        table = list(configurations(family, rows))
     result = []
     for expected, line in zip(schedule(len(rows), timed), output.splitlines(), strict=True):
         shape, rnd, slot, arm, blocks, launches, duration = line.split(',')
@@ -132,19 +133,21 @@ def observations(family, rows, timed, output):
     return result
 
 
-def invoke(exe, device, folder, family, rows, images, timed):
-    command = [exe, str(device), rows[0]['target'], occ.SYMBOLS[family],
-               str(int(family == 'deepseek-gate')), str(int(timed))]
+def invoke(exe, device, folder, family, rows, images, timed, *, mode=None, table=None):
+    symbol = rows[0].get('symbol') or occ.SYMBOLS[family]
+    if mode is None:
+        mode = int(family == 'deepseek-gate')
+    command = [exe, str(device), rows[0]['target'], symbol, str(mode), str(int(timed))]
     for row, image in zip(rows, images, strict=True):
         path = folder / (row['arm']+'.co')
         with path.open('xb') as out:
             out.write(occ.validate(row, image))
         command.extend((path, str(row['vgpr']), str(row['static_lds']), str(row['blocks_per_cu'])))
     reply = sp.run(command, cwd=folder, check=True, capture_output=True, text=True)
-    return observations(family, rows, timed, reply.stdout)
+    return observations(family, rows, timed, reply.stdout, table=table)
 
 
-def run(opt, family, rows, images):
+def run(opt, family, rows, images, *, source=SOURCE, **options):
     require(sys.platform == 'linux' and platform.machine() == 'x86_64', 'launch requires Linux x86-64')
     require(not any(k.startswith('HSA_OVERRIDE_GFX_VERSION') for k in os.environ),
             'use the actual target ID without architecture overrides')
@@ -153,9 +156,9 @@ def run(opt, family, rows, images):
         tmp = Path(name).resolve()
         exe = tmp / 'probe'
         sp.run([os.environ.get('CXX', 'c++'), '-std=c++17', '-O2', '-D__HIP_PLATFORM_AMD__=1',
-                '-isystem', rocm / 'include', SOURCE, '-L'+str(rocm / 'lib'),
+                '-isystem', rocm / 'include', source, '-L'+str(rocm / 'lib'),
                 '-Wl,-rpath,'+str(rocm / 'lib'), '-lamdhip64', '-o', exe], cwd=tmp, check=True)
-        results = invoke(exe, opt.device, tmp, family, rows, images, bool(opt.time))
+        results = invoke(exe, opt.device, tmp, family, rows, images, bool(opt.time), **options)
     writer = csv.DictWriter(sys.stdout, fieldnames=results[0], lineterminator='\n')
     writer.writeheader()
     writer.writerows(results)
