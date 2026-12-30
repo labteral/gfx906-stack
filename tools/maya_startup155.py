@@ -33,7 +33,8 @@ BUILD_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
 PAIRED = ('pair248','stage251','share253','index259')
 GROUPING = {'group261': 1, 'parallel261': 2}
 SIGNS = {'signs263': 1, 'iq2v263': 2}
-TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS, *PAIRED, *GROUPING, *SIGNS)
+AUTO265 = {'iq2v265':1, 'signs265':2, 'width265':3}
+TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS, *PAIRED, *GROUPING, *SIGNS, *AUTO265)
 
 
 class Invalid(ValueError):
@@ -45,6 +46,13 @@ def require(condition, message):
         raise Invalid(message)
 
 
+def automatic(line,mode):
+    width = 2304 if mode==3 else 4096
+    fields = re.fullmatch(rf'ds4: auto265 width={width} gate=([0-8]) down=([0-6]),([0-6]),([0-6]) mode={mode}',line)
+    require(fields,'unexpected calibration width, CPU paths or selected IQ2 reader')
+    return tuple(map(int,fields.groups()))
+
+
 @dataclass(frozen=True)
 class Startup:
     pinned: float
@@ -54,6 +62,7 @@ class Startup:
     capacities: tuple
     build_us: int = 0
     pair_fma: int = 0
+    readers: tuple = ()
 
     def summary(self):
         lanes = ' '.join(f'lane{i}={same}/20480,{diff:.3g},{rel:.3g}'
@@ -62,6 +71,8 @@ class Startup:
         suffix = f' copy_build_us={self.build_us}' if self.build_us else ''
         if self.pair_fma:
             suffix += f' paired_fma={self.pair_fma}'
+        if self.readers:
+            suffix += f' iq1={self.readers[0]} iq2_auto=' + ','.join(map(str,self.readers[1:]))
         return (f'pinned_gb_rounded={self.pinned:.1f} {lanes} pull_timeout={int(self.timeout)} '
                 f'last_vote_marker={self.vote} selected_capacities={caps}'+suffix)
 
@@ -79,6 +90,7 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
     pair_ready, pair_fma = False, 0
     grouped = False
     signs = False
+    readers = ()
     for raw in lines:
         line = raw.rstrip('\r\n')
         if profile is not None and line.startswith(('ds4: expert profile', 'ds4: no expert profile')):
@@ -124,6 +136,9 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
             require(stream and trial != 'vote138' and m and int(m[1]) < 40 and int(m[1]) not in layers,
                     'invalid or repeated ranked layer')
             layers.add(int(m[1]))
+        elif line.startswith('ds4: auto265'):
+            require(stream and trial in AUTO265 and not readers,'early, repeated or unexpected automatic IQ2 marker')
+            readers = automatic(line,AUTO265[trial] if encoder else 0)
         elif line.startswith('ds4: signs263'):
             require(stream and trial in SIGNS and not signs and line == f'ds4: signs263 mode={SIGNS[trial]}',
                     'early, repeated or unexpected IQ2 marker')
@@ -181,7 +196,9 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
     require(trial not in PAIRED or len(projections)==2, 'missing paired scales dispatch')
     require(trial not in GROUPING or grouped, 'missing grouping dispatch')
     require(trial not in SIGNS or signs, 'missing IQ2 dispatch')
-    return Startup(pinned, tuple(checks[f] for f in FORMATS), timeout, vote, tuple(sorted(capacities)),build_us,pair_fma)
+    require(trial not in AUTO265 or readers,'missing automatic IQ2 dispatch')
+    return Startup(pinned, tuple(checks[f] for f in FORMATS), timeout, vote, tuple(sorted(capacities)),
+                   build_us,pair_fma,readers)
 
 
 def audit(paths, trial=None, profile=None):
@@ -196,7 +213,7 @@ def audit(paths, trial=None, profile=None):
                     yield raw.decode('utf-8', 'replace')
             selected = len(paths)==1 or i==1
             control = 'stage251' if trial=='share253' else None
-            result = inspect(decoded(), trial if selected or trial in BUILD_TRIALS else control,
+            result = inspect(decoded(), trial if selected or trial in BUILD_TRIALS or trial in AUTO265 else control,
                              profile, encoder=int(selected))
         require(digest.digest() not in seen, 'reused process log')
         seen.add(digest.digest())
@@ -207,6 +224,10 @@ def audit(paths, trial=None, profile=None):
                 'pin coverage or lane fingerprint changed')
         if trial=='share253':
             require(len({r.pair_fma for r in results})==1, 'paired scales FMA mode changed')
+        if trial in AUTO265:
+            left,middle,right = (r.readers for r in results)
+            require(left==right and left[0]==middle[0],'IQ1 choice or IQ2 control changed')
+            require(trial=='width265' or left==middle,'automatic IQ2 choice changed')
     return results
 
 

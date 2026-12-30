@@ -47,7 +47,7 @@ class TrialTests(unittest.TestCase):
                 self.assertEqual(spec['order'], ['control', 'trial', 'control'])
                 for arm in ('control','trial'):
                     settings = spec['arms'][arm]['environment']
-                    reader = label in p.COPY_TRIALS or label in (
+                    reader = label in p.COPY_TRIALS or label in p.AUTO265 or label in (
                         'iq1','pair248','stage251','share253','index259','signs263','iq2v263')
                     self.assertEqual(settings.get('DS4_IQ1S_ROWS'), '1' if reader else None)
                 files = {'DS4_TEST_RANK131': 11827200}
@@ -175,6 +175,18 @@ class TrialTests(unittest.TestCase):
                     self.assertIn('maya-shape200.patch', spec['inputs'])
                 if label == 'wave222':
                     self.assertIn('maya-live152.patch', spec['inputs'])
+                if label in p.AUTO265:
+                    self.assertIn('maya-auto265.patch',spec['inputs'])
+                    self.assertIn('maya_signs263.hpp',spec['inputs'])
+                    self.assertEqual(spec['builds']['shared'],{'CXX':['-DDS4_TEST_AUTO265=1'],'HIP':[]})
+                    for arm in ('control','trial'):
+                        env = spec['arms'][arm]['environment']
+                        self.assertEqual(env['DS4_TEST_AUDIT265'],'1')
+                        for flag in ('DS4_IQ_OWN','DS4_IQ_AVX2','DS4_IQ_GATHER','DS4_IQ2V',
+                                     'DS4_FAST_IQ2XXS','DS4_FAST_IQ1S','DS4_IQ1_PDEP'):
+                            self.assertNotIn(flag,env)
+                        for name in p.AUTO265:
+                            self.assertEqual(env['DS4_TEST_'+name.upper()],str(int(name==label and arm=='trial')))
                 if label in ('signs263','iq2v263'):
                     self.assertIn('maya-signs263.patch', spec['inputs'])
                     self.assertIn('maya_signs263.hpp', spec['inputs'])

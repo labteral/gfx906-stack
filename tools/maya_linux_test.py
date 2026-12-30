@@ -121,7 +121,7 @@ class Linux(unittest.TestCase):
         for field in ('hip_bytes', 'device_images', 'descriptors', 'iq_index'):
             self.assertEqual(candidate[field], baseline[field])
 
-    def test_iq1_readers(self):
+    def test_iq_readers(self):
         folder = Path(__file__).resolve().parents[1] / 'docs/data'
         with (folder / 'maya-linux.csv').open() as f:
             baseline = next(csv.DictReader(f))
@@ -132,6 +132,8 @@ class Linux(unittest.TestCase):
         sizes['stage251']=57167544
         sizes['share253']=57170624
         sizes['index259']=57167528
+        sizes['signs263']=57167416
+        sizes['signs265']=57169424
         records = [baseline]
         for name,size in sizes.items():
             with (folder / f'maya-{name}-linux.csv').open() as f:

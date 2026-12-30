@@ -79,7 +79,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
-**30 Dec · CPU output projection for IQ2_XXS experts.** With 64 rows per job, pairing Q8 halves costs [12.8–22.1% fewer modeled loop cycles](docs/img/maya-signs263.svg) than Maya's IQ2 v1. At one row it costs more. The [whole-call comparison](docs/maya-signs263.md#comparing-complete-cpu-calls) keeps the automatic reader as a control and tests calibration at 4,096 and 2,304 values per row. Xeon timing and energy are pending.
+**30 Dec · CPU output projection for IQ2_XXS experts.** With 64 rows per job, pairing Q8 halves costs [12.8–22.1% fewer modeled loop cycles](docs/img/maya-signs263.svg) than Maya's IQ2 v1. At one row it costs more. The [whole-call comparison](docs/maya-signs263.md#comparing-complete-cpu-calls) tests calibration at 4,096 and 2,304 values per row. Three [engine trials](docs/maya-signs263.md#automatic-control-in-the-engine) track the readers Maya selects on each start. Xeon timing and energy are pending.
 
 **30 Dec · Grouping GPU experts.** The [one-wave trial](docs/maya-group261.md) matched the original and Maya's parallel implementation across 65,720 replayed layer visits. Its [compiled kernel](docs/img/maya-group261.svg) uses zero shared bytes and no block barriers. Device timing and A1 and B1 validation are pending.
 

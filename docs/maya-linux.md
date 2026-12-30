@@ -32,6 +32,8 @@
 | [Paired Q8 halves with one scale shuffle](maya-pair248.md#linux-build) · [digests](data/maya-stage251-linux.csv) | 57,167,544 | 4,172 | 0 of 33 |
 | [Sharing Q8 inputs across CPU jobs](maya-share253.md) · [digests](data/maya-share253-linux.csv) | 57,170,624 | 4,172 | 0 of 33 |
 | [Direct IQ1_S indices](maya-pair248.md#direct-grid-indices) · [digests](data/maya-index259-linux.csv) | 57,167,528 | 4,172 | 0 of 33 |
+| [IQ2_XXS, fixed control](maya-signs263.md) · [digests](data/maya-signs263-linux.csv) | 57,167,416 | 4,172 | 0 of 33 |
+| [IQ2_XXS, automatic control](maya-signs263.md#automatic-control-in-the-engine) · [digests](data/maya-signs265-linux.csv) | 57,169,424 | 4,172 | 0 of 33 |
 | [Static CPU copies](maya-copies231.md#isolated-maya-pilot) · [digests](data/maya-planes233-linux.csv) | 57,176,832 | 4,172 | 0 of 33 |
 | [Interleaved gate/up, 70 bytes](maya-tile236.md#one-activation-for-gate-and-up) · [digests](data/maya-tile238-linux.csv) | 57,179,984 | 4,172 | 0 of 33 |
 | [Interleaved gate/up, 64 bytes](maya-tile236.md#one-activation-for-gate-and-up) · [digests](data/maya-line247-linux.csv) | 57,195,288 | 4,172 | 0 of 33 |
@@ -103,6 +105,8 @@ Use `--tile242` or `--pack242` to add [table-assisted initialization](maya-tile2
 Use `--stage251` for the [revised original-weight reader](maya-pair248.md#linux-build) or `--pair248` for its predecessor. The model and CPU units must both be rebuilt. The trial must contain the matching readiness and selection markers and neither executable may require a copy mask.
 
 Use `--share253` for the [shared Q8 input pilot](maya-share253.md). The trial contains both the `stage251` control and `share253` markers for a runtime comparison. The cross-link checks it against the original executable.
+
+Use `--signs263` or `--iq2v263` for the two-table control. For [automatic selection](maya-signs263.md#automatic-control-in-the-engine), use `--signs265`, `--iq2v265` or `--width265`. The three automatic options produced the same executable. Each build checks that the disabled CPU object matches the original, every device image is unchanged and the expected runtime switches and dispatch message are present.
 
 ## What the check covers
 

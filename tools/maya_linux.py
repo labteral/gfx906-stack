@@ -19,7 +19,7 @@ import urllib.request
 
 sys.dont_write_bytecode = True
 from maya_hip_build import DEVICE, build_env, headers, manifest
-from maya_prepare import BUILD_LAYOUTS, COPY_TRIALS, HERE, LLAMA, PIN, TRIALS, UNITS, digest, export, overlay, require
+from maya_prepare import AUTO265, BUILD_LAYOUTS, COPY_TRIALS, HERE, LLAMA, PIN, TRIALS, UNITS, digest, export, overlay, require
 
 LINK_INPUTS = HERE / 'maya_linux_inputs.csv'
 FILES = HERE / 'maya_linux_units.csv'
@@ -40,7 +40,7 @@ BUFFERS = {
 PAIRED = ('pair248','stage251','share253','index259')
 FOLD = ('gate258', 'down258', 'fold258')
 GROUP = ('group261', 'parallel261')
-SIGNS = ('signs263', 'iq2v263')
+SIGNS = ('signs263', 'iq2v263', *AUTO265)
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', *PAIRED,
             'next184', 'rewrite186', 'resident209', 'cost230', 'perm255', *FOLD, *COPY_TRIALS, *QUANT, *KERNELS,
             *FETCH, *HOST_ONLY, *BUFFERS, *GROUP, *SIGNS)
@@ -516,10 +516,14 @@ def build(root, opt):
             require(left == right, 'host trial changed device images')
             print('PASS  all device images identical across builds', file=sys.stderr)
             if mode in SIGNS:
+                fixed = (b'DS4_TEST_SIGNS263\0', b'DS4_TEST_IQ2V263\0', b'ds4: signs263 mode=%d\n\0')
+                automatic = (b'DS4_TEST_AUDIT265\0', b'ds4: auto265 width=%d gate=%d down=%d,%d,%d mode=%d\n\0',
+                             *((TRIALS[k].switch+'\0').encode() for k in AUTO265))
                 for path, enabled in ((original, False), (candidate, True)):
                     image = path.read_bytes()
-                    for marker in (b'DS4_TEST_SIGNS263\0', b'DS4_TEST_IQ2V263\0', b'ds4: signs263 mode=%d\n\0'):
-                        require((marker in image) == enabled, 'wrong IQ2 switch or dispatch marker')
+                    for marker in (*fixed,*automatic):
+                        active = enabled and ((marker in automatic)==(mode in AUTO265))
+                        require((marker in image) == active, 'wrong IQ2 switch or dispatch marker')
                 overlay(root, TRIALS[mode], reverse=True)
                 return [base, trial]
             if mode in PAIRED:

@@ -99,6 +99,32 @@ Each of the nine brackets uses control, candidate, control. Calls rotate through
 
 The test leaves no changes in Maya, activation settings or power limits. The alternate calibration width exists only in this test executable.
 
+## Automatic control in the engine
+
+**Experiment 265.** The [engine patch](../tools/maya-auto265.patch) keeps `DS4_IQ1S_ROWS=1` and allows Maya to choose its CPU readers. Every process in a comparison uses the same executable. The reference reports its actual choices. There are three independent tests.
+
+| Pilot | Reference | Middle process | Expected mode |
+|---|---|---|---:|
+| `width265` | Automatic, 4,096 columns | Calibrate streamed IQ2_XXS at 2,304 columns | 3 |
+| `iq2v265` | Automatic, 4,096 columns | Use Maya v1 on eligible single-position down work | 1 |
+| `signs265` | Automatic, 4,096 columns | Use paired Q8 halves on the same work | 2 |
+
+Use the [preparation procedure](maya-pilot.md) and add just one of these plans. They set `DS4_TEST_AUDIT265=1` to record the first eligible call. All three options off gives mode 0. An absent audit switch, a malformed or conflicting choice, an inherited reader override or an unsupported CPU leaves Maya's original dispatch in place without a valid trial marker. Revert with the control environment. Return to the unmodified executable and environment to remove instrumentation.
+
+The [startup checker](maya-startup155.md) reads one marker per process. `gate` reports IQ1_S on one position. `down` reports the underlying automatic IQ2_XXS choices at one, two and five positions. For IQ2, codes 0–6 denote native CPU, two tables, one table, v1, v2, v3 and fast rows. For IQ1, 0 denotes the native CPU layer, 1–4 the regular forms with FMA settings 0–3, and 5–8 the fast forms with the same four settings. Both controls must agree on every code. Only a width change can alter the middle process's automatic IQ2 choices. If `width265` chooses the same readers, it has no demonstrated dispatch benefit. Check startup time separately.
+
+```sh
+python3 -B tools/maya_linux.py --signs265 --maya "$maya" --llama "$llama" \
+  --inputs "$inputs" --link-inputs "$libs" --clang "$clang" > "$out/automatic.csv"
+cmp "$out/automatic.csv" docs/data/maya-signs265-linux.csv
+python3 -B tools/maya_prepare.py --trial signs265 --maya "$maya" --llama "$llama" --out "$out/pilot"
+python3 -B tools/maya_prepare.py --verify "$out/pilot"
+# After three fresh runs on the target, keep the full logs private.
+python3 -B tools/maya_startup155.py --trial signs265 --compare "$before" "$trial" "$after"
+```
+
+**Offline evidence.** The [Linux link](data/maya-signs265-linux.csv) was byte-identical across the three automatic trials. It added 7,384 bytes and kept all 33 HIP images identical to the control. The CPU object built with the patch disabled matched the original. The [linked host check](../tools/maya_auto265.py) compares 5,961,864 bytes per setting through two schedulers. All ten settings passed on the non-x86 fallback. The x86 check additionally requires 184,320 eligible rows per active option and zero for rejected options per scheduler. Hardware throughput, first response, task quality and energy remain open.
+
 ## Hardware comparison after migration
 
 1. Run `python3 -B tools/maya_signs263.py --maya "$maya" --require-native` and the linked CPU check. Require AVX2, FMA and F16C. Use the same executable for the [isolated plans](maya-pilot.md) `iq2v263` and `signs263`. Each compares its own candidate with the same two-table control. Both runtime switches default to off. Conflicting or invalid values leave the original dispatch in place.

@@ -144,9 +144,11 @@ def native_check(tmp, llama, run, env, emit, queue=False):
     targets = ["iq-check", "iq-single"]
     if not queue:
         import maya_auto264 as auto
+        import maya_auto265 as choices
         import maya_signs263 as signs
         auto.instrument(tmp, signs.instrument(tmp))
-        targets.extend(("iq-signs", "iq-auto"))
+        choices.instrument(tmp)
+        targets.extend(("iq-signs", "iq-auto", "iq-choice"))
     unpack(llama, LLAMA, tmp / "llama", env, "ggml", "cmake")
     for f in ("maya_cpu_native.cpp", "maya_cpu_offline.cpp"):
         shutil.copyfile(TOOLS / f, tmp / f)
@@ -167,6 +169,7 @@ def native_check(tmp, llama, run, env, emit, queue=False):
         iq_probe(tmp, run, settings)
         if not queue:
             signs.linked(tmp, run, settings)
+            choices.linked(tmp, env, settings)
         rows = [list(map(int, row)) for row in csv.reader(result.splitlines())]
         require([r[0] for r in rows] == [19, 16], "unexpected native formats")
         for td, cases, slots, values, saved in rows:

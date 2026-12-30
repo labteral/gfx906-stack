@@ -92,7 +92,13 @@ for name,base in BUILD_LAYOUTS.items():
                               include=reader.include,prerequisites=(*reader.prerequisites,reader.patch),
                               shared_hip=(reader.switch,),shared_cxx=(reader.switch,))
 
+AUTO265 = {'iq2v265':1, 'signs265':2, 'width265':3}
 TRIALS = {
+    **{name: Trial('maya-auto265.patch','DS4_TEST_'+name.upper(),include='maya_signs263.hpp',
+                   shared_cxx=('DS4_TEST_AUTO265',),
+                   extra=(('DS4_IQ1S_ROWS','1'),('DS4_TEST_AUDIT265','1'),
+                          *(('DS4_TEST_'+other.upper(),'0') for other in AUTO265 if name!=other)))
+       for name in AUTO265},
     'xq134': Trial('maya-xq134.patch', 'DS4_TEST_XQ134',
                    extra=(('DS4_CPU_FLOW', '1'), ('MAYA_DS4_LANE_XQ', '1'), ('MAYA_DS4_LANE_PAR_QUANT', '0'))),
     'anchor135': Trial('maya-anchor135.patch', 'DS4_TEST_ANCHOR135'),

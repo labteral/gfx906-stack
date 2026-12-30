@@ -30,6 +30,50 @@ GROUPS = 'maya ds4 groups153 selected capacity=4 blocks=128 full=1920'
 
 
 class TestStartup(unittest.TestCase):
+    def test_automatic_snapshots(self):
+        import maya_auto265 as choices
+        self.assertEqual(len(list(choices.cases())),10)
+        data=bytes(5961864)
+        first=['19,9,129,660480,1008','16,9,129,660480,1008']
+        for mode in (None,0,1,2,3):
+            marker=[] if mode is None else [
+                f'ds4: auto265 width={2304 if mode==3 else 4096} gate=4 down=3,1,1 mode={mode}']
+            lines=first+[f'dispatch,1,0,{184320 if mode else 0}']
+            self.assertEqual(choices.verify(lines,marker,data,mode),(first,data))
+            for other,err,raw in ((lines[:-1],marker,data),(lines,marker+['unexpected'],data),
+                                  (first+['dispatch,1,0,1'],marker,data),(lines,marker,data[:-1])):
+                self.assertRaises(ValueError,choices.verify,other,err,raw,mode)
+
+    def test_automatic_control(self):
+        import maya_prepare as p
+        self.assertEqual(p.AUTO265,m.AUTO265)
+        def line(mode=0,gate=4,down='3,1,1'):
+            width = 2304 if mode==3 else 4096
+            return f'ds4: auto265 width={width} gate={gate} down={down} mode={mode}'
+        with tempfile.TemporaryDirectory() as tmp:
+            paths=[Path(tmp)/str(i) for i in range(3)]
+            def trio(name,before,trial,after):
+                for i,(path,v) in enumerate(zip(paths,(before,trial,after))):
+                    path.write_text('\n'.join(BASE+[v]).replace('404 ms',f'{405+i} ms')+'\n')
+                return m.audit(paths,name)
+            for name,mode in m.AUTO265.items():
+                active=line(mode)
+                result=trio(name,line(),active,line())
+                self.assertEqual([r.readers for r in result],[(4,3,1,1)]*3)
+                self.assertIn('iq1=4 iq2_auto=3,1,1',result[1].summary())
+                for bad in (line(),line(mode,gate=5),active+'\n'+active,line(mode,gate=9),
+                            line(mode,down='7,0,0'),line(1 if mode!=1 else 2),''):
+                    self.assertRaises(m.Invalid,trio,name,line(),bad,line())
+                self.assertRaises(m.Invalid,trio,name,line(),active,line(down='3,1,0'))
+                self.assertRaises(m.Invalid,trio,name,active,active,line())
+                self.assertRaises(m.Invalid,m.inspect,[active]+BASE,name)
+                self.assertRaises(m.Invalid,m.inspect,BASE+[active])
+                if mode!=3:
+                    self.assertRaises(m.Invalid,trio,name,line(),line(mode,down='2,1,1'),line())
+            self.assertRaises(m.Invalid,trio,'width265',line(),line(3).replace('2304','4096'),line())
+            result=trio('width265',line(),line(3,down='1,0,0'),line())
+            self.assertEqual(result[1].readers,(4,1,0,0))
+
     def test_down_reader(self):
         for label, number in [('signs263',1), ('iq2v263',2)]:
             marker = f'ds4: signs263 mode={number}'

@@ -1,0 +1,127 @@
+--- a/src/ds4/ds4_iq_cpu.cpp
++++ b/src/ds4/ds4_iq_cpu.cpp
+@@ -1258,4 +1258,30 @@
+     return h > 0 ? h : 4096;
+ }
++#if defined(IQ_X86) && DS4_TEST_AUTO265 && !defined(_MSC_VER)
++// These switches belong to a disposable XS comparison. A normal process
++// has no audit setting and keeps Maya's automatic selection.
++static int plan265() {
++    static const int plan = [] {
++        auto bit = [](const char* name) {
++            const char* v = std::getenv(name);
++            if (!v || !std::strcmp(v, "0")) return 0;
++            return !std::strcmp(v, "1") ? 1 : -1;
++        };
++        if (bit("DS4_TEST_AUDIT265") != 1 || bit("DS4_IQ1S_ROWS") != 1 ||
++            !isa().avx2 || !isa().f16c || tv_n() != 4096) return -1;
++        for (auto v : {"DS4_IQ_OWN", "DS4_IQ_AVX2", "DS4_IQ_GATHER", "DS4_IQ2V", "DS4_IQ1_PDEP",
++                       "DS4_FAST_IQ1S", "DS4_FAST_IQ2XXS"})
++            if (std::getenv(v)) return -1;
++        const int v1 = bit("DS4_TEST_IQ2V265"), paired = bit("DS4_TEST_SIGNS265"), width = bit("DS4_TEST_WIDTH265");
++        if (v1 < 0 || paired < 0 || width < 0 || v1 + paired + width > 1) return -1;
++        return v1 + 2 * paired + 3 * width;
++    }();
++    return plan;
++}
++
++static int width265(int type) {
++    return type == GGML_TYPE_IQ2_XXS && plan265() == 3 ? 2304 : tv_n();
++}
++#endif
+ struct TvBuf {
+     std::vector<uint8_t> w;
+@@ -1263,5 +1289,9 @@
+     TvBuf(int type, size_t bytes) {
+         const ggml_type t = (ggml_type) type;
++#if defined(IQ_X86) && DS4_TEST_AUTO265 && !defined(_MSC_VER)
++        rb = ggml_row_size(t, width265(type));
++#else
+         rb = ggml_row_size(t, tv_n());
++#endif
+         rows = std::max<size_t>(64, bytes / rb);
+         w.resize(rb * rows);
+@@ -1289,5 +1319,9 @@
+ double time_variant(int type, int variant, int nt = 1, TvBuf* big = nullptr) {
+     const ggml_type t = (ggml_type) type;
++#if defined(IQ_X86) && DS4_TEST_AUTO265 && !defined(_MSC_VER)
++    const int n = big ? width265(type) : 4096, rows = std::max(8, 32 * 4096 / n);   // (the same work a call whatever n)
++#else
+     const int n = big ? tv_n() : 4096, rows = std::max(8, 32 * 4096 / n);   // (the same work a call whatever n)
++#endif
+     const size_t rb = ggml_row_size(t, n), bb = ggml_type_size(t), ab = ggml_row_size(GGML_TYPE_Q8_K, n);
+     std::vector<uint8_t> w(big ? 0 : rb * rows), a(ab * (size_t) nt);
+@@ -1926,8 +1960,15 @@
+ }
+
++#if defined(IQ_X86) && DS4_TEST_AUTO265 && !defined(_MSC_VER)
++template <int n = 2048, class Fn>
++static bool iq1v_check_exact(int type, Fn&& fn, int nt = 3) {
++    ggml_cpu_init();
++    constexpr int rows = 12;
++#else
+ template <class Fn>
+ static bool iq1v_check_exact(int type, Fn&& fn, int nt = 3) {
+     ggml_cpu_init();
+     constexpr int n = 2048, rows = 12;
++#endif
+     const size_t rb = ggml_row_size((ggml_type) type, n), ab = ggml_row_size(GGML_TYPE_Q8_K, n);
+     std::vector<uint8_t> w((size_t) rows * rb), a((size_t) nt * ab);
+@@ -2042,5 +2083,9 @@
+         }
+         TvBuf big(GGML_TYPE_IQ2_XXS, (size_t) 64 << 20);
++#if defined(IQ_X86) && DS4_TEST_AUTO265 && !defined(_MSC_VER)
++        const int n = width265(GGML_TYPE_IQ2_XXS), rows = std::max(8, 32 * 4096 / n);
++#else
+         const int n = tv_n(), rows = std::max(8, 32 * 4096 / n);
++#endif
+         const size_t rb = ggml_row_size(GGML_TYPE_IQ2_XXS, n), ab = ggml_row_size(GGML_TYPE_Q8_K, n);
+         constexpr int kMaxNt = 6;
+@@ -2180,5 +2225,47 @@
+ }
+
++#if defined(IQ_X86) && DS4_TEST_AUTO265 && !defined(_MSC_VER)
++#include "maya_signs263.hpp"
++
++static int down265() {
++    static const int chosen = [] {
++        const int mode = plan265();
++        if (mode < 0 || tv_n() != 4096) return 0;
++        auto iq2 = [](int nt) {
++            if (fast_iq2xxs_use(nt)) return 6;
++            if (!own_nt(GGML_TYPE_IQ2_XXS, nt)) return 0;
++            return g_iq2v ? 2 + g_iq2v : g_ct16 ? 2 : 1;
++        };
++        const int gate = fast_iq1s_cfg().ok ? 5 + fast_iq1s_cfg().fma : own_nt(GGML_TYPE_IQ1_S, 1) ? 1 + g_iq1_fma : 0;
++        const int one = iq2(1), two = iq2(2), five = iq2(5);
++        if (mode == 1 || mode == 2) {
++            auto probe = [mode](const uint8_t* w, size_t rb, int n, const void* const* a, int nt, float* const* out,
++                                int r0, int r1) {
++                if (mode == 1) kc::iq2v::rows(1, w, rb, n, a, nt, out, r0, r1);
++                else signs263::rows(w, static_cast<const block_q8_K*>(a[0]), out[0], r0, r1);
++            };
++            if (!iq1v_check_exact<2304>(GGML_TYPE_IQ2_XXS, probe, 1)) return 0;
++        }
++        std::fprintf(stderr, "ds4: auto265 width=%d gate=%d down=%d,%d,%d mode=%d\n",
++                     width265(GGML_TYPE_IQ2_XXS), gate, one, two, five, mode);
++        return mode;
++    }();
++    return chosen;
++}
++#endif
++
+ void iq_cpu_down(const IqCpu& f, const uint8_t* down, const void* const* hq, int nt, float* const* out, int r0, int r1) {
++#if defined(IQ_X86) && DS4_TEST_AUTO265 && !defined(_MSC_VER)
++    if (nt == 1 && f.tg == GGML_TYPE_IQ1_S && f.td == GGML_TYPE_IQ2_XXS && f.d_act == GGML_TYPE_Q8_K &&
++        f.n_ff == 2304 && f.n_embd == 5120 && f.d_row == 9 * 66 && f.h_bytes == 9 * 292 &&
++        r0 >= 0 && r0 < r1 && r1 <= f.n_embd) {
++        const int mode = down265();
++        if (mode == 1) {
++            float* dest = out[0] + r0;
++            return kc::iq2v::rows(1, down, f.d_row, f.n_ff, hq, nt, &dest, r0, r1);
++        }
++        if (mode == 2) return signs263::rows(down, static_cast<const block_q8_K*>(hq[0]), out[0] + r0, r0, r1);
++    }
++#endif
+ #if defined(IQ_X86)
+     if (r1 > r0 && nt > 0) {
