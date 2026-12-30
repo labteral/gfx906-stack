@@ -27,7 +27,7 @@ FILES = HERE / 'maya_linux_units.csv'
 TARGET = 'gfx906:sramecc+:xnack-'
 OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
 PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
-POLL = ('flags178', 'nap227', 'bank228')
+POLL = ('flags178', 'nap227', 'bank228', 'triple178', 'burst302')
 FETCH = ('ack177', *POLL, 'split193', 'ticks226')
 HOST_ONLY = {'ring213': b'ds4: ring213 device=%d slots=%d',
              'lifetime214': b'ds4: lifetime214: CUDA%d stream state unknown'}
@@ -381,6 +381,8 @@ def compare(root, cc, env, observer=False):
 
 
 def series_for(mode):
+    if mode == 'burst302':
+        return ('flags178', 'triple178', 'burst302')
     if mode in POLL:
         return ('flags178',) if mode == 'flags178' else ('flags178', mode)
     return QUANT[:QUANT.index(mode) + 1]

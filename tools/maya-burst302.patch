@@ -1,0 +1,47 @@
+--- a/src/ds4/ds4_pcie.cuh
++++ b/src/ds4/ds4_pcie.cuh
+@@ -66,4 +66,22 @@
+ #endif
+ }
++
++#if defined(__HIP_PLATFORM_AMD__) && defined(__gfx906__) && defined(DS4_TEST_BURST302) && DS4_TEST_BURST302 == 1 && \
++    DS4_TEST_TRIPLE141 == 1 && DS4_TEST_FLAGS178 == 1
++// Each wave reads 64 adjacent vectors per load. Keep the two bases in VGPRs
++// so both sides can use signed byte offsets from the middle of the span.
++template <int N, class Global>
++__device__ __forceinline__ void burst302(const Global* src, Global* dst, unsigned at) {
++    using Vec = unsigned __attribute__((vector_size(16), may_alias));
++    const Global* a = src + at + 64 * (N / 2);
++    Global* b = dst + at + 64 * (N / 2);
++    asm("" : "+v"(a), "+v"(b));
++    Vec regs[N];
++#pragma unroll
++    for (int i = 0; i < N; ++i) regs[i] = a[64 * (i - N / 2)];
++#pragma unroll
++    for (int i = 0; i < N; ++i) b[64 * (i - N / 2)] = regs[i];
++}
++#endif
+-
++
+ // grid: up to one block a multiprocessor.  Block 0's thread 0 polls the host's flags (the others wait on device copies
+@@ -149,4 +167,20 @@
+             const Global141* in = (const Global141*) src;
+             Global141* out = (Global141*) dst;
++#if defined(__HIP_PLATFORM_AMD__) && defined(__gfx906__) && defined(DS4_TEST_BURST302) && DS4_TEST_BURST302 == 1 && \
++    DS4_TEST_TRIPLE141 == 1 && DS4_TEST_FLAGS178 == 1
++            // 240 waves cover 2250 or 2970 KiB. The first 90 take one extra KiB.
++            if (gridDim.x == 60 && blockDim.x == 256 && (n16 == 144000 || n16 == 190080)) {
++                const unsigned t = blockIdx.x * 256 + tid;
++                const unsigned wave = __builtin_amdgcn_readfirstlane(t >> 6);
++                const unsigned span = n16 == 144000 ? 9 : 12;
++                const unsigned at = (wave * span + (wave < 90 ? wave : 90)) * 64 + (t & 63);
++                if (wave < 90) burst302<6>(in, out, at);
++                else burst302<5>(in, out, at);
++                const unsigned next = at + (5 + (wave < 90)) * 64;
++                if (span == 9) burst302<4>(in, out, next);
++                else burst302<7>(in, out, next);
++                continue;
++            }
++#endif
+             const size_t step = (size_t) gridDim.x * blockDim.x;
+             size_t base = (size_t) blockIdx.x * blockDim.x;

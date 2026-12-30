@@ -211,6 +211,8 @@ python3 -B tools/maya_session188.py || fail=1
 python3 -B tools/maya_overlap192.py || fail=1
 python3 tools/maya_pair133.py || fail=1
 python3 tools/maya_fetch_hip.py || fail=1
+python3 -B tools/maya_burst302.py || fail=1
+python3 -B tools/maya_burst302_test.py || fail=1
 python3 tools/maya_fetch_isa.py >/dev/null || fail=1
 python3 tools/maya_xq134.py > /dev/null || fail=1
 python3 tools/qwen4_isa.py >/dev/null || fail=1
@@ -392,6 +394,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_groups153.py --maya "$w" &&
       python3 tools/maya_groups153_math.py --maya "$w" &&
       { if command -v clang++ >/dev/null; then python3 tools/maya_fetch_hip.py --host --maya "$w"; fi; } &&
+      { if command -v clang++ >/dev/null; then python3 -B tools/maya_burst302.py --host --maya "$w"; fi; } &&
       python3 tools/maya_iq1_single.py --maya "$w" --planes232 > "$w/iq1-single.csv" &&
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 &&
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --simd-delta &&

@@ -2355,6 +2355,37 @@ def rounds142_chart():
                 "Radeon VII · Rank 131 · One session at a time · All three runs used the same engine build", out)
 
 
+def maya_burst302_chart():
+    from maya_burst302 import check, schedule
+    with open(os.path.join(DATA, "maya-burst302.csv"), encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    check(rows)
+    out = [text(20, 84, "Matrix", weight="600"), text(123, 84, "Waves", weight="600"),
+           text(218, 84, "Control · reads per group", weight="600"),
+           text(531, 84, "Trial · reads per group", weight="600")]
+    for i, (name, size) in enumerate((("IQ1_S", 2304000), ("IQ2_XXS", 3041280))):
+        waves = list(schedule(size))
+        y = 116 + 112 * i
+        out.append(text(20, y, name, 14, weight="600"))
+        for start, count in ((0, 90), (90, 150)):
+            cy = y if not start else y + 32
+            out.append(text(123, cy, str(count), 13))
+            for x, widths, color in zip((218, 531), waves[start], (MUTED, BLUE)):
+                for n in widths:
+                    width = 21 * n - 3
+                    out.append(f'<rect x="{x}" y="{cy-16}" width="{width}" height="22" rx="3" fill="{color}"/>')
+                    out.append(text(x + width / 2, cy, str(n), 13, "#ffffff", "middle", "600"))
+                    x += 21 * n
+        for j, x in enumerate((218, 531)):
+            total = sum(len(w[j]) for w in waves)
+            out.append(text(x, y + 62, f"{total:,} groups per matrix", 12, (MUTED, BLUE)[j], weight="600"))
+    out.append(text(20, 327, "Each read moves 1 KiB across 64 lanes. The total bytes and number of vector waits stay the same.", 12))
+    out.append(text(20, 350, f"Vector registers per thread rise from {rows[0]['vgpr_count']} to {rows[1]['vgpr_count']}. "
+                    "The effect on bandwidth, power and session speed is unmeasured.", 12, MUTED))
+    return page(860, 370, "DeepSeek Maya-XS · Loading one expert matrix from host RAM",
+                "Radeon VII · 60 blocks of 256 threads · Predicted schedule from the HIP build · No device timing", out)
+
+
 def fetch_hip_chart():
     from maya_fetch_hip import check, coverage
     with open(os.path.join(DATA, "maya-fetch-hip.csv"), encoding="utf-8") as f:
@@ -3289,6 +3320,7 @@ def anchor_chart():
 def charts():
     yield "maya-q6.svg", q6_chart()
     yield "maya-fetch-hip.svg", fetch_hip_chart()
+    yield "maya-burst302.svg", maya_burst302_chart()
     yield "maya-rounds142.svg", rounds142_chart()
     yield "maya-requests164.svg", requests164_chart()
     yield "maya-bonus166.svg", bonus166_chart()

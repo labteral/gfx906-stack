@@ -47,7 +47,7 @@ def specialize(header, width):
             'base += 3 * step', f'base += {width} * step')
 
 
-def analyze(path):
+def fetch_entry(path):
     asm = path.read_text()
     kernel, = re.findall(r'^(_Z\w+stream_fetch_kernel\w+):', asm, re.M)
     blocks = re.split(r'^  - \.args:', asm, flags=re.M)
@@ -58,6 +58,11 @@ def analyze(path):
     row = measure(target + '\n' + body + '\n' + meta)
     copies = re.findall(r'^\s*((?:flat|global)_(?:load|store)_dwordx4)\b', body, re.M)
     op, = {s.split('_')[0] for s in copies}
+    return row, body, op
+
+
+def analyze(path):
+    row, body, op = fetch_entry(path)
     # Inspect the first full loop only. Tails may use a different wait threshold.
     loop = body[body.index(op + '_load_dwordx4'):].split(op + '_store_dwordx4', 1)[0]
     waits = re.findall(r'\bs_waitcnt\s+vmcnt\((\d+)\)', loop)
@@ -65,7 +70,7 @@ def analyze(path):
     return dict(**row, memory=op, first_store_vmcnt=int(waits[-1]))
 
 
-def fetch_compiler(root, maya, inputs, clang):
+def fetch_compiler(root, maya, inputs, clang, analyzer=analyze):
     """Compile the full model after each overlay and inspect its fetch entry."""
     from maya_prepare import patch
     env = build_env(root)
@@ -87,7 +92,7 @@ def fetch_compiler(root, maya, inputs, clang):
         body = slice_code(src, entry + ':', '; -- Begin function')
         if check:
             check(body)
-        record = analyze(asm)
+        record = analyzer(asm)
         require(record['group_segment_fixed_size'] == 704 and
                 not any(record[k] for k in ('private_segment_fixed_size', 'vgpr_spill_count', 'sgpr_spill_count')),
                 'unexpected scratch usage')

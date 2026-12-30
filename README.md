@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · Expert copies from RAM.** The [new HIP copy](docs/maya-burst302.md) groups the same bytes into [two groups of reads per wave](docs/img/maya-burst302.svg). The compiler uses 39 vector registers per thread, up from 26 with the same readiness flags. All 777 host cases passed. The impact on PCIe bandwidth, session speed and energy still needs a Radeon VII run.
+
 **30 Dec · Checking block limits before timing.** The [HIP module check](docs/gfx906-occupancy300.md) compares nine verified code objects with the [resource estimates](docs/img/gfx906-occupancy300.svg). The Qwen 4 readers retain the same modeled block limits. Two DeepSeek kernels could each keep one more block per compute unit. The device query remains pending.
 
 **30 Dec · DeepSeek block limits.** Two independent [four-slot builds](docs/maya-grid296.md) free enough registers for one more block per compute unit in the [ROCm model](docs/img/maya-grid296.svg). Down goes from four blocks to five at a cost of 3.0% more loop instructions and 25% more table fills. [Gate and up](docs/maya-grid296.md#gate-and-up) go from three to four at a cost of 2.4% more loop instructions and 33% more fills. Radeon timing and energy tests are pending.

@@ -24,6 +24,8 @@ Each build uses 704 bytes of shared storage with no compiler-reported spills. Th
 
 ## Why three
 
+The later [two-group trial](maya-burst302.md) checks whether changing the order of the same reads can also cover the remaining 90 KiB. It uses separate success and failure flags for both arms, which changes the register count of the control.
+
 The [pinned checkpoint headers](maya-q6.md) identify 40 gate and 40 up tensors at 5,120 × 2,304 × 384 in IQ1_S. The down matrices reverse the first two dimensions, with 28 IQ1_S and 12 IQ2_XXS tensors. At 50 or 66 bytes per 256 weights, one expert matrix occupies 2,304,000 or 3,041,280 bytes. The two three-matrix totals are 6,912,000 and 7,649,280 bytes.
 
 With 60 blocks of 256 threads the grid reads 245,760 bytes per stride. Both sizes leave 92,160 bytes for the tail after grouping by three. Groups cover 96.00% and 96.97% of the respective matrices. Four reads reduce IQ1_S coverage to 85.33% and consume four more vector registers. Two reads cover 93.16% of IQ1_S with one more register. Only the three-read candidate ships as an optional patch. The other widths are temporary compiler probes.

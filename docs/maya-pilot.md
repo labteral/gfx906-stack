@@ -52,6 +52,8 @@ The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changin
 | [point167](maya-point167.md) | Pass five proposal IDs by value and share two probability tables per block | 1 | Check the sampler object, all six results and the number of eligible windows |
 | [pack206](maya-pack206.md) | Return new DSpark IDs and scores together at each confidence check | 1 | Compare both payloads with independent reads and check early stops, then disable the audit |
 | [triple141](maya-fetch-hip.md) | Three mapped reads per group | 2 | Same fetched matrix bytes and first landing |
+| [triple178](maya-burst302.md) | Three reads per group with separate success and failure flags | 2 | Compare with flags178. Verify success, failure and direct access |
+| [burst302](maya-burst302.md) | Copy two contiguous groups per wave at the two Maya-XS sizes | 2 | Compare with triple178. Check matrix bytes, plans and time after readiness |
 | [inline174](maya-inline174.md) | The service thread signals fully mapped matrices | 1 | Verify all landing bytes, check eligible and late counts, then disable the audit |
 | [ack177](maya-ack177.md) | Start each mapped copy early and wait for its final reader flag | 1 | Check mode counts, slot contents and timeouts with the original reader |
 | [split193](maya-split193.md) | Transfer mapped down weights while computing gate/up | 1 | Four to six positions, completed matrix receipts, exact landings and correct stream order |

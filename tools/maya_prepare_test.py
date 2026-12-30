@@ -222,6 +222,15 @@ class TrialTests(unittest.TestCase):
                         env = spec['arms'][arm]['environment']
                         self.assertEqual(env['DS4_TEST_GROUP261'], str(int(arm == 'trial' and label == 'group261')))
                         self.assertEqual(env['DS4_TEST_PAR261'], str(int(arm == 'trial' and label == 'parallel261')))
+                if label in ('triple178', 'burst302'):
+                    flags = ['-DDS4_TEST_FLAGS178=1', '-DDS4_TEST_TRIPLE141=1']
+                    self.assertIn('maya-flags178.patch', spec['inputs'])
+                    self.assertIn('maya-triple141.patch', spec['inputs'])
+                    self.assertEqual('maya-burst302.patch' in spec['inputs'], label == 'burst302')
+                    n = 1 if label == 'triple178' else 2
+                    self.assertEqual(spec['builds']['control'], {'CXX': [], 'HIP': flags[:n]})
+                    self.assertEqual(spec['builds']['trial'], {'CXX': [], 'HIP': (flags + ['-DDS4_TEST_BURST302=1'])[:n+1]})
+                    self.assertEqual(spec['arms']['trial']['environment'], spec['arms']['control']['environment'])
                 if label in ('nap227', 'bank228'):
                     symbol = 'DS4_TEST_' + label.upper()
                     self.assertIn('maya-flags178.patch', spec['inputs'])
@@ -335,7 +344,7 @@ class TrialTests(unittest.TestCase):
                              'light223', 'scratch224', 'limit225', 'nap227', 'bank228', 'perm255', 'sign269', 'pick271', 'stop272',
                              'fold258', 'gate258', 'down258', 'step273', 'perm273', 'addr276', 'perm276',
                              'perm292-fill', 'perm292', 'gate295', 'cap297', 'down293-8k', 'down293', 'code294', 'grid296',
-                             'tile286', 'line286', 'trit286', 'duo290'):
+                             'tile286', 'line286', 'trit286', 'duo290', 'triple178', 'burst302'):
                     self.assertEqual(set(spec['builds']), {'control', 'trial'})
                 else:
                     self.assertEqual(set(spec['builds']), {'shared'})
