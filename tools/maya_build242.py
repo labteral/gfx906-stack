@@ -42,23 +42,27 @@ def parse(lines):
     return [{k:int(v) for k,v in r.items()} for r in reader]
 
 
+def encoder(tmp,blocks):
+    # Exclude only the AVX2 decoders and dot products. The benchmark can
+    # run natively on any little-endian host with a C++20 compiler.
+    header=(TOOLS/'maya_tile236.hpp').read_text()
+    body,marker,_=header.partition('// out[32*t+4*g+c]')
+    body,n=re.subn(r'^IQ_F16C inline void decode\(.*?^\}', '',body,flags=re.M|re.S)
+    require(marker and n==2 and body.count('inline void encode')==2,'encoder extraction changed')
+    if 58 in blocks:
+        trit,marker,_=(TOOLS/'maya_trit281.hpp').read_text().partition('IQ_F16C inline __m256i unpack281(')
+        require(marker and trit.count('inline void encode282(')==1,'ternary encoder extraction changed')
+        (tmp/'maya_trit281.hpp').write_text(trit)
+    (tmp/'encoder.inc').write_text(body+'}\n')
+
+
 def run(maya,timed,sanitize,cross,blocks=(70,62)):
     with tempfile.TemporaryDirectory(prefix='maya-build242-') as name:
         tmp=Path(name)
         def command(args):
             return sp.run(args,cwd=tmp,check=True,stdout=sp.PIPE,timeout=180)
         prepare(maya.resolve(),tmp,command)
-        # Exclude only the AVX2 decoders and dot products. The benchmark can
-        # run natively on any little-endian host with a C++20 compiler.
-        header=(TOOLS/'maya_tile236.hpp').read_text()
-        body,marker,_=header.partition('// out[32*t+4*g+c]')
-        body,n=re.subn(r'^IQ_F16C inline void decode\(.*?^\}', '',body,flags=re.M|re.S)
-        require(marker and n==2 and body.count('inline void encode')==2,'encoder extraction changed')
-        if 58 in blocks:
-            trit,marker,_=(TOOLS/'maya_trit281.hpp').read_text().partition('IQ_F16C inline __m256i unpack281(')
-            require(marker and trit.count('inline void encode282(')==1,'ternary encoder extraction changed')
-            (tmp/'maya_trit281.hpp').write_text(trit)
-        (tmp/'encoder.inc').write_text(body+'}\n')
+        encoder(tmp,blocks)
         rows=[]
         for block in blocks:
             flags=['-std=c++20','-I',tmp]

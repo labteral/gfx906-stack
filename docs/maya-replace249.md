@@ -80,7 +80,7 @@ The table gives the first whole extra µs per expanded transfer at which the pri
 
 The wider visits matter most in the first interval. At 4 GB with the 25 µs charge, including them brings the priced saving down from 1.348% to **0.669%**, below the duplicate saving of **0.886%**. In the last interval the corresponding all-width values are 1.921% and 1.234%. These are three parts of the same captured sequence. Width counts positions within a call. No concurrent requests or new A1 or B1 sessions ran.
 
-Keep the originals for the initial test. To qualify a replacement, verify reconstruction of all 50 bytes, including scales, and charge every extra transfer, temporary buffer and repeated-position fallback. The [setup timer](maya-tile236.md#preparing-the-copies-with-a-table) measured the opposite conversion on another CPU. It cannot supply the cost here.
+Keep the originals for the initial test. The [inverse transfer probe](maya-restore284.md) checks reconstruction of all 50 bytes, including scales. A replacement still has to cover every extra transfer, temporary buffer and repeated-position fallback. The [setup timer](maya-tile236.md#preparing-the-copies-with-a-table) measured the opposite conversion on another CPU. It cannot supply the cost here.
 
 The [public histogram](data/maya-replace283.csv) and [selection counts](data/maya-replace283-slots.csv) reproduce both the [per-width summary](data/maya-replace283-summary.csv) and [all widths](data/maya-replace283-overall.csv). The duplicate controls must match the [281 replay](data/maya-trit281-summary.csv).
 

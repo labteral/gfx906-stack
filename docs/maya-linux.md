@@ -45,6 +45,8 @@
 
 [Full digests](data/maya-linux.csv) · [Source list and per-file flags](../tools/maya_linux_units.csv) · [Inspection tests](../tools/maya_linux_test.py)
 
+The [three standalone transfer probes](maya-restore284.md) use the same pinned packages to link small HIP executables outside the Maya CLI. Their [separate report](data/maya-restore284.csv) covers just the original and inverse copy kernels.
+
 The [previous observer](https://github.com/labteral/gfx906-stack/blob/2a4d4188b3728bdfd95a25dedc082ef8cb560ea2/docs/data/maya-linux.csv) counted CPU assignments only. Experiment 176 also counts distinct experts on the host. The rebuilt control and wave executables retained their earlier digests.
 
 The wave build changes one persistent four-entry IQ1_S gate/up kernel. The other 1,444 kernels in that image retained their instructions, descriptors and metadata. Outside the IQ image and the 20-byte GNU build identifier, the executable matched the control byte for byte. The observer changes host code and preserves all 33 device images. Its events can still change timing.
