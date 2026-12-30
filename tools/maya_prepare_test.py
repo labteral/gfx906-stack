@@ -216,6 +216,13 @@ class TrialTests(unittest.TestCase):
                     self.assertEqual(spec['arms']['trial']['environment'], spec['arms']['control']['environment'])
                     for switch in ('DS4_TEST_FLAGS178', symbol):
                         self.assertNotIn(switch, spec['arms']['trial']['environment'])
+                if label in ('step273', 'perm273'):
+                    common = ['-DDS4_TEST_PERM255=1'] if label == 'perm273' else []
+                    self.assertIn('maya-step273.patch', spec['inputs'])
+                    self.assertEqual('maya-perm255.patch' in spec['inputs'], label == 'perm273')
+                    self.assertEqual(spec['builds']['control'], {'CXX': [], 'HIP': common})
+                    self.assertEqual(spec['builds']['trial'], {'CXX': [], 'HIP': common + ['-DDS4_TEST_STEP273=1']})
+                    self.assertEqual(spec['arms']['trial']['environment'], spec['arms']['control']['environment'])
                 if label in ('flags178', 'ring213', 'lifetime214', 'route190', 'finite191', 'dpp195',
                              'attn199', 'shape200', 'hot202', 'dual203', 'wave222', 'perm255', 'sign269', 'pick271', 'stop272',
                              'fold258', 'gate258', 'down258', 'light223', 'scratch224', 'limit225'):
@@ -265,7 +272,7 @@ class TrialTests(unittest.TestCase):
                 if label in ('lane145', 'triple141', 'iq1', 'six149', 'live152', 'flags178', 'ring213', 'lifetime214',
                              'route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203', 'wave222',
                              'light223', 'scratch224', 'limit225', 'nap227', 'bank228', 'perm255', 'sign269', 'pick271', 'stop272',
-                             'fold258', 'gate258', 'down258'):
+                             'fold258', 'gate258', 'down258', 'step273', 'perm273'):
                     self.assertEqual(set(spec['builds']), {'control', 'trial'})
                 else:
                     self.assertEqual(set(spec['builds']), {'shared'})

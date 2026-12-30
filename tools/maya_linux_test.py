@@ -10,6 +10,7 @@ sys.dont_write_bytecode = True
 import maya_linux as linux
 import maya_perm255 as perm
 import maya_fold258 as fold
+import maya_step273 as step
 
 
 def bundle():
@@ -71,6 +72,39 @@ class Linux(unittest.TestCase):
         for key in ('spills', 'vgpr', 'waits', 'permutes', 'dots', 'instructions', 'lds_reads'):
             bad = [*rows[:-1], {**rows[-1], key: '9999'}]
             self.assertRaises(ValueError, perm.validate, bad)
+
+    def test_gate_paths(self):
+        rows, paths = step.load()
+        self.assertEqual(step.TARGETS.keys(), {k for k, v in fold.targets('gate258').items()
+                                              if v[1] == 'IQ1_S' and v[2] in (4, 5, 6)})
+        for field in ('capacity', 'spills', 'vgpr', 'permutes', 'barriers', 'waits', 'vector_loads',
+                      'loop_waits', 'dots', 'normalized_sha256'):
+            value = 'bad' if field == 'normalized_sha256' else 9999
+            self.assertRaises(ValueError, step.check, rows[:-1]+[dict(rows[-1], **{field: value})], paths)
+        for field in paths[-1]:
+            self.assertRaises(ValueError, step.check, rows, paths[:-1]+[dict(paths[-1], **{field: 9999})])
+        self.assertRaises(ValueError, step.check, rows, paths[:-1])
+        mix = step.weighted()
+        self.assertEqual([(r['groups'], r['picks']) for r in mix], [(365896,365896), (605668,936983)]*4)
+        for ref, trial in ((0,2), (4,6)):
+            for scope in (0,1):
+                for field in ('instructions', 'waits', 'branches'):
+                    self.assertLess(float(mix[trial+scope][field+'_max']), float(mix[ref+scope][field+'_min']))
+
+    def test_gate_controls(self):
+        with (perm.DATA / 'maya-perm255-linux.csv').open() as f:
+            baseline = {r['arm']: r for r in csv.DictReader(f)}
+        for name, ctrl in step.CONTROLS.items():
+            self.assertIn(name, linux.ISOLATED)
+            with (perm.DATA / f'maya-{name}-linux.csv').open() as f:
+                before, after = csv.DictReader(f)
+            self.assertEqual(before, baseline[ctrl])
+            self.assertEqual(after['arm'], name)
+            for field in ('binary_bytes', 'hip_bytes', 'device_images', 'descriptors', 'iq_index'):
+                self.assertEqual(before[field], after[field])
+            for field in ('binary_sha256', 'outside_iq_sha256'):
+                self.assertRegex(after[field], r'^[0-9a-f]{64}$')
+                self.assertNotEqual(before[field], after[field])
 
     def test_fold258(self):
         gate, down, both = [set(fold.targets(arm)) for arm in fold.ARMS]

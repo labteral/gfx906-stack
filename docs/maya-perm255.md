@@ -4,6 +4,8 @@
 
 ![Static instruction counts for the four compiled capacities](img/maya-perm255.svg)
 
+[Experiment 273](maya-step273.md) tests the byte decoder and an early loop exit separately and together. It weights the possible paths by live group size.
+
 ## What changes
 
 The [patch](../tools/maya-perm255.patch) uses the existing 8 KiB table. Its entries pack eight values into the low and high nibbles of four bytes. Each digit is 0, 1 or 2. According to the block's sign bit, the required signed bytes are either (−9, −1, 7) or (−7, 1, 9). One [V_PERM_B32 instruction](https://docs.amd.com/api/khub/documents/QCer_iui4EP~tr~Xlf4VGA/content#page=176) can select four bytes. The two operands hold the same palette. The code uses only indices 0 through 2.

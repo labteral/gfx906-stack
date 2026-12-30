@@ -45,7 +45,11 @@ def check(rows):
 def weighted(rows):
     check(rows)
     groups = {(r['format'], r['capacity']): r for r in pick.workload()}
-    for arm in ARMS:
+    yield from summarize(rows, ARMS, groups)
+
+
+def summarize(rows, arms, groups):
+    for arm in arms:
         subset = [r for r in rows if r['arm'] == arm]
         # Include every active count. The one-live view is a subset of all.
         for scope in ('one', 'all'):

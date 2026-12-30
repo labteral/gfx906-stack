@@ -38,14 +38,16 @@ def spec(arm):
     return (EARLY, STOP_REGISTERS, STOP) if arm == 'stop272' else (TARGETS, REGISTERS, CSV)
 
 
-def ranges(arm, fmt, n, paths):
+def ranges(arm, fmt, n, paths, *, projections=1):
     for live in range(1, n+1):
-        hits = [p for p in paths if p.dots == 8*live and p.updates == live]
-        reads = 4 + live - int(arm == 'stop272')
-        require(hits and all(p.loads == 3+3*live and p.shared == reads for p in hits),
+        updates = projections * live
+        hits = [p for p in paths if p.dots == 8*updates and p.updates == updates]
+        reads = 4*projections + live - int(arm == 'stop272')
+        loads = 3*projections + 3*live
+        require(hits and all(p.loads == loads and p.shared == reads for p in hits),
                 'unexpected load counts along a dot path')
         row = dict(arm=arm, format=fmt, capacity=n, live=live, signatures=len(hits),
-                   dots=8*live, fmac=live, vector_loads=3+3*live, lds_reads=reads)
+                   dots=8*updates, fmac=updates, vector_loads=loads, lds_reads=reads)
         for key in ('instructions', 'waits', 'branches'):
             counts = [getattr(p, key) for p in hits]
             row[key+'_min'], row[key+'_max'] = min(counts), max(counts)
@@ -76,8 +78,7 @@ def metrics(tool, co, kernels, arm, grids, targets=TARGETS, paths=None):
                    normalized_sha256=elf.normalized(code, pc, body, grids[grid][0]))
 
 
-def compare(tool, first, second, arm='pick271', paths=None):
-    targets, registers, _ = spec(arm)
+def compare_images(tool, first, second, arm, targets, registers):
     a, b = [elf.image(tool, co, False) for co in (first, second)]
     require(a.keys() == b.keys() and targets.keys() <= a.keys(), 'IQ image inventory')
     grids = elf.constants(tool, first)
@@ -101,6 +102,12 @@ def compare(tool, first, second, arm='pick271', paths=None):
         require(left[1][0] == right[1][0] and kd == elf.descriptor(right) and notes == right[2],
                 'descriptor or launch metadata changed')
     print(f'PASS  {arm} {len(a)-len(targets)} unaffected kernels, {adjusted} table references', file=sys.stderr)
+    return a, b, grids
+
+
+def compare(tool, first, second, arm='pick271', paths=None):
+    targets, registers, _ = spec(arm)
+    a, b, grids = compare_images(tool, first, second, arm, targets, registers)
     return [*metrics(tool, first, a, 'block', grids, targets, paths),
             *metrics(tool, second, b, arm, grids, targets, paths)]
 

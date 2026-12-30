@@ -148,9 +148,19 @@ static Stop publish(int site, int word, int source) {
 #ifdef TEST_PERM255
 #include "maya_perm255_math.hpp"
 #endif
+#ifdef TEST_STEP273
+static size_t seen273, exits273, total273;
+#endif
 #include "gate.inc"
 
-#ifndef TEST_PERM255
+#ifdef TEST_STEP273
+static_assert(selected<kIQ1_S, 4, true>() && selected<kIQ1_S, 5, true>() && selected<kIQ1_S, 6, true>());
+static_assert(!selected<kIQ1_S, 1, true>() && !selected<kIQ1_S, 3, true>() && !selected<kIQ1_S, 8, true>());
+static_assert(!selected<kIQ2_XXS, 4, true>() && !selected<kIQ1_M, 4, true>() && !selected<kIQ1_S, 4, false>());
+static_assert(!selected<kIQ1_S, 4, true, 1>() && !selected<kIQ1_S, 4, true, 0, true>());
+static_assert(!selected<kIQ1_S, 4, true, 0, false, 2>() && !selected<kIQ1_S, 4, true, 0, false, 1, 2>());
+static_assert(!selected<kIQ1_S, 4, true, 0, false, 1, 1, true>());
+#elif !defined(TEST_PERM255)
 static_assert(selected<kIQ1_S, 2, true>() && selected<kIQ1_S, 3, true>() && selected<kIQ1_S, 4, true>());
 static_assert(!selected<kIQ1_S, 1, true>() && !selected<kIQ1_S, 5, true>() && !selected<kIQ1_S, 3, false>());
 static_assert(!selected<kIQ2_XXS, 3, true>() && !selected<kIQ1_M, 3, true>() && !selected<kIQ4_NL, 3, true>());
@@ -256,6 +266,9 @@ static void compare(Counts& counts, const Args& a, int groups, int blocks, bool 
     for (blockIdx.y = 0; blockIdx.y < gridDim.y; ++blockIdx.y)
         for (blockIdx.x = 0; blockIdx.x < gridDim.x; ++blockIdx.x) {
             schedule(a, groups, NE, PS);
+#ifdef TEST_STEP273
+            seen273 = exits273 = 0;
+#endif
 #ifdef TEST_PERM255
             permutations = 0;
 #endif
@@ -266,6 +279,20 @@ static void compare(Counts& counts, const Args& a, int groups, int blocks, bool 
             check(!permutations, "active in control");
 #endif
             auto got = run(trial, a, groups, expect_wave);
+#ifdef TEST_STEP273
+            size_t tests = 0, exits = 0;
+            if constexpr (PS && !Off && NE >= 4 && NE <= 6) {
+                // Eight rows per batch, one test loop per 32 weights plus
+                // one more per lane in the final gate and up reduction.
+                const size_t times = 8 * (a.n_embd / 32 + 32);
+                for (const Step& s : block.work) {
+                    tests += times * (s.live + (s.live < NE));
+                    exits += times * (s.live < NE);
+                }
+            }
+            check(seen273 == tests && exits273 == exits, "unexpected gate exit count");
+            total273 += exits273;
+#endif
 #ifdef TEST_PERM255
             constexpr bool active = PS && !Off && (NE == 1 || NE == 4 || NE == 5 || NE == 6);
             // Each batch visits eight rows of two matrices, eight permutes per 32 weights.
@@ -326,8 +353,10 @@ int main() {
     a.h = sink.data();
 
     Counts full{}, holes{}, fallback{};
+#if defined(TEST_PERM255) || defined(TEST_STEP273)
 #ifdef TEST_PERM255
     grid255();
+#endif
     compare<1>(full, a, 9, 67, false);
     compare<4>(full, a, 9, 67, false);
     compare<5>(full, a, 9, 67, false);
@@ -365,11 +394,16 @@ int main() {
     a.grp_ptr = nullptr;
     a.grp_start = a.grp_ent = a.n_groups = nullptr;
     a.plan_ptr = plan;
-#ifdef TEST_PERM255
+#if defined(TEST_PERM255) || defined(TEST_STEP273)
     compare<1>(holes, a, 12, 5, false);
     compare<4>(holes, a, 12, 5, false);
     compare<4>(holes, a, 1, 4, false);
+#ifdef TEST_STEP273
+    check(total273 > 0, "missing early exits");
+    std::printf("step273 CPU simulation, %zu early exits, bitwise FP32 comparisons before lanes_sum\n", total273);
+#else
     std::puts("perm255 CPU simulation, bitwise FP32 comparisons before lanes_sum");
+#endif
 #else
     compare<2>(holes, a, 12, 5, true);
     compare<3>(holes, a, 12, 5, true);

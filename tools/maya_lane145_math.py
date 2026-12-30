@@ -87,7 +87,7 @@ def permutation(work, src, changed, preprocess):
     print(f'PASS  {len(guards)} perm255 fallbacks and patch reversal', file=sys.stderr)
 
 
-def patched(work, repo, cxx, patch):
+def patched(work, repo, cxx, patch, *extra):
     """Export the pinned IQ sources and undo the patch before host simulation."""
     for path, digest in FILES.items():
         raw = blob(repo, path)
@@ -99,11 +99,13 @@ def patched(work, repo, cxx, patch):
     target = work / SOURCE
     src = target.read_text()
     support(work, src)
-    patch = patch.read_bytes()
+    patches = [p.read_bytes() for p in (patch, *extra)]
     apply = ['git', 'apply', '--no-index', '--whitespace=error']
-    sp.run(apply, cwd=work, input=patch, check=True)
+    for data in patches:
+        sp.run(apply, cwd=work, input=data, check=True)
     changed = target.read_text()
-    sp.run([*apply, '-R'], cwd=work, input=patch, check=True)
+    for data in reversed(patches):
+        sp.run([*apply, '-R'], cwd=work, input=data, check=True)
     require(target.read_text() == src, 'patch did not round-trip')
 
     def preprocess(text, definitions):
@@ -115,7 +117,47 @@ def patched(work, repo, cxx, patch):
     return src, changed, preprocess
 
 
-def prepare(work, repo, cxx, perm=False):
+def early_exit(work, repo, cxx, perm):
+    decoder = HERE / 'maya-perm255.patch'
+    series = [decoder] if perm else []
+    series.append(HERE / 'maya-step273.patch')
+    src, changed, preprocess = patched(work, repo, cxx, *series)
+    flags = ('MAYA_USE_HIP', '__HIP_DEVICE_COMPILE__', '__gfx906__', 'DS4_TEST_STEP273')
+    if perm:
+        # Check the matching control with only the decoder enabled. Also
+        # exercise its seven fallbacks and export its exact byte selectors.
+        original, control, _ = patched(work, repo, cxx, decoder)
+        require(src == original, 'different upstream')
+        permutation(work, original, control, preprocess)
+        base = ('DS4_TEST_PERM255',)
+    else:
+        control, base = src, ()
+    before, after = gate(control), gate(changed)
+    require(changed.replace(after, before) == control, 'unexpected edit outside gate/up')
+    off = (*flags[:-1], 'DS4_TEST_STEP273=0')
+    guards = [off, (*flags[:-1], 'DS4_TEST_STEP273=2'), (*flags[:2], '__gfx908__', flags[-1])]
+    guards += [tuple(f for f in flags if f != omit) for omit in flags]
+    for opts in guards:
+        options = (*base, *opts)
+        require(preprocess(before, options).split() == preprocess(after, options).split(),
+                'different gate fallback')
+    active = preprocess(after, (*base, *flags))
+    condition = part(active, 'constexpr bool step273 =', ';')
+    test = 'if (step273 && i == ne) break;'
+    require(active.count(test) == active.count('else if (step273 || i < ne)') == 2, 'missing exits')
+    active = active.replace(test, 'if (step273 && (++seen273, i == ne)) { ++exits273; break; }')
+    generated = ['template<int T, int NE, bool PS, int EPI=0, bool PAIR=false, int RW=1, int RP=1, bool AH=false>',
+                 'constexpr bool selected() { ' + condition + '; return step273; }']
+    for name, body in [('original', preprocess(gate(src), ())), ('patched', active),
+                       ('disabled', preprocess(after, off))]:
+        generated.append('namespace ' + name + ' {\n' + instrument(body) + '}\n')
+    (work / 'gate.inc').write_text('\n'.join(generated))
+    print(f'PASS  {len(guards)} step273 fallbacks and patch reversal', file=sys.stderr)
+
+
+def prepare(work, repo, cxx, perm=False, step=False):
+    if step:
+        return early_exit(work, repo, cxx, perm)
     src, changed, preprocess = patched(work, repo, cxx, HERE / 'maya-perm255.patch' if perm else PATCH)
     if perm:
         return permutation(work, src, changed, preprocess)
@@ -154,6 +196,7 @@ def main():
     parser.add_argument('--maya', required=True, type=Path, help='local Maya Git repository')
     parser.add_argument('--sanitize', action='store_true', help='enable ASan and UBSan')
     parser.add_argument('--perm255', action='store_true', help='exercise the byte permutation decoder')
+    parser.add_argument('--step273', action='store_true', help='stop at the active count, optionally with --perm255')
     opt = parser.parse_args()
     require(not Path(tempfile.gettempdir()).resolve().is_relative_to(HERE.parent), 'set TMPDIR outside checkout')
     with tempfile.TemporaryDirectory(prefix='maya-lane145-') as directory:
@@ -165,10 +208,12 @@ def main():
                           GIT_CONFIG_NOSYSTEM='1', GIT_CEILING_DIRECTORIES=str(work.parent),
                           TMPDIR=str(work), CLANG_MODULE_CACHE_PATH=str(work / 'cache'))
         cxx = shlex.split(os.environ.get('CXX', 'c++'))
-        prepare(work, opt.maya.resolve(), cxx, opt.perm255)
+        prepare(work, opt.maya.resolve(), cxx, opt.perm255, opt.step273)
         flags = ['-std=c++20', '-O2', '-fno-fast-math', '-ffp-contract=off']
         if opt.perm255:
             flags.append('-DTEST_PERM255=1')
+        if opt.step273:
+            flags.append('-DTEST_STEP273=1')
         if opt.sanitize:
             flags += ['-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-fno-omit-frame-pointer']
         sp.run([*cxx, *flags, '-I', work, HERE / 'maya_lane145_math.cpp', '-o', 'cpu'], check=True, cwd=work)

@@ -1,0 +1,33 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -1054,4 +1054,8 @@
+     __shared__ __align__(16) uint32_t tab[kTabW<T, CT>];
+     __shared__ int es[NE], xr[NE];
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_STEP273 == 1
++    constexpr bool step273 = T == kIQ1_S && PS && !PAIR && !AH && RP == 1 && RW == 1 && EPI == 0 &&
++                             (NE == 4 || NE == 5 || NE == 6);
++#endif
+     const int lane32 = threadIdx.x & 31, lane = lane32 % LPR;
+     const size_t rb = row_bytes_t<T>(a.n_embd);
+@@ -1103,5 +1107,10 @@
+ #pragma unroll
+                     for (int i = 0; i < NE; ++i)
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_STEP273 == 1
++                        if (step273 && i == ne) break;
++                        else if (step273 || i < ne) {
++#else
+                         if (i < ne) {
++#endif
+                             const int4* xp = (const int4*) (a.xq + (size_t) xr[i] * a.n_embd + (size_t) kb * 32);
+                             const int4 xa = xp[0], xb = xp[1];
+@@ -1128,5 +1137,10 @@
+ #pragma unroll
+                 for (int i = 0; i < NE; ++i)
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_STEP273 == 1
++                    if (step273 && i == ne) break;
++                    else if (step273 || i < ne) {
++#else
+                     if (i < ne) {
++#endif
+                         float* hp = &a.h[(size_t) es[i] * a.n_ff + row];
+                         if constexpr (TWO) {

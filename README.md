@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · DeepSeek gate and up projections.** [Four builds isolate byte selection and early exit](docs/maya-step273.md). Together they keep the original vector register counts at four, five and six slots. The [weighted instruction count](docs/img/maya-step273.svg) falls from 233.5–235.4 to 188.6 per interior iteration. Both new builds matched 11,206,656 grouped CPU values. Hardware validation is pending.
+
 **30 Dec · DeepSeek groups with unused slots.** [Stopping at the last active position](docs/maya-stop272.md) gives **137.1 instructions per interior iteration**, compared with a range of 161.6–186.3 for the original code. The [path estimates](docs/img/maya-stop272.svg) weight four compiled gfx906 kernels by 551,257 groups from one sequence. The CPU check matched 3,624,960 partial sums. GPU timing, energy and task quality remain unmeasured.
 
 **30 Dec · DeepSeek GPU expert output.** [Selecting the running sum before the FMA](docs/maya-pick271.md) reduced static loop instructions by 28.7–36.6% across [six grouped Radeon VII kernels](docs/img/maya-pick271.svg). All 2,912,256 live partial sums matched on CPU. The IQ2_XXS five-slot kernel needs one extra vector register. Both sides of a branch count in the chart. Hardware speed and energy remain open.
