@@ -141,6 +141,7 @@ python3 -B tools/maya_tile236_test.py || fail=1
 python3 -B tools/maya_pair248_test.py || fail=1
 python3 -B tools/maya_stage251_test.py || fail=1
 python3 -B tools/maya_signs263_test.py || fail=1
+python3 -B tools/maya_auto264_test.py || fail=1
 python3 -B tools/maya_share253_counts.py | cmp - docs/data/maya-share253-summary.csv || fail=1
 python3 -B tools/maya_lane254_test.py || fail=1
 python3 -B tools/maya_calls256_test.py || fail=1

@@ -8,6 +8,8 @@
 
 ## Where this runs
 
+The [Linux host checks](https://github.com/labteral/gfx906-stack/actions/runs/52745003173) also passed 10,752 synthetic windows, 145,858 groups and 233,746 entries. They rejected a high-bit pointer mutation and verified the source reversal.
+
 After the fetch step, each position has eight slots. Six can hold picks. A nonzero address represents work for the GPU, including any expert just pulled into VRAM. Entries assigned to the CPU remain zero. Before the routed projections, Maya groups equal addresses in order of first appearance and keeps each group's entries in their original order. This step changes neither placement nor weights.
 
 [Upstream Maya](https://github.com/mw00/project-maya/blob/51748ca0ee993e970e7dd15f06bbac624531e102/src/kernels/cuda/glm_fast.cu#L8876-L8951) reads the plan cooperatively and leaves one thread to search the group table, compute offsets and fill members. The upstream parallel variant gives each slot a thread and searches a shared table for earlier occurrences. The trial gives each slot one lane in a single wave of 64 threads.

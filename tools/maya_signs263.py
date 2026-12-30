@@ -59,6 +59,7 @@ def instrument(root):
     shutil.copyfile(folder/'src/ds4/maya_signs263.hpp',root/'maya_signs263.hpp')
     overlay(root, spec, reverse=True)
     require(inventory(folder)==before,'IQ2 probe left source changes')
+    return cpu
 
 
 def linked(root, run, settings):

@@ -143,9 +143,10 @@ def native_check(tmp, llama, run, env, emit, queue=False):
     prepare_iq_probe(tmp, env)
     targets = ["iq-check", "iq-single"]
     if not queue:
+        import maya_auto264 as auto
         import maya_signs263 as signs
-        signs.instrument(tmp)
-        targets.append("iq-signs")
+        auto.instrument(tmp, signs.instrument(tmp))
+        targets.extend(("iq-signs", "iq-auto"))
     unpack(llama, LLAMA, tmp / "llama", env, "ggml", "cmake")
     for f in ("maya_cpu_native.cpp", "maya_cpu_offline.cpp"):
         shutil.copyfile(TOOLS / f, tmp / f)
@@ -154,6 +155,8 @@ def native_check(tmp, llama, run, env, emit, queue=False):
                  "-DFETCHCONTENT_FULLY_DISCONNECTED=ON", "-DQUEUE169=" + ("ON" if queue else "OFF")],
                 ["cmake", "--build", "build", "--target", *targets, "-j", "4"]):
         subprocess.run(cmd, cwd=tmp, env=env, check=True, stdout=sys.stderr, timeout=600)
+    if not queue:
+        auto.matrix(tmp, tmp / "build/iq-auto", env)
     output = io.StringIO()
     writer = csv.writer(output, lineterminator="\n")
     writer.writerow(["mode", "down_type", "cases", "slots", "output_values", "jobs_saved"])

@@ -6,6 +6,8 @@
 
 [HIP patch](../tools/qwen4-hcq262.patch) · [Compiler report and hashes](data/qwen4-hcq262.csv) · [Reproduction driver](../tools/qwen4_hcq262.py) · [CPU test](../tools/qwen4_hcq262.cpp)
 
+The [Linux host checks](https://github.com/labteral/gfx906-stack/actions/runs/52746992327) reproduced all 4,209,664 bytes across 32 windows, including guards. The negative control rejected 256 incorrect headers.
+
 ## Which work changes
 
 This trial targets the [narrow BF16 reader](qwen4-hip.md) for one to four positions of a single conversation. Three positions still use four slots. Leave the separate [three-position trial](qwen4-hc235.md) disabled. The Q8_1 output buffer must be active to exercise the new stores. Check the actual buffer for each half of a layer. The [gfx906 defaults](../engines/strata/patches/) can enable `STRATA_QFUSE`, and the second half also depends on the native expert layout.

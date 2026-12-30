@@ -51,7 +51,7 @@ class Case:
 
 def prepare(root,args,env):
     base = lane.prepare(root,args.maya,args.llama,env)
-    for name in ('maya_calls256.hpp','maya_calls256_probe.cpp'):
+    for name in ('maya_calls256.hpp','maya_calls256_probe.cpp','maya_banks.hpp'):
         shutil.copyfile(lane.TOOLS/name,root/name)
     w = root/'weights254.inc'
     w.write_text(lane.modified(w.read_text(),'explicit Native(int td) {',
@@ -103,9 +103,9 @@ def preflight(args):
     return package(args.rapl_zone,cpus) if args.rapl_zone is not None else None
 
 
-def report(case,trial,passes,zone,fma,digest,binary,rows):
+def report(case,trial,passes,zone,fma,digest,binary,rows,*,pair=None,selector=None):
     """Emit only complete, validated brackets. Time and package energy have separate noise checks."""
-    before,middle = TRIALS[trial]
+    before,middle = pair if pair else TRIALS[trial]
     require(len(rows)==9 and all(len(r)==3 for r in rows),'incomplete brackets')
     times = [[t for t,e in r] for r in rows]
     verdict,wins,spread,gain = summary(times)
@@ -120,13 +120,18 @@ def report(case,trial,passes,zone,fma,digest,binary,rows):
             saving = f'{100*median(1-v/min(a,b) for a,v,b in energy):.3f}'
     buf = io.StringIO()
     w = csv.writer(buf,lineterminator='\n')
-    w.writerow(('control trial layout schedule workers banks down fma calls_per_arm bracket before_ns trial_ns after_ns '
-                'time_spread_pct wins median_throughput_gain_pct time_verdict rapl_zone before_uj trial_uj after_uj '
-                'energy_spread_pct median_package_saving_pct output_sha256 binary_sha256').split())
+    header = ('control trial layout schedule workers banks down fma calls_per_arm bracket before_ns trial_ns after_ns '
+              'time_spread_pct wins median_throughput_gain_pct time_verdict rapl_zone before_uj trial_uj after_uj '
+              'energy_spread_pct median_package_saving_pct output_sha256 binary_sha256').split()
+    if selector:
+        header[7]='iq1_path'
+        header.extend(selector)
+    w.writerow(header)
     for i,(time,uj) in enumerate(zip(times,energy,strict=True),1):
         w.writerow([before,middle,case.layout,case.schedule,case.workers,case.banks,
                     'IQ1_S' if case.td==19 else 'IQ2_XXS',fma,passes,i,*time,f'{100*spread:.3f}',wins,
-                    gain,verdict,zone,*(uj if use_energy else ('','','')),e_spread,saving,digest,binary])
+                    gain,verdict,zone,*(uj if use_energy else ('','','')),e_spread,saving,digest,binary,
+                    *(selector or {}).values()])
     return buf.getvalue()
 
 

@@ -20,6 +20,8 @@ The first command applies and reverses each overlay in turn and checks the resto
 
 Before timing `stage251`, `share253` or `index259` with an agent, use the [complete CPU call check](maya-share253.md#isolating-index-calculation) to distinguish input reuse and index calculation from the cost of worker coordination.
 
+For `iq2v263` and `signs263`, first run the [automatic IQ2 comparison](maya-signs263.md#comparing-complete-cpu-calls). It tests the XS sessions' IQ1_S setting and the bare HIP default separately. The live plans below hold the two-table IQ2 reader fixed as their control.
+
 The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changing the split before measuring the new host. Hold the original planner fixed for the first implementation comparison. The [replay with static RAM copies](maya-choice240.md) checks this decision for both reader layouts.
 
 | Name | What changes | Executables | First check |

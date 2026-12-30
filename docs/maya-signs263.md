@@ -57,6 +57,48 @@ cmp "$out/linux.csv" docs/data/maya-signs263-linux.csv
 
 The Linux link check rebuilt the CPU reader, reused 95 control objects after matching the complete original executable and retained all 33 HIP images. With the experiment disabled at compile time, the CPU object matched the original byte for byte. Enabling both options in the build added 5,376 bytes to the executable. No extra expert storage is required.
 
+## Comparing complete CPU calls
+
+**Experiment 264.** The [automatic selector](https://github.com/mw00/project-maya/blob/51748ca0ee993e970e7dd15f06bbac624531e102/src/ds4/ds4_iq_cpu.cpp#L1255-L1295) benchmarks streamed weights at 4,096 values per row without a hint. Maya-XS down reads 2,304. That changes the ratio of per-row work to dot products. Whether it changes the winning reader on the Xeon is open.
+
+The [CPU driver](../tools/maya_auto264.py) builds a temporary copy from the pinned sources. It strips inherited reader overrides and uses the original down dispatch as its first control. `--iq1-rows 1` matches the XS sessions. `--iq1-rows 0` reproduces Maya's bare HIP default. Each setting stays fixed throughout a process. Maya still chooses its readers automatically.
+
+The [test adapter](../tools/maya_auto264_probe.cpp) varies only the IQ2_XXS streaming calibration width. The default uses 32 rows of 16 blocks. The alternate uses 56 rows of nine blocks. On x86 the adapter checks the allocated stride against the reading stride and counts five single-position reference passes. Both candidate readers must pass the original arithmetic check at 2,304 values.
+
+Each process calibrates once. The [fixture](../tools/maya_auto264.cpp) runs the full CPU expert call with generated data, including both Q8 conversions, gate, up, activation, worker waits and down. All three choices must match, including intermediate arrays, padding and guard rows. Only the single-position groups may switch readers. In the mixed case two groups stay on the original path. Every position belongs to one sequence.
+
+| Inputs and schedule | Positions per expert | Workers | Banks | Jobs in one pass | Eligible rows per candidate on x86 | Bytes compared per path |
+|---|---|---:|---:|---:|---:|---:|
+| Shared, serial | 1, 1, 1, 1 | 15 | 4 | 1,872 | 81,920 | 2,314,240 |
+| Distinct, tickets | 1, 1, 1, 1 | 1 | 1 | 472 | 20,480 | 578,560 |
+| Mixed, parallel | 1, 1, 2, 2 | 4 | 1 | 464 | 10,240 | 678,912 |
+| Shared, split | 1, 1, 1, 1 | 4 | 1 | 468 | 20,480 | 578,560 |
+
+One bank contains 30,597,120 weight bytes. Four banks rotate through 122,388,480 bytes. On Apple silicon both widths passed the fallback checks, 8,300,544 bytes per path for each IQ1_S setting. Flipping one bit in a disposable copy stopped the test before it returned any output. The x86-64 Linux executable cross-linked with 40 CPU library objects and no GPU runtime. Cross-linking gives no timing result.
+
+### Measuring on an idle Xeon
+
+Use the [pinned sources](maya-linux.md). The first command checks the table without collecting performance samples. Each later invocation times one comparison. Use the same CPU affinity and memory placement on every run.
+
+```sh
+set -e
+python3 -B tools/maya_auto264.py --maya "$maya" --llama "$llama" --require-native --matrix
+for width in 4096 2304; do
+  for pair in iq2v263 signs263 paired-v1; do
+    python3 -B tools/maya_auto264.py --maya "$maya" --llama "$llama" \
+      --require-native --iq1-rows 1 --width "$width" --run-native "$pair" \
+      --layout shared --workers 15 --banks 4 --passes 64 \
+      > "$out/iq2-$width-$pair.csv"
+  done
+done
+```
+
+The first two comparisons bracket each candidate with the automatic choice. The last brackets the paired reader with v1. The CSV records the first IQ1_S and IQ2_XXS branches for single-position calls, the requested width and both executable and output hashes. `native` means Maya delegated to its native CPU layer. Inspect the selected branches before comparing separate processes. If automatic already selects v1, the first bracket tests dispatch overhead.
+
+Each of the nine brackets uses control, candidate, control. Calls rotate through resident banks. The driver checks every bank before timing and the final call of each arm afterwards. It withholds the gain above 3% spread and requires seven wins and over 3% median throughput gain against the faster adjacent controls. Optional `--rapl-zone N` uses the [same package checks](maya-share253.md#timing-complete-cpu-calls) and reads energy outside each timed interval. Leave the option out if no matching package counter is readable. CPU joules exclude the GPU. Timing a CPU call cannot establish a change in session speed.
+
+The test leaves no changes in Maya, activation settings or power limits. The alternate calibration width exists only in this test executable.
+
 ## Hardware comparison after migration
 
 1. Run `python3 -B tools/maya_signs263.py --maya "$maya" --require-native` and the linked CPU check. Require AVX2, FMA and F16C. Use the same executable for the [isolated plans](maya-pilot.md) `iq2v263` and `signs263`. Each compares its own candidate with the same two-table control. Both runtime switches default to off. Conflicting or invalid values leave the original dispatch in place.
