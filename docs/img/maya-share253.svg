@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 898 361" width="898" height="361" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek · Where CPU experts can share the input</title>
+<rect x="0.5" y="0.5" width="897" height="360" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek · Where CPU experts can share the input</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">One sequence · Final interval · 1 to 6 positions per window · Fixed expert placement · 64 rows per job</text>
+<text x="20.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">CPU experts per input</text>
+<text x="562.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Inputs</text>
+<text x="678.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Share</text>
+<text x="872.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Expert groups</text>
+<text x="23.0" y="118.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">1</text>
+<rect x="134" y="107" height="14" width="328.00" fill="#9aa4af" rx="1"/>
+<text x="562.0" y="118.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">72,703</text>
+<text x="678.0" y="118.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">38.62%</text>
+<text x="872.0" y="118.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">72,703</text>
+<text x="23.0" y="150.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">2</text>
+<rect x="134" y="139" height="14" width="292.45" fill="#0969da" rx="1"/>
+<text x="562.0" y="150.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">64,824</text>
+<text x="678.0" y="150.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">34.43%</text>
+<text x="872.0" y="150.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">129,648</text>
+<text x="23.0" y="182.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">3</text>
+<rect x="134" y="171" height="14" width="158.04" fill="#0969da" rx="1"/>
+<text x="562.0" y="182.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">35,031</text>
+<text x="678.0" y="182.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">18.61%</text>
+<text x="872.0" y="182.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">105,093</text>
+<text x="23.0" y="214.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">4</text>
+<rect x="134" y="203" height="14" width="55.78" fill="#0969da" rx="1"/>
+<text x="562.0" y="214.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">12,364</text>
+<text x="678.0" y="214.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">6.57%</text>
+<text x="872.0" y="214.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">49,456</text>
+<text x="23.0" y="246.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">5</text>
+<rect x="134" y="235" height="14" width="13.08" fill="#0969da" rx="1"/>
+<text x="562.0" y="246.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">2,899</text>
+<text x="678.0" y="246.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">1.54%</text>
+<text x="872.0" y="246.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">14,495</text>
+<text x="23.0" y="278.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">6</text>
+<rect x="134" y="267" height="14" width="1.95" fill="#0969da" rx="1"/>
+<text x="562.0" y="278.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">432</text>
+<text x="678.0" y="278.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">0.23%</text>
+<text x="872.0" y="278.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">2,592</text>
+<path d="M20 94 H872 M20 292 H872" stroke="#d8dee4"/>
+<text x="20.0" y="315.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">115,550 of 188,253 inputs feed multiple single-position experts.</text>
+<text x="20.0" y="340.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Preparing Q8 blocks once cuts permutations from 723,064,320 to 6,071,598. CPU timing is pending.</text>
+</svg>

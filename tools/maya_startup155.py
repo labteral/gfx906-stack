@@ -30,7 +30,7 @@ PLANES = {'planes233-1gb': (78, 38), 'planes233-4gb': (308, 158),
 COPY_NAMES = {'planes233':70,'tile238':70,'pack239':62,'line247':64}
 BUILD_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
                 for mode,layout in (('tile242','tile238'),('pack242','pack239'))}
-PAIRED = ('pair248','stage251')
+PAIRED = ('pair248','stage251','share253')
 TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS, *PAIRED)
 
 
@@ -181,8 +181,9 @@ def audit(paths, trial=None, profile=None):
                     digest.update(raw)
                     yield raw.decode('utf-8', 'replace')
             selected = len(paths)==1 or i==1
-            result = inspect(decoded(), trial if selected or trial in BUILD_TRIALS else None, profile,
-                             encoder=int(selected))
+            control = 'stage251' if trial=='share253' else None
+            result = inspect(decoded(), trial if selected or trial in BUILD_TRIALS else control,
+                             profile, encoder=int(selected))
         require(digest.digest() not in seen, 'reused process log')
         seen.add(digest.digest())
         results.append(result)
@@ -190,6 +191,8 @@ def audit(paths, trial=None, profile=None):
         require(not any(r.timeout for r in results), 'host pull timeout prevents a clean timing comparison')
         require(all((r.pinned, r.lanes) == (results[0].pinned, results[0].lanes) for r in results),
                 'pin coverage or lane fingerprint changed')
+        if trial=='share253':
+            require(len({r.pair_fma for r in results})==1, 'paired scales FMA mode changed')
     return results
 
 

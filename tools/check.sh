@@ -136,6 +136,7 @@ python3 -B tools/maya_planes232_test.py || fail=1
 python3 -B tools/maya_tile236_test.py || fail=1
 python3 -B tools/maya_pair248_test.py || fail=1
 python3 -B tools/maya_stage251_test.py || fail=1
+python3 -B tools/maya_share253_counts.py | cmp - docs/data/maya-share253-summary.csv || fail=1
 python3 -B tools/maya_replace249_test.py || fail=1
 python3 -B tools/maya_replace249.py | cmp - docs/data/maya-replace249-summary.csv || fail=1
 python3 -B tools/maya_cpu250_test.py || fail=1
@@ -329,6 +330,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_planes233.py --maya "$w" --trial line247 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial pair248 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial stage251 &&
+      python3 -B tools/maya_share253.py --maya "$w" &&
       python3 -B tools/maya_build242.py --maya "$w" &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial tile242 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial pack242 &&

@@ -60,17 +60,18 @@ def export(trace,gb,dest,kind='planes233'):
     print(f'Private CPU mask written for {kind}, full={check[0]} mixed={check[1]} payload={payload(*check,block_bytes)}')
 
 
-def pair_source(source,cpu,h,text,root):
+def pair_source(source,cpu,h,text,root,*,shared=False):
     from maya_cpu_offline import slice_code
     ready='        if (cache123 && !rank131.empty() && !store && copy_mode'
     begin=source.index('\n        lane_setup();')
     require(begin < source.index('        one_gpu_plan();',begin) < source.index(ready)
-            < source.index('        reset();',begin) and source.count(', paired);')==2,
+            < source.index('        reset();',begin) and source.count(', paired,\n' if shared else ', paired);')==2,
             'wrong paired scales hook')
     (root/'setup.inc').write_text(slice_code(source,'    std::atomic<bool> pair248_ready','\n#endif')+
                                   '\n    void setup() {\n'+slice_code(source,ready,'\n#endif')+'\n    }\n')
     (root/'pick.inc').write_text(slice_code(source,'        const bool paired = !l.mtp','\n#endif')+'\n')
-    header=slice_code(h,'struct IqCpu {','/// The layer')+slice_code(h,'bool ready248();','\n#endif')
+    decl='struct alignas(32) Input253' if shared else 'bool ready248();'
+    header=slice_code(h,'struct IqCpu {','/// The layer')+slice_code(h,decl,'\n#endif')
     (root/'decl.inc').write_text(header+'\n')
     body=slice_code(cpu,'#if DS4_TEST_PAIR248 == 1\nnamespace original','void iq_cpu_row_hint(')
     require(body.count('pair248::dispatch(')==3 and body.count('own_rows(')==3,'wrong paired scales dispatch')

@@ -37,7 +37,7 @@ BUFFERS = {
     'scratch224': ({'ds4_gguf.cu'}, b'scratch224: cudaMalloc failed'),
     'limit225': ({'ds4_iq.cu', 'ds4_gguf.cu'}, b'light_limit225'),
 }
-PAIRED = ('pair248','stage251')
+PAIRED = ('pair248','stage251','share253')
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', *PAIRED,
             'next184', 'rewrite186', 'resident209', 'cost230', *COPY_TRIALS, *QUANT, *KERNELS, *FETCH, *HOST_ONLY, *BUFFERS)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
@@ -473,7 +473,8 @@ def build(root, opt):
                     image = path.read_bytes()
                     for kind in PAIRED:
                         for marker in (TRIALS[kind].switch+'\0',f'ds4: {kind} ready',f'ds4: {kind} selected n=%d fma=%d'):
-                            require((marker.encode() in image)==(enabled and kind==mode),'wrong paired scales build')
+                            active = kind==mode or (kind=='stage251' and mode=='share253')
+                            require((marker.encode() in image)==(enabled and active),'wrong paired scales build')
                     require(b'DS4_TEST_PLANES233_FILE\0' not in image,'unexpected CPU copies')
                 return [base,trial]
             if mode in COPY_TRIALS:

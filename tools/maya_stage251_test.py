@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.dont_write_bytecode = True
-from maya_stage251 import ARMS, FIELDS, extract, function, normalized
+from maya_stage251 import ARMS, SHARED_ARMS, FIELDS, extract, function, normalized
 from maya_planes232_test import load
 
 
@@ -45,6 +45,18 @@ class LinuxSchedule(unittest.TestCase):
                               f'.LCPI{n}_4:\n\t.short\t{value} # imm\n')
         self.assertEqual(clean(7, 14), clean(12, 14))
         self.assertNotEqual(clean(7, 14), clean(12, 15))
+
+    def test_shared_schedule(self):
+        rows = load('maya-share253-loops.csv')
+        self.assertEqual(tuple(rows[0]), FIELDS)
+        self.assertEqual(tuple(r['arm'] for r in rows), SHARED_ARMS)
+        ref = load('maya-stage251.csv')
+        self.assertEqual(rows[:2], [ref[0],ref[-1]])
+        for key in ('object_sha256','loops_sha256'):
+            self.assertRegex(rows[-1][key], '^[0-9a-f]{64}$')
+            self.assertNotEqual(rows[-1][key],rows[-2][key])
+        for key in FIELDS[3:]:
+            self.assertEqual(rows[-1][key],rows[-2][key])
 
     def test_tables(self):
         rows = load('maya-stage251.csv')

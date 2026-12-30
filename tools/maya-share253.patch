@@ -1,0 +1,236 @@
+--- a/src/ds4/ds4_gguf_cpu.hpp
++++ b/src/ds4/ds4_gguf_cpu.hpp
+@@ -35,8 +35,11 @@
+ /// ff[t][r] = clamped swiglu(gate_r . a[t], up_r . a[t]) for rows [r0, r1) (limit 0: no clamp), nt tokens.
+ #if DS4_TEST_PAIR248 == 1
++struct alignas(32) Input253 { int8_t qs[256]; int16_t sums[8]; float d; };
+ bool ready248();
++bool shape253(const IqCpu& f);
++void prepare253(const void* blocks, int count, Input253* dst);
+ void iq_cpu_gate_up(const IqCpu& f, const uint8_t* gate, const uint8_t* up, const void* const* act, int nt,
+-                    float* const* ff, int r0, int r1, float limit, bool paired);
+-void iq_cpu_down(const IqCpu& f, const uint8_t* down, const void* const* hq, int nt, float* const* out, int r0, int r1, bool paired);
++                    float* const* ff, int r0, int r1, float limit, bool paired, const Input253* shared=nullptr);
++void iq_cpu_down(const IqCpu& f, const uint8_t* down, const void* const* hq, int nt, float* const* out, int r0, int r1, bool paired, const Input253* shared=nullptr);
+ #endif
+ void iq_cpu_gate_up(const IqCpu& f, const uint8_t* gate, const uint8_t* up, const void* const* act, int nt,
+--- a/src/ds4/maya_pair248.hpp
++++ b/src/ds4/maya_pair248.hpp
+@@ -4,5 +4,5 @@
+ // Keep the original IQ1_S blocks. Pair neighboring chunks in the Q8
+ // activation so their first and second halves can share a scale vector.
+-struct alignas(32) Input { int8_t qs[256]; int16_t sums[8]; float d; };
++using Input=Input253;
+ static_assert(sizeof(Input)==288);
+
+@@ -19,9 +19,12 @@
+ inline constexpr int max_blocks=20;
+ template<bool Fa>
+-IQ_F16C void rows(const block_iq1_s* data,size_t stride,int nb,const block_q8_K* y,float* out,int r0,int r1,bool ff) {
+-    thread_local std::vector<Input> buf;
+-    buf.resize(size_t(nb));
+-    Input* in=buf.data();
+-    for (int i=0;i<nb;++i) setup(y[i],in[i]);
++IQ_F16C void rows(const block_iq1_s* data,size_t stride,int nb,const block_q8_K* y,float* out,int r0,int r1,bool ff,
++                  const Input* in) {
++    if (!in) {
++        thread_local std::vector<Input> buf;
++        buf.resize(size_t(nb));
++        for (int i=0;i<nb;++i) setup(y[i],buf[i]);
++        in=buf.data();
++    }
+     const __m256i ca = _mm256_setr_epi8(0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 3, 2, 3, 2, 3, 4, 5, 4, 5, 4, 5, 4, 5, 6, 7, 6, 7, 6, 7, 6, 7);
+     const __m256i cb = _mm256_add_epi8(ca, _mm256_set1_epi8(8));
+@@ -98,10 +101,10 @@
+ // Only the two unpadded XS projection lengths are eligible in a live process.
+ inline bool dispatch(bool on,int mode,const uint8_t* w,size_t rb,int n,const void* const* act,
+-                     int nt,float* const* out,int r0,int r1) {
++                     int nt,float* const* out,int r0,int r1,const Input* shared) {
+     if (!on || nt!=1 || (mode!=1 && mode!=3) || (n!=2304 && n!=5120) || r0<0 || r0>=r1 ||
+         rb!=size_t(n/QK_K)*sizeof(block_iq1_s) || uintptr_t(w)%alignof(block_iq1_s) ||
+         uintptr_t(act[0])%alignof(block_q8_K)) return false;
+     rows<true>(reinterpret_cast<const block_iq1_s*>(w),n/QK_K,n/QK_K,
+-               static_cast<const block_q8_K*>(act[0]),out[0],r0,r1,mode==3);
++               static_cast<const block_q8_K*>(act[0]),out[0],r0,r1,mode==3,shared);
+     return true;
+ }
+--- a/src/ds4/ds4_iq_cpu.cpp
++++ b/src/ds4/ds4_iq_cpu.cpp
+@@ -2133,9 +2133,23 @@
+ }
+
+-static void selected248(int n) {
+-    static std::atomic<bool> seen[2]{};
+-    auto& flag = seen[n==5120];
++bool shape253(const IqCpu& f) {
++    return f.tg==GGML_TYPE_IQ1_S && (f.td==GGML_TYPE_IQ1_S || f.td==GGML_TYPE_IQ2_XXS) &&
++           f.n_embd==5120 && f.n_ff==2304 && f.gu_act==GGML_TYPE_Q8_K && f.d_act==GGML_TYPE_Q8_K &&
++           f.gu_blk==QK_K && f.d_blk==QK_K && f.gu_blk_bytes==sizeof(block_q8_K) &&
++           f.d_blk_bytes==sizeof(block_q8_K) && f.gu_row==20*sizeof(block_iq1_s) &&
++           (f.td!=GGML_TYPE_IQ1_S || f.d_row==9*sizeof(block_iq1_s));
++}
++
++IQ_F16C void prepare253(const void* blocks, int count, Input253* dst) {
++    const auto* src=static_cast<const block_q8_K*>(blocks);
++    for (int i=0;i<count;++i) pair248::setup(src[i],dst[i]);
++}
++
++static void selected248(int n, bool shared) {
++    static std::atomic<bool> seen[2][2]{};
++    auto& flag = seen[shared][n==5120];
+     if (!flag.load(std::memory_order_relaxed) && !flag.exchange(true,std::memory_order_relaxed))
+-        std::fprintf(stderr,"ds4: stage251 selected n=%d fma=%d\n",n,g_iq1_fma);
++        std::fprintf(stderr,shared ? "ds4: share253 selected n=%d fma=%d\n" :
++                                    "ds4: stage251 selected n=%d fma=%d\n",n,g_iq1_fma);
+ }
+
+@@ -2145,5 +2159,5 @@
+ }
+ void iq_cpu_gate_up(const IqCpu& f, const uint8_t* gate, const uint8_t* up, const void* const* act, int nt,
+-                    float* const* ff, int r0, int r1, float limit, bool paired) {
++                    float* const* ff, int r0, int r1, float limit, bool paired, const Input253* shared) {
+ #else
+ void iq_cpu_gate_up(const IqCpu& f, const uint8_t* gate, const uint8_t* up, const void* const* act, int nt,
+@@ -2180,7 +2194,7 @@
+         if (paired && f.tg==GGML_TYPE_IQ1_S && f.gu_act==GGML_TYPE_Q8_K &&
+             f.n_embd==5120 && f.n_ff==2304 && r1<=2304 &&
+-            pair248::dispatch(true,g_iq1_fma,gate,f.gu_row,f.n_embd,act,nt,go.data(),r0,r1) &&
+-            pair248::dispatch(true,g_iq1_fma,up,f.gu_row,f.n_embd,act,nt,uo.data(),r0,r1)) {
+-            selected248(5120);
++            pair248::dispatch(true,g_iq1_fma,gate,f.gu_row,f.n_embd,act,nt,go.data(),r0,r1,shared) &&
++            pair248::dispatch(true,g_iq1_fma,up,f.gu_row,f.n_embd,act,nt,uo.data(),r0,r1,shared)) {
++            selected248(5120,shared!=nullptr);
+         } else
+ #endif
+@@ -2221,5 +2235,5 @@
+     iq_cpu_down(f,down,hq,nt,out,r0,r1,false);
+ }
+-void iq_cpu_down(const IqCpu& f, const uint8_t* down, const void* const* hq, int nt, float* const* out, int r0, int r1, bool paired) {
++void iq_cpu_down(const IqCpu& f, const uint8_t* down, const void* const* hq, int nt, float* const* out, int r0, int r1, bool paired, const Input253* shared) {
+ #else
+ void iq_cpu_down(const IqCpu& f, const uint8_t* down, const void* const* hq, int nt, float* const* out, int r0, int r1) {
+@@ -2248,6 +2262,6 @@
+         if (paired && f.td==GGML_TYPE_IQ1_S && f.d_act==GGML_TYPE_Q8_K &&
+             f.n_embd==5120 && f.n_ff==2304 && r1<=5120 &&
+-            pair248::dispatch(true,g_iq1_fma,down,f.d_row,f.n_ff,hq,nt,o.data(),r0,r1)) {
+-            selected248(2304);
++            pair248::dispatch(true,g_iq1_fma,down,f.d_row,f.n_ff,hq,nt,o.data(),r0,r1,shared)) {
++            selected248(2304,shared!=nullptr);
+             return;
+         }
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -3026,4 +3026,18 @@
+ #if DS4_TEST_PAIR248 == 1
+     std::atomic<bool> pair248_ready{false};
++    struct Shared253 {
++        gg::Input253 gu[kWin][20];
++        gg::Input253 down[kWin*kPicks][9];
++    };
++    // Same lifetime and ownership as c_xh. No allocation inside a worker.
++    std::unique_ptr<Shared253> share253;
++    void start253() {
++        const char* flag=std::getenv("DS4_TEST_SHARE253");
++        if (flag && flag[0]=='1' && !flag[1]) {
++            share253.reset(new (std::nothrow) Shared253);
++            if (!share253) std::fprintf(stderr,"ds4: share253 unavailable\n");
++        }
++        std::fprintf(stderr,share253 ? "ds4: share253 ready\n" : "ds4: stage251 ready\n");
++    }
+ #endif
+     std::vector<int16_t> rank131;
+@@ -7677,5 +7691,5 @@
+             ln_dev.size()==1 && NH==1 && g.nl==40 && L.size()>=40 && g.dim==5120 && g.ff==2304 &&
+             g.n_exp==384 && gg::ready248()) {
+-            std::fprintf(stderr,"ds4: stage251 ready\n");
++            start253();
+             pair248_ready.store(true,std::memory_order_release);
+         }
+@@ -16454,4 +16468,21 @@
+         int xq_tok[kWin];
+         int nq = 0;
++#if DS4_TEST_PAIR248 == 1
++        // Every input slice has one producer. Publish its permutation on the
++        // same pool join or release/acquire edge as the original Q8 blocks.
++        Shared253* shared=paired && share253 && NH==1 && ne<=kSlots && gg::shape253(fm) ? share253.get() : nullptr;
++        bool need_x[kWin]{}, need_h[kSlots]{};
++        if (shared) {
++            for (const Ent& en : ents) {
++                if (en.n!=1) continue;
++                if (en.tok[0]<0 || en.tok[0]>=kWin || en.slot0<0 || en.slot0>=kSlots) {
++                    shared=nullptr;
++                    break;
++                }
++                need_x[en.tok[0]]=true;
++                if (fm.tg==fm.td) need_h[en.slot0]=true;
++            }
++        }
++#endif
+         {
+             bool done[kWin] = {};
+@@ -16490,4 +16521,8 @@
+                 gg::iq_cpu_quant(fm.gu_act, x + (size_t) t * ldx + (size_t) sl.b0 * fm.gu_blk, sl.cnt * fm.gu_blk,
+                                  x_act_of(t) + (size_t) sl.b0 * fm.gu_blk_bytes);
++#if DS4_TEST_PAIR248 == 1
++                if (shared && need_x[t])
++                    gg::prepare253(x_act_of(t) + (size_t) sl.b0 * fm.gu_blk_bytes, sl.cnt, shared->gu[t]+sl.b0);
++#endif
+             });
+         }
+@@ -16498,4 +16533,8 @@
+                 const int t = xq_tok[q];
+                 gg::iq_cpu_quant(fm.gu_act, x + (size_t) t * ldx, E, x_act_of(t));
++#if DS4_TEST_PAIR248 == 1
++                if (shared && need_x[t])
++                    gg::prepare253(x_act_of(t), 20, shared->gu[t]);
++#endif
+             }
+         }
+@@ -16518,5 +16557,6 @@
+ #if DS4_TEST_PAIR248 == 1
+             gg::iq_cpu_gate_up(fm, ent_part(l, en, 0, X), ent_part(l, en, 1, X), ap, en.n, hp,
+-                               r0 - X * FFh, r1 - X * FFh, lim, paired);
++                               r0 - X * FFh, r1 - X * FFh, lim, paired,
++                               shared && en.n==1 ? shared->gu[en.tok[0]] : nullptr);
+ #else
+             gg::iq_cpu_gate_up(fm, ent_part(l, en, 0, X), ent_part(l, en, 1, X), ap, en.n, hp,
+@@ -16526,7 +16566,12 @@
+         auto step1 = [&](int j) {
+             const Ent& en = ents[(size_t) (ord != nullptr ? ord[j] : j)];
+-            for (int i = 0; i < en.n; ++i)
++            for (int i = 0; i < en.n; ++i) {
+                 gg::iq_cpu_quant(fm.d_act, c_xhd.data() + (size_t) (en.slot0 + i) * FF, FF,
+                                  aq + (size_t) (kWin + en.slot0 + i) * E * 4);
++#if DS4_TEST_PAIR248 == 1
++                if (shared && need_h[en.slot0 + i])
++                    gg::prepare253(aq + (size_t) (kWin + en.slot0 + i) * E * 4, 9, shared->down[en.slot0 + i]);
++#endif
++            }
+         };
+         auto step2 = [&](int X, int j) {
+@@ -16540,5 +16585,6 @@
+             }
+ #if DS4_TEST_PAIR248 == 1
+-            gg::iq_cpu_down(fm, ent_part(l, en, 2, X), hp, en.n, yp, r0 - X * Eh, r1 - X * Eh, paired);
++            gg::iq_cpu_down(fm, ent_part(l, en, 2, X), hp, en.n, yp, r0 - X * Eh, r1 - X * Eh, paired,
++                            shared && en.n==1 && need_h[en.slot0] ? shared->down[en.slot0] : nullptr);
+ #else
+             gg::iq_cpu_down(fm, ent_part(l, en, 2, X), hp, en.n, yp, r0 - X * Eh, r1 - X * Eh);
+@@ -16563,4 +16609,8 @@
+                     gg::iq_cpu_quant(fm.d_act, c_xhd.data() + (size_t) sl * FF + (size_t) b0 * fm.d_blk,
+                                      cnt * fm.d_blk, aq + (size_t) (kWin + sl) * E * 4 + (size_t) b0 * fm.d_blk_bytes);
++#if DS4_TEST_PAIR248 == 1
++                    if (shared && need_h[sl])
++                        gg::prepare253(aq + (size_t) (kWin + sl) * E * 4 + (size_t) b0 * fm.d_blk_bytes, cnt, shared->down[sl]+b0);
++#endif
+                 });
+             } else {
+@@ -16603,4 +16653,8 @@
+                     if (X == 0) {
+                         gg::iq_cpu_quant(fm.gu_act, x + (size_t) xq_tok[j] * ldx, E, x_act_of(xq_tok[j]));
++#if DS4_TEST_PAIR248 == 1
++                        if (shared && need_x[xq_tok[j]])
++                            gg::prepare253(x_act_of(xq_tok[j]), 20, shared->gu[xq_tok[j]]);
++#endif
+                         xq_flag[xq_tok[j]].store(1, std::memory_order_release);
+                     }

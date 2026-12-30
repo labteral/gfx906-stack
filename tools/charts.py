@@ -1376,6 +1376,32 @@ def maya_stage_chart():
                 "Modeled cycles for the index and dot loops · Broadwell · Clang 23.1.8 · Fused correction · Lower is better",out)
 
 
+def maya_share_chart():
+    with open(os.path.join(DATA,"maya-share253.csv"),encoding="utf-8") as f:
+        rows=[r for r in csv.DictReader(f) if r["fold"]=="held" and r["band"] in ("1","2-6")]
+    counts=[sum(int(r[f"positions_{n}"]) for r in rows) for n in range(1,7)]
+    with open(os.path.join(DATA,"maya-share253-summary.csv"),encoding="utf-8") as f:
+        held,=[r for r in csv.DictReader(f) if r["fold"]=="held" and r["widths"]=="1-6"]
+    total=int(held["inputs"])
+    out=[text(20,83,"CPU experts per input",13,weight="600"),text(562,83,"Inputs",13,anchor="end",weight="600"),
+         text(678,83,"Share",13,anchor="end",weight="600"),text(872,83,"Expert groups",13,anchor="end",weight="600")]
+    for i,n in enumerate(counts,1):
+        y=82+i*32
+        width=328*n/max(counts)
+        color=GREY if i==1 else BLUE
+        out.extend([text(23,y+4,f"{i}",14,weight="600"),
+                    f'<rect x="134" y="{y-7}" height="14" width="{width:.2f}" fill="{color}" rx="1"/>',
+                    text(562,y+4,f"{n:,}",14,anchor="end"),text(678,y+4,f"{100*n/total:.2f}%",14,anchor="end"),
+                    text(872,y+4,f"{n*i:,}",14,anchor="end")])
+    out.extend([f'<path d="M20 94 H872 M20 292 H872" stroke="{GRID}"/>',
+                text(20,315,f'{int(held["reused_inputs"]):,} of {total:,} inputs feed multiple single-position experts.',
+                     14,BLUE,weight="600"),
+                text(20,340,f'Preparing Q8 blocks once cuts permutations from {int(held["local_blocks"]):,} to '
+                     f'{int(held["shared_blocks"]):,}. CPU timing is pending.',13,MUTED)])
+    return page(898,361,"DeepSeek · Where CPU experts can share the input",
+                "One sequence · Final interval · 1 to 6 positions per window · Fixed expert placement · 64 rows per job",out)
+
+
 def maya_replace_chart():
     with open(os.path.join(DATA,"maya-replace249-summary.csv"),encoding="utf-8") as f:
         rows = {(r["fold"],r["policy"]):r for r in csv.DictReader(f) if r["gb"]=="4" and r["widths"]=="1-6"}
@@ -2424,6 +2450,7 @@ def charts():
     yield "maya-tile236.svg", maya_tile_chart()
     yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-stage251.svg", maya_stage_chart()
+    yield "maya-share253.svg", maya_share_chart()
     yield "maya-replace249.svg", maya_replace_chart()
     yield "maya-cpu250.svg", maya_cpu250_chart()
     yield "maya-choice240.svg", maya_choice_chart()

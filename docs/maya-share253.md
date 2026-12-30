@@ -1,0 +1,55 @@
+# Preparing each DeepSeek CPU input once
+
+**Offline experiment 253 · Maya-XS · 30 December 2026.** A CPU expert can use the same input in dozens of row jobs. Several experts can also share that input. The [patch](../tools/maya-share253.patch) prepares each eligible Q8 input once at quantization and lets the workers read it. At 64 rows per job this removes 99.16% of the **input permutations** in the final interval at widths 1–6. The weight reads, dot products and output reductions remain. The effect on generation speed, first response, task time and power is unknown.
+
+![Inputs by number of CPU experts sharing one position](img/maya-share253.svg)
+
+## How much work repeats
+
+The [Linux reader](maya-pair248.md#linux-build) reorders the two halves of each 32-byte Q8 chunk. With 64 rows per job, each gate and up projection has 36 jobs, each reading 20 blocks. Down has 80 jobs of nine blocks. A full IQ1_S expert serving one position therefore runs `2 × 36 × 20 + 80 × 9 = 2,160` permutations. The new path uses 20 for the input and nine for that expert's hidden values. A second eligible expert using the same input adds just nine. Layers with IQ2_XXS down share only the input. Their down reader stays unchanged.
+
+| Interval | Positions per window | Eligible expert groups | Distinct inputs | Local permutations | Shared permutations |
+|---|---:|---:|---:|---:|---:|
+| Development 1 | 1–6 | 128,874 | 64,952 | 249,225,840 | 2,094,631 |
+| Development 2 | 1–6 | 127,858 | 62,687 | 247,982,400 | 2,052,076 |
+| Final | 1 | 9,923 | 5,039 | 19,139,760 | 161,413 |
+| Final | 2–6 | 364,064 | 183,214 | 703,924,560 | 5,910,185 |
+| **Final** | **1–6** | **373,987** | **188,253** | **723,064,320** | **6,071,598** |
+| Final | 7–16 | 30,895 | 17,858 | 59,115,600 | 539,995 |
+
+The [position counts](data/maya-share253.csv) come from replaying one sequence, with the original rank131 placement and transfer decisions. A position belongs to one layer visit. Window width counts positions within that sequence. It says nothing about simultaneous users. The [summary](data/maya-share253-summary.csv) cross-checks each layer format and width band against the [previous CPU census](maya-copies231.md). For widths 1–6 in the final interval, 256,282 groups had IQ1_S down. The new total is `188,253 × 20 + 256,282 × 9`. Changing the row size changes the control count.
+
+## Ownership and limits
+
+The model reserves 414 KiB when sharing is enabled. It holds 20 blocks for each of 16 input positions and nine for each of 128 hidden slots, at 288 bytes per block. The quantizer writes each slice before the same completion signal that releases the original Q8 data. There is no new queue or lock. The storage follows the lifetime of the existing scratch buffers. The reader keeps its worker-local fallback. Multi-position groups, draft layers and unsupported layouts stay on their previous paths.
+
+The read-only blocks can move between cores. Some of the work removed from a worker was already hitting its local cache. The producer now does extra work before releasing the group. Count the cost of both effects in a whole CPU call. **Do not convert the permutation reduction to tok/s, DRAM traffic or energy savings.**
+
+## What was checked
+
+- The [host test](../tools/maya_share253.py) runs the patched startup selector, worker pool, IQ scheduler, IQ1_S calculations and activation publication. Synthetic Q8 quantization and a sentinel for IQ2_XXS down isolate the modified paths. The test compares complete quantized, hidden and output buffers including unused space, plus job and block counts, across two fresh processes.
+- Each of four schedules exercised 16 cases with one and 15 workers. The tests cover serial preparation, queued inputs, split quantization, reversed order, repeated positions, slot 127 and draft bypass. With emulated AVX2, each schedule went from 40,320 to 464 counted permutations and matched all 20,295,808 bytes. Address, undefined behavior and thread sanitizers passed in separate host checks. The x86-64 cross-build is compile-only.
+- In the [Linux translation unit](data/maya-share253-loops.csv) the instruction bytes can change with register allocation. Both paired readers retain 160 modeled micro-ops, 76 loads and zero stores per dot loop. The conservative Broadwell estimate remains 562 cycles for nine blocks and 1,211 for 20. The model omits activation preparation and cache transfers. The [Linux link](data/maya-share253-linux.csv) produced a 57,170,624-byte executable with all 33 HIP images unchanged and 4,172 descriptors. No model or GPU ran in these checks.
+
+## Reproduce
+
+Use the [pinned sources](maya-pilot.md) and [Linux compiler inputs](maya-linux.md). The summary and chart work without the original trace. To confirm the counts from a local capture, add `--trace "$trace"` to the first command. Keep the capture private.
+
+```sh
+set -e
+python3 -B tools/maya_share253_counts.py | cmp - docs/data/maya-share253-summary.csv
+python3 -B tools/maya_share253.py --maya "$maya"
+python3 -B tools/maya_share253.py --maya "$maya" --sanitize
+python3 -B tools/maya_share253.py --maya "$maya" --tsan
+python3 -B tools/maya_stage251.py --share253 --maya "$maya" --llama "$llama" \
+  --inputs "$inputs" --clang "$clang" > "$out/loops.csv"
+cmp "$out/loops.csv" docs/data/maya-share253-loops.csv
+python3 -B tools/maya_prepare.py --trial share253 --maya "$maya" --llama "$llama" --out "$out/pilot"
+python3 -B tools/maya_prepare.py --verify "$out/pilot"
+```
+
+## After migration
+
+First establish the [stage251 control](maya-pair248.md) against the original reader on the target Xeon. Then use **one share253 binary** with `DS4_TEST_STAGE251=1` and `DS4_IQ1S_ROWS=1` throughout. Change only `DS4_TEST_SHARE253` from `0` to `1` to `0` in fresh processes. Control logs must select `stage251`, the middle log must select `share253`, and both projection lengths must appear with one common FMA mode. Reject allocation fallback. Check all three with `python3 -B tools/maya_startup155.py --trial share253 --compare "$before" "$middle" "$after"`.
+
+Follow the [single-session quality and energy checks](maya-pilot.md#measure-and-roll-back) separately for A1 and B1. Include full CPU calls, time to first token, task time, decode speed and joules per streamed token. Use another clean pair against the original executable before adopting either change. Reset `DS4_TEST_SHARE253=0` to restore local preparation or return to the original executable and environment to remove both changes.

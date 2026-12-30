@@ -75,6 +75,7 @@ class Linux(unittest.TestCase):
         self.assertEqual(set(sizes),set(linux.COPY_TRIALS))
         sizes['pair248']=57167592
         sizes['stage251']=57167544
+        sizes['share253']=57170624
         records = [baseline]
         for name,size in sizes.items():
             with (folder / f'maya-{name}-linux.csv').open() as f:

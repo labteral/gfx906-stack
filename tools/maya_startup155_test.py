@@ -71,6 +71,25 @@ class TestStartup(unittest.TestCase):
             self.assertRaises(m.Invalid, m.inspect, BASE, tag)
             self.assertRaises(m.Invalid, m.inspect, BASE + lines)
 
+    def test_shared_activation(self):
+        def lines(name,mode=3):
+            return start()+[f'ds4: {name} ready']+LAYERS+[
+                f'ds4: {name} selected n={n} fma={mode}' for n in (5120,2304)]
+        local, shared = lines('stage251'), lines('share253')
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [Path(tmp)/s for s in ('before','trial','after')]
+            def trio(a,b,c):
+                for i,(path,v) in enumerate(zip(paths,(a,b,c))):
+                    path.write_text('\n'.join(v).replace('404 ms',f'{405+i} ms')+'\n')
+                return m.audit(paths,'share253')
+            self.assertEqual([r.pair_fma for r in trio(local,shared,local)], [3,3,3])
+            for bad in (local,shared[:-1],shared+['ds4: share253 unavailable'],lines('share253',1),
+                        shared+[local[-1]],BASE):
+                self.assertRaises(m.Invalid,trio,local,bad,local)
+            for bad in (BASE,shared,local[:-1],lines('stage251',1)):
+                self.assertRaises(m.Invalid,trio,bad,shared,local)
+                self.assertRaises(m.Invalid,trio,local,shared,bad)
+
     def test_paired_scales(self):
         ready = 'ds4: pair248 ready'
         gu, down = (f'ds4: pair248 selected n={n} fma=3' for n in (5120,2304))

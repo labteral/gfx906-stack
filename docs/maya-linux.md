@@ -28,6 +28,7 @@
 | [CPU and transfer timings](maya-balance229.md#measure-the-two-lanes-together) · [digests](data/maya-cost230-linux.csv) | 57,165,784 | 4,172 | 0 of 33 |
 | [Paired Q8 halves](maya-pair248.md) · [digests](data/maya-pair248-linux.csv) | 57,167,592 | 4,172 | 0 of 33 |
 | [Paired Q8 halves with one scale shuffle](maya-pair248.md#linux-build) · [digests](data/maya-stage251-linux.csv) | 57,167,544 | 4,172 | 0 of 33 |
+| [Sharing Q8 inputs across CPU jobs](maya-share253.md) · [digests](data/maya-share253-linux.csv) | 57,170,624 | 4,172 | 0 of 33 |
 | [Static CPU copies](maya-copies231.md#isolated-maya-pilot) · [digests](data/maya-planes233-linux.csv) | 57,176,832 | 4,172 | 0 of 33 |
 | [Interleaved gate/up, 70 bytes](maya-tile236.md#one-activation-for-gate-and-up) · [digests](data/maya-tile238-linux.csv) | 57,179,984 | 4,172 | 0 of 33 |
 | [Interleaved gate/up, 64 bytes](maya-tile236.md#one-activation-for-gate-and-up) · [digests](data/maya-line247-linux.csv) | 57,195,288 | 4,172 | 0 of 33 |
@@ -93,6 +94,8 @@ Use `--planes233` for [static IQ1_S host copies](maya-copies231.md#isolated-maya
 Use `--tile242` or `--pack242` to add [table-assisted initialization](maya-tile236.md#preparing-the-copies-with-a-table) to the corresponding reader. These builds retain the mask and dispatch identifiers of 238 and 239 respectively. The checker additionally requires the new startup switch and timing marker.
 
 Use `--stage251` for the [revised original-weight reader](maya-pair248.md#linux-build) or `--pair248` for its predecessor. The model and CPU units must both be rebuilt. The trial must contain the matching readiness and selection markers and neither executable may require a copy mask.
+
+Use `--share253` for the [shared Q8 input pilot](maya-share253.md). The trial contains both the `stage251` control and `share253` markers for a runtime comparison. The cross-link checks it against the original executable.
 
 ## What the check covers
 

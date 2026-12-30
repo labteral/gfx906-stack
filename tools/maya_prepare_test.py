@@ -47,7 +47,7 @@ class TrialTests(unittest.TestCase):
                 self.assertEqual(spec['order'], ['control', 'trial', 'control'])
                 for arm in ('control','trial'):
                     settings = spec['arms'][arm]['environment']
-                    reader = label in p.COPY_TRIALS or label in ('iq1','pair248','stage251')
+                    reader = label in p.COPY_TRIALS or label in ('iq1','pair248','stage251','share253')
                     self.assertEqual(settings.get('DS4_IQ1S_ROWS'), '1' if reader else None)
                 files = {'DS4_TEST_RANK131': 11827200}
                 if label in p.COPY_TRIALS:
@@ -70,17 +70,20 @@ class TrialTests(unittest.TestCase):
                             self.assertEqual(settings['DS4_TEST_PLANES233'],value)
                         self.assertEqual(settings['DS4_FAST_IQ1S'],'0')
                 self.assertEqual(spec['required_local_file'], files)
-                if label in ('pair248','stage251'):
+                if label in ('pair248','stage251','share253'):
                     self.assertIn('maya_pair248.hpp',spec['inputs'])
                     self.assertNotIn('maya-planes233.patch',spec['inputs'])
                     flags={k:['-DDS4_TEST_PAIR248=1'] for k in ('CXX','HIP')}
-                    if label=='stage251':
+                    if label in ('stage251','share253'):
                         flags['CXX'].append('-DDS4_TEST_STAGE251=1')
                         self.assertIn('maya-stage251.patch',spec['inputs'])
                     self.assertEqual(spec['builds']['shared'],flags)
                     for arm,value in (('control','0'),('trial','1')):
                         settings=spec['arms'][arm]['environment']
                         self.assertEqual(settings['DS4_TEST_'+label.upper()],value)
+                        if label=='share253':
+                            self.assertEqual(settings['DS4_TEST_STAGE251'],'1')
+                            self.assertIn('maya-share253.patch',spec['inputs'])
                         other='STAGE251' if label=='pair248' else 'PAIR248'
                         self.assertNotIn('DS4_TEST_'+other,settings)
                         self.assertEqual(settings['DS4_FAST_IQ1S'],'0')

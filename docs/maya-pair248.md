@@ -4,6 +4,8 @@
 
 ![Linux schedule estimates under two memory assumptions and the separate contribution of each change](img/maya-stage251.svg)
 
+The [next comparison](maya-share253.md) keeps the revised dot loop and prepares each Q8 input once for all CPU jobs that use it. It adds 414 KiB per model. The replay counts repeated work and the host test checks publication across workers.
+
 ## What changes
 
 The [reader](../tools/maya_pair248.hpp) leaves the 50-byte weight block and the 2,048-entry grid intact. In each Q8 activation it places the first 16 bytes of adjacent 32-byte chunks together, then the second halves. A register holds one scale per half of the vector. One byte shuffle and four dword broadcasts supply all eight chunks. Two lane permutations return the partial sums to their original eight FP32 lanes before the multiply-add. The integer reduction fits in a signed word even for the Q8 endpoint, since `8 × 2 × 15 × 128 = 30,720`. The signed-byte operation retains Maya's behavior at −128.

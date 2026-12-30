@@ -16,6 +16,7 @@ import maya_linux as linux
 from maya_prepare import inventory, require
 
 ARMS = ('block', 'pair248', 'early_only', 'shuffle_only', 'stage251')
+SHARED_ARMS = ('block','stage251','share253')
 FIELDS = ('arm', 'object_sha256', 'loops_sha256', 'index_insns', 'bridge_insns', 'dot_insns',
           'dot_uops', 'dot_loads', 'dot_stores', 'dot_vpermd', 'dot_vpshufb', 'dot_cycles20',
           'noalias9', 'ordered9', 'noalias20', 'ordered20')
@@ -149,14 +150,15 @@ def run(root, opt):
     source = root / 'maya'
     base = inventory(source)
     output = []
-    for arm in ARMS:
-        mode = arm if arm in ('block', 'pair248') else 'stage251'
+    for arm in (SHARED_ARMS if opt.share253 else ARMS):
+        mode = arm if arm in ('block', 'pair248', 'share253') else 'stage251'
+        schedule = 'stage251' if arm=='share253' else arm
         if mode != 'block':
             trial = linux.TRIALS[mode]
             linux.overlay(root, trial)
             header = source / 'src/ds4' / trial.include
             src = header.read_text()
-            header.write_text(ablation(src, arm))
+            header.write_text(ablation(src, schedule))
         asm, obj = (linux.compile_one(root, env, cc, unit, 7, mode, assembly=flag)
                     for flag in (True, False))
         rebuilt = root / (arm + '-assembled.o')
@@ -170,7 +172,7 @@ def run(root, opt):
             parts = stock
         else:
             require(normalized(stock, text) == reference, 'baseline loop changed')
-            parts = extract(function(text, True), arm)
+            parts = extract(function(text, True), schedule)
             header.write_text(src)
             linux.overlay(root, trial, reverse=True)
         require(inventory(source) == base, 'source reversal')
@@ -185,6 +187,7 @@ def main():
     for name in ('maya', 'llama', 'inputs', 'link-inputs'):
         parser.add_argument('--' + name, type=Path, required=name != 'link-inputs')
     parser.add_argument('--clang', default='clang++')
+    parser.add_argument('--share253', action='store_true', help='compare the local and shared reader loops')
     parser.set_defaults(isolated='stage251')
     with tempfile.TemporaryDirectory(prefix='maya-stage251-') as tmp:
         rows = run(Path(tmp).resolve(), parser.parse_args())

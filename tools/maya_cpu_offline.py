@@ -35,8 +35,7 @@ def slice_code(code, start, end):
     return code[lo:code.index(end, lo)]
 
 
-def prepare(tmp, base, headers, run, tsan, patch=PATCH):
-    raw = base.read_bytes()
+def lane_files(tmp, raw, headers, tsan):
     require(hashlib.sha256(raw).hexdigest() in (BASE, PUBLIC), "wrong 131 source")
     files = {k: (headers / f"ds4_{k}.hpp").read_bytes() for k in NAMES}
     require(hashlib.sha256(b"".join(files.values())).hexdigest() == HEADERS, "wrong CPU headers")
@@ -56,6 +55,11 @@ def prepare(tmp, base, headers, run, tsan, patch=PATCH):
     knobs = slice_code(source, "    int lane_rows(", end)
     (tmp / "common.inc").write_text(flow + knobs)
 
+
+def prepare(tmp, base, headers, run, tsan, patch=PATCH):
+    raw = base.read_bytes()
+    lane_files(tmp, raw, headers, tsan)
+    source = raw.decode()
     target = tmp / "src/ds4/ds4_model.cu"
     target.parent.mkdir(parents=True)
     target.write_bytes(raw)
