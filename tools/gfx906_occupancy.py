@@ -74,8 +74,9 @@ def validate(row, data):
     return data
 
 
-def check_abi(root, cc, env):
-    """Cross-link the query against the pinned HIP runtime without executing it."""
+def check_abi(root, cc, env, *, source=None, extra=()):
+    """Cross-link a probe against the pinned HIP runtime without executing it."""
+    source = source or Path(__file__).with_suffix('.cpp').resolve()
     sysroot, lib = root / 'headers', root / 'libs'
     includes = [sysroot / 'usr/include' / name for name in
                 ('c++/12', 'x86_64-linux-gnu/c++/12', 'c++/12/backward', 'x86_64-linux-gnu', '')]
@@ -83,7 +84,7 @@ def check_abi(root, cc, env):
     obj, exe = root / 'query.o', root / 'query'
     sp.run([cc, '--target=x86_64-linux-gnu', '--sysroot='+str(sysroot), '-O2', '-fPIC', '-std=c++17',
             '-nostdinc++', '-D__HIP_PLATFORM_AMD__=1', '-Wall', '-Wextra', '-Werror',
-            *(x for path in includes for x in ('-isystem', path)), '-c', Path(__file__).with_suffix('.cpp').resolve(),
+            *(x for path in includes for x in ('-isystem', path)), '-c', source,
             '-o', obj], env=env, cwd=root, check=True)
     sp.run(['ld.lld', '-m', 'elf_x86_64', '-pie', '--no-undefined', '--threads=1', '--as-needed',
             '--dynamic-linker=/lib64/ld-linux-x86-64.so.2', '-o', exe, *(lib / x for x in linux.START),
@@ -92,7 +93,7 @@ def check_abi(root, cc, env):
     require({s for s in symbols.split() if s.startswith('hip')} == {
         'hipFuncGetAttribute', 'hipGetDevicePropertiesR0600', 'hipGetErrorName', 'hipModuleGetFunction',
         'hipModuleLoad', 'hipModuleOccupancyMaxActiveBlocksPerMultiprocessor', 'hipModuleUnload',
-        'hipRuntimeGetVersion', 'hipSetDevice'}, 'unexpected HIP dependencies')
+        'hipRuntimeGetVersion', 'hipSetDevice', *extra}, 'unexpected HIP dependencies')
 
 
 def maya_images(root, opt, rows):

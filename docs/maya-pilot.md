@@ -18,6 +18,8 @@ The first command applies and reverses each overlay in turn and checks the resto
 
 ## Choose the test
 
+For `grid296` or `cap297`, the [standalone IQ1_S probe](gfx906-probe308.md) compares both controls on fixed synthetic inputs before a live session. It runs only with an explicit device action.
+
 For CPU trials, check the [input sharing patterns](maya-fan270.md) before choosing a layout. The three original four-expert cases match only 1.45% of active calls in the last replay interval at widths 1–6.
 
 For static copies, [check complete CPU calls](maya-read286.md#complete-cpu-calls) with the original, packed and revised readers. Verify resident, partial and bypassed selections before timing the agent.

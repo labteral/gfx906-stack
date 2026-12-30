@@ -1775,6 +1775,31 @@ def gfx906_occupancy_chart():
                 "gfx906  ·  ROCm 7.2.4 resource model  ·  60 compute units  ·  Four wave64s per block", out)
 
 
+def gfx906_probe_chart():
+    from gfx906_probe import recorded, FAMILIES
+    data = recorded()
+    out = [text(x, 86, label, 14, weight="600") for x, label in (
+        (20, "Projection"), (158, "Build"), (275, "Six active experts"), (586, "One active expert"))]
+    for k, family in enumerate(FAMILIES):
+        samples = [r for r in data if r['family'] == family and r['shape'] in (3, 5)]
+        y = 116 + 114*k
+        out += [f'<path d="M20 {y-16} H850" stroke="{GRID}"/>',
+                text(20, y+5, ("Down", "Gate and up")[k], 14, weight="600")]
+        for i, (many, one) in enumerate(zip(samples[:3], samples[3:], strict=True)):
+            cy = y+34*i
+            out.append(text(158, cy+5, many['arm'], 14))
+            for x, row in ((275, many), (586, one)):
+                total = row["blocks"]
+                active = min(total, row["live_items"])
+                out += [f'<rect x="{x}" y="{cy-7}" width="{total*.6:.1f}" height="14" fill="{GRID}"/>',
+                        f'<rect x="{x}" y="{cy-7}" width="{active*.6:.1f}" height="14" fill="{BLUE}"/>',
+                        text(x+192, cy+5, f"{active} / {total}", 13, weight="600")]
+    out += legend([("Blocks with row work", BLUE), ("Blocks without row work", GRID)], 20, 338)
+    out.append(text(20, 366, "Labels show blocks with work divided by the planned grid. Each expert receives four positions.", 13, MUTED))
+    return page(880, 389, "DeepSeek V4.1 Flash 1214 · Synthetic IQ1_S grids for Radeon VII",
+                "60 compute units · Fixed group capacity · Projected block assignments · Device timing pending", out)
+
+
 def maya_grid296_chart():
     from maya_grid296 import scenarios, TRIAL, CAP
     from maya_down293 import BASE, PACKED, CODE, WIDE
@@ -3506,6 +3531,7 @@ def charts():
     yield "maya-down293.svg", maya_down293_chart()
     yield "maya-grid296.svg", maya_grid296_chart()
     yield "gfx906-occupancy300.svg", gfx906_occupancy_chart()
+    yield "gfx906-probe308.svg", gfx906_probe_chart()
     yield "maya-fold258.svg", maya_fold_chart()
     yield "maya-group261.svg", maya_group261_chart()
     yield "maya-signs263.svg", maya_signs263_chart()

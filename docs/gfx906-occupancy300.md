@@ -39,6 +39,8 @@ To verify an existing directory without rebuilding or loading HIP, use `--verify
 
 ## Device check after migration
 
+The two DeepSeek image directories are also inputs to the separate [synthetic launch test](gfx906-probe308.md). That test requires an additional reference module. The occupancy query below only reads the module limits.
+
 Only `--query` contacts HIP. Use an idle Linux x86-64 test machine with a C++17 compiler and ROCm 7.2.4, and set `device` to the visible HIP ordinal of the intended Radeon VII. Keep the architecture that the driver reports. Point `--rocm` at the installation prefix if it differs from `/opt/rocm`.
 
 ```sh

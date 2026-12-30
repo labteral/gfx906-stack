@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**31 Dec · Expert checks before loading the model.** The [synthetic HIP probe](docs/gfx906-probe308.md) compares the original IQ1_S module with two changes per projection. [Grid sizes](docs/img/gfx906-probe308.svg) show where extra blocks can go unused. The Linux probe builds and the CPU stand-in rejected 16 injected failures. Device outputs and timings are pending.
+
 **31 Dec · Expert placement from draft routes.** [Adding draft picks to the predictor](docs/maya-draft306.md) saved 97 of 173,351 planned transfers. The [middle third](docs/img/maya-draft306.svg) took more modeled time despite fewer transfers. The extra calculation cost 6.85 µs per window on an M1 Max. The live engine is unchanged.
 
 **30 Dec · Shared RAM bandwidth.** The [optional CPU selector](docs/maya-cap304.md) can skip expanded copies when the GPU is waiting for weights. With 4 GB of copies and 40 GB/s available in the model, it cuts extra logical reads from 99.67 to 65.83 GB. The [bandwidth comparison](docs/img/maya-cap304.svg) shows the cost of choosing the wrong limit. Session speed and energy still need hardware tests.
