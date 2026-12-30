@@ -1,0 +1,60 @@
+diff --git a/engine/src/kernels/cuda/gfx906_narrow.cu b/engine/src/kernels/cuda/gfx906_narrow.cu
+index cf18c29961e74c60592396cef763ab644aabc52a..b4bcf9c87ab414b53a57d21c8d7745daa0f998d6 100644
+--- a/engine/src/kernels/cuda/gfx906_narrow.cu
++++ b/engine/src/kernels/cuda/gfx906_narrow.cu
+@@ -73,6 +73,15 @@ bool gfx906_narrow_hc_read(const FusedGrArgs* a, int T, void* stream, bool* q8_d
+     m.part = (float*) s; m.cnt = (unsigned*) (s + kPart);
+     const auto st = static_cast<cudaStream_t>(stream);
++#if STRATA_TEST_HC235 == 1
++    static const bool three235 = [] {
++        const char* v = std::getenv("STRATA_GFX906_HC235");
++        return v && v[0] == '1' && !v[1];
++    }();
++#endif
+     if (T == 1) nhc::read_kernel<1><<<nhc::DOWN + nhc::UP, 256, 0, st>>>(m, T);
+     else if (T == 2) nhc::read_kernel<2><<<nhc::DOWN + nhc::UP, 256, 0, st>>>(m, T);
++#if STRATA_TEST_HC235 == 1
++    else if (T == 3 && three235) nhc::read_kernel<3><<<nhc::DOWN + nhc::UP, 256, 0, st>>>(m, T);
++#endif
+     else nhc::read_kernel<4><<<nhc::DOWN + nhc::UP, 256, 0, st>>>(m, T);
+     check_launch("hyper-connection read");
+diff --git a/engine/src/kernels/cuda/gfx906_narrow_hc.cuh b/engine/src/kernels/cuda/gfx906_narrow_hc.cuh
+index 997af577c42f4de80579fe7e5438c78a49b0b994..6d31e44ac6242be5ad3bdb36e91524d732664201 100644
+--- a/engine/src/kernels/cuda/gfx906_narrow_hc.cuh
++++ b/engine/src/kernels/cuda/gfx906_narrow_hc.cuh
+@@ -103,4 +103,17 @@ __device__ __forceinline__ void down_block(const Args& m, int T, int b, float* l
+         fold<V / 8, 4>(q); idx += (l & 4) ? V / 8 : 0;
+         float s;
++#if STRATA_TEST_HC235 == 1
++        if constexpr (TP == 3) {
++            // After XOR 1, 2 and 4, every lane holds a row's three positions.
++            // Keep the 4-slot owners: positions 0/1 on bit 8 clear, 2 on bit 8 set.
++            const float keep = (l & 8) ? q[2] : q[0], send = (l & 8) ? q[0] : q[2];
++            q[0] = keep + xperm<8>(send);
++            q[1] += xperm<8>(q[1]);
++            fold<1, 16>(q);
++            idx += ((l & 8) ? 2 : 0) + ((l & 16) ? 1 : 0);
++            s = q[0];
++            // l < V already excludes the unused position and the higher 32 lanes.
++        } else
++#endif
+         if constexpr (TP == 4) { fold<2, 8>(q); idx += (l & 8) ? 2 : 0; fold<1, 16>(q); idx += (l & 16) ? 1 : 0; s = q[0]; }
+         else if constexpr (TP == 2) { fold<1, 8>(q); idx += (l & 8) ? 1 : 0; s = q[0] + xperm<16>(q[0]); }
+@@ -208,4 +221,17 @@ __device__ __forceinline__ void up_block(const Args& m, int T, int b, float* lds
+         float s;
+         bool mine = true;
++#if STRATA_TEST_HC235 == 1
++        if constexpr (TP == 3) {
++            // After XOR 1, 2 and 4, every lane holds a row's three positions.
++            // Keep the 4-slot owners: positions 0/1 on bit 8 clear, 2 on bit 8 set.
++            const float keep = (l & 8) ? q[2] : q[0], send = (l & 8) ? q[0] : q[2];
++            q[0] = keep + xperm<8>(send);
++            q[1] += xperm<8>(q[1]);
++            fold<1, 16>(q);
++            idx += ((l & 8) ? 2 : 0) + ((l & 16) ? 1 : 0);
++            s = q[0];
++            mine = (l & 24) != 24;
++        } else
++#endif
+         if constexpr (TP == 4) { fold<2, 8>(q); idx += (l & 8) ? 2 : 0; fold<1, 16>(q); idx += (l & 16) ? 1 : 0; s = q[0]; }
+         else if constexpr (TP == 2) { fold<1, 8>(q); idx += (l & 8) ? 1 : 0; s = q[0] + xperm<16>(q[0]); mine = (l & 16) == 0; }

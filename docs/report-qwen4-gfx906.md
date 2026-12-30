@@ -6,6 +6,8 @@ lang: en
 
 # Executive summary
 
+[30 Dec · Verifying three positions without repeating the last input](qwen4-hc235.md)
+
 [30 Dec · Temporary memory ownership in the narrow and wide HIP paths](qwen4-pools234.md)
 
 [29 Dec · Q6_K verifier head across six widths, two paired schedules and the alignment check on 135,168 reads](qwen4-pair163.md)

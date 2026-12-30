@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 257" width="860" height="257" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · Verifying three positions in one session</title>
+<rect x="0.5" y="0.5" width="859" height="256" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · Verifying three positions in one session</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · Hyper-connection read with injection · Both kernels read the same BF16 weights</text>
+<text x="20.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">HC read</text>
+<text x="137.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Position slots</text>
+<text x="515.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Products</text>
+<text x="645.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">VGPRs</text>
+<text x="743.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">LDS bytes</text>
+<text x="20.0" y="125.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Control</text>
+<rect x="137" y="105" width="81" height="30" fill="#0969da"/>
+<text x="177.0" y="124.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">1</text>
+<rect x="221" y="105" width="81" height="30" fill="#0969da"/>
+<text x="261.0" y="124.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">2</text>
+<rect x="305" y="105" width="81" height="30" fill="#0969da"/>
+<text x="345.0" y="124.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">3</text>
+<rect x="389" y="105" width="81" height="30" fill="#78569f"/>
+<text x="429.0" y="124.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">Repeat 3</text>
+<text x="547.0" y="125.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">16.91 M</text>
+<text x="666.0" y="125.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">125</text>
+<text x="774.0" y="125.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">5,184</text>
+<text x="20.0" y="176.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Trial 235</text>
+<rect x="137" y="156" width="81" height="30" fill="#0969da"/>
+<text x="177.0" y="175.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">1</text>
+<rect x="221" y="156" width="81" height="30" fill="#0969da"/>
+<text x="261.0" y="175.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">2</text>
+<rect x="305" y="156" width="81" height="30" fill="#0969da"/>
+<text x="345.0" y="175.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">3</text>
+<text x="547.0" y="176.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">12.68 M</text>
+<text x="666.0" y="176.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">117</text>
+<text x="774.0" y="176.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">3,904</text>
+<text x="20.0" y="214.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Each slot computes all three projections. Removing the repeat saves 4,227,072 products per eligible call.</text>
+<text x="20.0" y="236.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Compiler counts show vector registers per thread and shared memory per block. Device timing is pending.</text>
+</svg>

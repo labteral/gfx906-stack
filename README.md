@@ -241,6 +241,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**30 Dec · Three-position verification.** The [narrow hyper-connection reader](docs/qwen4-hc235.md) can skip the repeated last row. That removes 25% of projection products inside one eligible read. The [chart](docs/img/qwen4-hc235.svg) compares work and compiled resources. All 153,744 simulated FP32 outputs matched. Device speed and quality remain unmeasured.
+
 **30 Dec · Temporary storage on one or more cards.** A [CPU replay of Strata's HIP dispatch](docs/qwen4-pools234.md) reproduced scratch reuse between independent streams and across devices. The optional fix kept all 52 kernels byte-identical. With 64-position capacity it reserves 3 MiB extra per device for wide windows. Live quality and timing are pending.
 
 **30 Dec · Register use in the three-row projection.** [Splitting each block between two lanes](docs/qwen4-mixed216.md#splitting-a-weight-block-between-two-lanes) cuts the compiled vector register count from 112 to 47 per thread. The [comparison](docs/img/qwen4-half221.svg) also shows twice as many waves and extra scale loads. Both versions matched the same CPU reference. Only a hardware test can rank them.

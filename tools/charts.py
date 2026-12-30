@@ -1784,6 +1784,27 @@ def qwen4_odd_chart():
                 "gfx906 · One session · Blocks in a single launch · Numbers inside bars count blocks", out)
 
 
+def qwen4_hc_chart():
+    from qwen4_hc235 import table
+    out = [text(x, 85, heading, 13, weight="600") for x, heading in (
+        (20, "HC read"), (137, "Position slots"), (515, "Products"), (645, "VGPRs"), (743, "LDS bytes"))]
+    for i, row in enumerate(reversed(table())):
+        y = 120 + 51*i
+        out += [text(20, y+5, ("Control", "Trial 235")[i], 14)]
+        for j in range(int(row["tp"])):
+            color = BLUE if j < 3 else "#78569f"
+            x = 137 + j*84
+            out += [f'<rect x="{x}" y="{y-15}" width="81" height="30" fill="{color}"/>',
+                    text(x+40, y+4, ("1", "2", "3", "Repeat 3")[j], 13, "#fff", "middle", "600")]
+        out += [text(547, y+5, f'{int(row["products"])/1e6:.2f} M', 14, INK, "middle", "600"),
+                text(666, y+5, row["vgpr_count"], 14, INK, "middle"),
+                text(774, y+5, f'{int(row["group_segment_fixed_size"]):,}', 14, INK, "middle")]
+    out += [text(20, 214, "Each slot computes all three projections. Removing the repeat saves 4,227,072 products per eligible call.", 13),
+            text(20, 236, "Compiler counts show vector registers per thread and shared memory per block. Device timing is pending.", 13, MUTED)]
+    return page(860, 257, "Qwen4-35B-A3B · Verifying three positions in one session",
+                "gfx906 · Hyper-connection read with injection · Both kernels read the same BF16 weights", out)
+
+
 def qwen4_mixed_chart():
     with open(os.path.join(DATA, "qwen4-mixed216.csv"), encoding="utf-8") as f:
         wave, narrow, mixed = csv.DictReader(f)
@@ -2128,6 +2149,7 @@ def charts():
     yield "qwen4-wave212.svg", qwen4_wave_chart()
     yield "qwen4-mixed216.svg", qwen4_mixed_chart()
     yield "qwen4-half221.svg", qwen4_half_chart()
+    yield "qwen4-hc235.svg", qwen4_hc_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
     yield "maya-policy.svg", policy_chart()

@@ -84,7 +84,7 @@ def shape(symbol):
     return kind, tp, wk, pr, dp, lb
 
 
-def host_refs(tool, obj, patched):
+def host_refs(tool, obj, patched, extra_hc=False):
     symbols = tool("llvm-nm", "-S", obj)
     for name in ("gfx906_narrow_init", "gfx906_narrow_mmvq", "gfx906_narrow_hc_read"):
         require(any(" T " in line and name in line for line in symbols.splitlines()), "missing " + name)
@@ -116,15 +116,15 @@ def host_refs(tool, obj, patched):
             require("hipLaunchKernel" in wrapper, "missing HIP launch in " + target)
             name, = re.findall(entry, wrapper)
             launched.add(name)
-    require(len(registered) == reloc.count("__hipRegisterFunction") == (53 if patched else 33),
+    require(len(registered) == reloc.count("__hipRegisterFunction") == (53 if patched else 33) + int(extra_hc),
             "unexpected registrations")
-    require(launched <= registered and len(launched) == (39 if patched else 27), "host launch references")
+    require(launched <= registered and len(launched) == (39 if patched else 27) + int(extra_hc), "host launch references")
     return registered, launched
 
 
-def inspect(tool, obj, label, patched):
+def inspect(tool, obj, label, patched, extra_hc=False):
     require("elf64-x86-64" in tool("llvm-readobj", "-h", obj), "host ELF")
-    registered, launched = host_refs(tool, obj, patched)
+    registered, launched = host_refs(tool, obj, patched, extra_hc)
     fat, co = obj.with_suffix(".fat"), obj.with_suffix(".co")
     tool("llvm-objcopy", "--dump-section", ".hip_fatbin=" + str(fat), obj, os.devnull)
     tool("clang-offload-bundler", "--type=o", "--unbundle", "--targets=" + TARGET,

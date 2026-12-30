@@ -1,0 +1,3 @@
+tp,products,code_bytes,vgpr_count,sgpr_count,group_segment_fixed_size,private_segment_fixed_size,vgpr_spill_count,sgpr_spill_count,loads16,waits,vm_waits,sha256
+3,12681216,12052,117,58,3904,0,0,0,61,157,40,2f03484d8a52346fac2e2629759065d67355bf3f26b8a3218428ccc9af727973
+4,16908288,13836,125,57,5184,0,0,0,69,190,46,63d3ed6f45ab09e53835704712d2a4ef22673081e8c5a4303805b91fa9fc8e55
