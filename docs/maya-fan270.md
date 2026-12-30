@@ -28,6 +28,8 @@ The 16 common patterns alone account for 42,732 calls and 153,546 groups. The ta
 
 ## Reproduce the checks
 
+The [resident-copy comparison](maya-read286.md#complete-cpu-calls) also exercises these patterns, with separate controls for the existing packed layout and the new decoder.
+
 The public counts contain only aggregated frequencies. The first command checks those counts against the [CPU split](maya-balance229.md) and [input reuse](maya-share253.md) tables. The last two use the [pinned source checkouts](maya-pilot.md) and synthetic inputs. They require no GPU or model.
 
 ```sh

@@ -51,7 +51,7 @@ For 2,048 rows there are 32 blocks of four waves each. The [work table](data/qwe
 
 The [binary check](../tools/qwen4_dest285.py) verifies the masked load, its wait and the eight broadcasts. Across the [two full Linux builds](data/qwen4-dest285.csv), the host, constant tables and all launch descriptors match. Only the two target register counts change in metadata. The other 886 kernels match after resolving 139 references in 43 kernels. The disabled object matches the reduction control byte for byte.
 
-The [CPU replay](../tools/qwen4_dest285.cpp) checks the addresses and writes after reduction. It covers row counts 1 through 130 and 2,048, displaced groups, both halves of every wave and all four position counts. It matched 3,375,104 pointers and 361,080 outputs and verified 1,376,272 untouched slots under address and undefined behavior sanitizers. The tests reject a read past the group, duplicate half-wave reads, a stale index, a damaged high word and a missing second row.
+The [CPU replay](../tools/qwen4_dest285.cpp) checks the addresses and writes after reduction. It covers row counts 1 through 130 and 2,048, displaced groups, both halves of every wave and all four position counts. It matched 3,375,104 pointers and 361,080 outputs and verified 1,376,272 untouched slots under address and undefined behavior sanitizers. The [Linux check](https://github.com/labteral/gfx906-stack/actions/runs/52800546654) reproduced those counts. The tests reject a read past the group, duplicate half-wave reads, a stale index, a damaged high word and a missing second row.
 
 ## Reproduce and roll back
 

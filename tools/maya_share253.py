@@ -61,6 +61,10 @@ def prepare_lane(root,maya,env,run,tsan,*,full=False):
     host = modified(host,'n_mtp = 3;', 'n_mtp = 3, n_exp = 384;')
     host = modified(host,slice_code(host,'void iq_cpu_gate_up(', '#endif'),'')
     (root/'host.inc').write_text(host)
+    isolate_emulation(root)
+
+
+def isolate_emulation(root):
     # The single-thread oracle records vector lanes. Avoid shared or unbounded
     # diagnostic state here, without changing any simulated intrinsic result.
     emu = root/'maya_iq1_single_emu.hpp'

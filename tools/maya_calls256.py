@@ -126,7 +126,7 @@ def preflight(args):
     return package(args.rapl_zone,cpus) if args.rapl_zone is not None else None
 
 
-def report(case,trial,passes,zone,fma,digest,binary,rows,*,pair=None,selector=None):
+def report(case,trial,passes,zone,fma,digest,binary,rows,*,pair=None,selector=None,reader=None):
     """Emit only complete, validated brackets. Time and package energy have separate noise checks."""
     before,middle = pair if pair else TRIALS[trial]
     require(len(rows)==9 and all(len(r)==3 for r in rows),'incomplete brackets')
@@ -149,12 +149,15 @@ def report(case,trial,passes,zone,fma,digest,binary,rows,*,pair=None,selector=No
     if selector:
         header[7]='iq1_path'
         header.extend(selector)
+    if reader:
+        header[header.index('binary_sha256')]='control_binary_sha256'
+        header.extend(reader)
     w.writerow(header)
     for i,(time,uj) in enumerate(zip(times,energy,strict=True),1):
         w.writerow([before,middle,case.layout,case.schedule,case.workers,case.banks,
                     'IQ1_S' if case.td==19 else 'IQ2_XXS',fma,passes,i,*time,f'{100*spread:.3f}',wins,
                     gain,verdict,zone,*(uj if use_energy else ('','','')),e_spread,saving,digest,binary,
-                    *(selector or {}).values()])
+                    *(selector or {}).values(),*(reader or {}).values()])
     return buf.getvalue()
 
 

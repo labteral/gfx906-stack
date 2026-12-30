@@ -21,6 +21,7 @@ LAYOUTS = {'planes233': (b'XS233v1\n',70,SLOTS), 'tile238': (b'XS238v1\n',70,SLO
            'line247': (b'XS247v1\n',64,SLOTS.with_name('maya-line246-slots.csv')),
            'trit282': (b'XS282v1\n',58,SLOTS.with_name('maya-trit281-slots.csv'))}
 COUNT = LAYERS*384
+COPY_DEFS = {'pack239':'MAYA_PACK237','line247':'MAYA_LINE246','trit282':'MAYA_TRIT281'}
 
 
 def encoded(selected,kind='planes233'):
@@ -114,8 +115,33 @@ def check_pair(exe,root,env,native,kind):
                 'unexpected paired scales control dispatch')
 
 
+def copy_source(source,cpu,h,root,paired):
+    from maya_cpu_offline import slice_code
+    from maya_iq1_single import TOOLS
+    model = slice_code(source,'    // Immutable after publication.','    int recent_n = 0;')
+    require(model.endswith('#endif\n'),'unclosed model snippet')
+    (root/'setup.inc').write_text(model.removesuffix('#endif\n'))
+    (root/'pick.inc').write_text(slice_code(source,'        const Bank233* bank233 =','\n#endif')+'\n')
+    require(source.count('pick233(en,X)')==2 and source.count('setup233();')==1 and
+            source.index('\n        lane_setup();')<source.index('        setup233();')<source.index(
+                '        reset();',source.index('\n        lane_setup();')), 'wrong placement hook')
+    header = slice_code(h,'struct IqCpu {','/// The layer') + slice_code(h,'struct Packed233;','\n#endif')
+    (root/'decl.inc').write_text(header+'\n')
+    body = slice_code(cpu,'#if DS4_TEST_PLANES233 == 1\n// Static host copies','void iq_cpu_row_hint(')
+    require(body.count('rows233(*copy233,')==(2 if paired else 3) and body.count('own_rows(')==3,
+            'wrong dispatch hooks')
+    (root/'cpu.inc').write_text(body)
+    adapter = (TOOLS/'maya_planes232_test.hpp').read_text()
+    extra, marker, other = adapter.partition('// Select the reader after the shared emulation helpers.')
+    require(marker, 'missing common emulation helpers')
+    if paired:
+        extra += slice_code(other, '#ifdef MAYA_EMULATE', '#include "maya_tile236.hpp"')
+        require('buf.data(),2*r0,2*r1' in body,'missing paired row dispatch')
+    (root/'extra.inc').write_text(extra)
+
+
 def fixture(maya,sanitize,cross,kind='planes233'):
-    from maya_cpu_offline import public_tree, slice_code
+    from maya_cpu_offline import public_tree
     from maya_hip_build import build_env
     from maya_prepare import TRIALS, inventory, overlay, patch
     from maya_iq1_single import TOOLS, prepare
@@ -144,37 +170,14 @@ def fixture(maya,sanitize,cross,kind='planes233'):
         if original_weights:
             pair_source(source,cpu,h,text,root)
         else:
-            model = slice_code(source,'    // Immutable after publication.','    int recent_n = 0;')
-            require(model.endswith('#endif\n'),'unclosed model snippet')
-            (root/'setup.inc').write_text(model.removesuffix('#endif\n'))
-            (root/'pick.inc').write_text(slice_code(source,'        const Bank233* bank233 =','\n#endif')+'\n')
-            require(source.count('pick233(en,X)')==2 and source.count('setup233();')==1 and
-                    source.index('\n        lane_setup();')<source.index('        setup233();')<source.index(
-                        '        reset();',source.index('\n        lane_setup();')), 'wrong placement hook')
-            header = slice_code(h,'struct IqCpu {','/// The layer') + slice_code(h,'struct Packed233;','\n#endif')
-            (root/'decl.inc').write_text(header+'\n')
-            body = slice_code(cpu,'#if DS4_TEST_PLANES233 == 1\n// Static host copies','void iq_cpu_row_hint(')
-            require(body.count('rows233(*copy233,')==(2 if paired else 3) and body.count('own_rows(')==3,
-                    'wrong dispatch hooks')
-            (root/'cpu.inc').write_text(body)
-            adapter = (TOOLS/'maya_planes232_test.hpp').read_text()
-            extra, marker, other = adapter.partition('// Select the reader after the shared emulation helpers.')
-            require(marker, 'missing common emulation helpers')
-            if paired:
-                extra += slice_code(other, '#ifdef MAYA_EMULATE', '#include "maya_tile236.hpp"')
-                require('buf.data(),2*r0,2*r1' in body,'missing paired row dispatch')
-            (root/'extra.inc').write_text(extra)
+            copy_source(source,cpu,h,root,paired)
         (root/'support.inc').write_text(text[:text.index('void check(const Case& c) {')]+'}\n')
         overlay(root,trial,reverse=True)
         require(inventory(root/'maya')==original,'incomplete reversal')
         flags = ['-std=c++20','-fno-fast-math','-ffp-contract=off',*trial.flags('trial','CXX'),
                  '-pthread','-I',root,f'-DFIXTURE_TAG={layout[-3:]}',f'-DFIXTURE_BYTES={block_bytes}']
-        if layout=='pack239':
-            flags.append('-DMAYA_PACK237=DS4_TEST_PLANES233')
-        if layout=='line247':
-            flags.append('-DMAYA_LINE246=DS4_TEST_PLANES233')
-        if layout=='trit282':
-            flags.append('-DMAYA_TRIT281=DS4_TEST_PLANES233')
+        if layout in COPY_DEFS:
+            flags.append(f'-D{COPY_DEFS[layout]}=DS4_TEST_PLANES233')
         if sanitize:
             flags += ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer']
         else:

@@ -158,6 +158,7 @@ python3 -B tools/maya_fan270.py | cmp - docs/data/maya-fan270-summary.csv || fai
 python3 -B tools/maya_fan270_test.py || fail=1
 python3 -B tools/maya_lane254_test.py || fail=1
 python3 -B tools/maya_calls256_test.py || fail=1
+python3 -B tools/maya_calls287_test.py || fail=1
 python3 -B tools/maya_replace249_test.py || fail=1
 python3 -B tools/maya_replace249.py | cmp - docs/data/maya-replace249-summary.csv || fail=1
 python3 -B tools/maya_replace249.py --trit281 | cmp - docs/data/maya-replace283-summary.csv || fail=1
@@ -404,6 +405,9 @@ if [ "${1:-}" = "--patches" ]; then
       git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&
       python3 tools/maya_prepare.py --check --maya "$w" --llama "$w/llama" &&
       python3 -B tools/maya_calls256.py --matrix --maya "$w" --llama "$w/llama" &&
+      python3 -B tools/maya_calls287.py --reader tile286 --matrix --maya "$w" --llama "$w/llama" &&
+      python3 -B tools/maya_calls287.py --reader line286 --matrix --maya "$w" --llama "$w/llama" &&
+      python3 -B tools/maya_calls287.py --reader trit286 --matrix --maya "$w" --llama "$w/llama" &&
       python3 tools/maya_cpu_offline.py --maya "$w" --native "$w/llama" &&
       python3 -B tools/maya_queue169.py --maya "$w" --native "$w/llama" &&
       python3 -B tools/maya_pair179.py --maya "$w" --native "$w/llama" &&

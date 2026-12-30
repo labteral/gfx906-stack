@@ -49,6 +49,41 @@ done
 
 The [dispatch fixture](../tools/maya_planes233.cpp) passed in emulation with address and undefined behavior sanitizers for each pilot. It rejected 37 invalid setups and checked 30,296 copied outputs, 3,584 fallbacks and 135,520 bytes per layout. Each [70](data/maya-tile286-linux.csv), [64](data/maya-line286-linux.csv) and [58-byte link](data/maya-trit286-linux.csv) reproduced the prior control binary. All 33 device images were unchanged, with 4,172 descriptors. No executable ran on the Radeon VII.
 
+## Complete CPU calls
+
+**Experiment 287.** The [linked check](../tools/maya_calls287.py) compares original rows, the prior packed reader and the earlier correction. The [fixture](../tools/maya_calls287.cpp) uses synthetic weights. Maya's lookup bypasses static copies when an entry carries a store pointer. To exercise copies, the fixture puts the weights in synthetic resident slots and clears those pointers. It also checks the bypass explicitly in both executables.
+
+On Apple silicon all three layouts matched the original over [16 common input patterns](maya-fan270.md) and both down formats. Each path compared **38,031,360 bytes** of Q8 scratch, hidden values, outputs, padding and guards per layout. IQ1_S used AVX2 emulation. Q8_K conversion and IQ2_XXS used the linked native CPU kernels. All six executables also cross-linked for Linux x86-64.
+
+The separate matrix checks which experts qualify. Each bank represents a distinct synthetic layer. The byte counts include a repeat of the final bank. The 58-byte matrix also passed with AddressSanitizer and UndefinedBehaviorSanitizer.
+
+| Input pattern | Down | Workers | Banks | Copies built | Selected | Bytes checked per path |
+|---|---|---:|---:|---:|---:|---:|
+| Two experts sharing an input plus one other expert | IQ1_S | 15 | 4 | 12 | 12 | 2,641,920 |
+| Two single-position groups and two larger groups | IQ1_S | 4 | 1 | 4 | 2 | 1,357,824 |
+| Eight experts, only the first copied | IQ2_XXS | 4 | 1 | 1 | 1 | 1,558,528 |
+| One expert | IQ2_XXS | 1 | 1 | 1 | 1 | 856,064 |
+
+With the store pointers restored, the second case selects zero copies even though all four were built. IQ2_XXS uses the original down path in every arm. The [controller tests](../tools/maya_calls287_test.py) reject changed masks, executable hashes, reader selection, rounding mode, energy range and output bytes.
+
+```sh
+set -e
+for reader in tile286 line286 trit286; do
+    python3 -B tools/maya_calls287.py --maya "$maya" --llama "$llama" --reader "$reader" --matrix
+    python3 -B tools/maya_calls287.py --maya "$maya" --llama "$llama" --reader "$reader" --common
+done
+```
+
+On the idle target CPU, repeat the checks with `--require-native`. Then isolate the cost of the new decoder with both packed readers enabled. Use a fresh directory for the results.
+
+```sh
+python3 -B tools/maya_calls287.py --maya "$maya" --llama "$llama" --reader tile286 \
+    --run-native decoder --layout fan-21 --policy first --workers 15 --banks 4 \
+    --schedule serial --down IQ1_S --passes 64 > "$work/decoder.csv"
+```
+
+Use `--run-native copy` for original rows versus the prior reader, and `--run-native combined` for original rows versus the new reader. Keep the same mask within each comparison. Test `--policy all` separately. The [nine control brackets and optional package counter](maya-share253.md) cover whole CPU calls after warmup. The report records both binary hashes and the mask hash. Packing, model startup and GPU work are excluded. Compare [conversion time](maya-tile236.md#preparing-the-copies-with-a-table) and real task time separately.
+
 ## Native test and rollback
 
 Select one pair. Use `tile286` against `tile238`, `line286` against `line247` or `trit286` against `trit282`. Start at 1 GB. Check memory pressure before testing 4 GB. Keep the trace and mask local.
