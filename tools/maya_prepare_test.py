@@ -232,12 +232,16 @@ class TrialTests(unittest.TestCase):
                     self.assertEqual(spec['arms']['trial']['environment'], spec['arms']['control']['environment'])
                     for switch in ('DS4_TEST_FLAGS178', symbol):
                         self.assertNotIn(switch, spec['arms']['trial']['environment'])
-                if label in ('step273', 'perm273', 'addr276', 'perm276'):
+                if label in ('step273', 'perm273', 'addr276', 'perm276', 'perm292-fill', 'perm292'):
                     common = ['-DDS4_TEST_PERM255=1'] if label.startswith('perm') else []
-                    addr = label in ('addr276', 'perm276')
+                    addr = label in ('addr276', 'perm276', 'perm292-fill', 'perm292')
                     if addr:
                         common.append('-DDS4_TEST_STEP273=1')
                     switch = '-DDS4_TEST_ADDR276=1' if addr else '-DDS4_TEST_STEP273=1'
+                    if label in ('perm292-fill', 'perm292'):
+                        common.append(switch)
+                        switch = '-DDS4_TEST_FILL292=1' if label.endswith('-fill') else '-DDS4_TEST_PERM292=1'
+                    self.assertEqual('maya-perm292.patch' in spec['inputs'], label.startswith('perm292'))
                     self.assertIn('maya-step273.patch', spec['inputs'])
                     self.assertEqual('maya-perm255.patch' in spec['inputs'], label.startswith('perm'))
                     self.assertEqual('maya-addr276.patch' in spec['inputs'], addr)
@@ -294,6 +298,7 @@ class TrialTests(unittest.TestCase):
                              'route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203', 'wave222',
                              'light223', 'scratch224', 'limit225', 'nap227', 'bank228', 'perm255', 'sign269', 'pick271', 'stop272',
                              'fold258', 'gate258', 'down258', 'step273', 'perm273', 'addr276', 'perm276',
+                             'perm292-fill', 'perm292',
                              'tile286', 'line286', 'trit286', 'duo290'):
                     self.assertEqual(set(spec['builds']), {'control', 'trial'})
                 else:

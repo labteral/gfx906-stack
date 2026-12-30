@@ -1,0 +1,101 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -227,4 +227,45 @@
+     s.d = __half2float(__ushort_as_half((unsigned short) r.s01)) * 0.125f;
+ }
++#if (DS4_TEST_PERM292 == 1 || DS4_TEST_FILL292 == 1) && DS4_TEST_STEP273 == 1 && DS4_TEST_ADDR276 == 1
++#if DS4_TEST_PERM292 == 1 && DS4_TEST_FILL292 == 1
++#error "Choose one IQ1_S table layout"
++#endif
++#define DS4_IQ_FILL292
++// Each thread loads two runs of four entries. Keep the packed grid or
++// expand its selectors once. The sign still comes from the weight block.
++__device__ __forceinline__ void iq1s_table292(uint32_t* tab) {
++    static_assert(kThreads == 256 && Ty<kIQ1_S>::TAB == 2048);
++#pragma unroll
++    for (int first = 0; first < Ty<kIQ1_S>::TAB; first += 4 * kThreads) {
++#pragma unroll
++        for (int p = 0; p < 4; ++p) {
++            const int j = first + 4 * threadIdx.x + p;
++            const uint32_t g = iq1s_grid_gpu[j];
++#if DS4_TEST_PERM292 == 1
++            tab[2 * j] = g & 0x03030303u;
++            tab[2 * j + 1] = (g >> 4) & 0x03030303u;
++#else
++            tab[j] = g;
++#endif
++        }
++    }
++}
++#endif
++#if defined(DS4_IQ_FILL292) && DS4_TEST_PERM292 == 1
++#define DS4_IQ_SELECTORS292
++__device__ __forceinline__ void iq1s_perm292(const uint8_t* __restrict__ row, int kb, const uint32_t* tab, Sub& s) {
++    Raw1 r;
++    iq1_load<kIQ1_S>(row, kb, r);
++    const uint32_t palette = (r.h & 0x8000u) ? 0x0007fff7u : 0x000901f9u;
++#pragma unroll
++    for (int l = 0; l < 4; ++l) {
++        const uint32_t j = ((r.q4 >> (8 * l)) & 255u) | (((r.h >> (3 * l)) & 7u) << 8);
++        s.q[2 * l] = (int) __builtin_amdgcn_perm(palette, palette, tab[2 * j]);
++        s.q[2 * l + 1] = (int) __builtin_amdgcn_perm(palette, palette, tab[2 * j + 1]);
++    }
++    s.s0 = s.s1 = 2 * (int) ((r.h >> 12) & 7u) + 1;
++    s.d = __half2float(__ushort_as_half((unsigned short) r.s01)) * 0.125f;
++}
++#endif
+ #endif
+ // CT: IQ1_M's codes from its code table (tab: kIq1mCodes entries of two words, the persistent kernels') - the grid
+@@ -1069,5 +1110,7 @@
+     constexpr bool CT = kCodes<T, PS>;
+     static_assert(!PS || RP == 1, "a persistent item: one pass of rows");
++#ifndef DS4_IQ_SELECTORS292
+     __shared__ __align__(16) uint32_t tab[kTabW<T, CT>];
++#endif
+     __shared__ int es[NE], xr[NE];
+ #if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_STEP273 == 1
+@@ -1078,4 +1121,7 @@
+     struct alignas(16) Rows276 { const float* d; const int8_t* q; };
+     __shared__ Rows276 rows276[NE];
++#ifdef DS4_IQ_SELECTORS292
++    __shared__ __align__(16) uint32_t tab[step273 ? 2 * Ty<kIQ1_S>::TAB : kTabW<T, CT>];
++#endif
+ #endif
+ #endif
+@@ -1092,4 +1138,8 @@
+         if (!group(a, grp, blob, m0, m1)) continue;   // (uniform; the full grid's block: its one item)
+         if (!loaded) {   // (the codebook once a block; the barrier before the first use is the loop's below)
++#ifdef DS4_IQ_FILL292
++            if constexpr (step273) iq1s_table292(tab);
++            else
++#endif
+             load_tab_k<T, CT>(tab);
+             loaded = true;
+@@ -1135,6 +1185,16 @@
+                     if constexpr (T == kIQ1_S && PS && !PAIR && !AH && RP == 1 && RW == 1 && EPI == 0 &&
+                                   (NE == 1 || NE == 4 || NE == 5 || NE == 6)) {
++#ifdef DS4_IQ_SELECTORS292
++                        if constexpr (step273) {
++                            iq1s_perm292(g, kb, tab, sg);
++                            iq1s_perm292(u, kb, tab, su);
++                        } else {
++                            iq1s_perm255(g, kb, tab, sg);
++                            iq1s_perm255(u, kb, tab, su);
++                        }
++#else
+                         iq1s_perm255(g, kb, tab, sg);
+                         iq1s_perm255(u, kb, tab, su);
++#endif
+                     } else
+ #endif
+@@ -1202,4 +1262,10 @@
+ #ifdef DS4_Q8_ROWS276
+ #undef DS4_Q8_ROWS276
++#endif
++#ifdef DS4_IQ_FILL292
++#undef DS4_IQ_FILL292
++#endif
++#ifdef DS4_IQ_SELECTORS292
++#undef DS4_IQ_SELECTORS292
+ #endif
+ }

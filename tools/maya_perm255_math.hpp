@@ -12,12 +12,50 @@ static uint32_t perm255(uint32_t src0, uint32_t src1, uint32_t selectors) {
     ++permutations;
     return out;
 }
+#ifdef TEST_FILL292
+static size_t visits292, blocks292;
+static int sequence292[kThreads];
+static void record292(int j) {
+    const int t = threadIdx.x, n = sequence292[t]++;
+    check(n < 8 && j == 4*t + (n/4)*4*kThreads + n%4, "unexpected grid read");
+    ++visits292;
+}
+static void finish292(bool loaded) {
+    check(visits292 == (loaded ? 2048u : 0u), "wrong number of grid reads");
+    visits292 = 0;
+    std::fill_n(sequence292, kThreads, 0);
+}
+#endif
+
 #define __builtin_amdgcn_perm perm255
 #include "decode255.inc"
 #undef __builtin_amdgcn_perm
 
+#ifdef TEST_PERM292
+static size_t tables292;
+static void check292(const uint32_t* tab) {
+    for (int j = 0; j < 2048; ++j)
+        for (int i = 0; i < 8; ++i) {
+            const int trit = int8_t(iq1s_grid[j] >> (8*i));
+            const int selector = (tab[2*j + i/4] >> (8*(i%4))) & 255;
+            check(selector == trit + 1, "wrong selector byte");
+        }
+    ++tables292;
+}
+#endif
+
 static void grid255() {
     static_assert(sizeof(block_iq1_s) == 50);
+#ifdef TEST_PERM292
+    alignas(16) uint32_t pairs[4096];
+    std::fill_n(pairs, 4096, 0xdeadbeefu);
+    for (int t = 0; t < kThreads; ++t) {
+        threadIdx.x = t;
+        iq1s_table292(pairs);
+    }
+    check292(pairs);
+    finish292(true);
+#endif
     // Each of the four fields covers the entire 11-bit grid for each sign,
     // scale and sub-block. Vary its neighbours independently of the unpacker.
     uint16_t words[50]{};
@@ -41,7 +79,11 @@ static void grid255() {
                 Raw1 r{};
                 iq1_load<kIQ1_S>(row, kb, r);
                 iq1_decode<kIQ1_S>(r, kb, iq1s_grid_gpu, ref);
+#ifdef TEST_PERM292
+                iq1s_perm292(row, kb, pairs, got);
+#else
                 iq1s_perm255(row, kb, iq1s_grid_gpu, got);
+#endif
                 check(std::bit_cast<uint32_t>(ref.d) == std::bit_cast<uint32_t>(got.d) &&
                       ref.s0 == got.s0 && ref.s1 == got.s1 && got.s0 == 2*(hs & 7) + 1, "scale");
                 check(std::memcmp(ref.q, got.q, sizeof ref.q) == 0, "packed codes");
@@ -53,6 +95,6 @@ static void grid255() {
                 ++samples;
             }
     check(permutations == 8*samples, "permutation count");
-    std::printf("perm255 CPU simulation, %u sub-blocks, %u signed codes, %zu permutations\n",
+    std::printf("Byte decoder CPU simulation, %u sub-blocks, %u signed codes, %zu permutations\n",
                 samples, 32*samples, permutations);
 }

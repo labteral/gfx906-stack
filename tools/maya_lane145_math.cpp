@@ -15,7 +15,7 @@ struct Block {
     const Args* a;
     int capacity;
     size_t barriers;
-    bool use_wave, needs_table;
+    bool use_wave, needs_table, selectors;
     uint32_t* table;
     const int *shared_es, *shared_xr;
     std::vector<Step> work;
@@ -59,12 +59,13 @@ struct Entries {
     }
 };
 
-static void begin_load(uint32_t* tab) {
+static void begin_load(uint32_t* tab, size_t words) {
+    check(words == Ty<kIQ1_S>::TAB * (block.selectors ? 2u : 1u), "codebook size");
     auto& lane = block.lane[threadIdx.x];
     check(block.needs_table && !lane.loaded && !block.barriers, "codebook load count/order");
     if (!block.table) {
         block.table = tab;
-        std::fill_n(tab, Ty<kIQ1_S>::TAB, 0xdeadbeefu);  // no reuse from the last block
+        std::fill_n(tab, words, 0xdeadbeefu);  // no reuse from the last block
     }
     check(tab == block.table, "codebook not shared");
     lane.loaded = true;
@@ -202,7 +203,8 @@ static int advance(Lane* lanes, int base) {
 }
 
 using Kernel = Lane (*)(Args, int);
-static Bits run(Kernel fn, const Args& a, int groups, bool use_wave) {
+static Bits run(Kernel fn, const Args& a, int groups, bool use_wave, bool selectors = false) {
+    block.selectors = selectors;
     block.use_wave = use_wave;
     block.table = nullptr;
     block.shared_es = block.shared_xr = nullptr;
@@ -224,7 +226,11 @@ static Bits run(Kernel fn, const Args& a, int groups, bool use_wave) {
         if (!site) break;
         if (++block.barriers == 1) {
             for (auto& c : block.lane) check(c.loaded, "missing codebook contributor");
-            check(std::memcmp(block.table, iq1s_grid_gpu, sizeof iq1s_grid_gpu) == 0, "incomplete codebook");
+#ifdef TEST_PERM292
+            if (selectors) check292(block.table);
+            else
+#endif
+                check(std::memcmp(block.table, iq1s_grid_gpu, sizeof iq1s_grid_gpu) == 0, "incomplete codebook");
         }
     }
     for (auto& lane : lanes) lane.task.destroy();
@@ -285,12 +291,25 @@ static void compare(Counts& counts, const Args& a, int groups, int blocks, bool 
             permutations = 0;
 #endif
             auto ref = run(control, a, groups, false);
+#ifdef TEST_FILL292
+            finish292(false);
+#endif
             const auto before = block.barriers;
             const auto fetches = block.entries;
 #ifdef TEST_PERM255
             check(!permutations, "active in control");
 #endif
-            auto got = run(trial, a, groups, expect_wave);
+#ifdef TEST_PERM292
+            constexpr bool wide = PS && !Off && NE >= 4 && NE <= 6;
+#else
+            constexpr bool wide = false;
+#endif
+            auto got = run(trial, a, groups, expect_wave, wide);
+#ifdef TEST_FILL292
+            const bool filled = PS && !Off && NE >= 4 && NE <= 6 && block.needs_table;
+            finish292(filled);
+            blocks292 += filled;
+#endif
 #ifdef TEST_STEP273
             size_t tests = 0, exits = 0;
             if constexpr (PS && !Off && NE >= 4 && NE <= 6) {
@@ -433,6 +452,14 @@ int main() {
 #ifdef TEST_ADDR276
     check(total276 != 0, "missing address setup");
     std::printf("addr276 CPU simulation, %zu row pairs checked in every lane\n", total276);
+#endif
+#ifdef TEST_FILL292
+    check(blocks292 > 0, "missing vector fill");
+    std::printf("Grouped table CPU simulation, %zu blocks, %zu grid reads\n", blocks292, 2048 * blocks292);
+#ifdef TEST_PERM292
+    check(tables292 == blocks292 + 1, "missing expanded codebooks");
+    std::printf("perm292 CPU simulation, %zu block tables checked against the CPU grid\n", tables292 - 1);
+#endif
 #endif
     full.print("grouped");
     holes.print("empty/plan");

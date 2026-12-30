@@ -47,13 +47,13 @@ def registers(arm, n):
     return 66+2*n+2*(arm == 'step273'), 74+2*n-2*(arm in CONTROLS)
 
 
-def compare_pair(tool, first, second, arm, control, resources, *, lds=None, inspect=None):
+def compare_pair(tool, first, second, arm, control, resources, *, lds=None, inspect=None, rsrc=None):
     allocation = {}
     for n in TARGETS.values():
         va, sa = resources(control, n)
         vb, sb = resources(arm, n)
         allocation[n] = va, vb, sa, sb
-    a, b, grids = pick.compare_images(tool, first, second, arm, TARGETS, allocation, lds=lds)
+    a, b, grids = pick.compare_images(tool, first, second, arm, TARGETS, allocation, lds=lds, rsrc=rsrc)
     table = grids['_ZL13iq1s_grid_gpu'][0]
     paths = []
     rows = [*metrics(tool, first, a, table, control, paths, inspect),

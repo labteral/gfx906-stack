@@ -4,6 +4,8 @@
 
 ![Four-wave instruction counts with row setup, split by decoder and active group size](img/maya-addr276.svg)
 
+[Experiment 292](maya-perm292.md) uses `perm276` as the control and accounts for the first grid fill separately from each item's five passes.
+
 [HIP patch](../tools/maya-addr276.patch) · [Four-wave estimates](data/maya-addr276-window.csv) · [Per-iteration estimates](data/maya-addr276-work.csv) · [All paths](data/maya-addr276-paths.csv) · [Kernel resources](data/maya-addr276.csv)
 
 ## What changes

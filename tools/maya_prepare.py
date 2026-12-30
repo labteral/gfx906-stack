@@ -214,6 +214,10 @@ TRIALS = {
     'perm276': Trial('maya-addr276.patch', 'DS4_TEST_ADDR276', 'HIP', False,
                      prerequisites=('maya-perm255.patch', 'maya-step273.patch'),
                      shared_hip=('DS4_TEST_PERM255', 'DS4_TEST_STEP273')),
+    **{name: Trial('maya-perm292.patch', 'DS4_TEST_' + switch, 'HIP', False,
+                   prerequisites=('maya-perm255.patch', 'maya-step273.patch', 'maya-addr276.patch'),
+                   shared_hip=('DS4_TEST_PERM255', 'DS4_TEST_STEP273', 'DS4_TEST_ADDR276'))
+       for name, switch in [('perm292-fill', 'FILL292'), ('perm292', 'PERM292')]},
     'fold258': Trial('maya-fold258.patch', 'DS4_TEST_FOLD258', 'HIP', False),
     'group261': Trial('maya-group261.patch', 'DS4_TEST_GROUP261', 'HIP', extra=(('DS4_TEST_PAR261', '0'),)),
     'parallel261': Trial('maya-group261.patch', 'DS4_TEST_PAR261', extra=(('DS4_TEST_GROUP261', '0'),),

@@ -27,12 +27,13 @@ def setup(arm, n):
     return follower + (23 if arm in CONTROLS else 15), follower
 
 
-def verify_setup(arm, n, body, pc, length, loop):
+def verify_setup(arm, n, body, pc, length, loop, *, selectors=False):
     code, edges, inside, head = _dot_graph(body, pc, length)
     bars = [i for i, (op, _, _) in enumerate(code) if op == 's_barrier']
     staged = arm in CONTROLS
     require(len(bars) == 2 and bars[1] < head, 'group barriers')
-    require(loop['ds_read_b128'] == n*staged and loop['ds_read_b32'] == 8+n*(not staged) and
+    require(loop['ds_read_b128'] == n*staged and loop['ds_read_b32'] == 8*(not selectors)+n*(not staged) and
+            loop['ds_read_b64'] == 8*selectors and
             loop['global_load_dwordx4'] == 2*n*(not staged) and loop['flat_load_dwordx4'] == 2*n*staged and
             loop['global_load_dword'] == n*(not staged) and loop['flat_load_dword'] == 2+n*staged,
             'row read width or address space')

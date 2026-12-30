@@ -12,6 +12,7 @@ import maya_perm255 as perm
 import maya_fold258 as fold
 import maya_step273 as step
 import maya_addr276 as addr
+import maya_perm292 as grid
 
 
 def bundle():
@@ -120,6 +121,39 @@ class Linux(unittest.TestCase):
         # Five passes on four waves save eight instructions each, minus eight for setup.
         self.assertAlmostEqual(float(data['perm273','one']['instructions']) -
                                float(data['perm276','one']['instructions']), 152)
+
+    def test_gate_tables(self):
+        rows, paths = grid.load()
+        for field in ('capacity', 'spills', 'lds_bytes', 'private_bytes', 'waits', 'loop_waits', 'vgpr', 'sgpr',
+                      'vector_loads', 'loop_instructions', 'instructions', 'code_bytes', 'lds_reads', 'barriers'):
+            self.assertRaises(ValueError, grid.check, rows[:-1] + [dict(rows[-1], **{field: 9999})], paths)
+        for i in (0, 15, 30, 44):
+            bad = paths.copy()
+            bad[i] = dict(paths[i], instructions_min=25, instructions_max=25)
+            self.assertRaises(ValueError, grid.check, rows, bad)
+        data = {(r['arm'], r['grid_blocks']): r for r in grid.scenarios()}
+        self.assertEqual(len(data), 9)
+        for blocks in (60, 120, 180):
+            a, b, c = [data[arm, blocks] for arm in grid.ARMS]
+            self.assertEqual((a['items'], a['visits']), (174432384, 65680))
+            self.assertEqual(b['loop_per_item'], a['loop_per_item'])
+            self.assertAlmostEqual(float(b['loop_per_item']) - float(c['loop_per_item']), 24*4*5)
+            self.assertEqual([x['fill_per_wave'] for x in (a, b, c)], [94, 8, 34])
+            self.assertLess(float(b['saving_pct']), 1)
+            self.assertTrue(12 < float(c['saving_pct']) < 14)
+        with (perm.DATA / 'maya-perm276-linux.csv').open() as f:
+            _, reference = csv.DictReader(f)
+        for name in (grid.PACKED, grid.WIDE):
+            self.assertIn(name, linux.ISOLATED)
+            self.assertEqual(linux.GATE_CONTROLS[name], grid.BASE)
+            with (perm.DATA / f'maya-{name}-linux.csv').open() as f:
+                before, after = csv.DictReader(f)
+            self.assertEqual(before, reference)
+            self.assertEqual(after['arm'], name)
+            self.assertRegex(after['binary_sha256'], r'^[0-9a-f]{64}$')
+            self.assertNotEqual(before['binary_sha256'], after['binary_sha256'])
+            for key in ('binary_bytes', 'hip_bytes', 'device_images', 'descriptors', 'iq_index', 'outside_iq_sha256'):
+                self.assertEqual(before[key], after[key])
 
     def test_gate_controls(self):
         with (perm.DATA / 'maya-perm255-linux.csv').open() as f:

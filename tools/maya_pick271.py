@@ -78,7 +78,7 @@ def metrics(tool, co, kernels, arm, grids, targets=TARGETS, paths=None):
                    normalized_sha256=elf.normalized(code, pc, body, grids[grid][0]))
 
 
-def compare_images(tool, first, second, arm, targets, registers, *, lds=None):
+def compare_images(tool, first, second, arm, targets, registers, *, lds=None, rsrc=None):
     a, b = [elf.image(tool, co, False) for co in (first, second)]
     require(a.keys() == b.keys() and targets.keys() <= a.keys(), 'IQ image inventory')
     grids = elf.constants(tool, first)
@@ -104,6 +104,13 @@ def compare_images(tool, first, second, arm, targets, registers, *, lds=None):
             # The low six bits of COMPUTE_PGM_RSRC1 encode groups of four VGPRs.
             require(kd[48] & 63 == (va-1)//4, 'VGPR field')
             kd = kd[:48] + bytes([(kd[48] & 192) | ((vb-1)//4)]) + kd[49:]
+            if rsrc is not None:
+                # Check both encoded allocation fields independently of the
+                # exact register counts in the notes. Preserve every other bit.
+                old, new = rsrc[targets[name]]
+                word = int.from_bytes(kd[48:50], 'little')
+                require((word >> 6) & 15 == old and 0 <= new < 16, 'unexpected scalar allocation field')
+                kd = kd[:48] + ((word & ~0x3c0) | (new << 6)).to_bytes(2, 'little') + kd[50:]
         else:
             adjusted += elf.unchanged(left[0], right[0], addresses)
         require(left[1][0] == right[1][0] and kd == elf.descriptor(right) and notes == right[2],
