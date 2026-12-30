@@ -162,6 +162,12 @@ class TrialTests(unittest.TestCase):
                         self.assertEqual(settings['DS4_STREAM_TOKEN_AB'], '0')
                 if label == 'ticks226':
                     self.assertIn('maya-sample150.patch', spec['inputs'])
+                if label == 'cost230':
+                    self.assertIn('maya_cost230.hpp', spec['inputs'])
+                    self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': ['-DDS4_TEST_COST230=1']})
+                    for arm, value in (('control', '0'), ('trial', '1')):
+                        self.assertEqual(spec['arms'][arm]['environment']['DS4_TEST_COST230'], value)
+                        self.assertEqual(spec['arms'][arm]['environment']['DS4_TEST_PLAN105'], '1')
                 if label in ('sample150', 'ticks226'):
                     self.assertEqual(spec['builds']['shared'],
                                      {lang: ['-DDS4_TEST_SAMPLE150=1'] for lang in ('CXX', 'HIP')})

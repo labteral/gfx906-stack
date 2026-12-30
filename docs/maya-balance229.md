@@ -43,7 +43,38 @@ The [summary](data/maya-balance229-summary.csv) also gives the two earlier inter
 2. First test an implementation change with the planner held fixed. Only recalibrate after measuring a repeatable change in time per expert. Keep a second control with the original split. Changing which backend computes a row can alter rounding, cache contents and later routing.
 3. Require matching prefixes, exact tool results, A1's four answers, B1's five answers, all file bytes and tests. Compare each task separately on fresh control, candidate and control sessions. Report TTFT, wall time, GPU Wh and joules per output token alongside decode. [Historical accepted sessions](maya-requests164.md) would need about 24.63% and 20.26% less **total decode time** at fixed output to reach 30 tok/s. A reduction in one component has a smaller end-to-end effect.
 
-No runtime configuration changes in this analysis. The original weights, model binaries and deployment are untouched.
+The replay leaves the weights, model binaries and deployment untouched.
+
+## Measure the two lanes together
+
+**Offline experiment 230, 30 December 2026.** The [optional observer](../tools/maya-cost230.patch) pairs the existing host clocks for one CPU call and its corresponding transfer. A CPU benchmark with the bus idle could overstate the CPU's contribution under load. Start by comparing the paired groups with the frozen coefficients above. A systematic delay on the CPU side calls for a different test than a late transfer or a long gap between the two.
+
+| CSV output | Interpretation |
+|---|---|
+| `mean_cpu_us` | Host time inside the CPU expert call, including dispatch and worker completion |
+| `mean_transfer_us` | Host time from starting the reader job until it observes the device's completion flag. Includes scheduling and polling |
+| `mean_overlap_us` | Mean intersection of the two intervals, calculated separately for each visit |
+| `mean_span_us` | Mean time from the first start to the last finish, including any gap. Excludes later GPU work |
+| `cpu_last` and `transfer_last` | Counts of strictly later completions on paired visits. A simultaneous finish increments neither |
+| `*_after_setup` | Mean lane time less the corresponding fixed setup cost, divided by entries or pulls. Negative values flag a questionable setup assumption |
+
+The [recorder](../tools/maya_cost230.hpp) groups warm trunk visits by down format, position count (1–16), CPU entries, transferred experts and whether a CPU entry covers multiple positions. An entry covers up to eight rows. The CSV omits the per-entry estimate on reused CPU work and leaves the normalized cost of an inactive lane blank. A mean over such groups must weight each by its sample count. Width alone cannot distinguish prompt work from verification. Use one process and **one session** per task.
+
+The service thread saves one pending observation and consumes it after the usual reader wait, before the next job overwrites its times. There are no extra clock reads or waits. Empty visits, cold or unmapped work and at most one final unfinished transfer are counted separately. The [reader](../tools/maya_cost230.py) requires a complete [startup](maya-startup155.md), both paired formats, consistent totals and a clean footer. A failed transfer, mismatched job, timeout or corrupt record invalidates the capture.
+
+```sh
+python3 -B tools/maya_cost230_test.py
+python3 -B tools/maya_cost230.py --maya "$maya"
+python3 -B tools/maya_cost230.py --maya "$maya" --sanitize
+python3 -B tools/maya_prepare.py --trial cost230 --maya "$maya" --llama "$llama" --out "$out"
+python3 -B tools/maya_prepare.py --verify "$out"
+# After one complete diagnostic session on the target host
+python3 -B tools/maya_cost230.py --log "$capture" > costs.csv
+```
+
+In the [isolated pilot](maya-pilot.md) the same executable runs with `DS4_TEST_COST230=0`, then `1`, then `0`. Only `1` allocates a 6.44 MiB host table and writes aggregated counters to stderr at shutdown. Keep the full process log private. Record the footer counts and check the coverage before interpreting the means. Run the [fetch clocks](maya-sample150.md#separating-two-waits-inside-fetch) separately. Neither observer tunes the planner. Use fresh runs with diagnostics disabled to qualify speed, tools, answers, latency and energy.
+
+The [host fixture](../tools/maya_cost230.cpp) exercised both hooks with **176,830 synthetic visits and 46,986 populated groups** plus 25 separate error cases. Optimized and sanitizer checks passed, including a silent control and byte-for-byte source reversal. All 33 device images matched in the [Linux link check](data/maya-cost230-linux.csv). The timing overhead and the actual costs on the new host remain unknown.
 
 ## Reproduce
 

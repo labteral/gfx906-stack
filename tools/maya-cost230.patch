@@ -1,0 +1,74 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -13,2 +13,5 @@
+ #include "ds4_model.hpp"
++#if DS4_TEST_COST230 == 1
++#include "maya_cost230.hpp"
++#endif
+ #include "ds4_adapt.hpp"
+@@ -21972,3 +21975,9 @@
+     }
++#if DS4_TEST_COST230 == 1
++    cost230::Recorder cost_log230;
++#endif
+     void serve_lane() {
++#if DS4_TEST_COST230 == 1
++        cost_log230.start();
++#endif
+         unsigned next = 1;
+@@ -22173,2 +22182,6 @@
+                 LaneTake lt;
++#if DS4_TEST_COST230 == 1
++                double cpu_begin230 = 0;
++                bool cpu_warm230 = true;
++#endif
+                 if (lc >= 0) {
+@@ -22252,4 +22265,10 @@
+                     lt.c_ms = now_ms() - tc;
++#if DS4_TEST_COST230 == 1
++                    cpu_begin230 = tc;
++#endif
+                     lt.n_cpu = (int) ents.size();
+                     if (store && store->counts().misses.load(std::memory_order_relaxed) != misses0) lt.warm = false;
++#if DS4_TEST_COST230 == 1
++                    cpu_warm230 = lt.warm;
++#endif
+                     if (T > 1 && nslots != (int) ents.size()) lt.warm = false;   // (multi-token reuse: not a 1-tok/expert CPU sample)
+@@ -22292,2 +22311,11 @@
+                 if (lc >= 0) lane_answer(ln_cls[(size_t) lc], lt);
++#if DS4_TEST_COST230 == 1
++                if (cost_log230.enabled && !l.mtp && li < 40) {
++                    const bool fixed = lc >= 0 && cache123 && !rank131.empty() && l.k_exp == 6 &&
++                                       l.n_exp == 384 && !hon && !dsk && !rsk;
++                    const int fmt = fixed ? ln_cls[(size_t) lc].fmt230 : 0;
++                    cost_log230.record({next,fmt,T,lt.n_cpu,nslots,lt.n_s,lt.n_cpu ? cpu_warm230 : lt.warm,
++                                        cpu_begin230,lt.c_ms});
++                }
++#endif
+                 if (hon) {
+@@ -22303,2 +22331,5 @@
+         }
++#if DS4_TEST_COST230 == 1
++        cost_log230.finish();
++#endif
+     }
+@@ -22361,2 +22392,5 @@
+     struct LaneCls {               // a format class (its experts' types and blob size) on one GPU
++#if DS4_TEST_COST230 == 1
++        int fmt230 = 0;
++#endif
+         std::string fmt;           // "IQ2_XXS/IQ2_XXS/IQ3_XXS 10633216 B"
+@@ -22622,2 +22656,7 @@
+         if (ln_job.n > 0) ln_pool->wait();
++#if DS4_TEST_COST230 == 1
++        if (cost_log230.pending.seq)
++            cost_log230.complete(ln_job.seq,ln_job.n,ln_job.cls ? ln_job.cls->fmt230 : 0,ln_job.warm,
++                                 ln_job.bad.load() != 0 || ln_no_done.load(),ln_job.t0,ln_job.t_done);
++#endif
+         ln_job.n = 0;
+@@ -23494,2 +23533,5 @@
+                     C.rc.changes = C.rs.changes = 4;
++#if DS4_TEST_COST230 == 1
++                    C.fmt230 = iq2 ? 2 : 1;
++#endif
+                     C.ab[0].verdict = 1;

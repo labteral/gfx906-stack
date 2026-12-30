@@ -38,7 +38,7 @@ BUFFERS = {
     'limit225': ({'ds4_iq.cu', 'ds4_gguf.cu'}, b'light_limit225'),
 }
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204',
-            'next184', 'rewrite186', 'resident209', *QUANT, *KERNELS, *FETCH, *HOST_ONLY, *BUFFERS)
+            'next184', 'rewrite186', 'resident209', 'cost230', *QUANT, *KERNELS, *FETCH, *HOST_ONLY, *BUFFERS)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -465,6 +465,13 @@ def build(root, opt):
         else:
             require(left == right, 'host trial changed device images')
             print('PASS  all device images identical across builds', file=sys.stderr)
+            if mode == 'cost230':
+                markers = (b'DS4_TEST_COST230\0', b'cost230_begin 1', b'cost230_row %d %d %d %d %d',
+                           b'cost230_end %llu %llu %llu %d %llu %llu')
+                for path, enabled in ((original, False), (candidate, True)):
+                    image = path.read_bytes()
+                    require(all((m in image) == enabled for m in markers), 'wrong host timing observer')
+                return [base, trial]
             if mode in HOST_ONLY:
                 marker = HOST_ONLY[mode]
                 require(not TRIALS[mode].runtime and marker not in original.read_bytes() and

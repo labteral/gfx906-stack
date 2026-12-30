@@ -24,6 +24,7 @@ The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changin
 |---|---|---:|---|
 | [sample150](maya-sample150.md) | Sample three layers every eighth eligible forward | 1 | Diagnostic only, check complete triples and observer cost |
 | [ticks226](maya-sample150.md#separating-two-waits-inside-fetch) | Time the publication poll and matrix readiness polls within fetch | 1 | Diagnostic only. Check the per-device clock, matching triples and zero-pull windows |
+| [cost230](maya-balance229.md#measure-the-two-lanes-together) | Pair warm CPU calls and transfers on the host clock | 1 | Diagnostic only. Check the footer, both formats and the overlap by group |
 | [width156](maya-width156.md) | Measure serial round time by width, context band and draft source | 1 | Diagnostic only, reconcile each span with the round counters |
 | [bonus166](maya-bonus166.md) | Sample the sixth row in the same verification launch | 1 | With the same seed check every prefix and its next token, then disable diagnostic logging |
 | [point167](maya-point167.md) | Pass five proposal IDs by value and share two probability tables per block | 1 | Check the sampler object, all six results and the number of eligible windows |
