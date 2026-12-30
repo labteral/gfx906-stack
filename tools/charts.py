@@ -1011,6 +1011,34 @@ def maya_look_chart():
                 "Widths 1–6 · 161,389 planned pulls · Fixed assignments · Split savings assume free overlap · No device timing", out)
 
 
+def maya_budget_chart():
+    from maya_budget289 import load, summaries
+    data = {r["policy"]:r for r in summaries(load()) if r["fold"]=="held"}
+    labels = [("fixed_pages","Largest prefix"), ("cap256","256 µs cap"), ("vote256","Cap + support"),
+              ("vote1pct","Cap + support, 1% budget"), ("adaptive","Adaptive length"),
+              ("adaptive1pct","Adaptive, 1% budget")]
+    out = [text(20,88,"Early transfer rule",14,weight="600"), text(251,88,"Split time saved",14,BLUE,weight="600"),
+           text(558,88,"Extra PCIe traffic",14,weight="600")]
+    for j,(name,label) in enumerate(labels):
+        y = 116 + 34*j
+        r = data[name]
+        saved,extra = 100*r["saved_us"]/r["base_us"],100*r["wasted_bytes"]/r["planned_bytes"]
+        out += [text(20,y,label,14),
+                f'<rect x="251" y="{y-11}" width="{saved*265:.1f}" height="12" rx="2" fill="{BLUE}"/>',
+                text(509,y,f"{saved:.3f}%",14,BLUE,"end","600"),
+                f'<rect x="558" y="{y-11}" width="{extra*19:.1f}" height="12" rx="2" fill="{MUTED}"/>',
+                text(834,y,f"{extra:.2f}%",14,INK,"end","600")]
+    ideal = 100*data["oracle"]["saved_us"]/data["oracle"]["base_us"]
+    r = data["fixed_pages"]
+    limit = 100*(1-r["floor_us"]/r["base_us"])
+    out += [f'<path d="M20 305 H836" stroke="{GRID}"/>',
+            text(20,329,"Upper bounds on time saved with fixed assignments",14,weight="600"),
+            text(20,353,f"One perfect prediction per layer when time allows   {ideal:.3f}%",14),
+            text(496,353,f"All link time removed   {limit:.3f}%",14)]
+    return page(858,375,"DeepSeek XS · Time saved and extra PCIe traffic with fixed assignments",
+                "Simulation · final interval · widths 1–6 · 70,920 visits · prediction and submission overhead excluded",out)
+
+
 def maya_forecast_chart():
     from maya_forecast288 import load, audit
     raw = load()
@@ -3055,6 +3083,7 @@ def charts():
     yield "maya-look220.svg", maya_look_chart()
     yield "maya-lead280.svg", maya_lead_chart()
     yield "maya-forecast288.svg", maya_forecast_chart()
+    yield "maya-budget289.svg", maya_budget_chart()
     yield "maya-row162.svg", maya_row_chart()
     yield "maya-row165.svg", maya_query_chart()
     yield "maya-ready169.svg", maya_ready_chart()

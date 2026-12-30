@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 858 375" width="858" height="375" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek XS · Time saved and extra PCIe traffic with fixed assignments</title>
+<rect x="0.5" y="0.5" width="857" height="374" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek XS · Time saved and extra PCIe traffic with fixed assignments</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Simulation · final interval · widths 1–6 · 70,920 visits · prediction and submission overhead excluded</text>
+<text x="20.0" y="88.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Early transfer rule</text>
+<text x="251.0" y="88.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">Split time saved</text>
+<text x="558.0" y="88.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Extra PCIe traffic</text>
+<text x="20.0" y="116.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Largest prefix</text>
+<rect x="251" y="105" width="188.1" height="12" rx="2" fill="#0969da"/>
+<text x="509.0" y="116.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0.710%</text>
+<rect x="558" y="105" width="191.8" height="12" rx="2" fill="#59636e"/>
+<text x="834.0" y="116.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">10.09%</text>
+<text x="20.0" y="150.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">256 µs cap</text>
+<rect x="251" y="139" width="173.5" height="12" rx="2" fill="#0969da"/>
+<text x="509.0" y="150.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0.655%</text>
+<rect x="558" y="139" width="108.6" height="12" rx="2" fill="#59636e"/>
+<text x="834.0" y="150.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">5.72%</text>
+<text x="20.0" y="184.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Cap + support</text>
+<rect x="251" y="173" width="105.9" height="12" rx="2" fill="#0969da"/>
+<text x="509.0" y="184.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0.400%</text>
+<rect x="558" y="173" width="41.8" height="12" rx="2" fill="#59636e"/>
+<text x="834.0" y="184.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">2.20%</text>
+<text x="20.0" y="218.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Cap + support, 1% budget</text>
+<rect x="251" y="207" width="62.6" height="12" rx="2" fill="#0969da"/>
+<text x="509.0" y="218.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0.236%</text>
+<rect x="558" y="207" width="17.5" height="12" rx="2" fill="#59636e"/>
+<text x="834.0" y="218.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">0.92%</text>
+<text x="20.0" y="252.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Adaptive length</text>
+<rect x="251" y="241" width="81.6" height="12" rx="2" fill="#0969da"/>
+<text x="509.0" y="252.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0.308%</text>
+<rect x="558" y="241" width="26.5" height="12" rx="2" fill="#59636e"/>
+<text x="834.0" y="252.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">1.39%</text>
+<text x="20.0" y="286.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Adaptive, 1% budget</text>
+<rect x="251" y="275" width="53.9" height="12" rx="2" fill="#0969da"/>
+<text x="509.0" y="286.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">0.204%</text>
+<rect x="558" y="275" width="14.2" height="12" rx="2" fill="#59636e"/>
+<text x="834.0" y="286.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">0.75%</text>
+<path d="M20 305 H836" stroke="#d8dee4"/>
+<text x="20.0" y="329.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Upper bounds on time saved with fixed assignments</text>
+<text x="20.0" y="353.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">One perfect prediction per layer when time allows   2.067%</text>
+<text x="496.0" y="353.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">All link time removed   2.401%</text>
+</svg>

@@ -64,6 +64,40 @@ python3 -B tools/maya_forecast288.py --trace "$trace" --time >"$work/times.csv"
 python3 -B tools/maya_forecast288.py --csv "$work/times.csv"
 ```
 
+## Limiting wasted transfers
+
+**Even perfect predictions have limited scope with fixed assignments.** Of 53,043 early copies in the last interval, 23,929 supplied bytes to a planned transfer. Only 7,432 shortened that visit. The CPU often still finished last. In those cases the link could become free earlier for the next layer.
+
+![Modeled split savings and additional PCIe traffic under six rules, with two ideal bounds](img/maya-budget289.svg)
+
+The [budget replay](../tools/maya_budget289.py) shares the original Rank131 placements, admissions and routes across all rules. Each rule carries its own remaining time to the next layer of the same window. Widths 7–16 update history and never prefetch. The two development intervals informed the rules. The last interval comes from the same historical sequence used previously.
+
+| Rule | First saving | Second saving | Last saving | Last unused GB | Last transfers | Last saving with 2 + 5 µs | With 2 + 15 µs |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Largest fitting prefix | 0.604% | 0.712% | 0.710% | 116.60 | 53,043 | 0.402% | −0.038% |
+| 256 µs cap | 0.559% | 0.659% | 0.655% | 66.06 | 51,550 | 0.355% | −0.072% |
+| Cap and support | 0.390% | 0.395% | 0.400% | 25.39 | 25,573 | 0.211% | −0.001% |
+| Cap and support, 1% budget | 0.240% | 0.233% | 0.236% | 10.63 | 24,135 | 0.057% | −0.143% |
+| Adaptive length | 0.211% | 0.228% | 0.308% | 16.10 | 18,757 | 0.149% | −0.006% |
+| Adaptive, 1% budget | 0.176% | 0.165% | 0.204% | 8.62 | 14,228 | 0.065% | −0.053% |
+| Perfect knowledge, one prefix | 1.692% | 2.016% | 2.067% | 0 | 63,648 | — | — |
+
+Savings are fractions of modeled CPU and transfer time at widths 1–6. Positive means sooner. The last two columns subtract a hypothetical 2 µs per query, including empty results, plus 5 or 15 µs per speculative submission. These sensitivities hold the schedule fixed. They exclude unmeasured contention, history updates on skipped queries and downstream task effects. No hardware overhead or energy saving is inferred.
+
+- **Cap and support.** Limit payload time to 256 µs and round down to 4 KiB. Setup still has to fit. The support filter requires one position's worth of weighted votes.
+- **Adaptive length.** For each transition and width band, group past proposals by half-position vote increments up to two positions. After six observations in a group, choose among payloads of 64, 128, 192, 256 or 320 µs that fit. Estimate direct time saved from past plans, subtract 5 µs per submission and penalize unused link time at 10% of its duration. Skip nonpositive choices. The original plan reveals whether even a declined proposal would have helped, after routing.
+- **1% budget.** Each transition and width band starts empty. Before issuing a prefix, reserve enough to discard all of it. Return that credit on a hit and add 1% of the completed visit's ordinary transfer bytes, capped at one expert. This bounds accumulated waste at every step. The adaptive rule cut wasted bytes by 92.6% relative to the largest prefix in the last interval, with a much smaller time saving.
+- **Perfect knowledge.** An intentionally impossible control knows which expert the next layer will pull. Sending the largest prefix of one such expert minimizes the current split time and maximizes the CPU time left after link work. Both effects are monotone in useful bytes, so this also bounds the next layer. Separately, setting *all* link time to zero in the [original miss histogram](data/maya-balance229.csv) leaves 117.810 of 120.708 seconds. Its 2.401% ceiling applies only to the original placements and CPU costs.
+
+Keep the predictor off. [Faster CPU execution and revised placement](maya-balance229.md#final-interval-widths-16) have more modeled headroom. The [width and format counts](data/maya-budget289.csv) and [interval summaries](data/maya-budget289-summary.csv) contain no individual routes. The [tests](../tools/maya_budget289_test.py) check every legal prefix at widths 1–6, prior-only credit, delayed learning, route isolation and aggregate bounds.
+
+```sh
+python3 -B tools/maya_budget289_test.py
+python3 -B tools/maya_budget289.py | cmp - docs/data/maya-budget289-summary.csv
+# Optional original trace and NumPy
+python3 -B tools/maya_budget289.py --trace "$trace" --csv | cmp - docs/data/maya-budget289.csv
+```
+
 ## Reproduce and qualify
 
 The [aggregate table](data/maya-lead280.csv) separates both weight formats, all width bands, three intervals and nine policies. [Tests](../tools/maya_lead280_test.py) check future-route isolation, exact prefix thresholds, independent enumeration of the split, scratch bypass, malformed plans and corrupted totals. The public checker ties the control and the fixed rules to the earlier replay. Individual decisions require the original private capture.
