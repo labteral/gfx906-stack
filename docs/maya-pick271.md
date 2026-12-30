@@ -4,6 +4,8 @@
 
 ![Grouped down kernels on gfx906 with both types of expert output weights](img/maya-pick271.svg)
 
+[Experiment 272](maya-stop272.md) counts paths through the original and modified loops separately for each active count. It also checks a third build that stops at the last live entry.
+
 [HIP patch](../tools/maya-pick271.patch) · [Compiler table](data/maya-pick271.csv) · [Linux digests](data/maya-pick271-linux.csv) · [Live positions by format and capacity](data/maya-pick271-work.csv)
 
 ## How much work could use this?

@@ -42,7 +42,8 @@ FOLD = ('gate258', 'down258', 'fold258')
 GROUP = ('group261', 'parallel261')
 SIGNS = ('signs263', 'iq2v263', *AUTO265)
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', *PAIRED,
-            'next184', 'rewrite186', 'resident209', 'cost230', 'perm255', 'sign269', 'pick271', *FOLD, *COPY_TRIALS, *QUANT, *KERNELS,
+            'next184', 'rewrite186', 'resident209', 'cost230', 'perm255', 'sign269', 'pick271', 'stop272',
+            *FOLD, *COPY_TRIALS, *QUANT, *KERNELS,
             *FETCH, *HOST_ONLY, *BUFFERS, *GROUP, *SIGNS)
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
@@ -419,12 +420,12 @@ def build(root, opt):
                 overlay(root, TRIALS[label], reverse=True)
                 print('PASS ', label, 'isolated build, all device images identical', file=sys.stderr)
             return results
-        if mode in ('perm255', 'sign269', 'pick271', *FOLD):
+        if mode in ('perm255', 'sign269', 'pick271', 'stop272', *FOLD):
             if mode == 'perm255':
                 from maya_perm255 import verify_images
             elif mode == 'sign269':
                 from maya_sign269 import verify_images
-            elif mode == 'pick271':
+            elif mode in ('pick271', 'stop272'):
                 from maya_pick271 import verify_images
             else:
                 from maya_fold258 import verify_images
@@ -436,7 +437,8 @@ def build(root, opt):
             objects[i] = compile_one(root, env, cc, rows[i], i, mode)
             candidate = link(root, env, objects, mode)
             trial, right = inspect(root, env, cc, candidate)
-            verify_images(root, cc, env, original, candidate, left, right, objects[i])
+            options = {'arm': mode} if mode in ('pick271', 'stop272') else {}
+            verify_images(root, cc, env, original, candidate, left, right, objects[i], **options)
             overlay(root, TRIALS[mode], reverse=True)
             return [base, trial]
         if mode in QUANT or mode in POLL:

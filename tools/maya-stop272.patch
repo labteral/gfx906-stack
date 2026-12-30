@@ -1,0 +1,65 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -1181,4 +1181,10 @@
+             if ((int) threadIdx.x < ne) es[threadIdx.x] = a.grp_ptr != nullptr ? a.grp_ent[mm + threadIdx.x] : mm + threadIdx.x;
+             __syncthreads();
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_STOP272 == 1
++            constexpr bool stop_here = PAIR && RP == 1 && !AH && RW == 4 &&
++                                       ((T == kIQ1_S && PS && (NE == 4 || NE == 5 || NE == 6)) ||
++                                        (T == kIQ2_XXS && !PS && NE == 4));
++            const int first = stop_here ? es[0] : 0;
++#endif
+             for (int p = 0; p < RP; ++p) {
+                 const int row = ((bx * RP + p) * kWarps + (threadIdx.x >> 5)) * RW + lane32 / LPR;
+@@ -1191,5 +1197,12 @@
+                 Ahead<T, AH, CT> pd;
+                 if (lane < nsb) pd.load(d, lane);
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_STOP272 == 1
++                // Both formats have whole 256-value blocks at dispatch.
++                // Each of the eight lanes visits one sub-block per step.
++                for (int offset = stop_here ? 0 : lane; offset < nsb; offset += LPR) {
++                    const int kb = stop_here ? offset + lane : offset;
++#else
+                 for (int kb = lane; kb < nsb; kb += LPR) {
++#endif
+                     Ahead<T, AH, CT> nd = pd;
+                     if (kb + LPR < nsb) nd.load(d, kb + LPR);
+@@ -1197,4 +1210,22 @@
+                     pd.get(d, kb, tab, sd);
+                     pd = nd;
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_STOP272 == 1
++                    if constexpr (stop_here) {
++                        // mm < m1 guarantees one live slot. Skip the entire
++                        // unused suffix and keep the two PAIR chains in order.
++#pragma unroll
++                        for (int i = 0; i < NE; ++i) {
++                            if (i == ne) break;
++                            const int entry = i == 0 ? first : es[i];
++                            const int4* hp = (const int4*) (a.hq + (size_t) entry * a.n_ff + (size_t) kb * 32);
++                            const int4 ha = hp[0], hb = hp[1];
++                            const float sum = fma_no_contract(a.hd[(size_t) entry * nsb + kb],
++                                                              sub_dot<T, kMinDN>(sd, ha, hb),
++                                                              odd ? bd[i] : ad[i]);
++                            if (odd) bd[i] = sum;
++                            else ad[i] = sum;
++                        }
++                    } else
++#endif
+ #pragma unroll
+                     for (int i = 0; i < NE; ++i)
+@@ -1215,4 +1246,15 @@
+                     for (int i = 0; i < NE; ++i) ad[i] = fadd_no_fma(ad[i], bd[i]);
+                 }
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_STOP272 == 1
++                if constexpr (stop_here) {
++#pragma unroll
++                    for (int i = 0; i < NE; ++i) {
++                        if (i == ne) break;
++                        const float v = lanes_sum<RW>(ad[i]);
++                        const int entry = i == 0 ? first : es[i];
++                        if (lane == 0) a.part[(size_t) entry * a.n_embd + row] = v;
++                    }
++                } else
++#endif
+ #pragma unroll
+                 for (int i = 0; i < NE; ++i)

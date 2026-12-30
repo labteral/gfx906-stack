@@ -1470,6 +1470,41 @@ def maya_fold_chart():
                 "Maya-XS · Compiled wave64 code · Gray original, blue trial · Device timing pending",out)
 
 
+def maya_stop272_chart():
+    from maya_stop272 import load, weighted
+    data = {(r["arm"],r["scope"]): r for r in weighted(load())}
+    out = [text(20, 84, "Kernel", 13, weight="600"),
+           text(169, 84, "Weighted instructions per inner iteration", 13, weight="600")]
+    for x, label in ((582,"Instructions"), (720,"Wait sites"), (853,"Branches")):
+        out.append(text(x,84,label,13,anchor="end",weight="600"))
+
+    def span(r, key):
+        a, b = [f'{float(r[key+s]):.1f}' for s in ("_min","_max")]
+        return a if a == b else f"{a}–{b}"
+
+    for j, (scope, title) in enumerate((("all","All eligible groups"), ("one","Of these, one active position"))):
+        top = 120+146*j
+        count = data["block", scope]["groups"]
+        out.append(text(20, top, f"{title}  ·  {count:,} groups", 14, weight="600"))
+        for i, (arm, name, color) in enumerate((("block","Original",MUTED),
+                                                ("pick271","Select addend",INK),
+                                                ("stop272","Exit early",BLUE))):
+            r = data[arm, scope]
+            y = top+30+32*i
+            out.append(text(20,y+4,name,14,color,weight="600" if i==2 else "normal"))
+            lo, hi = [float(r["instructions_"+suffix])*1.5 for suffix in ("min","max")]
+            out.append(f'<rect x="169" y="{y-7}" width="{lo:.1f}" height="14" fill="{color}"/>')
+            if hi > lo:
+                out.append(f'<rect x="{169+lo:.1f}" y="{y-7}" width="{hi-lo:.1f}" height="14" fill="{color}" opacity="0.35"/>')
+            for x, key in ((582,"instructions"), (720,"waits"), (853,"branches")):
+                out.append(text(x, y+5, span(r, key), 14, color, anchor="end"))
+    out.extend([f'<path d="M20 95 H860 M20 239 H860 M20 384 H860" stroke="{GRID}"/>',
+                text(20,410,"Pale bars extend to the upper bound. Branches may rule out some paths. A wait site may cause no stall.",13),
+                text(20,432,"One mixed sequence, four eligible down kernels. Counts omit setup and the final iteration. GPU timing is pending.",13)])
+    return page(880,452,"DeepSeek V4.1 Flash 1214  ·  Exiting the loop after the last active position",
+                "Maya-XS on gfx906  ·  Static paths weighted by observed expert groups  ·  One client",out)
+
+
 def maya_pick271_chart():
     from maya_pick271 import load
     data = load()
@@ -2750,6 +2785,7 @@ def charts():
     yield "maya-perm255.svg", maya_perm_chart()
     yield "maya-sign269.svg", maya_sign269_chart()
     yield "maya-pick271.svg", maya_pick271_chart()
+    yield "maya-stop272.svg", maya_stop272_chart()
     yield "maya-fold258.svg", maya_fold_chart()
     yield "maya-group261.svg", maya_group261_chart()
     yield "maya-signs263.svg", maya_signs263_chart()

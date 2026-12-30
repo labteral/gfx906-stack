@@ -73,6 +73,7 @@ The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changin
 | [perm255](maya-perm255.md) | Select four IQ1_S weights per byte permutation | 2 | Verify persistent gate/up launches and check single-position waits separately |
 | [sign269](maya-sign269.md) | Select four signed IQ2_XXS weights per byte permutation | 2 | Check the down projection at capacity four, then extra waits at one, five and six |
 | [pick271](maya-pick271.md) | Select the running sum before the FMA in paired down projections | 2 | Check grouped IQ1_S and IQ2_XXS separately. Watch the extra register at IQ2_XXS capacity five |
+| [stop272](maya-stop272.md) | Stop at the last active entry in four grouped down kernels | 2 | Compare one live entry with a full group at fixed capacity. Keep pick271 separate. Check IQ1_S at six slots and verify that the two larger IQ2_XXS kernels stay unchanged. |
 | [gate258, down258, fold258](maya-fold258.md) | Combine lane transfers with FP32 additions in the gate/up, down or both projections | 2 each | Start with gate258. Check down258 separately for extra delay slots. Keep routing and quantization fixed. |
 | [route190](maya-route190.md) | Select six experts in one 64-lane wave | 2 | Publisher coverage and exact distinct picks, weights, plans and CPU requests |
 | [dpp195](gfx906-dpp195.md) | Exchange router scores and IDs inside 16-lane rows | 2 | Compare with the original and route190, check the same picks, plans and CPU requests |

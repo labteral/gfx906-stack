@@ -13,9 +13,11 @@ sys.dont_write_bytecode = True
 import maya_fold258 as fold
 import maya_perm255 as elf
 from maya_anchor135 import require
-from maya_dot_loop import dot_loop
+from maya_dot_loop import dot_loop, dot_paths
 
 CSV = elf.DATA / 'maya-pick271.csv'
+STOP = elf.DATA / 'maya-stop272.csv'
+PATHS = elf.DATA / 'maya-stop272-paths.csv'
 TARGETS = {name: (fmt, n) for name, (_, fmt, n, _) in fold.targets('down258').items() if n in (4, 5, 6)}
 REGISTERS = {
     # Six selected kernels. VGPR and SGPR allocation before and after the edit.
@@ -24,11 +26,39 @@ REGISTERS = {
 }
 
 
-def metrics(tool, co, kernels, arm, grids):
-    for name, pc, code, fields, body, ops in elf.disassemble(tool, co, kernels, TARGETS):
-        fmt, n = TARGETS[name]
+EARLY = {name: key for name, key in TARGETS.items() if key[0] == 'IQ1_S' or key[1] == 4}
+STOP_REGISTERS = {
+    ('IQ1_S', 4): (47, 47, 66, 64), ('IQ1_S', 5): (60, 60, 68, 66), ('IQ1_S', 6): (61, 62, 70, 68),
+    ('IQ2_XXS', 4): (47, 45, 44, 41),
+}
+
+
+def spec(arm):
+    require(arm in ('pick271', 'stop272'), 'unknown paired kernel')
+    return (EARLY, STOP_REGISTERS, STOP) if arm == 'stop272' else (TARGETS, REGISTERS, CSV)
+
+
+def ranges(arm, fmt, n, paths):
+    for live in range(1, n+1):
+        hits = [p for p in paths if p.dots == 8*live and p.updates == live]
+        reads = 4 + live - int(arm == 'stop272')
+        require(hits and all(p.loads == 3+3*live and p.shared == reads for p in hits),
+                'unexpected load counts along a dot path')
+        row = dict(arm=arm, format=fmt, capacity=n, live=live, signatures=len(hits),
+                   dots=8*live, fmac=live, vector_loads=3+3*live, lds_reads=reads)
+        for key in ('instructions', 'waits', 'branches'):
+            counts = [getattr(p, key) for p in hits]
+            row[key+'_min'], row[key+'_max'] = min(counts), max(counts)
+        yield row
+
+
+def metrics(tool, co, kernels, arm, grids, targets=TARGETS, paths=None):
+    for name, pc, code, fields, body, ops in elf.disassemble(tool, co, kernels, targets):
+        fmt, n = targets[name]
         grid = '_ZL13iq1s_grid_gpu' if fmt == 'IQ1_S' else '_ZL11iq2xxs_grid'
         loop = dot_loop(body, pc, len(code))
+        if paths is not None and name in EARLY:
+            paths.extend(ranges(arm, fmt, n, dot_paths(body, pc, len(code))))
 
         def count(prefix):
             return sum(c for op, c in loop.items() if op.startswith(prefix))
@@ -46,9 +76,10 @@ def metrics(tool, co, kernels, arm, grids):
                    normalized_sha256=elf.normalized(code, pc, body, grids[grid][0]))
 
 
-def compare(tool, first, second):
+def compare(tool, first, second, arm='pick271', paths=None):
+    targets, registers, _ = spec(arm)
     a, b = [elf.image(tool, co, False) for co in (first, second)]
-    require(a.keys() == b.keys() and TARGETS.keys() <= a.keys(), 'IQ image inventory')
+    require(a.keys() == b.keys() and targets.keys() <= a.keys(), 'IQ image inventory')
     grids = elf.constants(tool, first)
     require(grids == elf.constants(tool, second), 'IQ tables')
     addresses = {addr for addr, _ in grids.values()}
@@ -56,8 +87,8 @@ def compare(tool, first, second):
     for name, left in a.items():
         right = b[name]
         kd, notes = elf.descriptor(left), left[2]
-        if name in TARGETS:
-            va, vb, sa, sb = REGISTERS[TARGETS[name]]
+        if name in targets:
+            va, vb, sa, sb = registers[targets[name]]
             for key, old, new in (('vgpr_count', va, vb), ('sgpr_count', sa, sb)):
                 token = f'.{key}:     {old}'
                 require(notes.count(token) == 1, 'unexpected allocation')
@@ -69,22 +100,26 @@ def compare(tool, first, second):
             adjusted += elf.unchanged(left[0], right[0], addresses)
         require(left[1][0] == right[1][0] and kd == elf.descriptor(right) and notes == right[2],
                 'descriptor or launch metadata changed')
-    print(f'PASS  pick271 {len(a)-len(TARGETS)} unaffected kernels, {adjusted} table references', file=sys.stderr)
-    return [*metrics(tool, first, a, 'block', grids), *metrics(tool, second, b, 'pick271', grids)]
+    print(f'PASS  {arm} {len(a)-len(targets)} unaffected kernels, {adjusted} table references', file=sys.stderr)
+    return [*metrics(tool, first, a, 'block', grids, targets, paths),
+            *metrics(tool, second, b, arm, grids, targets, paths)]
 
 
-def validate(rows):
-    require(len(rows) == 12, 'expected six pairs')
-    for (fmt, n), a, b in zip(TARGETS.values(), rows[:6], rows[6:], strict=True):
-        require((a['arm'], b['arm']) == ('block', 'pick271'), 'arm order')
-        va, vb, sa, sb = REGISTERS[fmt, n]
+def validate(rows, arm='pick271'):
+    targets, registers, _ = spec(arm)
+    size = len(targets)
+    require(len(rows) == size*2, 'missing pairs')
+    for (fmt, n), a, b in zip(targets.values(), rows[:size], rows[size:], strict=True):
+        require((a['arm'], b['arm']) == ('block', arm), 'arm order')
+        va, vb, sa, sb = registers[fmt, n]
         for r, fmac, v, s in ((a, 2*n, va, sa), (b, n, vb, sb)):
             require((r['format'], int(r['capacity'])) == (fmt, n), 'kernel shape')
             require(int(r['fmac']) == fmac and int(r['dots']) == 8*n, 'incorrect arithmetic sites')
             require(int(r['vgpr']) == v and int(r['sgpr']) == s, 'register counts')
             require(int(r['spills']) == int(r['private_bytes']) == 0 and int(r['barriers']) == 2, 'resources')
             require(int(r['lds_bytes']) == (8192 if fmt == 'IQ1_S' else 2048) + 4*n, 'table size')
-            require(int(r['vector_loads']) == 3+3*n and int(r['lds_reads']) == 4+n, 'loop reads')
+            require(int(r['vector_loads']) == 3+3*n and int(r['lds_reads']) == 4+n-int(r['arm']=='stop272'),
+                    'loop reads')
             require(0 < int(r['loop_waits']) < int(r['waits']) and
                     0 < int(r['loop_instructions']) < int(r['instructions']), 'loop membership')
             require(re.fullmatch('[a-f0-9]{64}', r['normalized_sha256']), 'digest')
@@ -93,15 +128,19 @@ def validate(rows):
             require(int(a[k]) > int(b[k]), 'expected smaller ' + k)
 
 
-def verify_images(root, cc, env, original, candidate, left, right, obj):
+def verify_images(root, cc, env, original, candidate, left, right, obj, *, arm='pick271'):
+    targets, _, table = spec(arm)
     def tool(name, *args):
         return sp.check_output([cc.with_name(name), *args], env=env, text=True, cwd=root)
     require(len(left) == len(right) == 33 and [i for i in range(33) if left[i] != right[i]] == [4],
             'changed more than IQ image')
     first, second = [path.with_suffix('.co') for path in (original, candidate)]
-    # The IQ bundle crosses a page boundary. Compare the host input to the
-    # linker before the shift changes addresses elsewhere in the executable.
-    baseline = obj.with_name(obj.name.replace('-pick271.o', '-iq-off.o'))
+    # pick271 crosses a page boundary. stop272 fits in the same pages and
+    # also permits a byte comparison outside the IQ bundle and GNU ID.
+    if arm == 'stop272':
+        require(elf.outer(original.read_bytes(), first.read_bytes()) ==
+                elf.outer(candidate.read_bytes(), second.read_bytes()), 'changed host executable')
+    baseline = obj.with_name(obj.name.replace(f'-{arm}.o', '-iq-off.o'))
     require(baseline != obj and baseline.exists(), 'missing control object')
     with tempfile.TemporaryDirectory(dir=root) as work:
         host = []
@@ -110,20 +149,29 @@ def verify_images(root, cc, env, original, candidate, left, right, obj):
             tool('llvm-objcopy', '--update-section=.hip_fatbin=' + os.devnull, source, dest)
             host.append(dest.read_bytes())
         require(host[0] == host[1], 'changed IQ host object')
-    elf.host_check(tool, obj, set(TARGETS), False, switches=())
-    rows = compare(tool, first, second)
-    validate(rows)
+    elf.host_check(tool, obj, set(targets), False, switches=())
+    paths = []
+    rows = compare(tool, first, second, arm, paths)
+    validate(rows, arm)
+    require(to_csv(rows) == table.read_text(), arm + ' compiler table drift')
+    with PATHS.open() as f:
+        expected = [r for r in csv.DictReader(f) if r['arm'] in ('block', arm)]
+    require(to_csv(paths) == to_csv(expected), arm + ' branch path drift')
+
+
+def to_csv(rows):
+    require(rows, 'empty compiler result')
     out = io.StringIO()
     writer = csv.DictWriter(out, fieldnames=rows[0], lineterminator='\n')
     writer.writeheader()
     writer.writerows(rows)
-    require(out.getvalue() == CSV.read_text(), 'pick271 compiler table drift')
+    return out.getvalue()
 
 
-def load():
-    with CSV.open() as f:
+def load(arm='pick271'):
+    with spec(arm)[2].open() as f:
         rows = list(csv.DictReader(f))
-    validate(rows)
+    validate(rows, arm)
     return rows
 
 

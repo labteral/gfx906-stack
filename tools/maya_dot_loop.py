@@ -1,11 +1,11 @@
 """Static natural-loop counts for the linked gfx906 expert projections."""
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, namedtuple
 import re
 
 from maya_anchor135 import require
 
 
-def dot_loop(body, pc, length):
+def _dot_graph(body, pc, length):
     """Find the smallest natural loop containing every signed dot site.
 
     A single address interval can miss a branch arm emitted before the main
@@ -70,4 +70,49 @@ def dot_loop(body, pc, length):
     require(dots and options, 'missing common dot loop')
     inside = min(options, key=len)
     require(all(inside <= other for other in options), 'ambiguous dot loop')
+    heads = [head for head, members in loops.items() if members == inside]
+    require(len(heads) == 1, 'ambiguous dot header')
+    return code, edges, inside, heads[0]
+
+
+def dot_loop(body, pc, length):
+    code, _, inside, _ = _dot_graph(body, pc, length)
     return Counter(code[j][0] for j in inside)
+
+
+PathCost = namedtuple('PathCost', 'dots updates loads shared instructions waits branches')
+
+
+def dot_paths(body, pc, length):
+    """Cost signatures for header-to-header paths, excluding loop exits.
+
+    Branch predicates are unknown. This is an over-approximation and can
+    contain impossible paths, even after filtering by the number of dots.
+    Remove back edges to the header and reject any remaining inner cycles.
+    """
+    code, edges, inside, head = _dot_graph(body, pc, length)
+    tails = {i for i in inside if head in edges[i]}
+    outgoing = {i: (edges[i] & inside) - {head} for i in inside}
+    incoming = defaultdict(set)
+    for i, children in outgoing.items():
+        for j in children:
+            incoming[j].add(i)
+    ready = [i for i in inside if not outgoing[i]]
+    costs = {}
+    while ready:
+        i = ready.pop()
+        op = code[i][0]
+        step = PathCost(int(op == 'v_dot4_i32_i8'), int(op.startswith('v_fmac_f32')),
+                        int(op.startswith(('flat_load', 'global_load'))), int(op.startswith('ds_read')),
+                        1, int(op == 's_waitcnt'), int(op.startswith(('s_branch', 's_cbranch'))))
+        here = {step} if i in tails else set()
+        for j in (edges[i] & inside) - {head}:
+            here.update(PathCost(*(a+b for a, b in zip(step, rest))) for rest in costs[j])
+        require(0 < len(here) <= 8192, 'missing or excessive dot paths')
+        costs[i] = here
+        for prev in incoming[i]:
+            outgoing[prev].remove(i)
+            if not outgoing[prev]:
+                ready.append(prev)
+    require(costs.keys() == inside, 'nested cycle inside dot loop')
+    return costs[head]
