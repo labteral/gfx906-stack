@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Verify the linked gfx906 IQ2_XXS sign trial, including the loop containing all dot products."""
-from collections import Counter
 import csv
 import io
 import re
@@ -10,39 +9,18 @@ import sys
 sys.dont_write_bytecode = True
 import maya_perm255 as elf
 from maya_anchor135 import require
+from maya_dot_loop import dot_loop
 from maya_fold258 import targets
 
 CSV = elf.DATA / 'maya-sign269.csv'
 TARGETS = {name: n for name, (_, fmt, n, _) in targets('down258').items() if fmt == 'IQ2_XXS'}
 
 
-def dot_loop(body, pc, length):
-    """Shortest backward branch interval covering every dot, including conditional paths."""
-    matches = re.findall(r'^\s*([a-z]\w+)\b.*?// ([\dA-Fa-f]+): ([0-9A-F]{8})', body, re.M)
-    code = [(op, int(loc, 16), int(word, 16)) for op, loc, word in matches if pc <= int(loc, 16) < pc+length]
-    start = {loc: i for i, (_, loc, _) in enumerate(code)}
-    dots = [i for i, (op, _, _) in enumerate(code) if op == 'v_dot4_i32_i8']
-    require(dots and len(start) == len(code), 'dot coverage')
-    spans = []
-    for i, (op, loc, word) in enumerate(code):
-        if not op.startswith(('s_branch', 's_cbranch')) or not word & 0x8000:
-            continue
-        dest = loc + 4 + 4 * ((word & 65535) - 65536)
-        require(dest in start, 'branch to unknown address')
-        j = start[dest]
-        if j <= dots[0] and i >= dots[-1]:
-            spans.append((i-j+1, j, i))
-    require(spans, 'no backward branch containing all dots')
-    size, j, i = min(spans)
-    counts = Counter(op for op, _, _ in code[j:i+1])
-    require(code[i][0] in ('s_cbranch_execnz', 's_cbranch_scc0'), 'unexpected loop end')
-    return size, counts
-
-
 def metrics(tool, co, kernels, arm, table):
     for key, pc, code, fields, body, ops in elf.disassemble(tool, co, kernels, TARGETS):
         n = TARGETS[key]
-        size, loop = dot_loop(body, pc, len(code))
+        loop = dot_loop(body, pc, len(code))
+        size = sum(loop.values())
         require(loop['v_dot4_i32_i8'] == ops['v_dot4_i32_i8'] and loop['v_perm_b32'] == ops['v_perm_b32'],
                 'dot or permutation outside loop')
 

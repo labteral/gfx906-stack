@@ -1,0 +1,20 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -1202,4 +1202,17 @@
+                             const int4* hp = (const int4*) (a.hq + (size_t) es[i] * a.n_ff + (size_t) kb * 32);
+                             const int4 ha = hp[0], hb = hp[1];
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_PICK271 == 1
++                            // Both sides use the same dot. Select the addend before the
++                            // FMA, then update only the accumulator for this iteration.
++                            if constexpr (PAIR && RP == 1 && !AH && RW == 4 &&
++                                          ((T == kIQ1_S && PS) || (T == kIQ2_XXS && !PS)) &&
++                                          (NE == 4 || NE == 5 || NE == 6)) {
++                                const float sum = fma_no_contract(a.hd[(size_t) es[i] * nsb + kb],
++                                                                  sub_dot<T, kMinDN>(sd, ha, hb),
++                                                                  odd ? bd[i] : ad[i]);
++                                if (odd) bd[i] = sum;
++                                else ad[i] = sum;
++                            } else
++#endif
+                             if (PAIR && odd)
+                                 bd[i] = fma_no_contract(a.hd[(size_t) es[i] * nsb + kb], sub_dot<T, kMinDN>(sd, ha, hb),

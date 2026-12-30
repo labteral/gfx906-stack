@@ -179,6 +179,7 @@ TRIALS = {
     'live152': Trial('maya-live152.patch', 'DS4_TEST_LIVE152', 'HIP', False),
     'perm255': Trial('maya-perm255.patch', 'DS4_TEST_PERM255', 'HIP', False),
     'sign269': Trial('maya-sign269.patch', 'DS4_TEST_SIGN269', 'HIP', False),
+    'pick271': Trial('maya-pick271.patch', 'DS4_TEST_PICK271', 'HIP', False),
     'fold258': Trial('maya-fold258.patch', 'DS4_TEST_FOLD258', 'HIP', False),
     'group261': Trial('maya-group261.patch', 'DS4_TEST_GROUP261', 'HIP', extra=(('DS4_TEST_PAR261', '0'),)),
     'parallel261': Trial('maya-group261.patch', 'DS4_TEST_PAR261', extra=(('DS4_TEST_GROUP261', '0'),),

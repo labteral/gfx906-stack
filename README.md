@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · DeepSeek GPU expert output.** [Selecting the running sum before the FMA](docs/maya-pick271.md) reduced static loop instructions by 28.7–36.6% across [six grouped Radeon VII kernels](docs/img/maya-pick271.svg). All 2,912,256 live partial sums matched on CPU. The IQ2_XXS five-slot kernel needs one extra vector register. Both sides of a branch count in the chart. Hardware speed and energy remain open.
+
 **30 Dec · Which DeepSeek CPU calls do the tests cover?** In one sequence, the three old cases matched 1.45% of calls at widths 1–6. The [expanded fixtures](docs/maya-fan270.md) match **60.87% of calls and 40.62% of CPU expert groups**, including all 5,039 calls at width one. The [chart](docs/img/maya-fan270.svg) and [table](docs/data/maya-fan270-summary.csv) measure test coverage. Hardware timing and energy are pending.
 
 **30 Dec · Radeon VII output projection for IQ2_XXS experts.** The [new sign decoder](docs/maya-sign269.md) reuses the 2 KiB grid in shared memory. The [one-position loop](docs/img/maya-sign269.svg) goes from 113 to 95 instructions and from seven to nine wait sites. All 134,217,728 signed bytes in the CPU check matched. GPU timing is pending.

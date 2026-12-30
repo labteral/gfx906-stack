@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 394" width="880" height="394" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · Selecting the accumulator on Radeon VII</title>
+<rect x="0.5" y="0.5" width="879" height="393" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · Selecting the accumulator on Radeon VII</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya-XS · Compiled wave64 down projections · Gray original, blue trial · Hardware timing pending</text>
+<text x="20.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Format</text>
+<text x="109.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Slots</text>
+<text x="162.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Instructions in the dot product loop</text>
+<text x="530.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Count</text>
+<text x="635.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Branches</text>
+<text x="734.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Waits</text>
+<text x="850.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">VGPRs</text>
+<text x="20.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">IQ1_S</text>
+<text x="124.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4</text>
+<rect x="162" y="106" width="177.0" height="9" fill="#59636e"/>
+<rect x="162" y="117" width="126.1" height="9" fill="#0969da"/>
+<text x="530.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">334 to 238</text>
+<text x="635.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">22 to 9</text>
+<text x="734.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">24 to 20</text>
+<text x="850.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">47 to 46</text>
+<text x="20.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">IQ1_S</text>
+<text x="124.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">5</text>
+<rect x="162" y="142" width="212.5" height="9" fill="#59636e"/>
+<rect x="162" y="153" width="142.6" height="9" fill="#0969da"/>
+<text x="530.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">401 to 269</text>
+<text x="635.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">28 to 11</text>
+<text x="734.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">30 to 25</text>
+<text x="850.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">60 to 58</text>
+<text x="20.0" y="193.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">IQ1_S</text>
+<text x="124.0" y="193.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">6</text>
+<rect x="162" y="178" width="256.5" height="9" fill="#59636e"/>
+<rect x="162" y="189" width="162.7" height="9" fill="#0969da"/>
+<text x="530.0" y="193.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">484 to 307</text>
+<text x="635.0" y="193.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">34 to 13</text>
+<text x="734.0" y="193.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">40 to 29</text>
+<text x="850.0" y="193.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">61 to 60</text>
+<text x="20.0" y="237.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">IQ2_XXS</text>
+<text x="124.0" y="237.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4</text>
+<rect x="162" y="222" width="178.6" height="9" fill="#59636e"/>
+<rect x="162" y="233" width="127.2" height="9" fill="#0969da"/>
+<text x="530.0" y="237.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">337 to 240</text>
+<text x="635.0" y="237.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">22 to 9</text>
+<text x="734.0" y="237.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">24 to 19</text>
+<text x="850.0" y="237.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">47</text>
+<text x="20.0" y="273.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">IQ2_XXS</text>
+<text x="124.0" y="273.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">5</text>
+<rect x="162" y="258" width="217.8" height="9" fill="#59636e"/>
+<rect x="162" y="269" width="147.3" height="9" fill="#0969da"/>
+<text x="530.0" y="273.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">411 to 278</text>
+<text x="635.0" y="273.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">28 to 11</text>
+<text x="734.0" y="273.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">29 to 23</text>
+<text x="850.0" y="273.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="normal">48 to 49</text>
+<text x="20.0" y="309.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">IQ2_XXS</text>
+<text x="124.0" y="309.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">6</text>
+<rect x="162" y="294" width="261.3" height="9" fill="#59636e"/>
+<rect x="162" y="305" width="167.5" height="9" fill="#0969da"/>
+<text x="530.0" y="309.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">493 to 316</text>
+<text x="635.0" y="309.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">34 to 13</text>
+<text x="734.0" y="309.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">38 to 27</text>
+<text x="850.0" y="309.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">51</text>
+<path d="M20 94 H858 M20 210 H858 M20 326 H858" stroke="#d8dee4"/>
+<text x="20.0" y="352.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Slots are the maximum positions per expert in one launch. Both branches count even when only one runs.</text>
+<text x="20.0" y="374.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Every pair retains the same signed dot products and vector loads. Red marks an increase in registers.</text>
+</svg>

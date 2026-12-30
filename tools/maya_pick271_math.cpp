@@ -1,0 +1,127 @@
+// CPU arithmetic only. The driver supplies the pinned kernels and serializes
+// the shared ID writes. Capture the two PAIR chains before the lane reduction.
+#include "serial.inc"
+#include <cassert>
+
+static size_t cases, partials, merged, fmas, mutations;
+
+template<int T, int NE, bool Pair>
+static Bits run(void (*fn)(Args, int), const Args& a, int live, bool changed) {
+    constexpr int rw = Pair ? 4 : 2;
+    const int blocks = a.n_embd / (kWarps * rw);
+    const size_t lanes = size_t(a.n_embd) * (32 / rw);
+    trace.clear();
+    trace.reserve(lanes * live);
+    addends.clear();
+    selected = 0;
+    std::fill_n(a.part, size_t(128) * a.n_embd, 9.0f);
+    // In persistent mode the first group is empty. The others have an
+    // ordinary grid, and the same populated group is selected explicitly.
+    gridDim = {blocks, 2};
+    for (blockIdx = {0, 1}; blockIdx.x < blocks; ++blockIdx.x)
+        for (threadIdx.x = 0; threadIdx.x < kThreads; ++threadIdx.x) fn(a, 2);
+    assert(trace.size() == lanes * live && addends.size() == (Pair ? lanes * NE : 0));
+    assert(selected == (changed ? lanes * live * (a.n_ff / 256) : 0));
+    bool used[128]{};
+    for (int i = 0; i < live; ++i) used[a.grp_ptr ? a.grp_ent[2+i] : 1] = true;
+    for (int i = 0; i < 128; ++i)
+        for (int r = 0; r < a.n_embd; ++r)
+            assert(a.part[size_t(i) * a.n_embd + r] == (used[i] ? 0.f : 9.f));
+    return std::move(trace);
+}
+
+template<int T, int NE>
+static void exercise(int width, int rows, int live, int pattern, bool grouped = true) {
+    constexpr bool ps = T == kIQ1_S;
+    constexpr bool change = NE == 4 || NE == 5 || NE == 6;
+    assert(live > 0 && live <= NE && NE <= 8 && (grouped || live == 1));
+    std::mt19937 rng(271 + 97 * T + width + live);
+    constexpr int words = Ty<T>::B / 2;
+    constexpr int prefix = 16;
+    std::vector<uint16_t> weight(prefix + size_t(rows) * (width / 256) * words);
+    for (size_t j = prefix; j < weight.size(); ++j) {
+        auto v = uint16_t(rng());
+        weight[j] = (j-prefix) % words ? v : (v & 0x8000) | (v % 0x3c00);
+    }
+    std::vector<int4> q(128 * width / 16);
+    for (auto& pack : q) {
+        std::array<int8_t,16> bytes;
+        for (auto& x : bytes) {
+            uint32_t v = rng();
+            x = pattern == 1 ? (v & 1 ? -128 : 127) : pattern == 2 && (v & 0x700) ? 0 : int8_t(v);
+        }
+        pack = std::bit_cast<int4>(bytes);
+    }
+    std::vector<float> d(128 * width / 32), sink(128 * rows);
+    for (auto& v : d) v = float(int(rng() % 65536) - 32768) * 0x1p-22f;
+    unsigned long long ptr[] = {0, reinterpret_cast<uintptr_t>(weight.data())};
+    int groups = 2, starts[] = {2, 2, 2+live}, entries[] = {1, 2, 127, 3, 18, 11, 0, 66, 27, 8};
+    Args a{};
+    if (grouped) {
+        a.grp_ptr = ptr;
+        a.grp_start = starts;
+        a.grp_ent = entries;
+        a.n_groups = &groups;
+    } else a.plan_ptr = ptr;
+    a.tr[2] = prefix * 2;
+    a.n_embd = rows;
+    a.n_ff = width;
+    a.hq = reinterpret_cast<const int8_t*>(q.data());
+    a.hd = d.data();
+    a.part = sink.data();
+
+    auto ordinary = run<T,NE,false>(control::down_kernel<T,NE,1,false,2,ps,false>, a, live, false);
+    auto before = run<T,NE,true>(control::down_kernel<T,NE,1,false,4,ps,true>, a, live, false);
+    const auto ordered = addends;
+    auto after = run<T,NE,true>(trial::down_kernel<T,NE,1,false,4,ps,true>, a, live, change);
+    assert(before == after && ordered == addends);
+    // A matched final sum could still hide swapped partials. Compare both
+    // positions with separate 16-lane chains and check every unused slot.
+    for (int r = 0; r < rows; ++r)
+        for (int l = 0; l < 8; ++l)
+            for (int i = 0; i < NE; ++i)
+                for (int side : {0,1}) {
+                    auto bits = i < live ? ordinary[(r*16+l+8*side)*live+i] : 0u;
+                    assert(std::isfinite(std::bit_cast<float>(bits)));
+                    assert(addends[(r*8+l)*NE+i][side] == bits);
+                    if (i < live) ++partials;
+                }
+    ++cases;
+    merged += after.size();
+    fmas += selected;
+    if constexpr (NE == 6) {
+        if (width == 2304 && live == 6) {
+            auto bad = run<T,NE,true>(reversed_addend::down_kernel<T,NE,1,false,4,ps,true>, a, live, true);
+            size_t changed = 0;
+            for (size_t i = 0; i < bad.size(); ++i) changed += bad[i] != before[i];
+            assert(changed && addends != ordered);
+            mutations += changed;
+        }
+    }
+}
+
+template<int T, int NE>
+static void matrix() {
+    for (int width : {256,512,2048,2304,2560})
+        for (int n = 1; n <= NE; ++n)
+            exercise<T,NE>(width, width == 2304 && n == NE ? 5120 : 64, n, (n + width/256) % 3);
+    exercise<T,NE>(2304, 64, 1, 0, false);
+}
+
+int main() {
+    for (int t : {kIQ1_S,kIQ1_M,kIQ2_XXS,kIQ2_XS})
+        for (int n : {1,2,3,4,5,6,8,16})
+            for (bool ps : {false,true})
+                for (bool pair : {false,true}) {
+                    bool ok = ((t == kIQ1_S && ps) || (t == kIQ2_XXS && !ps)) && n >= 4 && n <= 6 && pair;
+                    assert(enabled(t,n,1,false,4,ps,pair) == ok);
+                    assert(!enabled(t,n,4,false,4,ps,pair) && !enabled(t,n,1,true,4,ps,pair));
+                    assert(!enabled(t,n,1,false,2,ps,pair));
+                }
+    matrix<kIQ1_S,4>(); matrix<kIQ1_S,5>(); matrix<kIQ1_S,6>();
+    matrix<kIQ2_XXS,4>(); matrix<kIQ2_XXS,5>(); matrix<kIQ2_XXS,6>();
+    exercise<kIQ1_S,1>(2304, 64, 1, 1, false);
+    exercise<kIQ2_XXS,8>(2304, 64, 7, 2);
+    std::printf("PASS  pick271 %zu cases, %zu selected FMAs, %zu live partials, %zu sums, %zu mutations detected\n",
+                cases, fmas, partials, merged, mutations);
+}

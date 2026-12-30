@@ -23,15 +23,19 @@ A preliminary build that formed a negative copy of each word added seven instruc
 | Capacity | Loop instructions | Loop waits | Whole kernel instructions | Whole kernel waits | VGPRs | SGPRs |
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 113 to 95 | 7 to 9 | 314 to 299 | 22 to 24 | 35 | 33 |
-| 4 | 323 to 303 | 24 | 628 to 611 | 43 | 47 to 45 | 44 to 45 |
-| 5 | 395 to 377 | 29 to 31 | 733 to 718 | 50 to 52 | 48 | 46 to 47 |
-| 6 | 475 to 456 | 38 to 39 | 846 to 830 | 61 to 62 | 51 to 49 | 48 to 49 |
+| 4 | 337 to 317 | 24 | 628 to 611 | 43 | 47 to 45 | 44 to 45 |
+| 5 | 411 to 393 | 29 to 31 | 733 to 718 | 50 to 52 | 48 | 46 to 47 |
+| 6 | 493 to 474 | 38 to 39 | 846 to 830 | 61 to 62 | 51 to 49 | 48 to 49 |
 
-The [loop counts](data/maya-sign269.csv) cover the shortest backward branch interval containing all signed dot products. They include conditional paths. All four loops lose eight 32-bit and four 24-bit multiply sites and gain eight byte permutations. Each kernel keeps the same number of vector loads, shared reads and barriers, with zero spills. At capacity six the larger scalar count changes the register allocation encoded in the kernel descriptor. The counts alone cannot predict runtime.
+The [loop counts](data/maya-sign269.csv) include all branches in the innermost natural loop containing every signed dot site. The [control-flow check](../tools/maya_dot_loop.py) developed for [experiment 271](maya-pick271.md) found paths outside the earlier address interval. Recounting the same binaries added 14, 16 and 18 instructions to both columns at capacities four, five and six respectively. The differences and wait counts are unchanged.
+
+All four loops lose eight 32-bit and four 24-bit multiply sites and gain eight byte permutations. Each kernel keeps the same number of vector loads, shared reads and barriers, with zero spills. At capacity six the larger scalar count changes the register allocation encoded in the kernel descriptor. The counts alone cannot predict runtime.
 
 The [pinned dispatch](https://github.com/mw00/project-maya/blob/51748ca0ee993e970e7dd15f06bbac624531e102/src/ds4/ds4_iq.cu#L2351-L2375) uses the ordinary 16 lanes per row for one entry. Eligible groups of two to four, five and six use eight lanes per row with paired accumulators. These are grouped positions of one expert, independent of how many clients connect. Other capacities, gate/up, IQ1_S, CPU paths and alternate dispatches stay unchanged.
 
 ## Checks and rollback
+
+The [Linux CPU check](https://github.com/labteral/gfx906-stack/actions/runs/52762687814) passed 4,194,304 sub-blocks and 134,217,728 signed codes. It also checked seven guards, rejected the wrong parity shift and verified the source reversal.
 
 - The [host replay](../tools/maya_sign269_math.cpp) covers all 256 indices × 128 sign masks in each of four fields, at all 16 scale nibbles and eight sub-block offsets. It checks the original Maya decoder, ggml's sign table, the two alignments of successive blocks, scale bits and table boundaries. Neighbours vary together. The test samples combinations across fields. It passed ASan and UBSan and rejected a shift of the parity bit to position 29.
 - The [Linux check](maya-linux.md) reused the pinned control objects and recompiled `ds4_iq.cu` twice with Clang 23.1.8. The disabled object and linked control matched byte for byte. Of 33 device images in each [Linux executable](data/maya-sign269-linux.csv), only image 4 changed. The [verifier](../tools/maya_sign269.py) checks the surrounding executable, all seven tables and the other 1,441 kernels in that image after resolving 370 table references.

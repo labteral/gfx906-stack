@@ -1470,6 +1470,32 @@ def maya_fold_chart():
                 "Maya-XS · Compiled wave64 code · Gray original, blue trial · Device timing pending",out)
 
 
+def maya_pick271_chart():
+    from maya_pick271 import load
+    data = load()
+    out = [text(20, 84, "Format", 13, weight="600"),
+           text(109, 84, "Slots", 13, weight="600"),
+           text(162, 84, "Instructions in the dot product loop", 13, weight="600")]
+    for x, label in ((530,"Count"), (635,"Branches"), (734,"Waits"), (850,"VGPRs")):
+        out.append(text(x, 84, label, 13, anchor="end", weight="600"))
+    for i, (a, b) in enumerate(zip(data[:6], data[6:], strict=True)):
+        y = 116 + 36*i + (8 if i >= 3 else 0)
+        out.append(text(20, y+5, a["format"], 14, weight="600"))
+        out.append(text(124, y+5, a["capacity"], 14, anchor="middle"))
+        for r, dy, color in ((a, -10, MUTED), (b, 1, BLUE)):
+            w = 0.53 * int(r["loop_instructions"])
+            out.append(f'<rect x="162" y="{y+dy}" width="{w:.1f}" height="9" fill="{color}"/>')
+        for x, key in ((530,"loop_instructions"), (635,"branches"), (734,"loop_waits"), (850,"vgpr")):
+            color = RED if int(b[key]) > int(a[key]) else INK
+            label = a[key] if a[key] == b[key] else a[key] + " to " + b[key]
+            out.append(text(x, y+5, label, 14, color, anchor="end"))
+    out.extend([f'<path d="M20 94 H858 M20 210 H858 M20 326 H858" stroke="{GRID}"/>',
+                text(20, 352, "Slots are the maximum positions per expert in one launch. Both branches count even when only one runs.", 13),
+                text(20, 374, "Every pair retains the same signed dot products and vector loads. Red marks an increase in registers.", 13, MUTED)])
+    return page(880, 394, "DeepSeek V4.1 Flash 1214 · Selecting the accumulator on Radeon VII",
+                "Maya-XS · Compiled wave64 down projections · Gray original, blue trial · Hardware timing pending", out)
+
+
 def maya_sign269_chart():
     from maya_sign269 import load
     data = {(r["arm"], int(r["capacity"])): r for r in load()}
@@ -2723,6 +2749,7 @@ def charts():
     yield "maya-fan270.svg", maya_fan270_chart()
     yield "maya-perm255.svg", maya_perm_chart()
     yield "maya-sign269.svg", maya_sign269_chart()
+    yield "maya-pick271.svg", maya_pick271_chart()
     yield "maya-fold258.svg", maya_fold_chart()
     yield "maya-group261.svg", maya_group261_chart()
     yield "maya-signs263.svg", maya_signs263_chart()

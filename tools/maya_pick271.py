@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Verify the paired down accumulators in a linked gfx906 binary without running it."""
+import csv
+import io
+import os
+from pathlib import Path
+import re
+import subprocess as sp
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+import maya_fold258 as fold
+import maya_perm255 as elf
+from maya_anchor135 import require
+from maya_dot_loop import dot_loop
+
+CSV = elf.DATA / 'maya-pick271.csv'
+TARGETS = {name: (fmt, n) for name, (_, fmt, n, _) in fold.targets('down258').items() if n in (4, 5, 6)}
+REGISTERS = {
+    # Six selected kernels. VGPR and SGPR allocation before and after the edit.
+    ('IQ1_S', 4): (47, 46, 66, 65), ('IQ1_S', 5): (60, 58, 68, 67), ('IQ1_S', 6): (61, 60, 70, 69),
+    ('IQ2_XXS', 4): (47, 47, 44, 43), ('IQ2_XXS', 5): (48, 49, 46, 45), ('IQ2_XXS', 6): (51, 51, 48, 47),
+}
+
+
+def metrics(tool, co, kernels, arm, grids):
+    for name, pc, code, fields, body, ops in elf.disassemble(tool, co, kernels, TARGETS):
+        fmt, n = TARGETS[name]
+        grid = '_ZL13iq1s_grid_gpu' if fmt == 'IQ1_S' else '_ZL11iq2xxs_grid'
+        loop = dot_loop(body, pc, len(code))
+
+        def count(prefix):
+            return sum(c for op, c in loop.items() if op.startswith(prefix))
+        require(count('v_dot4') == ops['v_dot4_i32_i8'] and
+                count('v_fma') == sum(c for op, c in ops.items() if op.startswith('v_fma')),
+                'dot or fused arithmetic outside the loop')
+        yield dict(arm=arm, format=fmt, capacity=n, instructions=sum(ops.values()), waits=ops['s_waitcnt'],
+                   code_bytes=len(code), loop_instructions=sum(loop.values()), loop_waits=loop['s_waitcnt'],
+                   branches=count(('s_branch', 's_cbranch')), selects=count('v_cndmask'),
+                   fmac=count('v_fmac_f32'), dots=count('v_dot4'), vector_loads=count(('flat_load', 'global_load')),
+                   lds_reads=count('ds_read'), barriers=ops['s_barrier'], vgpr=int(fields['vgpr_count']),
+                   sgpr=int(fields['sgpr_count']), lds_bytes=int(fields['group_segment_fixed_size']),
+                   private_bytes=int(fields['private_segment_fixed_size']),
+                   spills=int(fields['vgpr_spill_count']) + int(fields['sgpr_spill_count']),
+                   normalized_sha256=elf.normalized(code, pc, body, grids[grid][0]))
+
+
+def compare(tool, first, second):
+    a, b = [elf.image(tool, co, False) for co in (first, second)]
+    require(a.keys() == b.keys() and TARGETS.keys() <= a.keys(), 'IQ image inventory')
+    grids = elf.constants(tool, first)
+    require(grids == elf.constants(tool, second), 'IQ tables')
+    addresses = {addr for addr, _ in grids.values()}
+    adjusted = 0
+    for name, left in a.items():
+        right = b[name]
+        kd, notes = elf.descriptor(left), left[2]
+        if name in TARGETS:
+            va, vb, sa, sb = REGISTERS[TARGETS[name]]
+            for key, old, new in (('vgpr_count', va, vb), ('sgpr_count', sa, sb)):
+                token = f'.{key}:     {old}'
+                require(notes.count(token) == 1, 'unexpected allocation')
+                notes = notes.replace(token, f'.{key}:     {new}')
+            # The low six bits of COMPUTE_PGM_RSRC1 encode groups of four VGPRs.
+            require(kd[48] & 63 == (va-1)//4, 'VGPR field')
+            kd = kd[:48] + bytes([(kd[48] & 192) | ((vb-1)//4)]) + kd[49:]
+        else:
+            adjusted += elf.unchanged(left[0], right[0], addresses)
+        require(left[1][0] == right[1][0] and kd == elf.descriptor(right) and notes == right[2],
+                'descriptor or launch metadata changed')
+    print(f'PASS  pick271 {len(a)-len(TARGETS)} unaffected kernels, {adjusted} table references', file=sys.stderr)
+    return [*metrics(tool, first, a, 'block', grids), *metrics(tool, second, b, 'pick271', grids)]
+
+
+def validate(rows):
+    require(len(rows) == 12, 'expected six pairs')
+    for (fmt, n), a, b in zip(TARGETS.values(), rows[:6], rows[6:], strict=True):
+        require((a['arm'], b['arm']) == ('block', 'pick271'), 'arm order')
+        va, vb, sa, sb = REGISTERS[fmt, n]
+        for r, fmac, v, s in ((a, 2*n, va, sa), (b, n, vb, sb)):
+            require((r['format'], int(r['capacity'])) == (fmt, n), 'kernel shape')
+            require(int(r['fmac']) == fmac and int(r['dots']) == 8*n, 'incorrect arithmetic sites')
+            require(int(r['vgpr']) == v and int(r['sgpr']) == s, 'register counts')
+            require(int(r['spills']) == int(r['private_bytes']) == 0 and int(r['barriers']) == 2, 'resources')
+            require(int(r['lds_bytes']) == (8192 if fmt == 'IQ1_S' else 2048) + 4*n, 'table size')
+            require(int(r['vector_loads']) == 3+3*n and int(r['lds_reads']) == 4+n, 'loop reads')
+            require(0 < int(r['loop_waits']) < int(r['waits']) and
+                    0 < int(r['loop_instructions']) < int(r['instructions']), 'loop membership')
+            require(re.fullmatch('[a-f0-9]{64}', r['normalized_sha256']), 'digest')
+        require(int(b['selects']) == int(a['selects']) + 3*n, 'conditional selection')
+        for k in ('instructions', 'loop_instructions', 'waits', 'loop_waits', 'branches', 'code_bytes'):
+            require(int(a[k]) > int(b[k]), 'expected smaller ' + k)
+
+
+def verify_images(root, cc, env, original, candidate, left, right, obj):
+    def tool(name, *args):
+        return sp.check_output([cc.with_name(name), *args], env=env, text=True, cwd=root)
+    require(len(left) == len(right) == 33 and [i for i in range(33) if left[i] != right[i]] == [4],
+            'changed more than IQ image')
+    first, second = [path.with_suffix('.co') for path in (original, candidate)]
+    # The IQ bundle crosses a page boundary. Compare the host input to the
+    # linker before the shift changes addresses elsewhere in the executable.
+    baseline = obj.with_name(obj.name.replace('-pick271.o', '-iq-off.o'))
+    require(baseline != obj and baseline.exists(), 'missing control object')
+    with tempfile.TemporaryDirectory(dir=root) as work:
+        host = []
+        for source in (baseline, obj):
+            dest = Path(work) / source.name
+            tool('llvm-objcopy', '--update-section=.hip_fatbin=' + os.devnull, source, dest)
+            host.append(dest.read_bytes())
+        require(host[0] == host[1], 'changed IQ host object')
+    elf.host_check(tool, obj, set(TARGETS), False, switches=())
+    rows = compare(tool, first, second)
+    validate(rows)
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=rows[0], lineterminator='\n')
+    writer.writeheader()
+    writer.writerows(rows)
+    require(out.getvalue() == CSV.read_text(), 'pick271 compiler table drift')
+
+
+def load():
+    with CSV.open() as f:
+        rows = list(csv.DictReader(f))
+    validate(rows)
+    return rows
+
+
+def workload():
+    """Conditional coverage of the original grouped launches. No timing model."""
+    import maya_reuse as reuse
+    src = reuse.read_public()
+    reuse.check(src)
+    held = [r for r in src if r['scope'] == 'held' and r['policy'] == 'rank131' and r['lane'] != 'cpu']
+    rows = []
+    for fmt, n in TARGETS.values():
+        group = [r for r in held if r['down'] == fmt and 2 <= r['width'] <= 6 and max(4, r['width']) == n]
+        bins = [sum(r[f'n{i}'] for r in group) for i in range(1, 7)]
+        groups, picks = (sum(r[key] for r in group) for key in ('groups', 'picks'))
+        require(sum(bins) == groups and sum(i*v for i, v in enumerate(bins, 1)) == picks and
+                not any(bins[n:]), 'unexpected live counts')
+        rows.append(dict(format=fmt, capacity=n, groups=groups, picks=picks,
+                         **{f'live_{i}': v for i, v in enumerate(bins, 1)}))
+    with (CSV.parent / 'maya-group261-work.csv').open() as f:
+        counts = [r for r in csv.DictReader(f) if 2 <= int(r['width']) <= 6]
+    for n in (4, 5, 6):
+        for key in ('groups', 'picks'):
+            require(sum(r[key] for r in rows if r['capacity'] == n) ==
+                    sum(int(r[key]) for r in counts if max(4, int(r['width'])) == n), 'grouping mismatch')
+    return rows
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['--work']:
+        data = workload()
+        writer = csv.DictWriter(sys.stdout, fieldnames=data[0], lineterminator='\n')
+        writer.writeheader()
+        writer.writerows(data)
+    elif len(sys.argv) == 1:
+        load()
+        print('PASS  pick271 six paired down kernels')
+    else:
+        sys.exit('Use --work or no arguments')

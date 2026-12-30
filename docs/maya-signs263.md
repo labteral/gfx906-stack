@@ -145,6 +145,8 @@ python3 -B tools/maya_cpu_offline.py --maya "$maya" --native "$llama"
 
 Only the temporary comparison sources contain this switch. The engine, ggml and the timed benchmark remain unchanged. CPU libraries can still use their own instruction selection. This exercises the decision logic on a wider host. It cannot reproduce the Xeon's timings, cache behavior or choice of fastest reader. Both comparison executables cross-linked for x86-64 Linux. The local Arm run exercises only the fallback.
 
+The [Linux x86-64 check](https://github.com/labteral/gfx906-stack/actions/runs/52759736893) chose IQ2 v1 in all 16 capped whole-call cases. Across both calibration widths, the outputs matched the unrestricted paths. The engine comparison also passed 14 settings with each queue, including four capped settings and 5,961,864 checked bytes per path. The choice on the Xeon remains an open measurement.
+
 ## Hardware comparison after migration
 
 1. Run `python3 -B tools/maya_signs263.py --maya "$maya" --require-native` and the linked CPU check. Require AVX2, FMA and F16C. Use the same executable for the [isolated plans](maya-pilot.md) `iq2v263` and `signs263`. Each compares its own candidate with the same two-table control. Both runtime switches default to off. Conflicting or invalid values leave the original dispatch in place.
