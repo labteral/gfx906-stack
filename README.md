@@ -79,7 +79,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
-**30 Dec · Should CPU copies change which experts go to the GPU?** [Replaying the transfer decisions](docs/maya-choice240.md) with 4 GB of compact copies changed the backend for 51,948 picks. Assuming those CPU projections run 25% faster, the extra saving was only 0.39% of modeled missing-expert cost. With no speed advantage, cost rose 0.52%. The [chart](docs/img/maya-choice240.svg) shows why the first reader tests keep the original split.
+**30 Dec · Should CPU copies change which experts go to the GPU?** [Replaying the transfer decisions](docs/maya-choice240.md) with 4 GB of compact copies changed the backend for 51,948 picks. Assuming those CPU projections run 25% faster, the extra saving was only 0.39% of modeled missing-expert cost. With no speed advantage, cost rose 0.52%. [Replacing CPU copies alone](docs/maya-choice240.md#replacing-ram-copies-while-keeping-the-gpu-plan) every 32 windows left 8,319 new copies unused. The [transfer](docs/img/maya-choice240.svg) and [replacement](docs/img/maya-refresh241.svg) charts explain why both stay fixed for the initial reader tests.
 
 **30 Dec · CPU work and RAM traffic.** [Transposing the Q8 input](docs/maya-tile236.md) cuts the 20-block Broadwell estimate from 27.60 to 23.55 cycles per block. A 62-byte copy takes 35.45 cycles but covers 31.62% of eligible CPU groups at 12 GB, up from 28.55%. The [chart](docs/img/maya-tile236.svg) separates modeled cycles from coverage in one sequence. Hardware timing and energy remain open.
 

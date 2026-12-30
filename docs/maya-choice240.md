@@ -49,3 +49,38 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
 ```
 
 There is no runtime switch for the replay. After migration, first compare the [isolated readers](maya-pilot.md) against their own controls at the original split. Check prefixes, tools, all four A1 answers, all five B1 answers, exact file bytes and tests. Record per-task decode, first token, elapsed time, memory pressure and joules per output token. A different transfer plan would require its own quality and energy comparison.
+
+## Replacing RAM copies while keeping the GPU plan
+
+**Offline experiment 241.** Keep the original GPU assignments and update just the secondary CPU copies. At 4 GB with compact blocks, replacing them every 32 windows made the final interval more expensive even if preparing them took zero time. Of 23,150 replacements, 8,319 never served a single eligible group and 6,540 served just one. Keep the first hardware test static.
+
+![Frequency of replacement, unused copies and modeled cost](img/maya-refresh241.svg)
+
+Each causal policy starts with the same earlier selection. Count singleton CPU groups after GPU placement in completed windows of width 1 to 6. Every 32, 128 or 512 such windows, compare challengers and incumbents within each size class. Swap the highest-scoring challenger with the weakest incumbent only if its lead strictly exceeds the margin. Repeat until no pair qualifies. Keep the number of copies in each class fixed. Wider windows still update GPU residency but contribute no CPU scores or savings here.
+
+| Lookback | Margin | Added uses after losses | Rebuilds | Conversion traffic | Gross saving at 1.25× | Time available per full copy |
+|---|---:|---:|---:|---:|---:|---:|
+| 32 | 0 | −5,166 | 23,150 | 319.08 GB | −160.39 ms | None |
+| 128 | 0 | +3,074 | 4,453 | 61.74 GB | 84.21 ms | 21 µs |
+| 512 | 0 | +4,926 | 803 | 11.19 GB | 140.80 ms | 195 µs |
+| 128 | 4 | +6,291 | 2,012 | 27.95 GB | 183.23 ms | 102 µs |
+| 128 | 8 | +5,910 | 650 | 9.04 GB | 176.81 ms | 303 µs |
+| 128 | 16 | +603 | 21 | 0.30 GB | 18.40 ms | 952 µs |
+
+These are sums over the final interval. Every rebuild reads 50 bytes per block and writes 62 here, before allocator overhead, partial writes or eviction effects. The read traffic from using those larger copies also changes. The margin of eight adds 8.66 GB of such reads relative to the static copies. The [summary](data/maya-refresh241-summary.csv) lists these separately.
+
+At 1.25× a full copy saves at most 53 µs per use. A visible conversion cost of 1 ms would require at least 19 uses before eviction, and more if simultaneous transfers hide some CPU work or the displaced copy would have been useful. To price all replacements, subtract the static policy's savings and divide the difference by `full builds + 2/3 × mixed builds`. This assumes a mixed copy costs two thirds as much to prepare. Negative limits indicate a loss even with free preparation. A blank limit means zero conversions. Visible cost includes any interference with the CPU or PCIe during conversion.
+
+The margin of eight saved 0.072%, 0.207% and 0.146% of original modeled split cost **before conversion** across the three intervals. Its break-even budgets were 56, 386 and 303 µs per full copy. In contrast, accumulating scores since the start of each test with margin eight lost 16.27 ms in the first interval even with free conversion. No such rates or conversion costs have been measured on the target machine.
+
+The [historical run 106](report-maya-gfx906.md#avx2-expert-copies) recorded 22,329 additional copies with a different layout, policy and workload. Host contention excluded that run. It motivates counting replacements and provides no timing calibration here.
+
+The [raw aggregates](data/maya-refresh241.csv) track every replacement until eviction or the end of the interval. Rebuilding an original copy counts again. `uses_new` includes uses after such a return. `gained` and `lost` compare available copies at each use with the original fixed selection. `save125`, `save150` and `save200` are savings relative to the original reader in units of 1/180 µs. The deliberately noncausal `future128` uses the *next* interval, including the first one, and provides a coverage ceiling for policies swapping only on those boundaries. It cannot run online and does not maximize time saved under overlap.
+
+```sh
+python3 -B tools/maya_refresh241_test.py
+python3 -B tools/maya_refresh241.py | cmp - docs/data/maya-refresh241-summary.csv
+# Optional private replay
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+  python3 -B tools/maya_refresh241.py --trace "$trace" > /dev/null
+```

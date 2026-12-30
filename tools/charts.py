@@ -1315,6 +1315,36 @@ def maya_tile_chart():
                 "Offline · AVX2 inner loop on modeled Broadwell cores · Fused correction · Lower cycle counts are better",out)
 
 
+def maya_refresh_chart():
+    with open(os.path.join(DATA,"maya-refresh241-summary.csv"),encoding="utf-8") as f:
+        rows = {r["policy"]:r for r in csv.DictReader(f) if r["fold"]=="held"
+                and r["gb"]=="4" and r["block"]=="62"}
+    out = [text(20,82,"Lookback and margin",13,weight="600"),
+           text(279,82,"Rebuilds",13,anchor="end",weight="600"),
+           text(387,82,"Unused",13,anchor="end",weight="600"),
+           text(516,82,"Net copy uses",13,anchor="end",weight="600"),
+           text(573,82,"Gross saving vs fixed copies",13,weight="600"),
+           f'<path d="M695 94V316" stroke="{GREY}" stroke-width="1.5"/>']
+    for i,(p,label) in enumerate((("last32","32 windows"),("last128","128 windows"),
+                                 ("last512","512 windows"),("plus4","128 · margin 4"),
+                                 ("plus8","128 · margin 8"),("plus16","128 · margin 16"))):
+        y = 112+38*i
+        row = rows[p]
+        ms = float(row["gross_ms_125"])
+        color = GREEN if ms>0 else RED
+        x = 695+ms*.54
+        out.extend([text(20,y+4,label,14,weight="600" if p=="plus8" else "normal"),
+                    text(279,y+4,f"{int(row['builds']):,}",14,anchor="end"),
+                    text(387,y+4,f"{int(row['unused']):,}",14,anchor="end"),
+                    text(516,y+4,f"{int(row['net_hits']):+,}",14,anchor="end"),
+                    f'<rect x="{min(695,x):.2f}" y="{y-8}" width="{abs(695-x):.2f}" height="15" rx="2" fill="{color}"/>',
+                    text(x+(7 if ms>0 else -7),y+4,f"{ms:+.1f} ms",14,color,"start" if ms>0 else "end","600")])
+    out.extend([text(20,347,"Replace a copy only when the challenger’s lead in past CPU uses exceeds the margin. Ties keep the current copy.",13,MUTED),
+                text(20,368,"Modeled saving assumes 1.25× CPU rate on copies and free conversion. Negative values mean higher cost.",13,MUTED)])
+    return page(889,390,"DeepSeek · How often should the CPU replace its expert copies?",
+                "Offline · 4 GB of 62-byte copies · One sequence, last interval, 1 to 6 positions · GPU plan unchanged",out)
+
+
 def maya_choice_chart():
     with open(os.path.join(DATA,"maya-choice240-summary.csv"),encoding="utf-8") as f:
         rows = {r["policy"]:r for r in csv.DictReader(f) if r["fold"]=="held"
@@ -2196,6 +2226,7 @@ def charts():
     yield "maya-copies231.svg", maya_copies_chart()
     yield "maya-tile236.svg", maya_tile_chart()
     yield "maya-choice240.svg", maya_choice_chart()
+    yield "maya-refresh241.svg", maya_refresh_chart()
     yield "maya-calibration157.svg", maya_calibration_chart()
     yield "maya-second207.svg", maya_second_chart()
     yield "maya-mask208.svg", maya_mask_chart()
