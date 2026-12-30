@@ -203,6 +203,7 @@ if command -v clang++ >/dev/null; then
   python3 -B tools/qwen4_lds243.py || fail=1
   python3 -B tools/qwen4_load244.py || fail=1
   python3 -B tools/qwen4_wide252.py || fail=1
+  python3 -B tools/qwen4_fold257.py || fail=1
   python3 tools/qwen4_q6.py --repack || fail=1
 else
   note "Qwen4 vector alignment and Q6_K checks skipped (require Clang++)"
@@ -233,6 +234,7 @@ if [ "${1:-}" = "--patches" ]; then
         python3 -B tools/qwen4_head.py --strata "$w" || bad "Qwen4 verifier head or CPU checks failed"
         python3 -B tools/qwen4_pair163.py --strata "$w" || bad "Qwen4 verifier paired reductions failed"
         python3 -B tools/qwen4_staged154.py --strata "$w" || bad "Qwen4 staged expert grid check failed"
+        python3 -B tools/qwen4_fold257.py --strata "$w" || bad "Qwen4 fused expert reduction mismatch"
         python3 -B tools/qwen4_single189.py --strata "$w" || bad "Qwen4 one-row route and plan check failed"
         python3 -B tools/qwen4_select194.py --strata "$w" || bad "Qwen4 selector or plan mismatch"
         python3 -B tools/qwen4_select194.py --strata "$w" --dpp || bad "Qwen4 DPP selector or plan mismatch"

@@ -1,0 +1,3 @@
+arm,code_bytes,instructions,waits,nops,bpermute,swizzle,dpp_add,dpp_move,dots,perm,vector_loads,lds_reads,lds_writes,barriers,vgpr,sgpr,fixed_lds,private_bytes,spills,sha256
+base,26924,4294,367,13,190,0,0,0,480,576,74,151,18,3,79,60,1024,0,0,dbf0319ef01a826a5e680c83c0b5a418413b3c2b19cdc02ffa261936ed37d46e
+fold257,25980,4060,288,17,90,20,60,20,480,576,74,151,21,3,79,60,1024,0,0,c986e4b6f70c7e47df2f38d6e3f439a1578489f64e5f214d847d6124e7f445a8

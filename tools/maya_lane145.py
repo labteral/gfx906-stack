@@ -108,7 +108,7 @@ def detail(tool, co, rows, wave):
                    normalized_sha256=row['normalized_sha256'])
 
 
-def image(tool, co, short):
+def image(tool, co, short, *, expected=None):
     """Keep instructions, dispatch descriptors and metadata for every kernel."""
     data = co.read_bytes()
     sections = tool('llvm-readelf', '-WS', co)
@@ -132,7 +132,9 @@ def image(tool, co, short):
         name = re.search(r'^    \.name:\s+(\w+)$', chunk, re.M)[1]
         require(name not in meta, 'duplicate metadata')
         meta[name] = chunk
-    require(len(code) == (1475 if short else 1445) and code.keys() == kd.keys() == meta.keys(),
+    if expected is None:
+        expected = 1475 if short else 1445
+    require(len(code) == expected and code.keys() == kd.keys() == meta.keys(),
             'incomplete kernel inventory')
     return {name: (code[name], kd[name], meta[name]) for name in code}
 

@@ -2118,6 +2118,38 @@ def qwen4_lds_chart():
                 "One session · 17 to 64 positions · Read counts cover only the final exchange · Gray original, blue trial",out)
 
 
+def qwen4_fold_chart():
+    from qwen4_fold257 import TABLE, validate
+    validate(TABLE.read_text())
+    with TABLE.open() as stream:
+        data = list(csv.DictReader(stream))
+    keys = ("bpermute", "swizzle", "dpp_add", "dpp_move")
+    colors = (MUTED, "#8250df", BLUE, "#11695b")
+    labels = ("Indexed exchange", "Fixed exchange", "DPP add", "DPP move")
+    out = legend(list(zip(labels, colors)), 137, 83)
+    for i, (name, row) in enumerate(zip(("Original", "Trial"), data)):
+        y = 110 + 37*i
+        out.append(text(20, y+5, name, 14, weight="600"))
+        x = 137
+        for key, color in zip(keys, colors):
+            n = int(row[key])
+            if n:
+                w = 3.75*n
+                out += [f'<rect x="{x}" y="{y-13}" width="{w}" height="26" fill="{color}"/>',
+                        text(x+w/2, y+5, str(n), 14, "#ffffff", "middle", "600")]
+                x += w
+    out.append(text(20, 190, "Both builds contain 190 lane transfers. In the trial, 60 of them also add two partial sums.", 14))
+    for x, label, key in ((20,"Instructions","instructions"), (160,"Waits","waits"), (255,"No-ops","nops"),
+                          (365,"LDS writes","lds_writes"), (498,"Registers (VGPR)","vgpr"),
+                          (675,"Spills","spills"), (755,"Code bytes","code_bytes")):
+        a, b = [int(row[key]) for row in data]
+        out += [text(x, 227, label, 13, MUTED),
+                text(x, 250, str(a) if a == b else f"{a} to {b}", 14, weight="600")]
+    out.append(text(20, 287, "All counts cover the full compiled kernel. The paths for different group sizes run separately.", 13, MUTED))
+    return page(880, 308, "Qwen4-35B-A3B · Combining data movement and addition in IQ4_XS experts",
+                "gfx906 · Mode 8 gate and up projections · Offline compiler comparison · GPU timing pending", out)
+
+
 def qwen4_wide_chart():
     from qwen4_wide252 import table
     data = {(r['kernel'], int(r['mode'])):r for r in table()}
@@ -2521,6 +2553,7 @@ def charts():
     yield "qwen4-hc235.svg", qwen4_hc_chart()
     yield "qwen4-lds243.svg", qwen4_lds_chart()
     yield "qwen4-wide252.svg", qwen4_wide_chart()
+    yield "qwen4-fold257.svg", qwen4_fold_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
     yield "maya-policy.svg", policy_chart()

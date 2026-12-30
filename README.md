@@ -257,6 +257,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**30 Dec · IQ4_XS gate and up projections.** In [the mode 8 trial](docs/qwen4-fold257.md) the compiler combines 60 lane transfers with additions. The [compiled kernel](docs/img/qwen4-fold257.svg) has 288 wait instructions, down from 367. Its register count stays at 79 and it has four more no-ops. CPU replay matched 40,960 output values. The trial is off by default.
+
 **30 Dec · Wide Q5_K and Q8_0 projections.** [Combining scheduling and lane-order reads](docs/qwen4-wide252.md) removes the spills, halves the final shared-memory read instructions and reduces the wait count from 54 to 38 in both kernels. The [chart](docs/img/qwen4-wide252.svg) covers 17–64 positions in one window. The other 17 kernels match the control in the isolated build. Check actual tensor types and dispatch before timing.
 
 **30 Dec · Register spills.** A separate [Q5_K and Q8_0 scheduling change](docs/qwen4-lds243.md#keeping-the-wide-q5_k-and-q8_0-temporaries-in-registers) removes all seven and five vector spills in the two wide kernels that the lane-order trial skips. The compiler emits the same arithmetic and global load counts. Device timing is pending.

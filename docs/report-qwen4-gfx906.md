@@ -303,6 +303,10 @@ From the patched Strata root, set `CHECK` to the absolute path of the test sourc
 
 With three streams the event reduced enqueue time in all six warm pairs. The completion median moved by just 0.112 ms. The single-stream control takes the same path for both flag values. Keep the event opt-in until a live Qwen4 comparison measures first-token latency, prompt throughput, generation quality and energy. The Qwen4 service remained stopped.
 
+## IQ4_XS expert reduction on gfx906 (30 Dec)
+
+The [fused gate and up trial](qwen4-fold257.md) covers the mode 8 kernel for IQ4_XS experts. The compiler emits 4,060 instructions in place of 4,294, with the same 79 vector registers and zero spills. The [chart](img/qwen4-fold257.svg) includes the extra no-ops and shared-memory stores. The [table](data/qwen4-fold257.csv) records both code digests. One to four entries in an expert group can come from the same conversation. Timing and quality checks on the Radeon remain open.
+
 ## Wide verification on gfx906 (30 Dec)
 
 For a single verification window of 17–64 positions, the [combined Q5_K and Q8_0 experiment](qwen4-wide252.md) reduces the compiled wait count from 54 to 38 with no register spills. The [compiler table](data/qwen4-wide252.csv) covers five builds. The [exchange and scheduling chart](img/qwen4-wide252.svg) isolates the two kernels. The Q6_K head below follows a separate path. These offline checks leave the measured session rates unchanged.

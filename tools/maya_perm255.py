@@ -30,7 +30,7 @@ def outer(data, iq):
     return data[:loc+16], data[loc+36:header+8], data[header+16:at], data[tail:]
 
 
-def constants(tool, co):
+def constants(tool, co, *, expected=7):
     info = tool('llvm-readelf', '-WS', co)
     addr, start, size = (int(x, 16) for x in re.search(
         r'\] \.rodata\s+PROGBITS\s+(\w+) (\w+) (\w+)', info).groups())
@@ -40,7 +40,7 @@ def constants(tool, co):
         pos, n = int(loc, 16)-addr, int(length, 16)
         require(0 <= pos < pos+n <= len(data), 'table bounds')
         tables[name] = (addr+pos, data[pos:pos+n])
-    require(len(tables) == 7 and len(tables['_ZL13iq1s_grid_gpu'][1]) == 8192, 'IQ tables')
+    require(len(tables) == expected and len(tables['_ZL13iq1s_grid_gpu'][1]) == 8192, 'IQ tables')
     return tables
 
 

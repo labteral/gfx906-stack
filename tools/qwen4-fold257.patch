@@ -1,0 +1,60 @@
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -6973,4 +6973,33 @@
+ }
+
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_FOLD257 == 1
++// One result per 32 lanes. Only lane zero is consumed. In particular,
++// row_shl:4 supplies lanes 0..3 from 4..7, not a full-wave XOR shuffle.
++template<int Bit> __device__ __forceinline__ float add257(float v) {
++    if constexpr (Bit == 16)
++        return v + __int_as_float(__builtin_amdgcn_ds_swizzle(__float_as_int(v), (16 << 10) | 31));
++    else {
++        constexpr int op = Bit == 8 ? 0x128 : Bit == 4 ? 0x104 : Bit == 2 ? 0x4e : 0xb1;
++        return v + __int_as_float(__builtin_amdgcn_mov_dpp(__float_as_int(v), op, 15, 15, true));
++    }
++}
++
++template<int Bit, int N> __device__ __forceinline__ void step257(float (&a)[N], float (&b)[N]) {
++#pragma unroll
++    for (int j = 0; j < N; ++j) {
++        a[j] = add257<Bit>(a[j]);
++        b[j] = add257<Bit>(b[j]);
++    }
++}
++
++template<int N> __device__ __forceinline__ void fold257(float (&a)[N], float (&b)[N]) {
++    step257<16>(a, b);
++    step257<8>(a, b);
++    step257<4>(a, b);
++    step257<2>(a, b);
++    step257<1>(a, b);
++}
++#endif
++
+ // SKIP_HOT / NV64_SUB16: the NVIDIA paths of owner/gpu-rtxpro6000; SUB16_64: the STRATA_RDNA23 path of owner/gpu-rdna23
+ // (only the rdna23_active() launch sets it). Never both in one instantiation.
+@@ -7119,8 +7148,19 @@
+                         }
+                     }
+-#pragma unroll
+-                    for (int j = 0; j < NTC; ++j) {
+-                        const float a = warp_sum(s0[j]), b = warp_sum(s1[j]);
+-                        if (lane == 0) { res[j][i0] = a; res[j][i1] = b; }
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_FOLD257 == 1
++                    if constexpr (TG == 23 && NT == 256 && !SKIP_HOT && !NV64_SUB16 && !SUB16_64) {
++                        fold257(s0, s1);
++#pragma unroll
++                        for (int j = 0; j < NTC; ++j) {
++                            if (lane == 0) { res[j][i0] = s0[j]; res[j][i1] = s1[j]; }
++                        }
++                    } else
++#endif
++                    {
++#pragma unroll
++                        for (int j = 0; j < NTC; ++j) {
++                            const float a = warp_sum(s0[j]), b = warp_sum(s1[j]);
++                            if (lane == 0) { res[j][i0] = a; res[j][i1] = b; }
++                        }
+                     }
+                 };
