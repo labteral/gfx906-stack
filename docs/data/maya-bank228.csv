@@ -1,0 +1,5 @@
+case,schedules,flags178_reads,bank228_reads
+ready,16,48,48
+failed,16,96,48
+delayed,1920,81600,42240
+mixed,129,8612,5200

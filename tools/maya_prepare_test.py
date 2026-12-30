@@ -128,6 +128,16 @@ class TrialTests(unittest.TestCase):
                     self.assertIn('maya-shape200.patch', spec['inputs'])
                 if label == 'wave222':
                     self.assertIn('maya-live152.patch', spec['inputs'])
+                if label in ('nap227', 'bank228'):
+                    symbol = 'DS4_TEST_' + label.upper()
+                    self.assertIn('maya-flags178.patch', spec['inputs'])
+                    self.assertNotIn('maya-' + ('bank228' if label == 'nap227' else 'nap227') + '.patch', spec['inputs'])
+                    common = ['-DDS4_TEST_FLAGS178=1']
+                    self.assertEqual(spec['builds']['control'], {'CXX': [], 'HIP': common})
+                    self.assertEqual(spec['builds']['trial'], {'CXX': [], 'HIP': common + ['-D' + symbol + '=1']})
+                    self.assertEqual(spec['arms']['trial']['environment'], spec['arms']['control']['environment'])
+                    for switch in ('DS4_TEST_FLAGS178', symbol):
+                        self.assertNotIn(switch, spec['arms']['trial']['environment'])
                 if label in ('flags178', 'ring213', 'lifetime214', 'route190', 'finite191', 'dpp195',
                              'attn199', 'shape200', 'hot202', 'dual203', 'wave222', 'light223', 'scratch224', 'limit225'):
                     symbol = 'DS4_TEST_' + label.upper()
@@ -169,7 +179,7 @@ class TrialTests(unittest.TestCase):
                     self.assertIn('-DMAYA_ENABLE_CUDA=OFF', cmd)
                 if label in ('lane145', 'triple141', 'iq1', 'six149', 'live152', 'flags178', 'ring213', 'lifetime214',
                              'route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203', 'wave222',
-                             'light223', 'scratch224', 'limit225'):
+                             'light223', 'scratch224', 'limit225', 'nap227', 'bank228'):
                     self.assertEqual(set(spec['builds']), {'control', 'trial'})
                 else:
                     self.assertEqual(set(spec['builds']), {'shared'})

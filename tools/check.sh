@@ -241,6 +241,8 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_split193.py --maya "$w" &&
       python3 -B tools/maya_resident209.py --maya "$w" &&
       python3 -B tools/maya_flags178.py --maya "$w" &&
+      python3 -B tools/maya_flags178.py --maya "$w" --nap227 &&
+      python3 -B tools/maya_flags178.py --maya "$w" --bank228 &&
       python3 -B tools/maya_ring213.py --maya "$w" &&
       python3 -B tools/maya_room219.py --maya "$w" &&
       python3 -B tools/maya_lifetime214.py --maya "$w" &&

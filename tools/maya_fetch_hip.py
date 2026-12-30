@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 from maya_anchor135 import HERE, blob, require
-from maya_cpu_offline import public_tree
+from maya_cpu_offline import public_tree, slice_code
 from maya_fetch_isa import HEADER, SHA, TARGET, MODES, measure
 from maya_hip_build import build_env, headers, hip_flags
 
@@ -63,6 +63,38 @@ def analyze(path):
     waits = re.findall(r'\bs_waitcnt\s+vmcnt\((\d+)\)', loop)
     require(waits and loop.count(op + '_load_dwordx4') == row['peak_loads'], 'unexpected main loop')
     return dict(**row, memory=op, first_store_vmcnt=int(waits[-1]))
+
+
+def fetch_compiler(root, maya, inputs, clang):
+    """Compile the full model after each overlay and inspect its fetch entry."""
+    from maya_prepare import patch
+    env = build_env(root)
+    cc = Path(shutil.which(clang) or clang).absolute()
+    hip, _ = hip_flags(cc, headers(root, inputs, env), TARGET)
+    public_tree(root, maya, env, True)
+    patch(root, 'maya-rounds142.patch')
+
+    def build(label, *flags, check=None):
+        asm, obj = root / (label + '.s'), root / (label + '.o')
+        sp.run([*hip, *flags, '-cuid=maya_linux_1', '--offload-device-only', '-S', 'src/ds4/ds4_model.cu',
+                '-o', asm], cwd=root / 'maya', env=env, check=True)
+        sp.run([cc.with_name('llvm-mc'), '-triple=amdgcn-amd-amdhsa', '-mcpu=gfx906', '-mattr=+sramecc,-xnack',
+                '-filetype=obj', asm, '-o', obj], env=env, check=True)
+        require(not sp.check_output([cc.with_name('llvm-nm'), '--undefined-only', obj], env=env).strip(),
+                'unresolved model device symbol')
+        src = asm.read_text()
+        entry, = re.findall(r'^(_Z\w+stream_fetch_kernel\w+):', src, re.M)
+        body = slice_code(src, entry + ':', '; -- Begin function')
+        if check:
+            check(body)
+        record = analyze(asm)
+        require(record['group_segment_fixed_size'] == 704 and
+                not any(record[k] for k in ('private_segment_fixed_size', 'vgpr_spill_count', 'sgpr_spill_count')),
+                'unexpected scratch usage')
+        print(label, record, file=sys.stderr)
+        return obj.read_bytes()
+
+    return build
 
 
 def sweep(opt, tmp):

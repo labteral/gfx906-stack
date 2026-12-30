@@ -6,7 +6,6 @@ import csv
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess as sp
 import sys
 import tempfile
@@ -100,36 +99,16 @@ def check_clock_sites(body):
 
 
 def audit(root, maya, inputs, clang):
-    from maya_fetch_hip import analyze
-    from maya_fetch_isa import TARGET
-    from maya_hip_build import headers, hip_flags
-    env = build_env(root)
-    cc = Path(shutil.which(clang) or clang).absolute()
-    hip, _ = hip_flags(cc, headers(root, inputs, env), TARGET)
-    public_tree(root, maya, env, True)
-    patch(root, 'maya-rounds142.patch')
+    from maya_fetch_hip import fetch_compiler
+    compile_fetch = fetch_compiler(root, maya, inputs, clang)
 
     def build(label, *flags):
-        asm, obj = root / (label + '.s'), root / (label + '.o')
-        sp.run([*hip, *flags, '-cuid=maya_linux_1', '--offload-device-only', '-S', 'src/ds4/ds4_model.cu',
-                '-o', asm], cwd=root / 'maya', env=env, check=True)
-        sp.run([cc.with_name('llvm-mc'), '-triple=amdgcn-amd-amdhsa', '-mcpu=gfx906', '-mattr=+sramecc,-xnack',
-                '-filetype=obj', asm, '-o', obj], env=env, check=True)
-        require(not sp.check_output([cc.with_name('llvm-nm'), '--undefined-only', obj], env=env).strip(),
-                'unresolved model device symbol')
-        src = asm.read_text()
-        entry, = re.findall(r'^(_Z\w+stream_fetch_kernel\w+):', src, re.M)
-        body = slice_code(src, entry + ':', '; -- Begin function')
-        if label == 'ticks226':
-            check_clock_sites(body)
-        else:
-            require('s_memrealtime' not in body, 'unexpected clock in control')
-        record = analyze(asm)
-        require(record['group_segment_fixed_size'] == 704 and
-                not any(record[k] for k in ('private_segment_fixed_size', 'vgpr_spill_count', 'sgpr_spill_count')),
-                'unexpected scratch usage')
-        print(label, record, file=sys.stderr)
-        return obj.read_bytes()
+        def check(body):
+            if label == 'ticks226':
+                check_clock_sites(body)
+            else:
+                require('s_memrealtime' not in body, 'unexpected clock in control')
+        return compile_fetch(label, *flags, check=check)
 
     ref = build('control')
     overlay(root, TRIALS['ticks226'])

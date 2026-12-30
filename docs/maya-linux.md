@@ -23,6 +23,8 @@
 | [Partial allocation cleanup](maya-buffers.md#partial-allocation-failure) · [digests](data/maya-buffers-linux.csv) | 57,162,264 | 4,172 | 0 of 33 |
 | [MXFP4 row coverage](maya-buffers.md#mxfp4-row-coverage) · [digests](data/maya-buffers-linux.csv) | 57,162,200 | 4,172 | 0 of 33 |
 | [Fetch polling clocks](maya-sample150.md#separating-two-waits-inside-fetch) · [digests](data/maya-ticks226-linux.csv) | 57,175,840 | 4,172 | 1 of 33 |
+| [Peer pause](maya-flags178.md#what-peers-do-while-they-wait) · [digests](data/maya-nap227-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
+| [Banked flags](maya-flags178.md#what-peers-do-while-they-wait) · [digests](data/maya-bank228-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 
 [Full digests](data/maya-linux.csv) · [Source list and per-file flags](../tools/maya_linux_units.csv) · [Inspection tests](../tools/maya_linux_test.py)
 
@@ -62,6 +64,8 @@ The [mapped reader bypass](maya-inline174.md) uses `--inline174`. Its [Linux bui
 The independent [deferred acknowledgment test](maya-ack177.md) uses `--ack177`. Its [Linux build](data/maya-ack177-linux.csv) changes the host selector and one device kernel. All other device code images and four neighboring functions match the original.
 
 Use `--flags178` for the separate [device flag correction](maya-flags178.md). [Both builds](data/maya-flags178-linux.csv) share the same kernel argument layout. The trial allocates space for both outcomes. Use the complete executable for each arm.
+
+Use `--nap227` or `--bank228` to append one independent variant after `flags178`. The last two rows are the matched pair. Each variant changes only the fetch kernel in one device image. For the banked variant the offline link reused the earlier control objects and rebuilt `ds4_model.cu` for both arms. The linked control and two-channel reference matched the published binaries byte for byte. The public command compiles all 96 control units before replacing that one unit per arm.
 
 The [next-layer observer](maya-next184.md) uses `--next184`. The [Linux build](data/maya-next184-linux.csv) reuses the existing device kernels. Extra launches in the treatment arm still have a cost.
 

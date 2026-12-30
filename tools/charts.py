@@ -1239,6 +1239,30 @@ def maya_slots_chart():
                 "Modeled rank131 placement · Mixed prompt and decode windows · Width counts positions in one session", out)
 
 
+def maya_poll_chart():
+    with open(os.path.join(DATA, "maya-bank228.csv"), encoding="utf-8") as f:
+        cases = {r["case"]: r for r in csv.DictReader(f)}
+    out = [text(20, 86, "Publication", 13, weight="600"),
+           text(277, 86, "Cases", 13, anchor="end", weight="600"),
+           text(387, 86, "Two channels", 13, anchor="end", weight="600"),
+           text(475, 86, "Banked", 13, anchor="end", weight="600"),
+           text(512, 86, "Reduction in flag reads", 13, weight="600")]
+    for i, (name, label) in enumerate((("ready", "Success already visible"), ("failed", "Error already visible"),
+                                       ("delayed", "Delayed, two groups"), ("mixed", "Mixed, 1 to 60 groups"))):
+        y = 116 + 34*i
+        n, a, b = [int(cases[name][k]) for k in ("schedules", "flags178_reads", "bank228_reads")]
+        change = 1 - b/a
+        out.append(text(20, y, label, 14))
+        for x, v in zip((277, 387, 475), (n, a, b)):
+            out.append(text(x, y, f"{v:,}", 14, anchor="end"))
+        out.append(f'<rect x="512" y="{y-11}" width="246" height="13" rx="2" fill="#eef2f6"/>')
+        out.append(f'<rect x="512" y="{y-11}" width="{492*change:.2f}" height="13" rx="2" fill="{BLUE}"/>')
+        out.append(text(835, y, f"{100*change:.2f}%", 14, BLUE, "end", weight="600"))
+    out.append(text(20, 253, "Bars span 0 to 50%. Timing, cache traffic and GPU energy remain unmeasured.", 13, MUTED))
+    return page(860, 273, "DeepSeek expert transfers · Device flag reads in a CPU simulation",
+                "Peer workgroups only · Same publication schedule in each comparison · Fewer reads on delayed data", out)
+
+
 def maya_buffers_chart():
     with open(os.path.join(DATA, "maya-buffers.csv"), encoding="utf-8") as f:
         rows = {(r["case"], r["metric"]): [int(r[k]) for k in ("control", "candidate")]
@@ -2001,6 +2025,7 @@ def charts():
     yield "maya-slots.svg", maya_slots_chart()
     yield "maya-wave222.svg", maya_wave222_chart()
     yield "maya-buffers.svg", maya_buffers_chart()
+    yield "maya-bank228.svg", maya_poll_chart()
     yield "maya-calibration157.svg", maya_calibration_chart()
     yield "maya-second207.svg", maya_second_chart()
     yield "maya-mask208.svg", maya_mask_chart()

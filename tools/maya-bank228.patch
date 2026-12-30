@@ -1,0 +1,40 @@
+--- a/src/ds4/ds4_pcie.cuh
++++ b/src/ds4/ds4_pcie.cuh
+@@ -34,3 +34,9 @@
+ // the fetch kernel's device flags: the pull, each pick's matrices, then the blocks done (the last one sets Pull::done)
+-#if DS4_TEST_FLAGS178 == 1 && defined(__HIP_PLATFORM_AMD__)
++#if DS4_TEST_BANK228 == 1 && defined(__HIP_PLATFORM_AMD__)
++#if DS4_TEST_FLAGS178 != 1
++#error "BANK228 needs a flags178 control"
++#endif
++// Two high bits choose the bank. Bit 30 of a status distinguishes a publication from an untouched cell.
++constexpr int kPullCnt = 1 + kSlots * 3, kPullFlags = 4 * kPullCnt;
++#elif DS4_TEST_FLAGS178 == 1 && defined(__HIP_PLATFORM_AMD__)
+ // D.dflag and D.cflag are zeroed. Store the exact nonzero generation in the outcome's channel.
+@@ -106,2 +112,6 @@
+             const int f = 1 + 3 * i + r;
++#if DS4_TEST_BANK228 == 1 && defined(__HIP_PLATFORM_AMD__)
++            unsigned* const cell = dflag + f + kPullCnt * (seq >> 30);
++            const unsigned tag = 0x40000000u | (seq & 0x3fffffffu);
++#endif
+             if (tid == 0) {
+@@ -110,3 +120,18 @@
+                     __threadfence_system();
+-#if DS4_TEST_FLAGS178 == 1 && defined(__HIP_PLATFORM_AMD__)
++#if DS4_TEST_BANK228 == 1 && defined(__HIP_PLATFORM_AMD__)
++                    const bool failed = vp->bad[i] != 0u;
++                    __hip_atomic_store(cell, tag | (failed ? 0x80000000u : 0u),
++                                       __ATOMIC_RELEASE, __HIP_MEMORY_SCOPE_AGENT);
++                    if (failed) s_bad[i] = 1u;
++                } else {
++                    for (;;) {
++                        const unsigned seen = __hip_atomic_load(cell, __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT);
++                        if ((seen & 0x7fffffffu) == tag) {
++                            if (seen >> 31) s_bad[i] = 1u;
++                            break;
++                        }
++                        pull_nap();
++                    }
++                }
++#elif DS4_TEST_FLAGS178 == 1 && defined(__HIP_PLATFORM_AMD__)
+                     const bool failed = vp->bad[i] != 0u;

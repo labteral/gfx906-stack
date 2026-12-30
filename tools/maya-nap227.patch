@@ -1,0 +1,28 @@
+--- a/src/ds4/ds4_pcie.cuh
++++ b/src/ds4/ds4_pcie.cuh
+@@ -89,5 +89,14 @@
+             __threadfence();
+         } else {
+-            while (df[0] != seq) pull_nap();
++            while (df[0] != seq) {
++#if DS4_TEST_NAP227 == 1 && defined(__HIP_PLATFORM_AMD__) && defined(__gfx906__)
++#if DS4_TEST_FLAGS178 != 1
++#error "NAP227 requires the two-channel flags on both arms"
++#endif
++                __builtin_amdgcn_s_sleep(1);
++#else
++                pull_nap();
++#endif
++            }
+             __threadfence();
+         }
+@@ -121,5 +130,9 @@
+                             break;
+                         }
++#if DS4_TEST_NAP227 == 1 && defined(__gfx906__)
++                        __builtin_amdgcn_s_sleep(1);
++#else
+                         pull_nap();
++#endif
+                     }
+                 }

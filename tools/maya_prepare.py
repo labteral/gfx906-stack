@@ -50,11 +50,13 @@ class Trial:
     extra: tuple = ()
     include: str = ''
     prerequisites: tuple = ()
+    shared_hip: tuple = ()
 
     def flags(self, arm, lang):
+        fixed = ['-D' + name + '=1' for name in self.shared_hip] if lang == 'HIP' else []
         if lang not in self.language.split('+') or (arm == 'control' and not self.runtime):
-            return []
-        return ['-D' + self.switch + '=1']
+            return fixed
+        return fixed + ['-D' + self.switch + '=1']
 
     def settings(self, arm):
         env = {**COMMON, **dict(self.extra)}
@@ -82,6 +84,9 @@ TRIALS = {
     'resident209': Trial('maya-resident209.patch', 'DS4_TEST_RESIDENT209', 'HIP',
                          extra=(('DS4_TEST_RESIDENT209_AUDIT', '0'),)),
     'flags178': Trial('maya-flags178.patch', 'DS4_TEST_FLAGS178', 'HIP', False),
+    **{name: Trial(f'maya-{name}.patch', 'DS4_TEST_' + name.upper(), 'HIP', False,
+                   prerequisites=('maya-flags178.patch',), shared_hip=('DS4_TEST_FLAGS178',))
+       for name in ('nap227', 'bank228')},
     'ring213': Trial('maya-ring213.patch', 'DS4_TEST_RING213', 'HIP', False),
     'lifetime214': Trial('maya-lifetime214.patch', 'DS4_TEST_LIFETIME214', 'HIP', False),
     'light223': Trial('maya-light223.patch', 'DS4_TEST_LIGHT223', 'HIP', False),
@@ -349,6 +354,8 @@ def check_plan(root, spec):
         for lang in ('CXX', 'HIP'):
             actual = next(x for x in cmd if str(x).startswith('-DCMAKE_' + lang + '_FLAGS='))
             expected = [] if lang not in trial.language.split('+') or flavor == 'control' else ['-D' + trial.switch + '=1']
+            if lang == 'HIP' and trial.shared_hip:
+                expected = ['-D' + symbol + '=1' for symbol in trial.shared_hip] + expected
             require([v for v in shlex.split(actual.split('=', 1)[1]) if v.startswith('-D')] == expected == flags[lang],
                     'unexpected compiler definitions')
 

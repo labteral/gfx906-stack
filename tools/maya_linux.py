@@ -26,7 +26,8 @@ FILES = HERE / 'maya_linux_units.csv'
 TARGET = 'gfx906:sramecc+:xnack-'
 OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
 PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
-FETCH = ('ack177', 'flags178', 'split193', 'ticks226')
+POLL = ('flags178', 'nap227', 'bank228')
+FETCH = ('ack177', *POLL, 'split193', 'ticks226')
 HOST_ONLY = {'ring213': b'ds4: ring213 device=%d slots=%d',
              'lifetime214': b'ds4: lifetime214: CUDA%d stream state unknown'}
 KERNELS = ('route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203')
@@ -357,6 +358,12 @@ def compare(root, cc, env, observer=False):
     return left, right
 
 
+def series_for(mode):
+    if mode in POLL:
+        return ('flags178',) if mode == 'flags178' else ('flags178', mode)
+    return QUANT[:QUANT.index(mode) + 1]
+
+
 def build(root, opt):
     cc, env = seed(root, opt)
     rows = units()
@@ -395,17 +402,27 @@ def build(root, opt):
                 overlay(root, TRIALS[label], reverse=True)
                 print('PASS ', label, 'isolated build, all device images identical', file=sys.stderr)
             return results
-        if mode in QUANT:
-            from maya_resident209 import verify_images
+        if mode in QUANT or mode in POLL:
+            if mode in POLL:
+                from maya_ack177 import verify_images
+                unit = '/ds4_model.cu'
+            else:
+                from maya_resident209 import verify_images
+                unit = '/ds4_gguf.cu'
             base, left = inspect(root, env, cc, original)
             results = [base]
-            i, = [j for j, r in enumerate(rows) if r['source'].endswith('/ds4_gguf.cu')]
-            for label in QUANT[:QUANT.index(mode) + 1]:
+            i, = [j for j, r in enumerate(rows) if r['source'].endswith(unit)]
+            for label in series_for(mode):
+                require(not TRIALS[label].runtime, 'expected a compile-time flag')
                 overlay(root, TRIALS[label])
                 objects[i] = compile_one(root, env, cc, rows[i], i, label)
                 candidate = link(root, env, objects, label)
                 trial, right = inspect(root, env, cc, candidate)
-                verify_images(root, cc, env, original, candidate, left, right, mode=label)
+                if mode in POLL:
+                    verify_images(root, cc, env, original, candidate, left, right)
+                    original, left = candidate, right
+                else:
+                    verify_images(root, cc, env, original, candidate, left, right, mode=label)
                 results.append(trial)
                 overlay(root, TRIALS[label], reverse=True)
             return results
@@ -444,9 +461,6 @@ def build(root, opt):
                 for path, enabled in ((original, False), (candidate, True)):
                     data = path.read_bytes()
                     require(all((m in data) == enabled for m in markers), 'wrong clock observer')
-                return [base, trial]
-            if mode == 'flags178':
-                require(not TRIALS[mode].runtime, 'expected a compile-time flag')
                 return [base, trial]
         else:
             require(left == right, 'host trial changed device images')
@@ -527,8 +541,10 @@ def main():
         arms = (opt.scoped,)
     elif opt.isolated == 'buffers':
         arms = ('block', *BUFFERS)
+    elif opt.isolated in POLL or opt.isolated in QUANT:
+        arms = ('block', *series_for(opt.isolated))
     elif opt.isolated:
-        arms = ('block', *QUANT) if opt.isolated == 'wave222' else ('block', opt.isolated)
+        arms = ('block', opt.isolated)
     for arm, row in zip(arms, result, strict=True):
         writer.writerow(dict(arm=arm, **row))
 

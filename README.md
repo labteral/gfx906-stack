@@ -79,7 +79,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
-**30 Dec · Expert transfer timing.** The [gfx906 clock observer](docs/maya-sample150.md#separating-two-waits-inside-fetch) separates two waits inside the fetch stage. CPU replays and compiler checks passed. Hardware measurements are pending.
+**30 Dec · Waiting for expert weights.** The [gfx906 clock observer](docs/maya-sample150.md#separating-two-waits-inside-fetch) separates two waits inside fetch. Two [independent polling trials](docs/maya-flags178.md#what-peers-do-while-they-wait) target energy and flag traffic. In a [CPU simulation](docs/img/maya-bank228.svg), one flag per matrix cut reads by 48.24% on delayed transfers and saved none on immediate success. Radeon speed and energy remain unmeasured.
 
 **30 Dec · Expert memory and row coverage.** The [prompt buffer trial](docs/maya-buffers.md) requests 33.75 MiB per Maya-XS stream, down from 72 MiB. The [chart](docs/img/maya-buffers.svg) also shows the memory left after simulated failures. A separate MXFP4 fix covered every group in the CPU dispatch test. Radeon memory usage, task quality and speed still need live checks.
 
