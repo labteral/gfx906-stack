@@ -8,6 +8,8 @@
 
 ## What changes
 
+The [packed weight alignment check](qwen4-load244.md) covers a separate issue in the same source file. Each overlay has its own control.
+
 A window contains positions in **one conversation**. The default lower bound is nine. A tile holds 64 weight rows and either 16 or 32 positions. A 256-thread block divides the dot product into four quarters. Waves 1, 2 and 3 write their partial sums into local data share (LDS). Wave 0 reads them and evaluates `(a + b) + (c + d)`. Every reader needs only the matching lane from each producer.
 
 The original scratch array follows the output matrix. At a fixed row index within a lane, the first eight lanes start 512 bytes apart for 16 positions and 1,024 bytes apart for 32. The new array follows the lane number. Neighbors start 8 or 16 bytes apart, respectively. Clang can read each lane's two or four floats as a vector. An empty assembly statement makes the compiler consume each pair of rows before moving more loads across it. This bounds live values and emits no hardware synchronization instruction. Both workgroup barriers stay in place.

@@ -1,5 +1,7 @@
 # Qwen4 narrow GEMV load alignment on gfx906
 
+For the separate code used at 9–64 positions, see [wide projection alignment](qwen4-load244.md). The wide path also handles Q6_K.
+
 The [full HIP build](qwen4-hip.md) found changes in 6 of 33 instruction bodies, all IQ4_XS. The matching bodies in the isolated probe below apply only to that probe.
 
 [Standalone patch](../tools/qwen4_alignment.patch) · [Offline runner](../tools/qwen4_alignment.py) · [CPU and compiler results](data/qwen4-alignment.csv)

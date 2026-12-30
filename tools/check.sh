@@ -188,6 +188,7 @@ if command -v clang++ >/dev/null; then
   python3 tools/qwen4_alignment.py || fail=1
   python3 -B tools/qwen4_hc235.py || fail=1
   python3 -B tools/qwen4_lds243.py || fail=1
+  python3 -B tools/qwen4_load244.py || fail=1
   python3 tools/qwen4_q6.py --repack || fail=1
 else
   note "Qwen4 vector alignment and Q6_K checks skipped (require Clang++)"

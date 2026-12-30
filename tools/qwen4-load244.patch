@@ -1,0 +1,113 @@
+--- a/engine/src/kernels/cuda/gfx906_wide.cu
++++ b/engine/src/kernels/cuda/gfx906_wide.cu
+@@ -33,6 +33,12 @@
+ struct Q81Block { half2 ds; int8_t qs[32]; };
+ static_assert(sizeof(Q81Block) == 36, "q8_1");
+
++#if STRATA_TEST_LOAD244 == 1
++// Packed weights may be byte-aligned. Q8_1 payloads retain word alignment.
++static_assert(sizeof(int4) == 16 && alignof(int4) == 16 && sizeof(int) == 4);
++static_assert(alignof(Q81Block) == 4 && __builtin_offsetof(Q81Block, qs) == 4);
++#endif
++
+ // the nonlinear IQ4 codebook lookup of native_mmvq.cu (llama.cpp's HIP form)
+ __device__ __align__(4) int8_t iq4nl_values_w[16] = {-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113};
+ __device__ __forceinline__ int2 iq4_table_lookup(int q4) {
+@@ -60,8 +66,15 @@
+ struct DIq4xs {
+     static constexpr int BYTES = 136; static constexpr bool KM = false, KH = false;
+     __device__ __forceinline__ static void load(const uint8_t* b, int q, Raw& r) {
++#if STRATA_TEST_LOAD244 == 1
++        __builtin_memcpy(&r.hdr.x, b, sizeof(r.hdr.x));
++        __builtin_memcpy(&r.hdr.y, b + 4, sizeof(r.hdr.y));
++        __builtin_memcpy(&r.a[0], b + 8 + 32 * q, sizeof(r.a[0]));
++        __builtin_memcpy(&r.a[1], b + 24 + 32 * q, sizeof(r.a[1]));
++#else
+         r.hdr.x = *(const int*) b; r.hdr.y = *(const int*) (b + 4);
+         r.a[0] = *(const int4*) (b + 8 + 32 * q); r.a[1] = *(const int4*) (b + 24 + 32 * q);
++#endif
+     }
+     __device__ __forceinline__ static void decode(const Raw& r, int q, int (&w)[16], float (&s)[2], float (&m)[2], int (&h)[2]) {
+         const uint32_t sh = uint32_t(r.hdr.x) >> 16, sl = uint32_t(r.hdr.y);
+@@ -81,10 +94,21 @@
+ struct DKq {   // Q4_K (144 B) / Q5_K (176 B)
+     static constexpr int BYTES = Q5 ? 176 : 144; static constexpr bool KM = true, KH = false;
+     __device__ __forceinline__ static void load(const uint8_t* b, int q, Raw& r) {
++#if STRATA_TEST_LOAD244 == 1
++        __builtin_memcpy(&r.hdr, b, sizeof(r.hdr));   // dm (4 B), scales (12 B)
++        const uint8_t* qs = b + (Q5 ? 48 : 16) + 32 * q;
++        __builtin_memcpy(&r.a[0], qs, sizeof(r.a[0]));
++        __builtin_memcpy(&r.a[1], qs + 16, sizeof(r.a[1]));
++        if constexpr (Q5) {
++            __builtin_memcpy(&r.a[2], b + 16, sizeof(r.a[2]));
++            __builtin_memcpy(&r.a[3], b + 32, sizeof(r.a[3]));
++        }
++#else
+         r.hdr = *(const int4*) b;   // dm (4 B), scales (12 B)
+         const uint8_t* qs = b + (Q5 ? 48 : 16) + 32 * q;
+         r.a[0] = *(const int4*) qs; r.a[1] = *(const int4*) (qs + 16);
+         if constexpr (Q5) { r.a[2] = *(const int4*) (b + 16); r.a[3] = *(const int4*) (b + 32); }
++#endif
+     }
+     __device__ __forceinline__ static void decode(const Raw& r, int q, int (&w)[16], float (&s)[2], float (&m)[2], int (&h)[2]) {
+         const int l[8] = {r.a[0].x, r.a[0].y, r.a[0].z, r.a[0].w, r.a[1].x, r.a[1].y, r.a[1].z, r.a[1].w};
+@@ -113,12 +137,24 @@
+ struct DQ6 {   // Q6_K (210 B): a scale per 16 weights, applied to the integer sums
+     static constexpr int BYTES = 210; static constexpr bool KM = false, KH = true;
+     __device__ __forceinline__ static void load(const uint8_t* b, int q, Raw& r) {
++#if STRATA_TEST_LOAD244 == 1
++        const int hh = q >> 1;
++        __builtin_memcpy(&r.a[0], b + 64 * hh, sizeof(r.a[0]));
++        __builtin_memcpy(&r.a[1], b + 64 * hh + 16, sizeof(r.a[1]));
++        __builtin_memcpy(&r.a[2], b + 64 * hh + 32, sizeof(r.a[2]));
++        __builtin_memcpy(&r.a[3], b + 64 * hh + 48, sizeof(r.a[3]));
++        __builtin_memcpy(&r.a[4], b + 128 + 32 * hh, sizeof(r.a[4]));
++        __builtin_memcpy(&r.a[5], b + 144 + 32 * hh, sizeof(r.a[5]));
++        __builtin_memcpy(&r.hdr.x, b + 192 + 4 * q, sizeof(r.hdr.x));          // the four scales of units 2q, 2q + 1
++        uint16_t scale_y; __builtin_memcpy(&scale_y, b + 208, sizeof(scale_y)); r.hdr.y = scale_y;
++#else
+         const int hh = q >> 1;
+         r.a[0] = *(const int4*) (b + 64 * hh); r.a[1] = *(const int4*) (b + 64 * hh + 16);
+         r.a[2] = *(const int4*) (b + 64 * hh + 32); r.a[3] = *(const int4*) (b + 64 * hh + 48);
+         r.a[4] = *(const int4*) (b + 128 + 32 * hh); r.a[5] = *(const int4*) (b + 144 + 32 * hh);
+         r.hdr.x = *(const int*) (b + 192 + 4 * q);          // the four scales of units 2q, 2q + 1
+         r.hdr.y = *(const uint16_t*) (b + 208);
++#endif
+     }
+     __device__ __forceinline__ static void decode(const Raw& r, int q, int (&w)[16], float (&s)[2], float (&m)[2], int (&h)[2]) {
+         const int i4 = 4 * (q & 1);
+@@ -140,10 +176,20 @@
+ struct DQ8 {   // Q8_0: 8 blocks of 34 B a step
+     static constexpr int BYTES = 272; static constexpr bool KM = false, KH = false;
+     __device__ __forceinline__ static void load(const uint8_t* b, int q, Raw& r) {
++#if STRATA_TEST_LOAD244 == 1
++        const uint8_t* p = b + 68 * q;
++        uint16_t scale_x; __builtin_memcpy(&scale_x, p, sizeof(scale_x)); r.hdr.x = scale_x;
++        uint16_t scale_y; __builtin_memcpy(&scale_y, p + 34, sizeof(scale_y)); r.hdr.y = scale_y;
++        __builtin_memcpy(&r.a[0], p + 2, sizeof(r.a[0]));
++        __builtin_memcpy(&r.a[1], p + 18, sizeof(r.a[1]));
++        __builtin_memcpy(&r.a[2], p + 36, sizeof(r.a[2]));
++        __builtin_memcpy(&r.a[3], p + 52, sizeof(r.a[3]));
++#else
+         const uint8_t* p = b + 68 * q;
+         r.hdr.x = *(const uint16_t*) p; r.hdr.y = *(const uint16_t*) (p + 34);
+         r.a[0] = *(const int4*) (p + 2); r.a[1] = *(const int4*) (p + 18);
+         r.a[2] = *(const int4*) (p + 36); r.a[3] = *(const int4*) (p + 52);
++#endif
+     }
+     __device__ __forceinline__ static void decode(const Raw& r, int, int (&w)[16], float (&s)[2], float (&m)[2], int (&h)[2]) {
+ #pragma unroll
+@@ -186,7 +232,13 @@
+         const int pp = wv * np + p;
+         D::load(wr + size_t(pp >> 2) * D::BYTES, pp & 3, r);
+         const Q81Block* b = xr + 2 * pp;
++#if STRATA_TEST_LOAD244 == 1
++        __builtin_memcpy(&ads, &b->ds, sizeof(ads));
++        __builtin_memcpy(&a0, b->qs, sizeof(a0));
++        __builtin_memcpy(&a1, b->qs + 16, sizeof(a1));
++#else
+         ads = *(const int*) b; a0 = *(const int4*) b->qs; a1 = *(const int4*) (b->qs + 16);
++#endif
+     };
+     float acc[TM][TN];
+ #pragma unroll
