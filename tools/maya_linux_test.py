@@ -123,6 +123,20 @@ class Linux(unittest.TestCase):
         for field in ('hip_bytes', 'device_images', 'descriptors', 'iq_index'):
             self.assertEqual({r[field] for r in trials}, {baseline[field]})
 
+    def test_poll_clocks(self):
+        folder = Path(__file__).resolve().parents[1] / 'docs/data'
+        with (folder / 'maya-linux.csv').open() as f:
+            baseline = next(csv.DictReader(f))
+        with (folder / 'maya-ticks226-linux.csv').open() as f:
+            control, clocks = csv.DictReader(f)
+        self.assertEqual(control, baseline)
+        self.assertEqual(clocks['arm'], 'ticks226')
+        self.assertEqual([int(clocks[k]) for k in ('binary_bytes', 'hip_bytes', 'device_images',
+                                                   'descriptors', 'iq_index')], [57175840, 37073368, 33, 4172, 4])
+        for key in ('binary_sha256', 'outside_iq_sha256'):
+            self.assertRegex(clocks[key], r'^[0-9a-f]{64}$')
+            self.assertNotEqual(clocks[key], control[key])
+
     def test_record(self):
         path = Path(__file__).resolve().parents[1] / 'docs/data/maya-linux.csv'
         with path.open() as f:

@@ -57,6 +57,50 @@ Path 1 runs the token route and waits before down. Path 2 runs a grouped window 
 
 The first eligible forward is numbered 1. Every eighth forward starting there records layers `(i + 0, i + 13, i + 27) mod 40`, where `i` starts at zero and advances once per sampled forward. One rotation spans 40 triples. The observer reuses at most 30 events, reads them after the ordinary stream synchronization and joins lane counts by sequence number. It adds no stream synchronization, device copy or wait kernel. The output contains no expert identities, prompt or generated text.
 
+## Separating two waits inside fetch
+
+**Diagnostic 226 · 30 December 2026 · Offline.** The [clock overlay](../tools/maya-ticks226.patch) extends observer 150 for a single gfx906 device and session. The pinned fetch kernel's built-in clock returns zero on gfx906 and the host falls back to elapsed time. Observer 150 already times the full stage with events. The new overlay uses [HIP wall-clock ticks](https://rocm.docs.amd.com/projects/HIP/en/docs-7.2.4/how-to/hip_cpp_language_extensions.html#timer-functions) to measure where its first workgroup spends time inside that interval. The original timing fields used by the planner remain unchanged.
+
+| Report column | Measured scope |
+|---|---|
+| `fetch_us` | Full interval between the original stream events |
+| `publish_poll_us` | Block zero polling for the host to publish the current sequence |
+| `ready_poll_us` | Same block polling for the gate, up and down matrix flags, summed over all pulls |
+| `remainder_us` | Fetch time left after subtracting the two polling intervals |
+| `cpu_wait_us` | Separate wait for the CPU expert response, outside fetch |
+
+Times are means **per sampled layer visit**. The report keeps path, width and pull count separate, including visits with zero pulls. `--group layer` retains the layer index too. Compare equal payloads. Width counts positions in one verification window. Every poll includes a host read and timer overhead, even when the data is ready. Some workgroups may still be copying while block zero polls. The remainder includes launch, synchronization, plan updates and data movement. It cannot establish PCIe bandwidth or the time saved by eliminating a wait.
+
+The sampled launch uses two existing padding words in the mapped request. The publisher clears both before releasing the sequence. Only block zero writes the measurements, encoded as ticks plus one. The host checks both the sequence and completion after the usual forward synchronization. It queries `hipDeviceAttributeWallClockRate` in kHz once per observer. One millisecond corresponds to that many ticks. Missing, saturated, stale or inconsistent records invalidate the capture. The [reader](../tools/maya_ticks226.py) requires a complete footer, three original records followed by three matching clock records, a constant positive frequency, consistent matrix sizes and polling time within the stream interval.
+
+### Offline checks
+
+| Full model device build, Clang 23.1.8 | Original | With clocks |
+|---|---:|---:|
+| Fetch kernel code, bytes | 3,624 | 4,116 |
+| Vector registers per thread | 18 | 22 |
+| Scalar registers per wave | 66 | 68 |
+| Shared bytes per workgroup | 704 | 704 |
+| Register spills | 0 | 0 |
+| Clock instruction pairs | 0 | 4 |
+
+Each pair surrounds a polling loop in the generated gfx906 assembly. There is one for the sequence and one per matrix in the expert loop. Compiling with the observer gate off and reversing the patches each produced the original device object byte for byte. The [CPU fixture](../tools/maya_ticks226.cpp) checked the launch arguments for widths 1–16 and ran the original and both clock settings through 129 schedules each. Each arm checked 127,426,560 bytes, including 29 failed slots. The fixture also tested five counter boundaries and rejected 13 bad collections. These checks cover bookkeeping and data movement in a simulation. The actual clock frequency, synchronization cost and timing accuracy require hardware.
+
+```sh
+python3 -B tools/maya_ticks226_test.py
+python3 -B tools/maya_ticks226.py --maya "$maya"
+python3 -B tools/maya_ticks226.py --maya "$maya" --sanitize --inputs "$inputs" --clang "$clang"
+python3 -B tools/maya_prepare.py --trial ticks226 --maya "$maya" --llama "$llama" --out "$out"
+python3 -B tools/maya_prepare.py --verify "$out"
+```
+
+Use the [same isolated protocol](maya-pilot.md#measure-and-roll-back) as 150. The trial includes the 150 patch and uses its `DS4_TEST_SAMPLE150` switch. Run a control, the instrumented trial and a second control. Setting the switch to zero removes the samples. Restore the original executable to remove all instrumentation. Check prefix scores, tools, answers and files before comparing rates, time to first token, task time and GPU energy. Keep A1 and B1 in separate files. The observer changes the work being timed, so use uninstrumented builds for speed claims.
+
+```sh
+python3 -B tools/maya_ticks226.py --log "$capture" --group layer
+python3 -B tools/maya_ticks226.py --log "$capture" --group width
+```
+
 ## How to choose the next trial
 
 Compare the same layer and width across runs. When a delay grows with scheduled bytes, check the [three-read kernel](maya-fetch-hip.md). Slow fetch with few or zero pulls warrants inspecting host readiness. When the exposed CPU wait dominates, check the [CPU path](maya-iq1-single.md) and expert assignment. A hot layer needs repeated evidence before changing the [cache budget](maya-policy.md). Scheduled bytes cannot establish actual bus traffic. Exposed wait measures only the part of CPU work that remains on the critical path.

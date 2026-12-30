@@ -110,6 +110,7 @@ python3 tools/maya_cache_oracle.py > /dev/null || fail=1
 python3 tools/maya_layer_budget.py > /dev/null || fail=1
 python3 -B tools/maya_halves159_test.py || fail=1
 python3 -B tools/maya_sample150_test.py || fail=1
+python3 -B tools/maya_ticks226_test.py || fail=1
 python3 -B tools/maya_halves159.py | cmp - docs/data/maya-halves159.csv || fail=1
 python3 -B tools/maya_capacity160_test.py || fail=1
 python3 -B tools/maya_capacity215_test.py || fail=1
@@ -268,6 +269,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_lane145_math.py --maya "$w" &&
       python3 tools/maya_six149.py --maya "$w" &&
       python3 tools/maya_sample150.py --maya "$w" &&
+      python3 -B tools/maya_ticks226.py --maya "$w" &&
       python3 tools/maya_live152.py --maya "$w" &&
       python3 tools/maya_live152.py --wave222 --maya "$w" &&
       python3 tools/maya_groups153.py --maya "$w" &&

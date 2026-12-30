@@ -22,6 +22,7 @@
 | [Maya-XS prompt storage](maya-buffers.md#maya-xs-prompt-storage) · [digests](data/maya-buffers-linux.csv) | 57,162,888 | 4,172 | 0 of 33 |
 | [Partial allocation cleanup](maya-buffers.md#partial-allocation-failure) · [digests](data/maya-buffers-linux.csv) | 57,162,264 | 4,172 | 0 of 33 |
 | [MXFP4 row coverage](maya-buffers.md#mxfp4-row-coverage) · [digests](data/maya-buffers-linux.csv) | 57,162,200 | 4,172 | 0 of 33 |
+| [Fetch polling clocks](maya-sample150.md#separating-two-waits-inside-fetch) · [digests](data/maya-ticks226-linux.csv) | 57,175,840 | 4,172 | 1 of 33 |
 
 [Full digests](data/maya-linux.csv) · [Source list and per-file flags](../tools/maya_linux_units.csv) · [Inspection tests](../tools/maya_linux_test.py)
 
@@ -69,6 +70,8 @@ The [automatic edit pilot](maya-rewrite186.md) uses `--rewrite186`. The [Linux b
 Use `--wave222` to link the control and [both activation quantizers](maya-live152.md#one-wave-per-block-of-256-values). The build compiles 96 control units and recompiles `ds4_gguf.cu` once per candidate. Each candidate adds one kernel. The other 32 images match byte for byte. All 79 original GGUF kernel bodies match after accounting for 12 verified table displacements. The new kernels match the [standalone instruction digests](data/maya-wave222.csv). Use `--live152` to stop after the first candidate.
 
 Use `--buffers` for the [three host changes](maya-buffers.md). Each starts from the same 96 control objects and replaces one or two independently rebuilt units. The check rejects a missing host marker, a second trial in the same binary or any difference in the 33 device images. Use `--light223`, `--scratch224` or `--limit225` to isolate one comparison.
+
+Use `--ticks226` for the [clock observer](maya-sample150.md#separating-two-waits-inside-fetch). It rebuilds `ds4_main.cpp`, `ds4_model.cu` and `ds4_gguf.cu` after the 96 control units. Only the image containing fetch changes. The other four kernel bodies in that image and the fetch argument layout match the control.
 
 ## What the check covers
 

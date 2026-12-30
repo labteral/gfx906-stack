@@ -1,0 +1,140 @@
+--- a/src/ds4/ds4_pcie.cuh
++++ b/src/ds4/ds4_pcie.cuh
+@@ -75,7 +75,17 @@
+     volatile const Pull* vp = (volatile const Pull*) p;
+     volatile unsigned* df = dflag;
++#if DS4_TEST_SAMPLE150 == 1 && defined(__HIP_PLATFORM_AMD__) && defined(__gfx906__)
++    // copy=2 uses the ordinary data path. Only block zero polls host addresses.
++    unsigned long long publication226 = 0, ready226 = 0;
++#endif
+     if (tid == 0) {
+         if (blockIdx.x == 0) {
++#if DS4_TEST_SAMPLE150 == 1 && defined(__HIP_PLATFORM_AMD__) && defined(__gfx906__)
++            const auto tick226 = copy == 2 ? (unsigned long long) wall_clock64() : 0ull;
++#endif
+             while (vp->seq != seq) pull_nap();
++#if DS4_TEST_SAMPLE150 == 1 && defined(__HIP_PLATFORM_AMD__) && defined(__gfx906__)
++            if (copy == 2) publication226 += (unsigned long long) wall_clock64() - tick226;
++#endif
+             __threadfence_system();
+             ((volatile Pull*) p)->t_beg = pull_clock();
+@@ -101,5 +111,11 @@
+             if (tid == 0) {
+                 if (blockIdx.x == 0) {
++#if DS4_TEST_SAMPLE150 == 1 && defined(__HIP_PLATFORM_AMD__) && defined(__gfx906__)
++                    const auto tick226 = copy == 2 ? (unsigned long long) wall_clock64() : 0ull;
++#endif
+                     while (vp->ready[i][r] != seq) pull_nap();
++#if DS4_TEST_SAMPLE150 == 1 && defined(__HIP_PLATFORM_AMD__) && defined(__gfx906__)
++                    if (copy == 2) ready226 += (unsigned long long) wall_clock64() - tick226;
++#endif
+                     __threadfence_system();
+                     df[f] = vp->bad[i] != 0u ? ~seq : seq;   // (a failed read: ~seq - no other request's seq soon)
+@@ -122,4 +138,11 @@
+     __syncthreads();
+     if (tid == 0) {
++#if DS4_TEST_SAMPLE150 == 1 && defined(__HIP_PLATFORM_AMD__) && defined(__gfx906__)
++        if (blockIdx.x == 0 && copy == 2) {
++            // Reserve zero for missing or overflowing readings. Keep t_beg/t_end and the planner unchanged.
++            ((volatile Pull*) p)->pad[0] = publication226 < 0xffffffffull ? (unsigned) publication226 + 1u : 0u;
++            ((volatile Pull*) p)->pad[1] = ready226 < 0xffffffffull ? (unsigned) ready226 + 1u : 0u;
++        }
++#endif
+         __threadfence();
+         if (atomicAdd(&dflag[kPullCnt], 1u) == gridDim.x - 1) {
+@@ -147,4 +170,15 @@
+ }
+
++#if DS4_TEST_SAMPLE150 == 1
++// Separate entry for sampled launches. The original host wrappers and kernel ABI are unchanged.
++inline void fetch226(Pull* p, unsigned seq, unsigned* dflag, uint8_t* vram, size_t stride, const Mats& m,
++                     unsigned long long* plan, unsigned long long* plan2, int k, int blocks, int width, cudaStream_t s) {
++    graphs::Dyn dyn;
++    unsigned long long* nil = nullptr;
++    const bool token = width == 1;
++    raw_launch(stream_fetch_kernel, blocks, 256, 0, s, p, seq, dflag, vram, stride, m, 2,
++               token ? plan : nil, token ? plan2 : nil, token ? k : kSlots, token ? nil : plan, token ? 0 : width * 8);
++}
++#endif
+ inline void stream_fetch(Pull* p, unsigned seq, unsigned* dflag, uint8_t* vram, size_t stride, const Mats& m,
+                          bool copy, unsigned long long* plan, unsigned long long* plan2, int k, int blocks,
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -1840,4 +1840,40 @@
+ #if DS4_TEST_SAMPLE150 == 1
+     sample150::Observer<kRing> samples150;
++    int ticks226_khz = 0;
++    // Read only the finished, serial forward. No new wait and no HIP calls in the lane thread.
++    void collect226() {
++        if (!samples150.active) return;
++        const int device = samples150.device;
++        if (!ln_pull || device < 0) return samples150.fail();
++        if (!ticks226_khz) {
++#if defined(__HIP_PLATFORM_AMD__)
++            if (hipDeviceGetAttribute(&ticks226_khz, hipDeviceAttributeWallClockRate, device) != hipSuccess ||
++                ticks226_khz <= 0) return samples150.fail();
++#else
++            return samples150.fail();
++#endif
++        }
++        unsigned front[3]{}, flags[3]{};
++        for (int j = 0; j < 3; ++j) {
++            const unsigned seq = samples150.rows[j].seq;
++            const volatile pcie::Pull& p = ln_pull[seq % kRing];
++            if (!seq || p.seq != seq || p.done != seq) return samples150.fail();
++            const unsigned a = p.pad[0], b = p.pad[1];
++            if (a <= 1 || !b) return samples150.fail();
++            front[j] = a - 1;
++            flags[j] = b - 1;
++        }
++        samples150.collect();
++        if (samples150.failed) return;
++        for (int j = 0; j < 3; ++j) {
++            const auto& r = samples150.rows[j];
++            if ((flags[j] != 0) != (r.pulls != 0)) return samples150.fail();
++        }
++        for (int j = 0; j < 3; ++j) {
++            const auto& r = samples150.rows[j];
++            std::fprintf(stderr, "ticks226 %llu %d %d %u %u\n", samples150.windows, r.layer,
++                         ticks226_khz, front[j], flags[j]);
++        }
++    }
+ #endif
+     int head_dev = 0;
+@@ -22643,4 +22679,7 @@
+                       const int* se = nullptr, const signed char* went = nullptr,
+                       const unsigned long long* dst = nullptr) {
++#if DS4_TEST_SAMPLE150 == 1
++        if (samples150.enabled) P->pad[0] = P->pad[1] = 0u;
++#endif
+         for (int i = 0; i < pcie::kSlots; ++i) {
+             const bool on = ((mask >> i) & 1u) != 0u;
+@@ -32838,5 +32877,5 @@
+         prof_collect(false);
+ #if DS4_TEST_SAMPLE150 == 1
+-        samples150.collect();
++        collect226();
+ #endif
+         if (track_state) {
+@@ -35325,4 +35364,10 @@
+                 if (lc >= 0) {
+                     const LaneDev& LD = ln_dev[(size_t) l.dev];
++#if DS4_TEST_SAMPLE150 == 1
++                    if (obs && !LD.direct)
++                        pcie::fetch226(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l),
++                                       d.plan_ptr, LD.plan2, l.k_exp, LD.blocks, 1, s);
++                    else
++#endif
+                     pcie::stream_fetch(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,
+                                        d.plan_ptr, LD.plan2, l.k_exp, LD.blocks, s);
+@@ -35387,4 +35432,10 @@
+                 if (lc >= 0) {
+                     const LaneDev& LD = ln_dev[(size_t) l.dev];
++#if DS4_TEST_SAMPLE150 == 1
++                    if (obs && !LD.direct)
++                        pcie::fetch226(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l),
++                                       d.plan_ptr, nullptr, 0, LD.blocks, T, s);
++                    else
++#endif
+                     pcie::stream_fetch_win(ln_pull + slot, sq, LD.dflag, LD.vram, LD.stride, lane_mats(l), !LD.direct,
+                                            d.plan_ptr, T, LD.blocks, s);

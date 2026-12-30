@@ -21,6 +21,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | Name | What changes | Executables | First check |
 |---|---|---:|---|
 | [sample150](maya-sample150.md) | Sample three layers every eighth eligible forward | 1 | Diagnostic only, check complete triples and observer cost |
+| [ticks226](maya-sample150.md#separating-two-waits-inside-fetch) | Time the publication poll and matrix readiness polls within fetch | 1 | Diagnostic only. Check the per-device clock, matching triples and zero-pull windows |
 | [width156](maya-width156.md) | Measure serial round time by width, context band and draft source | 1 | Diagnostic only, reconcile each span with the round counters |
 | [bonus166](maya-bonus166.md) | Sample the sixth row in the same verification launch | 1 | With the same seed check every prefix and its next token, then disable diagnostic logging |
 | [point167](maya-point167.md) | Pass five proposal IDs by value and share two probability tables per block | 1 | Check the sampler object, all six results and the number of eligible windows |
@@ -68,7 +69,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 | [rewrite186](maya-rewrite186.md) | Learn a repeated edit within one request | 1 | Anchor on in both arms. Check the selected changes, partial edits and the exact B1 file |
 | [origin147](maya-origin147.md) | Count lookup positions by source | 1 | Diagnostic only, verify totals against the serial counters |
 
-Measure the [current stage split](maya-sample150.md) in a separate diagnostic run. Use `--group width-cpu` to check [how much wait remains at each CPU expert count](maya-sample150.md#experiment-176--does-the-wait-cluster-on-busy-cpu-layers). If fetch still dominates, start with the three-read candidate. The [older stage sample](img/maya-stages.svg) put about 55% of single-session layer time inside the fetch interval. That interval includes publication and readiness waits. Compare layers with equal widths and scheduled bytes before attributing the delay to PCIe. Test the vote candidate separately for fewer transfers. The [route replay](maya-policy.md) reduced planned bytes by only 1.39% under its fixed capacity.
+Measure the [current stage split](maya-sample150.md) in a separate diagnostic run. Use `--group width-cpu` to check [how much wait remains at each CPU expert count](maya-sample150.md#experiment-176--does-the-wait-cluster-on-busy-cpu-layers). The [older stage sample](img/maya-stages.svg) put about 55% of single-session layer time inside fetch. Use [the clock observer](maya-sample150.md#separating-two-waits-inside-fetch) to separate publication and matrix readiness waits. Compare visits with equal widths and scheduled bytes. If the remaining interval grows with the payload, try the [three-read candidate](maya-fetch-hip.md). Test the vote candidate separately for fewer transfers. The [route replay](maya-policy.md) reduced planned bytes by only 1.39% under its fixed capacity.
 
 ## Keep the control comparable
 

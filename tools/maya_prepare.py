@@ -127,6 +127,8 @@ TRIALS = {
     'groups153': Trial('maya-groups153.patch', 'DS4_TEST_GROUPS153', 'HIP'),
     'origin147': Trial('maya-origin147.patch', 'DS4_TEST_ORIGIN147', 'CXX'),
     'sample150': Trial('maya-sample150.patch', 'DS4_TEST_SAMPLE150', 'CXX+HIP'),
+    'ticks226': Trial('maya-ticks226.patch', 'DS4_TEST_SAMPLE150', 'CXX+HIP',
+                      prerequisites=('maya-sample150.patch',)),
     'width156': Trial('maya-width156.patch', 'DS4_TEST_WIDTH156', 'CXX'),
     'bonus166': Trial('maya-bonus166.patch', 'DS4_TEST_BONUS166', 'HIP',
                       extra=(('DS4_TEST_BONUS166_AUDIT', '0'),)),

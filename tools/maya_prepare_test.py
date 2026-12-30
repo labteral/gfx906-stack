@@ -150,7 +150,9 @@ class TrialTests(unittest.TestCase):
                         self.assertEqual(settings[symbol], value)
                         self.assertEqual(settings[symbol+'_AUDIT'], '0')
                         self.assertEqual(settings['DS4_STREAM_TOKEN_AB'], '0')
-                if label == 'sample150':
+                if label == 'ticks226':
+                    self.assertIn('maya-sample150.patch', spec['inputs'])
+                if label in ('sample150', 'ticks226'):
                     self.assertEqual(spec['builds']['shared'],
                                      {lang: ['-DDS4_TEST_SAMPLE150=1'] for lang in ('CXX', 'HIP')})
                     for arm, value in (('control', '0'), ('trial', '1')):

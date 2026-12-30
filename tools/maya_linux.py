@@ -26,7 +26,7 @@ FILES = HERE / 'maya_linux_units.csv'
 TARGET = 'gfx906:sramecc+:xnack-'
 OBS_UNITS = {'ds4_main.cpp', 'ds4_model.cu', 'ds4_gguf.cu'}
 PACKED_TAGS = {'scope158': 0x140006, 'row162': 0x162006, 'row165': 0x165006}
-FETCH = ('ack177', 'flags178', 'split193')
+FETCH = ('ack177', 'flags178', 'split193', 'ticks226')
 HOST_ONLY = {'ring213': b'ds4: ring213 device=%d slots=%d',
              'lifetime214': b'ds4: lifetime214: CUDA%d stream state unknown'}
 KERNELS = ('route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203')
@@ -413,6 +413,8 @@ def build(root, opt):
         selected = {'ds4_model.cu', 'sampler.cu'} if point else {'ds4_model.cu'}
         if mode == 'rewrite186':
             selected = {'ds4_main.cpp', 'suffix_drafter.cpp'}
+        elif mode == 'ticks226':
+            selected = OBS_UNITS
         elif mode in KERNELS:
             selected = {'ds4_kernels.cu'}
         elif mode in ('split193', 'resident209'):
@@ -437,6 +439,12 @@ def build(root, opt):
         elif mode in FETCH:
             from maya_ack177 import verify_images
             verify_images(root, cc, env, original, candidate, left, right)
+            if mode == 'ticks226':
+                markers = (b'sample150_end %llu', b'ticks226 %llu %d %d %u %u', b'DS4_TEST_SAMPLE150')
+                for path, enabled in ((original, False), (candidate, True)):
+                    data = path.read_bytes()
+                    require(all((m in data) == enabled for m in markers), 'wrong clock observer')
+                return [base, trial]
             if mode == 'flags178':
                 require(not TRIALS[mode].runtime, 'expected a compile-time flag')
                 return [base, trial]

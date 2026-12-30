@@ -100,7 +100,12 @@ static void schedule(Totals& totals, unsigned grid, int k, int mode, unsigned li
     partial &= live & ~pinned;
     failed &= live & ~pinned;
     assert(grid && (k == 6 || k == 16));
-    const bool window = k == kSlots, fast = Trial && mode == 2;
+    const bool window = k == kSlots;
+#ifdef MAYA_SIM_CLOCK226
+    const bool fast = false;
+#else
+    const bool fast = Trial && mode == 2;
+#endif
     const unsigned seq = stamp + totals.cases;
     const size_t chunk = grid * 256 + 16, stride = chunk*3;
     const Mats mats{{0,chunk*16,chunk*32},{(chunk-1)*16-3,(chunk-5)*16,(chunk-3)*16-15}};
@@ -175,6 +180,9 @@ static void schedule(Totals& totals, unsigned grid, int k, int mode, unsigned li
         if (done) break;
     }
     assert(tick < 96 && p.done == seq && flags[kPullCnt] == 0);
+#ifdef MAYA_SIM_CLOCK226
+    inspect_clock226(p.pad, p.t_beg, p.t_end, Trial && mode == 2, live);
+#endif
     const auto syncs = 3u+3u*__builtin_popcount(fast ? live & ~pinned : live);
     for (auto& b : blocks) {
         assert(b.barriers == syncs);
