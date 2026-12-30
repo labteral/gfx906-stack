@@ -24,9 +24,9 @@ def modified(text, old, new):
     return text.replace(old,new)
 
 
-def prepare_lane(root,maya,env,run,tsan):
+def prepare_lane(root,maya,env,run,tsan,*,full=False):
     prepare(maya.resolve(),root,run)
-    path,folder = public_tree(root,maya.resolve(),env,False)
+    path,folder = public_tree(root,maya.resolve(),env,full)
     lane_files(root,path.read_bytes(),folder,tsan)
     patch(root,'maya-rounds142.patch')
     original = inventory(root/'maya')

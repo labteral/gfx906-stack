@@ -31,6 +31,21 @@ The read-only blocks can move between cores. Some of the work removed from a wor
 - Each of four schedules exercised 16 cases with one and 15 workers. The tests cover serial preparation, queued inputs, split quantization, reversed order, repeated positions, slot 127 and draft bypass. With emulated AVX2, each schedule went from 40,320 to 464 counted permutations and matched all 20,295,808 bytes. Address, undefined behavior and thread sanitizers passed in separate host checks. The x86-64 cross-build is compile-only.
 - In the [Linux translation unit](data/maya-share253-loops.csv) the instruction bytes can change with register allocation. Both paired readers retain 160 modeled micro-ops, 76 loads and zero stores per dot loop. The conservative Broadwell estimate remains 562 cycles for nine blocks and 1,211 for 20. The model omits activation preparation and cache transfers. The [Linux link](data/maya-share253-linux.csv) produced a 57,170,624-byte executable with all 33 HIP images unchanged and 4,172 descriptors. No model or GPU ran in these checks.
 
+## Linked CPU checks
+
+**Experiment 254** links [the worker test](../tools/maya_lane254.cpp) with Maya and ggml. It replaces the synthetic Q8_K quantizer and the IQ2_XXS sentinel with the real CPU implementations. Inputs and expert weights are still synthetic. The test starts fresh processes for the original IQ1_S path, the local reader and shared preparation. The same 36 calls use one, four and 15 workers, with zero and nonzero inputs, a second visit to the same positions, both clamp settings, and expert groups of one, two, three or eight positions.
+
+| Scheduling mode | Jobs sent through `run_nodes` | Input positions | Hidden slots | IQ2_XXS down slots | Bytes compared per path |
+|---|---:|---:|---:|---:|---:|
+| Serial input preparation | 16,848 | 276 | 516 | 258 | 18,291,024 |
+| Input tickets | 17,124 | 276 | 516 | 258 | 18,291,024 |
+| Separate batches with parallel quantization | 16,704 | 276 | 516 | 258 | 18,291,024 |
+| Parallel inputs with the regular flow | 16,848 | 276 | 516 | 258 | 18,291,024 |
+
+The job column excludes direct calls to the auxiliary pool. The comparison covers all used Q8_K inputs, FP32 hidden values, quantized hidden blocks and FP32 projections. It also checks unused rows and padding. All comparisons use the same serial reference. A controller rejects missing or inconsistent projection markers and different FMA modes.
+
+On Apple silicon the test emulates AVX2 for IQ1_S and uses native Q8_K and IQ2_XXS kernels. On x86-64 it compiles the patched CPU translation unit and lets Maya choose its own correction mode. Use `--require-native` on the target Xeon to reject a skipped comparison, emulation or calibration fallback. These are untimed checks. They do not test model answers or GPU arithmetic.
+
 ## Reproduce
 
 Use the [pinned sources](maya-pilot.md) and [Linux compiler inputs](maya-linux.md). The summary and chart work without the original trace. To confirm the counts from a local capture, add `--trace "$trace"` to the first command. Keep the capture private.
@@ -41,6 +56,7 @@ python3 -B tools/maya_share253_counts.py | cmp - docs/data/maya-share253-summary
 python3 -B tools/maya_share253.py --maya "$maya"
 python3 -B tools/maya_share253.py --maya "$maya" --sanitize
 python3 -B tools/maya_share253.py --maya "$maya" --tsan
+python3 -B tools/maya_lane254.py --maya "$maya" --llama "$llama"
 python3 -B tools/maya_stage251.py --share253 --maya "$maya" --llama "$llama" \
   --inputs "$inputs" --clang "$clang" > "$out/loops.csv"
 cmp "$out/loops.csv" docs/data/maya-share253-loops.csv
