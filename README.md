@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · Should CPU copies change which experts go to the GPU?** [Replaying the transfer decisions](docs/maya-choice240.md) with 4 GB of compact copies changed the backend for 51,948 picks. Assuming those CPU projections run 25% faster, the extra saving was only 0.39% of modeled missing-expert cost. With no speed advantage, cost rose 0.52%. The [chart](docs/img/maya-choice240.svg) shows why the first reader tests keep the original split.
+
 **30 Dec · CPU work and RAM traffic.** [Transposing the Q8 input](docs/maya-tile236.md) cuts the 20-block Broadwell estimate from 27.60 to 23.55 cycles per block. A 62-byte copy takes 35.45 cycles but covers 31.62% of eligible CPU groups at 12 GB, up from 28.55%. The [chart](docs/img/maya-tile236.svg) separates modeled cycles from coverage in one sequence. Hardware timing and energy remain open.
 
 **30 Dec · Choosing CPU copies in RAM.** With the same 12 GB budget, [profiling CPU work after GPU placement](docs/maya-copies231.md) covered 28.55% of eligible groups versus 13.23% for total route frequency. The [chart](docs/img/maya-copies231.svg) shows the extra weight reads in this single-sequence replay. The new [AVX2 reader](docs/maya-copies231.md#reading-the-copy-with-avx2) cut load instructions from 79 to 18 in the fused Broadwell loop. Its speed on the Xeon remains unknown.

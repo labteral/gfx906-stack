@@ -127,6 +127,8 @@ python3 -B tools/maya_balance229.py | cmp - docs/data/maya-balance229-summary.cs
 python3 -B tools/maya_copies231_test.py || fail=1
 python3 -B tools/maya_copies231.py | cmp - docs/data/maya-copies231-summary.csv || fail=1
 python3 -B tools/maya_copies231.py --pack237 | cmp - docs/data/maya-pack237-summary.csv || fail=1
+python3 -B tools/maya_choice240_test.py || fail=1
+python3 -B tools/maya_choice240.py | cmp - docs/data/maya-choice240-summary.csv || fail=1
 python3 -B tools/maya_planes232_test.py || fail=1
 python3 -B tools/maya_tile236_test.py || fail=1
 python3 -B tools/maya_planes233_test.py || fail=1

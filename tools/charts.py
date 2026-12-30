@@ -1315,6 +1315,44 @@ def maya_tile_chart():
                 "Offline · AVX2 inner loop on modeled Broadwell cores · Fused correction · Lower cycle counts are better",out)
 
 
+def maya_choice_chart():
+    with open(os.path.join(DATA,"maya-choice240-summary.csv"),encoding="utf-8") as f:
+        rows = {r["policy"]:r for r in csv.DictReader(f) if r["fold"]=="held"
+                and r["widths"]=="1-6" and r["gb"]=="4" and r["block"]=="62"}
+    out = [text(20,83,"Copied CPU rate",13,weight="600"),
+           text(222,83,"Higher cost",13,RED,weight="600"),
+           text(488,83,"0",13,anchor="middle",weight="600"),
+           text(797,83,"Lower cost",13,GREEN,"end","600"),
+           f'<path d="M488 94V248" stroke="{GREY}" stroke-width="1.5"/>']
+    for i,rate in enumerate((80,100,125,150,200)):
+        y = 110+31*i
+        pct = float(rows["both"][f"vs_fixed_pct_{rate}"])
+        x = 488+129*pct
+        color = GREEN if pct>0 else RED
+        end = "start" if pct>0 else "end"
+        out.extend([text(20,y+4,f"{rate/100:.2f}×",14,weight="600" if rate==125 else "normal"),
+                    f'<rect x="{min(488,x):.2f}" y="{y-8}" width="{abs(x-488):.2f}" height="15" rx="2" fill="{color}"/>',
+                    text(x+(7 if pct>0 else -7),y+4,f"{pct:+.2f}%",14,color,end,"600")])
+    out.extend([text(20,282,"Policy at 1.25×",13,weight="600"),text(310,282,"Copy uses",13,anchor="end",weight="600"),
+                text(450,282,"PCIe payload",13,anchor="end",weight="600"),
+                text(663,282,"Picks changing backend",13,anchor="end",weight="600"),
+                text(828,282,"Extra saving",13,anchor="end",weight="600")])
+    for i,(name,label) in enumerate((("fixed","Original split"),("count","Count only"),("order","Order only"),
+                                     ("weighted","Weighted scores"),("both","Count and order"))):
+        y = 309+27*i
+        row = rows[name]
+        weight = "600" if name=="both" else "normal"
+        out.extend([text(20,y,label,14,weight=weight),
+                    text(310,y,f"{int(row['hits']):,}",14,anchor="end",weight=weight),
+                    text(450,y,f"{int(row['pull_bytes'])/1e9:,.1f} GB",14,anchor="end",weight=weight),
+                    text(663,y,f"{int(row['changed_picks']):,}",14,anchor="end",weight=weight),
+                    text(828,y,f"{float(row['vs_fixed_pct_125']):.2f}%",14,anchor="end",weight=weight)])
+    out.extend([text(20,452,"Bars compare count and order with the original split at each assumed rate. The plan stays tuned for 1.25×.",13,MUTED),
+                text(20,473,"One sequence, last interval, 1 to 6 positions. Percentages describe modeled expert cost. Device timing is open.",13,MUTED)])
+    return page(852,494,"DeepSeek · Should CPU copies change which experts go to the GPU?",
+                "Offline · 4 GB of 62-byte copies · Same routes and VRAM · Separate cache histories",out)
+
+
 def maya_balance_chart():
     with open(os.path.join(DATA, "maya-balance229-summary.csv"), encoding="utf-8") as f:
         rows = {r["policy"]: r for r in csv.DictReader(f) if r["widths"] == "1-6" and r["fold"] == "held"}
@@ -2157,6 +2195,7 @@ def charts():
     yield "maya-balance229.svg", maya_balance_chart()
     yield "maya-copies231.svg", maya_copies_chart()
     yield "maya-tile236.svg", maya_tile_chart()
+    yield "maya-choice240.svg", maya_choice_chart()
     yield "maya-calibration157.svg", maya_calibration_chart()
     yield "maya-second207.svg", maya_second_chart()
     yield "maya-mask208.svg", maya_mask_chart()

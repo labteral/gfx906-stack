@@ -18,7 +18,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 
 ## Choose the test
 
-The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changing the split before measuring the new host. Hold the original planner fixed for the first implementation comparison.
+The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changing the split before measuring the new host. Hold the original planner fixed for the first implementation comparison. The [replay with static RAM copies](maya-choice240.md) checks this decision for both reader layouts.
 
 | Name | What changes | Executables | First check |
 |---|---|---:|---|
