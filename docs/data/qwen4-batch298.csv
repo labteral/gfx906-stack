@@ -1,0 +1,3 @@
+arm,code_bytes,instructions,waits,nops,bpermute,swizzle,dpp_add,dpp_move,dots,perm,vector_loads,lds_reads,lds_writes,barriers,vgpr,sgpr,fixed_lds,private_bytes,spills,sha256
+slots291,16276,2778,141,25,40,22,66,22,212,4,101,63,3,3,61,68,0,0,0,3e1510438a46b28e1b861f0f61786feba27b140d29499a02940ed144558dbc87
+batch298,23440,3950,196,27,40,40,120,40,320,16,125,90,9,6,64,68,0,0,0,2b8a8f17ebb11dd21f38b6c50894612318880f82b2898199edddb1036bc2aa38

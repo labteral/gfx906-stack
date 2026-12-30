@@ -55,12 +55,12 @@ def extract(base, trial):
     body = body.replace(copy, 'entered = true;\n            if constexpr (Phase == 0) {\n                ' +
                         copy.split('__syncthreads')[0] + '    return;\n            }')
     body = body.replace('fold278(s0, s1);', '''if constexpr (Phase == 1) {
-                    sums[tid/64][p][0].x[tid%64] = s0[0];
-                    sums[tid/64][p][1].x[tid%64] = s1[0];
+                    sums[tid/64][p][0][0].x[tid%64] = s0[0];
+                    sums[tid/64][p][1][0].x[tid%64] = s1[0];
                     continue;
                 }
-                s0[0] = sums[tid/64][p][0].x[tid%64];
-                s1[0] = sums[tid/64][p][1].x[tid%64];''')
+                s0[0] = sums[tid/64][p][0][0].x[tid%64];
+                s1[0] = sums[tid/64][p][1][0].x[tid%64];''')
     return read, body
 
 
@@ -88,12 +88,12 @@ def replay(work, base, trial, sanitize):
     print('PASS  bad scales, copy, group, row bound, Q8 block, reduction and destination rejected',flush=True)
 
 
-def decode(text, candidate):
+def instructions(text, length):
     """Decode instruction boundaries and signed PC-relative branches in the pinned kernels."""
     rows = re.findall(r'^\s*([a-z]\w+[^\n]*?)// ([\dA-Fa-f]+): ([0-9A-F]{8})',text,re.M)
     ops = [r[0].strip() for r in rows]
     pc = {int(r[1],16): i for i,r in enumerate(rows)}
-    require(len(pc)==len(rows)==(2778 if candidate else 2527),'wrong disassembly length')
+    require(len(pc)==len(rows)==length,'wrong disassembly length')
     jumps = {}
     for location,i in pc.items():
         cmd = ops[i]
@@ -104,6 +104,11 @@ def decode(text, candidate):
             target = location + 4*(off+1)
             require(target in pc,'branch to non-instruction')
             jumps[i] = pc[target]
+    return ops, jumps
+
+
+def decode(text, candidate):
+    ops, jumps = instructions(text, 2778 if candidate else 2527)
     offset = 251 if candidate else 0
     for i,op in [(90,'s_min_i32 s12, s8, 4'),(92,'v_cmp_gt_i32_e32 vcc, s31, v0'),
                  (94,'s_barrier'),(124,'s_cmp_lt_i32 s24, 3'),(126,'s_barrier'),
@@ -152,6 +157,10 @@ def path(ops, jumps, candidate, n, wave):
             228:False,473:False,519:False,541:True,559:False,599:False,
             917:False,1213:False,1273:False,1295:True,1313:False,1355:True,1373:False}
         choice.update({k+(251 if candidate else 0):v for k,v in normal.items()})
+    return follow(ops, jumps, choice, n)
+
+
+def follow(ops, jumps, choice, n):
     count = Counter()
     i = 0
     for _ in range(4096):
@@ -176,11 +185,16 @@ def path(ops, jumps, candidate, n, wave):
 
 def report(text, candidate):
     ops,jumps = decode(text,candidate)
+    return block_counts('slots291' if candidate else 'fold278',
+                        lambda n,w: path(ops,jumps,candidate,n,w))
+
+
+def block_counts(arm, walk):
     for n in range(1,5):
-        c = sum((path(ops,jumps,candidate,n,w) for w in range(4)),Counter())
+        c = sum((walk(n,w) for w in range(4)),Counter())
         def total(prefix):
             return sum(value for op,value in c.items() if op.startswith(prefix))
-        yield dict(arm='slots291' if candidate else 'fold278',positions=n,outputs=64*n,
+        yield dict(arm=arm,positions=n,outputs=64*n,
                    instructions=sum(c.values()),waits=c['s_waitcnt'],nops=c['s_nop'],
                    barriers=c['s_barrier'],dots=c['v_dot4_i32_i8'],perm=c['v_perm_b32'],
                    vector_loads=total(('flat_load','global_load')),lds_reads=total('ds_read'),

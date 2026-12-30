@@ -55,6 +55,8 @@ The [CPU replay](../tools/qwen4_dest285.cpp) checks the addresses and writes aft
 
 [Experiment 291](qwen4-slots291.md) compares a single-position path directly against 278. It tests full blocks with one activation row and counts the extra branch work for groups of two to four.
 
+[Experiment 298](qwen4-batch298.md) extends 291 to all four group sizes. Its [window scenarios](qwen4-batch298.md#one-window-scenarios) show the separate comparisons with 291 and 278.
+
 ## Reproduce and roll back
 
 Use Strata commit `53f58154dc32c889d34be7ccd2a0985fc4fa97c7`. The checker restores the tree through patch 0067, verifies the inverse and optionally uses [the nine cached inputs](../tools/maya_hip_build.py) with Clang and LLD 23.1.8.

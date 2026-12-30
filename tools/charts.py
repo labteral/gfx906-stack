@@ -2840,6 +2840,35 @@ def qwen4_dest_chart():
                 "gfx906 · 2,048 output rows · Calculated for full row pairs · GPU timing pending", out)
 
 
+def qwen4_batch_chart():
+    import qwen4_slots291 as slots
+    import qwen4_batch298 as batch
+    first = slots.recorded()[1][:4]
+    data = batch.recorded()[1]
+    colors = (MUTED, "#397c88", BLUE)
+    out = legend(list(zip(("fold278", "slots291", "batch298"), colors)), 135, 85)
+    out += [text(20, 85, "Positions", 14, weight="600"),
+            text(649, 85, "vs 291", 14, anchor="end", weight="600"),
+            text(851, 85, "Waits per block", 14, anchor="end", weight="600")]
+    for i, group in enumerate(zip(first, data[:4], data[4:])):
+        y = 131 + i*72
+        out.append(text(53, y+5, str(i+1), 16, INK, "middle", "600"))
+        for r, color, dy in zip(group, colors, (-18, 0, 18)):
+            count = r["instructions"]
+            width = count*0.042
+            out += [f'<rect x="135" y="{y+dy-6}" width="{width:.2f}" height="12" rx="2" fill="{color}"/>',
+                    text(144+width, y+dy+5, f"{count:,}", 13, color, weight="600")]
+        before, after = group[1:]
+        delta = 100*(after["instructions"]/before["instructions"]-1)
+        out += [text(649, y+5, f"{delta:+.1f}%", 15, BLUE, "end", "600"),
+                text(789, y+5, f'{before["waits"]} to {after["waits"]}', 14, INK, "middle")]
+    out += [f'<path d="M20 389 H851" stroke="{GRID}"/>',
+            text(20, 414, "One to four positions at the same expert in one window. Changes and waits compare batch298 with slots291.", 13),
+            text(20, 438, "The count covers four waves and 64 full output rows. Radeon timing, task quality and energy are pending.", 13, MUTED)]
+    return page(871, 458, "Qwen4-35B-A3B  ·  Reusing Q4_K weights across positions",
+                "gfx906  ·  Compiled wave instructions per active down block  ·  One expert group", out)
+
+
 def qwen4_slots_chart():
     from qwen4_slots291 import recorded
     _,data = recorded()
@@ -3289,6 +3318,7 @@ def charts():
     yield "qwen4-fold278.svg", qwen4_fold_chart(down=True)
     yield "qwen4-dest285.svg", qwen4_dest_chart()
     yield "qwen4-slots291.svg", qwen4_slots_chart()
+    yield "qwen4-batch298.svg", qwen4_batch_chart()
     yield "qwen4-barrier274.svg", qwen4_barrier_chart()
     yield "qwen4-rows275.svg", qwen4_rows_chart()
     yield "qwen4-out277.svg", qwen4_out_chart()

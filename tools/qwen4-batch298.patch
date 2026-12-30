@@ -1,0 +1,71 @@
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -6731,8 +6731,53 @@
+ #endif
+
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_FOLD278 == 1 && STRATA_TEST_SLOTS291 == 1 && STRATA_TEST_BATCH298 == 1
++// Two to four positions at this expert. Stage one Q8_1 row per position
++// and use each Q4_K weight pair for all N destinations before advancing.
++template<int N> __device__ __forceinline__ void batch298(
++        int tid, int lane, int warp, unsigned bx, int e0, const int32_t* ent_dst, const uint8_t* blob,
++        const block_q8_1* hq, NativeExpertLayout L, int* sh_raw, float* out) {
++    static_assert(N >= 2 && N <= 4);
++    const int kbx = lane >> 4, iqs = 2 * (lane & 15);
++    const auto* src = hq + (size_t) e0 * 16;
++    if (tid < 48 * N) __builtin_memcpy(sh_raw + tid * 3, (const int*) src + tid * 3, 12);
++    __syncthreads();
++    const auto* xk = (const block_q8_1*) sh_raw + kbx * 8;
++    const uint8_t* w = blob + L.down_off + (size_t) (bx * 64 + warp) * 288;
++    float* dest[N];
++#pragma unroll
++    for (int j = 0; j < N; ++j) dest[j] = out + (size_t) ent_dst[e0 + j] * L.n_embd;
++#pragma clang loop unroll(disable)
++    for (int p = 0; p < 4; ++p) {
++        const auto rw0 = weight291(w + (p * 16) * 288, kbx, lane & 15);
++        const auto rw1 = weight291(w + (p * 16 + 8) * 288, kbx, lane & 15);
++        float s0[N] = {}, s1[N] = {};
++#pragma unroll
++        for (int j = 0; j < N; ++j) {
++            s0[j] += Split<12>::apply(rw0, xk + j * 16, iqs);
++            s1[j] += Split<12>::apply(rw1, xk + j * 16, iqs);
++        }
++        const int r0 = bx * 64 + p * 16 + warp;
++        fold278(s0, s1);
++        if (lane == 0) {
++#pragma unroll
++            for (int j = 0; j < N; ++j) {
++                float* dst = dest[j];
++                dst[r0] = s0[j];
++                dst[r0 + 8] = s1[j];
++            }
++        }
++    }
++}
++#endif
++
+ // ---- 7 (down): the group's q8_1 h rows in LDS, the tokens inside the k loop, the R2 row pairs of mode 2 -
+ // the same per-(row, entry) sums in the same order: bitwise the mode-2 output.
+ template<int TD, int NT = 256, bool SKIP_HOT = false, bool NV16_SUB8 = false, bool HALO_SUB512 = false>   // HALO_SUB512: the Strix Halo fast form (STRATA_HALO_Q4) also takes the sub16 rows for 32 / 64 items (a template flag, so no launch of another card changes); NT = 512 (STRATA_GU_NT512, n_embd 2048 K-quant / Q8_0 down only): the same rows over 16 warps, bit-identical
+-__global__ void __launch_bounds__(NT) native_down_lds_kernel(const unsigned long long* grp_ptr_,
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_FOLD278 == 1 && STRATA_TEST_SLOTS291 == 1 && STRATA_TEST_BATCH298 == 1
++__global__ void __launch_bounds__(NT, (TD == 12 && NT == 256 && !SKIP_HOT && !NV16_SUB8 && !HALO_SUB512) ? 4 : 1)
++#else
++__global__ void __launch_bounds__(NT)
++#endif
++native_down_lds_kernel(const unsigned long long* grp_ptr_,
+                                                               const int32_t* grp_start_,
+                                                               const int32_t* n_groups_,
+@@ -6805,4 +6850,13 @@
+             return;
+         }
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_FOLD278 == 1 && STRATA_TEST_SLOTS291 == 1 && STRATA_TEST_BATCH298 == 1
++        if (e1 - e0 >= 2 && e1 - e0 <= 4 && L.n_ff == 512 && L.d_row == 288 &&
++            ((int64_t) blockIdx.x + 1) * 64 <= L.n_embd) {
++            if (e1 - e0 == 2) batch298<2>(tid, lane, warp, blockIdx.x, e0, ent_dst, blob, hq, L, sh_raw, out);
++            else if (e1 - e0 == 3) batch298<3>(tid, lane, warp, blockIdx.x, e0, ent_dst, blob, hq, L, sh_raw, out);
++            else batch298<4>(tid, lane, warp, blockIdx.x, e0, ent_dst, blob, hq, L, sh_raw, out);
++            return;
++        }
++#endif
+     }
+ #endif

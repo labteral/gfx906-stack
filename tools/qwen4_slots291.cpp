@@ -52,9 +52,14 @@ template<int T> using Split = S27<T>;
 struct Layout { int64_t n_embd, n_ff; size_t d_row, down_off; };
 struct Grid { unsigned x; };
 static unsigned headers, partials, stores, guards, copies, fallbacks;
-static Wave sums[4][4][2];
+static Wave sums[4][4][2][4];  // wave, pass, row, active position
 
 static void reject(bool good, int code) { if (!good) std::exit(code); }
+
+#ifdef TEST_BATCH298
+using NativeExpertLayout = Layout;
+#include "batch298.inc"
+#endif
 
 // Run the extracted body in phases. All 256 lanes reach the barrier before
 // any reads. Capture each lane before reduction, then replay its writer.
@@ -114,22 +119,23 @@ static void check_bits() {
     }
 }
 
-static void exercise(int n, int e0, int seed) {
+template<int N> static void exercise(int n, int e0, int seed) {
     constexpr float marker = 0x1.34p+110f;
-    const int dst[6] = {3,1,4,0,2,5};
+    constexpr int slots = N == 1 ? 6 : 9;
+    const int dst[9] = {3,1,4,0,2,5,8,7,6};
     const int pad = 1 + seed % 3;
     std::vector<block_q4_K> weights(pad+2*(n+64));
-    std::array<block_q8_1,96> hq;
+    std::array<block_q8_1,16*slots> hq;
     random_bytes(weights.data(),weights.size()*144);
     random_bytes(hq.data(),sizeof(hq));
     for (auto& w : weights) { w.dm.x &= 0xcfff; w.dm.y &= 0xcfff; }
     for (auto& q : hq) q.ds.x &= 0xcfff;
     const Layout L{n,512,288,size_t(pad)*144};
-    std::vector<float> out(n*6+64,marker), expected=out;
+    std::vector<float> out(n*slots+64,marker), expected=out;
     const uint8_t* blob = reinterpret_cast<const uint8_t*>(weights.data());
     for (unsigned x = 0; x < unsigned((n+63)/64); ++x) {
         Grid grid{x};
-        std::array<block_q8_1,18> shared{};
+        std::array<block_q8_1,16*N+2> shared{};
         int* raw = reinterpret_cast<int*>(shared.data()+1);
         auto* bytes = reinterpret_cast<uint8_t*>(shared.data()+1);
         const auto* input = hq.data()+16*e0;
@@ -139,31 +145,48 @@ static void exercise(int n, int e0, int seed) {
             reject(!entered,3);
             ++fallbacks;
         };
+#ifdef TEST_BATCH298
+        for (int cn : {5,8}) skip(L,cn);
+        auto other = [&](auto invoke) {
+            invoke(0,grid,L,blob,hq.data(),e0,e0+N,dst,raw,out.data(),entered);
+            reject(!entered,3);
+            ++fallbacks;
+        };
+        other(run<0,13>);
+        other(run<0,12,512>);
+        other(run<0,12,256,true>);
+        other(run<0,12,256,false,true>);
+        other(run<0,12,256,false,false,true>);
+#else
         for (int cn : {2,3,4,5,8}) skip(L,cn);
-        skip({n,256,288,L.down_off},1);
-        skip({n,512,296,L.down_off},1);
+#endif
+        skip({n,256,288,L.down_off},N);
+        skip({n,512,296,L.down_off},N);
         if ((x+1)*64 > unsigned(n)) {
-            skip(L,1);
+            skip(L,N);
             continue;
         }
         for (int tid=255; tid>=0; --tid) {
-            run<0>(tid,grid,L,blob,hq.data(),e0,e0+1,dst,raw,out.data(),entered);
+            run<0>(tid,grid,L,blob,hq.data(),e0,e0+N,dst,raw,out.data(),entered);
             reject(entered,3);
         }
-        reject(!std::memcmp(input,bytes,576),3);
-        for (int k : {0,17}) {
+        reject(!std::memcmp(input,bytes,576*N),3);
+        for (int k : {0,16*N+1}) {
             const block_q8_1 zero{};
             reject(!std::memcmp(&zero,&shared[k],36),3);
         }
         ++copies;
         for (int tid=0; tid<256; ++tid) {
-            run<1>(tid,grid,L,blob,hq.data(),e0,e0+1,dst,raw,out.data(),entered);
+            run<1>(tid,grid,L,blob,hq.data(),e0,e0+N,dst,raw,out.data(),entered);
             reject(entered,3);
         }
         for (int wave=0; wave<4; ++wave) for (int p=0; p<4; ++p) {
-            Wave a[1] = {sums[wave][p][0]}, b[1] = {sums[wave][p][1]};
+            auto& current = sums[wave][p];
+            Wave a[N], b[N];
+            std::copy_n(current[0],N,a);
+            std::copy_n(current[1],N,b);
             fold278(a,b);
-            for (int side=0; side<2; ++side) {
+            for (int side=0; side<2; ++side) for (int j=0; j<N; ++j) {
                 Wave ref{};
                 for (int i=0; i<64; ++i) {
                     const int row = x*64+p*16+wave*2+i/32+side*8;
@@ -171,23 +194,23 @@ static void exercise(int n, int e0, int seed) {
                     const auto* w = weights.data()+pad+row*2;
                     check_header(w,block,lane);
                     const auto r = S27<12>::load(w,block,lane*2);
-                    ref.x[i] = 0.0f + S27<12>::apply(r,input+block*8,lane*2);
-                    reject(same(ref.x[i],sums[wave][p][side].x[i]),4);
+                    ref.x[i] = 0.0f + S27<12>::apply(r,input+16*j+block*8,lane*2);
+                    reject(same(ref.x[i],current[side][j].x[i]),4);
                     ++partials;
                 }
                 ref = warp_sum(ref);
                 for (int i : {0,32}) {
                     const int row = x*64+p*16+wave*2+i/32+side*8;
-                    reject(same(ref.x[i],(side ? b : a)[0].x[i]),5);
-                    expected[dst[e0]*n+row] = ref.x[i];
+                    reject(same(ref.x[i],(side ? b : a)[j].x[i]),5);
+                    expected[dst[e0+j]*n+row] = ref.x[i];
                     ++stores;
                 }
             }
-            sums[wave][p][0]=a[0];
-            sums[wave][p][1]=b[0];
+            std::copy_n(a,N,current[0]);
+            std::copy_n(b,N,current[1]);
         }
         for (int tid=0; tid<256; ++tid) {
-            run<2>(tid,grid,L,blob,hq.data(),e0,e0+1,dst,raw,out.data(),entered);
+            run<2>(tid,grid,L,blob,hq.data(),e0,e0+N,dst,raw,out.data(),entered);
             reject(entered,3);
         }
         reject(!std::memcmp(out.data(),expected.data(),out.size()*sizeof(float)),6);
@@ -195,12 +218,24 @@ static void exercise(int n, int e0, int seed) {
     guards += std::count(out.begin(),out.end(),marker);
 }
 
+template<int N> static void suite() {
+    for (int seed=0; seed<6; ++seed) {
+        for (int n=1; n<=130; ++n) exercise<N>(n,seed,seed);
+        for (int n : {511,512,513,2047,2048,2049}) exercise<N>(n,seed,seed);
+    }
+}
+
 int main() {
     check_bits();
-    for (int seed=0; seed<6; ++seed) {
-        for (int n=1; n<=130; ++n) exercise(n,seed,seed);
-        for (int n : {511,512,513,2047,2048,2049}) exercise(n,seed,seed);
-    }
-    std::printf("PASS  slots291 headers=%u partials=%u stores=%u guards=%u copies=%u fallbacks=%u\n",
-                headers,partials,stores,guards,copies,fallbacks);
+    suite<1>();
+#ifdef TEST_BATCH298
+    suite<2>();
+    suite<3>();
+    suite<4>();
+    const char* label = "batch298";
+#else
+    const char* label = "slots291";
+#endif
+    std::printf("PASS  %s headers=%u partials=%u stores=%u guards=%u copies=%u fallbacks=%u\n",
+                label,headers,partials,stores,guards,copies,fallbacks);
 }

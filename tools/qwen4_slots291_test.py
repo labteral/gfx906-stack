@@ -4,12 +4,14 @@ from fractions import Fraction
 import unittest
 
 import qwen4_slots291 as slots
+import qwen4_batch298 as batch
 
 
 class SlotsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.rows = slots.recorded()[1]
+        cls.batch = batch.recorded()[1]
 
     def test_histograms(self):
         checked = 0
@@ -27,6 +29,11 @@ class SlotsTests(unittest.TestCase):
                         self.assertTrue(lo<=ones<=hi)
                         self.assertTrue(a<=Fraction(before-after,before)<=b)
                         self.assertEqual(before-after,1933*ones-80*(twos+threes+fours))
+                        trial = sum(r['instructions']*n for r,n in zip(self.batch[4:],shape))
+                        self.assertEqual(after-trial,4*ones+2257*twos+2712*threes+3078*fours)
+                        for base,control in ((before,self.rows[:4]),(after,self.batch[:4])):
+                            _,_,lo,hi = slots.bounds(control+self.batch[4:],width,sum(shape))
+                            self.assertTrue(lo <= Fraction(base-trial,base) <= hi)
                         checked += 1
         self.assertGreater(checked,300)
 
@@ -36,6 +43,20 @@ class SlotsTests(unittest.TestCase):
         self.assertEqual([r['max_single'] for r in cases],['8.000','9.400','13.500','16.133','16.800'])
         for width,groups in [(0,0),(1,9),(3,7),(4,33),(5,30)]:
             self.assertRaises(ValueError,slots.bounds,self.rows,width,groups)
+
+    def test_batch(self):
+        self.assertEqual(self.batch[:4],self.rows[4:])
+        for i,(before,after) in enumerate(zip(self.batch[:4],self.batch[4:]),1):
+            for key in ('positions','outputs','stores','swizzle'):
+                self.assertEqual(before[key],after[key])
+            self.assertEqual(after['lds_reads'],12*i)
+            self.assertEqual(after['dots'],144*i)
+            self.assertEqual(after['barriers'],4)
+            self.assertEqual(after['lds_writes'],2*((48*i+63)//64))
+            self.assertEqual(after['perm'],64)
+            if i>1:
+                self.assertLess(after['vector_loads'],before['vector_loads']//2)
+                self.assertLess(after['waits'],before['waits'])
 
     def test_guard_cost(self):
         before,after = self.rows[:4],self.rows[4:]

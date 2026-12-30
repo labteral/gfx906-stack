@@ -6,6 +6,8 @@
 
 [HIP patch](../tools/qwen4-slots291.patch) · [Per-block counts](data/qwen4-slots291-work.csv) · [Whole kernel](data/qwen4-slots291.csv) · [Verifier](../tools/qwen4_slots291.py) · [CPU replay](../tools/qwen4_slots291.cpp)
 
+The [next experiment](qwen4-batch298.md) keeps the one-position path and covers groups of two, three and four. It uses this build as its control.
+
 ## Which work changes
 
 One verifier window can send one position to one expert and several to another, even in a single conversation. Here a group means all the positions assigned to one expert in the launch. The fast path requires exactly one entry in that group. A final entry left over from a larger group takes the regular path.

@@ -126,8 +126,8 @@ def stats(tool, co, entry, label, *, target=TARGET):
         end += 4 * len(words.split())
         ops[op] += 1
     require(end == pc + len(code) and ops['s_endpgm'] == 1, 'incomplete kernel')
-    # slots291 adds one two-output reduction alongside the generic branches.
-    reductions = 22 if label == 'slots291' else (20 if label in ('fold257', 'fold278', 'dest285') else 0)
+    # Each specialized position adds two reductions to the generic branches.
+    reductions = {'fold257': 20, 'fold278': 20, 'dest285': 20, 'slots291': 22, 'batch298': 40}.get(label, 0)
     for control in ('SWAP,16', 'row_ror:8', 'row_shl:4', 'quad_perm:[2,3,0,1]', 'quad_perm:[1,0,3,2]'):
         require(text.count(control) == reductions, 'unexpected lane control')
     require(text.count('row_mask:0xf bank_mask:0xf bound_ctrl:1') == 4 * reductions, 'DPP mask')
