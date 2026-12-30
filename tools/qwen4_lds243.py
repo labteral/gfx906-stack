@@ -113,6 +113,16 @@ def records(tool, co):
     return symbols,rows
 
 
+def wide_ir(tmp,work,env,cc,switch,mode,lines=False):
+    flags,_=q.head.flags(tmp/'headers')
+    flags=[f for f in flags if f not in ('-Xoffload-linker','--threads=1','--no-offload-new-driver')]
+    flags+=['--cuda-device-only','-S','-emit-llvm','-Wno-pass-failed',
+            '-Wno-cuda-compat','-Wno-deprecated-declarations','-Wno-unused-value']
+    if lines:
+        flags.append('-gline-tables-only')
+    return sp.check_output([cc,*flags,'-D'+switch+'='+str(mode),W,'-o','-'],cwd=work,env=env,text=True)
+
+
 def compile_wide(tmp, work, env, cc, inputs, apply, switch, modes, inspect):
     def tool(name,*args):
         return sp.check_output([cc.with_name(name),*args],cwd=work,env=env,text=True)

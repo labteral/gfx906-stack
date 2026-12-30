@@ -245,6 +245,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**30 Dec · Register spills.** A separate [Q5_K and Q8_0 scheduling change](docs/qwen4-lds243.md#keeping-the-wide-q5_k-and-q8_0-temporaries-in-registers) removes all seven and five vector spills in the two wide kernels that the lane-order trial skips. The compiler emits the same arithmetic and global load counts. Device timing is pending.
+
 **30 Dec · Packed weights in wide windows.** [The alignment check](docs/qwen4-load244.md) reproduced three host alignment faults in extracted Qwen4 code, including Q6_K. A source fix removes the incorrect assumptions. All 19 compiled gfx906 kernels were byte-identical with this compiler. No speed or quality gain is claimed.
 
 **30 Dec · Wide verification windows.** [Sharing partial sums in lane order](docs/qwen4-lds243.md) cuts the number of compiled shared-memory reads from 48 to 24 for six projections at 17–64 positions. The [chart](docs/img/qwen4-lds243.svg) also shows where vector register use improves and where it rises. Each CPU replay checked 1,124,736 FP32 outputs. The two optional builds leave the default unchanged.

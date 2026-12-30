@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode=True
-from qwen4_lds243 import TOOLS, W, between, check, compile_wide, q, records, wide
+from qwen4_lds243 import TOOLS, W, between, check, compile_wide, q, records, wide, wide_ir
 
 PATCH=TOOLS/'qwen4-load244.patch'
 TABLE=TOOLS.parent/'docs/data/qwen4-load244.csv'
@@ -83,16 +83,12 @@ def validate(data):
 
 def ir_alignment(tmp,work,env,cc):
     # Inspect the optimized IR before target selection merges adjacent loads.
-    flags,_=q.head.flags(tmp/'headers')
-    flags=[f for f in flags if f not in ('-Xoffload-linker','--threads=1','--no-offload-new-driver')]
-    flags+=['--cuda-device-only','-S','-emit-llvm','-gline-tables-only','-Wno-pass-failed',
-            '-Wno-cuda-compat','-Wno-deprecated-declarations','-Wno-unused-value']
     lines=(work/W).read_text().splitlines()
     first=next(i for i,l in enumerate(lines,1) if 'struct DIq4xs {' in l)
     start=next(i for i,l in enumerate(lines,1) if 'const Q81Block* b = xr' in l)
     stop=next(i for i,l in enumerate(lines,1) if 'float acc[TM][TN]' in l)
     for mode in (0,1):
-        text=sp.check_output([cc,*flags,'-D'+SWITCH+'='+str(mode),W,'-o','-'],cwd=work,env=env,text=True)
+        text=wide_ir(tmp,work,env,cc,SWITCH,mode,lines=True)
         dbg={d:int(l) for d,l in re.findall(r'!(\d+) = !DILocation\(line: (\d+),',text)}
         seen=0
         for block in text.split('define ')[1:]:

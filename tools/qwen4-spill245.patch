@@ -1,0 +1,14 @@
+--- a/engine/src/kernels/cuda/gfx906_wide.cu
++++ b/engine/src/kernels/cuda/gfx906_wide.cu
+@@ -244,6 +244,11 @@
+                 for (int i = 0; i < TM; ++i)
+ #pragma unroll
+                     for (int j = 0; j < TN; ++j) t[i][j] = STRATA_DP4A(wa[i], xa[j], t[i][j]);
++#if defined(__HIP_DEVICE_COMPILE__) && STRATA_TEST_SPILL245 == 1
++                // Limit overlapping LDS reads only in the two spilling wide kernels.
++                if constexpr (TN == 4 && (D::BYTES == DQ8::BYTES || D::BYTES == DKq<true>::BYTES))
++                    if (d == 0) __builtin_amdgcn_sched_barrier(0);
++#endif
+             }
+             const int un = SU == 4 ? u >> 1 : u;
+             const float4 s0 = *reinterpret_cast<const float4*>(&s.sw[u][8 * tr]), s1 = *reinterpret_cast<const float4*>(&s.sw[u][8 * tr + 4]);

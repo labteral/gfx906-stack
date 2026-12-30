@@ -52,3 +52,32 @@ python3 -B tools/qwen4_lds243.py --strata "$strata" --inputs "$inputs" --clang "
 After migration, use isolated builds and apply the overlay after 0067. Set `-DSTRATA_TEST_LDS243=1` for BF16 or `=2` for quantized tiles on the wide translation unit. Leave the definition absent for the control. Run original, one candidate, then original under the same prefix, sampling, clocks, context and placements. Confirm which widths and kernels actually execute. A session with no covered calls provides no evidence about this change. Compare verifier hashes, proposals, accepted tokens, answers, exact file bytes and tool arguments before ranking decode, first-token latency, task time and GPU joules per correct task. Report any concurrent run separately.
 
 Keep the two experiments separate from other overlays. To reverse, return to the original build or reverse the patch and rebuild. This overlay leaves the existing typed weight and activation loads untouched.
+
+## Keeping the wide Q5_K and Q8_0 temporaries in registers
+
+**Trial 245 · Separate from the exchange chart.** The [scheduling overlay](../tools/qwen4-spill245.patch) addresses the two 32-position tile kernels left unchanged above. It puts a single [LLVM instruction scheduling barrier](https://llvm.org/docs/AMDGPUUsage.html) after the first group of integer dot products inside each scale unit. The compiler now keeps all the temporaries in registers. Both kernels still have two hardware workgroup barriers.
+
+| Static count in the complete kernel | Q5_K original | Q5_K trial | Q8_0 original | Q8_0 trial |
+|---|---:|---:|---:|---:|
+| Vector registers per thread | 128 | 120 | 128 | 118 |
+| Scalar registers per wave | 24 | 20 | 24 | 18 |
+| Vector spills | 7 | 0 | 5 | 0 |
+| Private bytes per thread | 32 | 0 | 24 | 0 |
+| Scratch stores / loads | 7 / 7 | 0 / 0 | 5 / 5 | 0 / 0 |
+| Wait instructions | 54 | 48 | 54 | 49 |
+| Signed 8-bit dot instructions | 264 | 264 | 256 | 256 |
+| Global load instructions | 16 | 16 | 18 | 18 |
+| Code bytes | 6,156 | 6,000 | 5,384 | 5,260 |
+
+[Compiler records and digests](data/qwen4-spill245.csv) · [Reproduction and checks](../tools/qwen4_spill245.py)
+
+The other 17 device kernels matched. The test compares optimized LLVM kernel bodies before target instruction scheduling. It allows a single compiler directive and a permutation of shared-memory address calculations, 12 loads and one conversion in one straight-line region. After mapping the intermediate values back, the remaining operations and their operands match. The test rejects a changed address and a changed arithmetic operation in each kernel. This is a compiler check. Hardware output and quality checks are still required.
+
+The tradeoff is less freedom to overlap reads with computation. A lower instruction count does not establish lower latency. Moving the entire next fetch later kept five spills in Q8_0 and raised the isolated Q5_K probe to eight. Partial loop unrolling removed spills but added a loop branch. We kept the original unrolling with one scheduling constraint for the device trial.
+
+```sh
+python3 -B tools/qwen4_spill245.py
+python3 -B tools/qwen4_spill245.py --strata "$strata" --inputs "$inputs" --clang "$clangxx"
+```
+
+Use the same pinned inputs as above. Apply **only** the scheduling overlay after 0067. Compare original, `-DSTRATA_TEST_SPILL245=1` and original in separate builds. Check the actual Q5_K or Q8_0 dispatch at 17–64 positions first. An uncovered session cannot measure this change. Check output bytes, verifier acceptance, tool use, task time, first-token latency and energy per correct single-session task. Omit the definition or reverse the patch and rebuild to restore the control.

@@ -180,6 +180,7 @@ python3 -B tools/qwen4_mixed216.py || fail=1
 python3 -B tools/qwen4_half221.py || fail=1
 python3 -B tools/qwen4_hc235.py --check-table || fail=1
 python3 -B tools/qwen4_lds243.py --check-table || fail=1
+python3 -B tools/qwen4_spill245.py || fail=1
 python3 -B tools/gfx906_dpp195.py || fail=1
 python3 -B tools/maya_attn199.py || fail=1
 python3 -B tools/qwen4_safe173.py || fail=1
