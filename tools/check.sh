@@ -127,6 +127,7 @@ python3 -B tools/maya_balance229.py | cmp - docs/data/maya-balance229-summary.cs
 python3 -B tools/maya_copies231_test.py || fail=1
 python3 -B tools/maya_copies231.py | cmp - docs/data/maya-copies231-summary.csv || fail=1
 python3 -B tools/maya_copies231.py --pack237 | cmp - docs/data/maya-pack237-summary.csv || fail=1
+python3 -B tools/maya_copies231.py --line246 | cmp - docs/data/maya-line246-summary.csv || fail=1
 python3 -B tools/maya_choice240_test.py || fail=1
 python3 -B tools/maya_choice240.py | cmp - docs/data/maya-choice240-summary.csv || fail=1
 python3 -B tools/maya_refresh241_test.py || fail=1
@@ -308,6 +309,8 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --tile236 &&
       python3 tools/maya_iq1_single.py --maya "$w" --pack237 | cmp - docs/data/maya-iq1-single.csv &&
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --pack237 &&
+      python3 tools/maya_iq1_single.py --maya "$w" --line246 | cmp - docs/data/maya-iq1-single.csv &&
+      python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --line246 &&
       python3 -B tools/maya_planes233.py --maya "$w" &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial tile238 &&
       python3 -B tools/maya_planes233.py --maya "$w" --trial pack239 &&

@@ -4,6 +4,8 @@ By default the [runner](../tools/maya_iq1_bench.py) tests the [experiment 139 sc
 
 Use Python 3.10+, Git and a C++20 compiler with threads and barriers. Set `MAYA` to a local repository containing `51748ca0ee993e970e7dd15f06bbac624531e102` or the matching source export. The [existing helper](../tools/maya_iq1_single.py) verifies the two source hashes and applies and reverses the patch in a temporary directory. Nothing is fetched.
 
+Use one of `--tile236`, `--line246` or `--pack237` to compare the original dispatcher with [transposed copies of 70, 64 or 62 bytes](maya-tile236.md). The 64-byte layout keeps the scales and signs in one aligned record. Conversion happens before timing. The cost of preparing each activation stays inside the benchmark.
+
 ## Offline checks
 
 ```sh

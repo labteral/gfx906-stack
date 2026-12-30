@@ -179,7 +179,11 @@ void check(const Case& c) {
 #ifdef MAYA_PLANES232
     const planes232::Bank bank(w);
     auto encoded=bank.at(0), absent=encoded;
+#ifdef MAYA_LINE246
+    absent.codes=nullptr;
+#else
     absent.meta=nullptr;
+#endif
 #endif
     std::vector<const void*> ap(c.nt);
     std::vector<float*> op(c.nt);

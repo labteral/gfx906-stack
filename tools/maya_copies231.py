@@ -106,7 +106,7 @@ def train(headers,windows,start):
 
 
 def replay(trace,block_bytes=70):
-    require(block_bytes in (62,70),'unknown copy format')
+    require(block_bytes in (62,64,70),'unknown copy format')
     headers,windows,_ = read_trace(trace.read_bytes())
     rows = []
     for fold,start,end in FOLDS:
@@ -154,7 +154,7 @@ def load(path, columns):
 
 
 def payload(full, mixed, block_bytes=70):
-    require(block_bytes in (62,70),'unknown copy format')
+    require(block_bytes in (62,64,70),'unknown copy format')
     return block_bytes*PROJECTION*(3*full+2*mixed)
 
 
@@ -244,12 +244,15 @@ def summaries(hist, sizes, block_bytes=70):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
-    parser.add_argument('--pack237',action='store_true',help='use 62-byte copies for the same RAM limits')
+    layout=parser.add_mutually_exclusive_group()
+    layout.add_argument('--pack237',action='store_true',help='use 62-byte copies for the same RAM limits')
+    layout.add_argument('--line246',action='store_true',help='use single cache line copies for the same RAM limits')
     parser.add_argument('--trace',type=Path,help='check aggregate histograms against the original private capture')
     opt = parser.parse_args()
-    block_bytes = 62 if opt.pack237 else 70
-    hist = load(DATA.with_name('maya-pack237-copies.csv') if opt.pack237 else DATA,INDEX+tuple(COLUMNS.values()))
-    slots = load(DATA.with_name('maya-pack237-slots.csv') if opt.pack237 else SLOTS,('fold','gb','policy','full','mixed'))
+    block_bytes = 62 if opt.pack237 else 64 if opt.line246 else 70
+    tag = 'pack237' if opt.pack237 else 'line246' if opt.line246 else ''
+    hist = load(DATA.with_name('maya-'+tag+'-copies.csv') if tag else DATA,INDEX+tuple(COLUMNS.values()))
+    slots = load(DATA.with_name('maya-'+tag+'-slots.csv') if tag else SLOTS,('fold','gb','policy','full','mixed'))
     if opt.trace:
         require(compress(replay(opt.trace,block_bytes))==(hist,slots),'route replay differs from aggregate data')
     write(list(summaries(hist,slots,block_bytes)))

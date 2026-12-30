@@ -11,7 +11,49 @@ static_assert(std::endian::native==std::endian::little);
 struct Meta { uint8_t nibbles[4]; uint16_t d; };
 static_assert(sizeof(Meta)==6);
 
-#ifdef MAYA_PACK237
+#if defined(MAYA_LINE246)
+// Four trits have 81 possible values. Fourteen runs of eight bytes cover
+// them because either negative two-bit code gives the same signed product.
+// The top bit in each stored byte is free for the scales.
+struct alignas(64) Codes { uint8_t q[2][32]; };
+static_assert(sizeof(Codes)==64 && alignof(Codes)==64);
+inline constexpr uint8_t starts246[16]={0,12,20,48,60,68,80,92,100,192,204,212,224,232,0,0};
+inline constexpr auto to_index=[] {
+    std::array<uint8_t,256> table{};
+    table.fill(255);
+    int covered=0;
+    for (int i=0;i<112;++i) {
+        const int v=starts246[i>>3]+(i&7);
+        const int canonical=v|((v>>1)&0x55);
+        if (table[canonical]==255) {
+            table[canonical]=uint8_t(i);
+            ++covered;
+        }
+    }
+    if (covered!=81) std::abort();
+    return table;
+}();
+
+inline void put(Codes& out,int side,int j,uint8_t code) {
+    out.q[side][j]=to_index[code];
+}
+
+inline void store_scales246(Codes& out,const Meta& m) {
+    uint32_t bits;
+    std::memcpy(&bits,m.nibbles,4);
+    for (int j=0;j<32;++j) {
+        out.q[0][j]|=uint8_t(((bits>>j)&1)<<7);
+        out.q[1][j]|=uint8_t(((uint32_t(m.d)>>j)&1)<<7);
+    }
+}
+
+IQ_F16C inline __m256i expand246(__m256i q) {
+    const __m256i a=_mm256_broadcastsi128_si256(_mm_loadu_si128(reinterpret_cast<const __m128i*>(starts246)));
+    const __m256i lo=_mm256_and_si256(q,_mm256_set1_epi8(7));
+    const __m256i hi=_mm256_shuffle_epi8(a,_mm256_and_si256(_mm256_srli_epi16(q,3),_mm256_set1_epi8(15)));
+    return _mm256_add_epi8(lo,hi);
+}
+#elif defined(MAYA_PACK237)
 // A mod-256 sum of two small table entries represents four trits. The
 // signed-byte operation treats both 10 and 11 as negative. Build the inverse
 // at compile time, choosing the first occurrence of each canonical tuple.
@@ -106,6 +148,9 @@ inline void encode(const block_iq1_s& x, Codes& out, Meta& m) {
             }
         }
     }
+#ifdef MAYA_LINE246
+    store_scales246(out,m);
+#endif
 }
 
 #if defined(DS4_TEST_BUILD242) && DS4_TEST_BUILD242 == 1
@@ -122,10 +167,12 @@ inline const Grid242& grid242() {
                 a |= ((iq1s_grid[i]>>(8*j))&3)<<(2*j);
                 b |= ((iq1s_grid[i]>>(32+8*j))&3)<<(2*j);
             }
-#ifdef MAYA_PACK237
+#if defined(MAYA_PACK237) || defined(MAYA_LINE246)
             a=to_index[a];
             b=to_index[b];
             if (a>=128 || b>=128) std::abort();
+#endif
+#ifdef MAYA_PACK237
             // Low nibbles share a byte. Leave 24 bits for each set of
             // four six-bit columns from the two halves of the block.
             values[i]=(a&15)|((b&15)<<4)|((a>>4)<<8)|((b>>4)<<32);
@@ -160,7 +207,13 @@ inline void encode242(const Grid242& table,const block_iq1_s& x,Codes& out,Meta&
 #else
         for (int side=0;side<2;++side) {
             const int k=4*side;
-            const uint64_t bytes=entry(k)|(entry(k+1)<<8)|(entry(k+2)<<16)|(entry(k+3)<<24);
+            uint64_t bytes=entry(k)|(entry(k+1)<<8)|(entry(k+2)<<16)|(entry(k+3)<<24);
+#ifdef MAYA_LINE246
+            // Spread bits 0..6 to byte sign bits. Deposit bit 7 separately
+            // so that overlapping terms of the multiply cannot carry.
+            const uint64_t tag=side==0 ? m.nibbles[j] : (uint32_t(m.d)>>(8*j))&255u;
+            bytes|=(((tag&127)*0x0002040810204080ULL)&0x0080808080808080ULL)|((tag&128)<<56);
+#endif
             std::memcpy(out.q[side]+8*j,&bytes,8);
         }
 #endif
@@ -222,12 +275,23 @@ IQ_F16C void rows(const Codes* data, const Meta* meta, size_t stride, int nb,
     }
     for (int r=r0; r<r1; ++r) {
         const Codes* q=data+size_t(r)*stride;
+#ifndef MAYA_LINE246
         const Meta* m=meta+size_t(r)*stride;
+#else
+        (void)meta;
+#endif
         __m256 acc=_mm256_setzero_ps();
         float delta=0;
         for (int i=0; i<nb; ++i) {
+#ifdef MAYA_LINE246
+            const __m256i first=_mm256_load_si256(reinterpret_cast<const __m256i*>(q[i].q[0]));
+            const __m256i second=_mm256_load_si256(reinterpret_cast<const __m256i*>(q[i].q[1]));
+            const int bits=_mm256_movemask_epi8(first);
+            const int factor=_mm256_movemask_epi8(second);
+#else
             int bits;
             std::memcpy(&bits,m[i].nibbles,sizeof(bits));
+#endif
             const __m128i h=_mm_cvtsi32_si128(bits);
             // Sign-extend the high four bits. The forced low one erases the
             // only bit from the neighboring nibble that can survive the shift.
@@ -235,8 +299,12 @@ IQ_F16C void rows(const Codes* data, const Meta* meta, size_t stride, int nb,
             const __m128i signed_scale=_mm_or_si128(_mm_srai_epi16(z,3),k1);
             const __m128i positive=_mm_abs_epi16(signed_scale);
             const __m256i ls=_mm256_broadcastsi128_si256(positive);
+#ifdef MAYA_LINE246
+            const __m256i left=expand246(first),right=expand246(second);
+#else
             __m256i left,right;
             decode(q[i],left,right);
+#endif
             const __m256i a=half_dot(left,_mm256_shuffle_epi8(ls,lo),in[i].qs);
             const __m256i b=half_dot(right,_mm256_shuffle_epi8(ls,hi),in[i].qs+128);
             // 8 pairs times 2 signed bytes times 15 stays in [-30720,30480].
@@ -245,7 +313,11 @@ IQ_F16C void rows(const Codes* data, const Meta* meta, size_t stride, int nb,
             ps=_mm_add_epi32(ps,_mm_shuffle_epi32(ps,0x4e));
             ps=_mm_add_epi32(ps,_mm_shuffle_epi32(ps,0xb1));
             const float correction=_mm_cvtss_f32(_mm_cvtepi32_ps(ps));
+#ifdef MAYA_LINE246
+            const float d=in[i].d*_mm_cvtss_f32(_mm_cvtph_ps(_mm_cvtsi32_si128(factor)));
+#else
             const float d=in[i].d*_mm_cvtss_f32(_mm_cvtph_ps(_mm_cvtsi32_si128(int(m[i].d))));
+#endif
             acc=_mm256_fmadd_ps(_mm256_set1_ps(d),_mm256_cvtepi32_ps(dot),acc);
             delta=Fa ? std::fma(d,correction,delta) : delta+original::mul_exact(d,correction);
         }

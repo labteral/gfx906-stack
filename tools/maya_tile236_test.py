@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exhaustive small-domain checks for the two transposed IQ1_S fixtures."""
+"""Exhaustive small-domain checks for the transposed IQ1_S fixtures."""
 from itertools import product
 from pathlib import Path
 import re
@@ -55,6 +55,19 @@ class Tiles(unittest.TestCase):
             code=(x+y)&255
             self.assertEqual(trits(code|((code>>1)&0x55)),trits(code))
 
+    def test_line246(self):
+        bases=palette('starts246',16)
+        codes=[trits(b+j) for b in bases[:14] for j in range(8)]
+        self.assertEqual(set(codes),set(product((-1,0,1),repeat=4)))
+        # A word shift brings in both a metadata bit and the neighboring
+        # index. Neither may affect the four trits in the low byte.
+        for word in range(65536):
+            value=bases[(word>>3)&15]+(word&7)
+            self.assertEqual(trits(value),trits(bases[(word&127)//8]+(word%8)))
+        for byte in range(256):
+            deposited=(((byte&127)*0x0002040810204080)&0x0080808080808080)|((byte&128)<<56)
+            self.assertEqual(deposited,sum(((byte>>j)&1)<<(8*j+7) for j in range(8)))
+
     def test_unpack(self):
         # Each three-byte group is two overlapping 16-bit words. Cover all
         # possible words at both offsets, including unrelated neighboring bits.
@@ -77,7 +90,7 @@ class Tiles(unittest.TestCase):
         prev=load('maya-planes232.csv')
         base=[r for r in prev if r['path']=='original']
         table={}
-        for name in ('planes232','tile236','pack237'):
+        for name in ('planes232','tile236','pack237','line246'):
             rows=load(f'maya-{name}.csv')
             self.assertEqual(len(rows),8)
             self.assertEqual([r for r in rows if r['path']=='original'],base)
@@ -86,12 +99,13 @@ class Tiles(unittest.TestCase):
                     self.assertEqual(r['ymm_maddwd'],'1')
                     self.assertEqual(int(r['uops']),4*float(r['block_rt']))
                 table[r['build'],r['path'],r['delta']]=r
-        self.assertEqual(len(table),16)
+        self.assertEqual(len(table),20)
         for build,mode in product(('attr','broadwell'),('fused','unfused')):
-            order=['tile236','planes232','pack237','original']
-            for field in ('uops','cycles_per_block_9','cycles_per_block_20'):
-                values=[float(table[build,name,mode][field]) for name in order]
-                self.assertTrue(all(0<x<y for x,y in zip(values,values[1:])))
+            for middle in ('planes232','line246'):
+                order=['tile236',middle,'pack237','original']
+                for field in ('uops','cycles_per_block_9','cycles_per_block_20'):
+                    values=[float(table[build,name,mode][field]) for name in order]
+                    self.assertTrue(all(0<x<y for x,y in zip(values,values[1:])))
 
 
 if __name__=='__main__':

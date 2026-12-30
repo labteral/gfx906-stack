@@ -71,12 +71,13 @@ def prepare(root, tmp, run):
 
 def layouts(group):
     for kind, help_text in (("planes232", "two-bit copies"), ("tile236", "transposed two-bit copies"),
-                            ("pack237", "transposed seven-bit groups of four trits")):
+                            ("pack237", "transposed seven-bit groups of four trits"),
+                            ("line246", "one cache line including the eight scales and FP16 factor")):
         group.add_argument("--"+kind, dest="layout", action="store_const", const=kind, help=help_text)
 
 
 def add_planes(tmp, kind="planes232"):
-    require(kind in ("planes232","tile236","pack237"), "invalid IQ1_S layout")
+    require(kind in ("planes232","tile236","pack237","line246"), "invalid IQ1_S layout")
     for name in ("maya_planes232.hpp", "maya_planes232_test.hpp"):
         shutil.copyfile(TOOLS / name, tmp / name)
     flags = ["-DMAYA_PLANES232"]
@@ -85,6 +86,8 @@ def add_planes(tmp, kind="planes232"):
         flags.append("-DMAYA_TILE236")
     if kind == "pack237":
         flags.append("-DMAYA_PACK237")
+    if kind == "line246":
+        flags.extend(["-DMAYA_LINE246","-DDS4_TEST_BUILD242=1"])
     return flags
 
 

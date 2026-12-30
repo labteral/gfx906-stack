@@ -139,7 +139,7 @@ def plane_loops(asm, layout="planes232"):
                         "vpsllw": 8, "vpand": 9, "vpunpcklbw": 1, "vpsignw": 1, "vpmovzxbw": 1,
                         "vpshufb": 2, "vpshufd": 10, "vmulss": 2-int(spec), "vaddss": 1-int(spec)}
             steps = (64,6,292,16)
-            if layout in ("tile236","pack237"):
+            if layout in ("tile236","pack237","line246"):
                 compact = layout=="pack237"
                 steps = (56 if compact else 64,6,288)
                 expected.update(vpsllw=7, vpand=13 if compact else 8, vpsignw=0, vpmovzxbw=0,
@@ -147,6 +147,9 @@ def plane_loops(asm, layout="planes232"):
                                 vpshufb=7 if compact else 2, vmovdqa=8 if compact else 10,
                                 vpmulhuw=int(compact), vpmullw=int(compact),
                                 vpblendd=int(compact), vpaddb=2*int(compact))
+                if layout=="line246":
+                    steps = (64,288)
+                    expected.update(movzwl=0, vpmovmskb=2, vpsrlw=2, vpshufb=4, vpaddb=2, vpand=12)
                 # Count record reads, excluding stack reloads. GCC may fold one into the blend.
                 del expected["vmovdqu"]
                 reads = [line for line in block.splitlines() if line.split()[0] in ("vmovdqu","vpblendd")
