@@ -1,6 +1,6 @@
 # Maya XS · Fewer scale shuffles or smaller CPU copies
 
-**Offline AVX2 study, 30 December.** Start the hardware comparison with the transposed 70-byte reader. It has the shortest modeled loop on both row lengths. Test the [64-byte reader](#one-cache-line-per-block) next. It covers 8,695 more CPU groups at 12 GB in the final replay interval. The 62-byte reader adds another 2,788 groups at a higher decoding cost.
+**Offline AVX2 study, 30 December.** For the extra-copy comparisons, start with the transposed 70-byte reader. It has the shortest modeled loop on both row lengths. Test the [64-byte reader](#one-cache-line-per-block) next. It covers 8,695 more CPU groups at 12 GB in the final replay interval. The 62-byte reader adds another 2,788 groups at a higher decoding cost. The [replacement analysis](maya-replace249.md) explains why measuring a reader that uses the original weights takes priority.
 
 ![Broadwell loop estimates and CPU copy coverage at 12 GB](img/maya-tile236.svg)
 

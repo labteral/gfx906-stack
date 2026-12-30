@@ -12,6 +12,8 @@ This trades shuffle work in each weight block for a one-time permutation per row
 
 ## Comparing the loops
 
+The [fixed-route cost comparison](maya-replace249.md#how-much-extra-work-fits) gives an initial target for the Xeon. A 3.40% rate gain across all eligible projections would match or exceed the modeled 4 GB replacement policy in all three intervals at widths 1–6. This assumes a 25% gain on the selected replacement projections and zero conversion time.
+
 The [schedule table](data/maya-pair248.csv) adds `two_pass_9` and `two_pass_20` to the [existing dot-loop analysis](maya-iq1-mca.md). Each new column measures simulated cycles for the **whole row's two loops**. This includes the grid index pass, the intervening instructions and the dot loop. The `alias_*` columns repeat that schedule with conservative load/store ordering. The original loop writes the indices before reading them, so the two memory assumptions are useful sensitivity checks. Neither reproduces actual store forwarding. The model excludes the Q8 permutation, row setup and finish, synchronization and cache misses.
 
 | Compiler flags | Blocks | Fused, no alias | Fused, conservative | Separate, no alias | Separate, conservative |

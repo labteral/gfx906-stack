@@ -1344,6 +1344,39 @@ def maya_pair_chart():
                 "Modeled cycles per row · Broadwell · Index loop and dot loop · Lower is better",out)
 
 
+def maya_replace_chart():
+    with open(os.path.join(DATA,"maya-replace249-summary.csv"),encoding="utf-8") as f:
+        rows = {(r["fold"],r["policy"]):r for r in csv.DictReader(f) if r["gb"]=="4" and r["widths"]=="1-6"}
+    out=[text(20,84,"Policy",13,weight="600"),text(246,84,"CPU uses",13,anchor="end",weight="600"),
+         text(387,84,"Extra PCIe GB",13,anchor="end",weight="600"),
+         text(575,84,"Modeled saving",13,anchor="middle",weight="600"),
+         text(868,84,"With 25 µs cost",13,anchor="end",weight="600")]
+    for i,(policy,title) in enumerate((("duplicate","Keep both"),("frequency","CPU frequency"),("priced","Price transfers"))):
+        y=114+34*i
+        r=rows["held",policy]
+        pct=float(r["saving_pct_125"])
+        extra=float(r["saving_pct_125_plus25"])
+        x=593+49*pct
+        color=RED if pct<0 else BLUE
+        out.extend([text(20,y+4,title,14,weight="600"),text(246,y+4,f"{int(r['hits']):,}",14,anchor="end"),
+                    text(387,y+4,f"{int(r['extra_link_bytes'])/1e9:.2f}",14,anchor="end"),
+                    f'<rect x="{min(593,x):.1f}" y="{y-7}" width="{abs(593-x):.1f}" height="14" fill="{color}" rx="2"/>',
+                    text(x+(7 if pct>0 else -7),y+4,f"{pct:+.2f}%",13,color,
+                         anchor="start" if pct>0 else "end",weight="600"),
+                    text(868,y+4,f"{extra:+.2f}%",14,RED if extra<0 else BLUE,anchor="end",weight="600")])
+    out.extend([f'<path d="M593 96 V196 M20 209 H868" stroke="{GRID}"/>',
+                text(20,235,"Last interval above. The 25 µs charge applies once per expanded pull, on top of the extra bytes.",13,MUTED),
+                text(20,273,"When does pricing transfers lose its advantage over keeping both?",15,weight="600"),
+                text(20,299,"First whole µs per expanded pull at which the saving falls to or below the duplicate policy",13,MUTED)])
+    for i,(fold,title) in enumerate((("dev1","Earlier 1"),("dev2","Earlier 2"),("held","Last interval"))):
+        y=327+28*i
+        limit=int(rows[fold,"priced"]["first_loss_us"])
+        out += [text(20,y+4,title,14),f'<rect x="149" y="{y-6}" height="12" width="{limit*9}" fill="{MUTED}" rx="2"/>',
+                text(158+limit*9,y+4,f"{limit} µs",14,weight="600")]
+    return page(890,408,"DeepSeek · Would replacing 50-byte weights with 64-byte records pay?",
+                "One sequence · Widths 1 to 6 · 4 GB extra RAM · Assume 25% faster selected IQ1_S projections",out)
+
+
 def maya_build_chart():
     with open(os.path.join(DATA,"maya-build242-summary.csv"),encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -2304,6 +2337,7 @@ def charts():
     yield "maya-copies231.svg", maya_copies_chart()
     yield "maya-tile236.svg", maya_tile_chart()
     yield "maya-pair248.svg", maya_pair_chart()
+    yield "maya-replace249.svg", maya_replace_chart()
     yield "maya-choice240.svg", maya_choice_chart()
     yield "maya-refresh241.svg", maya_refresh_chart()
     yield "maya-build242.svg", maya_build_chart()

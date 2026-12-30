@@ -8,6 +8,8 @@ This is one sequence of mixed prompt and verification work with fixed router cho
 
 ## What changes in the last interval
 
+For a fixed split with an expanded transfer format, see [the cost of replacing the original RAM weights](maya-replace249.md). That comparison charges every affected PCIe pull.
+
 The following rows use 4 GB of 62-byte copies, 70,920 layer visits at widths 1 to 6 and the hypothetical 1.25× rate. Savings compare each policy with the **original split using those same copies**. The last column also shows the combined effect relative to the original reader and split.
 
 | Transfer rule | Uses of a copy | Misses | Pulls | CPU picks | Extra saving | Combined saving |

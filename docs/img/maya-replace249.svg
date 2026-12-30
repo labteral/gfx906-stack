@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 890 408" width="890" height="408" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek · Would replacing 50-byte weights with 64-byte records pay?</title>
+<rect x="0.5" y="0.5" width="889" height="407" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek · Would replacing 50-byte weights with 64-byte records pay?</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">One sequence · Widths 1 to 6 · 4 GB extra RAM · Assume 25% faster selected IQ1_S projections</text>
+<text x="20.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Policy</text>
+<text x="246.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">CPU uses</text>
+<text x="387.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Extra PCIe GB</text>
+<text x="575.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">Modeled saving</text>
+<text x="868.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">With 25 µs cost</text>
+<text x="20.0" y="118.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Keep both</text>
+<text x="246.0" y="118.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">44,395</text>
+<text x="387.0" y="118.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">0.00</text>
+<rect x="593.0" y="107" width="57.1" height="14" fill="#0969da" rx="2"/>
+<text x="657.1" y="118.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">+1.17%</text>
+<text x="868.0" y="118.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">+1.17%</text>
+<text x="20.0" y="152.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">CPU frequency</text>
+<text x="246.0" y="152.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">162,850</text>
+<text x="387.0" y="152.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">130.12</text>
+<rect x="477.2" y="141" width="115.8" height="14" fill="#cf222e" rx="2"/>
+<text x="470.2" y="152.0" font-size="13" fill="#cf222e" text-anchor="end" font-weight="600">-2.36%</text>
+<text x="868.0" y="152.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="600">-3.62%</text>
+<text x="20.0" y="186.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Price transfers</text>
+<text x="246.0" y="186.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">124,227</text>
+<text x="387.0" y="186.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">32.02</text>
+<rect x="593.0" y="175" width="80.8" height="14" fill="#0969da" rx="2"/>
+<text x="680.8" y="186.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">+1.65%</text>
+<text x="868.0" y="186.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">+1.38%</text>
+<path d="M593 96 V196 M20 209 H868" stroke="#d8dee4"/>
+<text x="20.0" y="235.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Last interval above. The 25 µs charge applies once per expanded pull, on top of the extra bytes.</text>
+<text x="20.0" y="273.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">When does pricing transfers lose its advantage over keeping both?</text>
+<text x="20.0" y="299.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">First whole µs per expanded pull at which the saving falls to or below the duplicate policy</text>
+<text x="20.0" y="331.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Earlier 1</text>
+<rect x="149" y="321" height="12" width="108" fill="#59636e" rx="2"/>
+<text x="266.0" y="331.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">12 µs</text>
+<text x="20.0" y="359.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Earlier 2</text>
+<rect x="149" y="349" height="12" width="576" fill="#59636e" rx="2"/>
+<text x="734.0" y="359.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">64 µs</text>
+<text x="20.0" y="387.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Last interval</text>
+<rect x="149" y="377" height="12" width="396" fill="#59636e" rx="2"/>
+<text x="554.0" y="387.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">44 µs</text>
+</svg>
