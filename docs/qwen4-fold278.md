@@ -32,6 +32,27 @@ The full Linux HIP object keeps the host code, 11 constant tables and all descri
 
 The CPU harness extracts both writers and the reduction helpers from source. It checks every contributing lane at each step, the destination permutation, the two 32-lane halves and the missing second row. It matched 1,269,760 partial sums and 61,440 FP32 outputs bitwise and checked 5,384,448 untouched slots. A wrong shift, an unconditional second write and a reused destination each failed. AddressSanitizer and UndefinedBehaviorSanitizer passed. These checks cover arithmetic and addressing on CPU. GPU execution and end-to-end output remain unverified.
 
+## Sharing output addresses
+
+**Offline follow-up 285.** Four passes write different rows for the same positions. With the [additional patch](../tools/qwen4-dest285.patch), the first one to four lanes of each 64-lane wave read the active destination indices once per chunk, before the row guard. Each computes a 64-bit pointer. Eight lane reads distribute the low and high halves of all four pointers, including placeholders for unused positions. The writer uses only the active pointers. This keeps both halves of a wave on the same destination when one row pair ends early.
+
+![For one to four positions, projected index loads fall from 512 to 2,048 in the control to 128 each in the trial. Each trial adds 1,024 lane reads.](img/qwen4-dest285.svg)
+
+For 2,048 rows there are 32 blocks of four waves each. The [work table](data/qwen4-dest285-work.csv) counts one index load per wave, position and pass in the control, allowing for the complementary masks above. The trial issues one masked load per wave for all positions together. These are calculated instruction counts. Cache traffic, memory latency and the relative cost of the new lane reads are unknown. A position is one entry in an expert group, independent of the number of clients.
+
+| Whole kernel | Reduction only | With address reuse |
+|---|---:|---:|
+| Instruction sites | 2,527 | 2,398 |
+| Vector load sites | 94 | 81 |
+| Wait sites | 133 | 109 |
+| Lane reads for addresses | 0 | 8 |
+| Vector / scalar registers | 61 / 68 | 62 / 70 |
+| Barriers / spills | 2 / 0 | 2 / 0 |
+
+The [binary check](../tools/qwen4_dest285.py) verifies the masked load, its wait and the eight broadcasts. Across the [two full Linux builds](data/qwen4-dest285.csv), the host, constant tables and all launch descriptors match. Only the two target register counts change in metadata. The other 886 kernels match after resolving 139 references in 43 kernels. The disabled object matches the reduction control byte for byte.
+
+The [CPU replay](../tools/qwen4_dest285.cpp) checks the addresses and writes after reduction. It covers row counts 1 through 130 and 2,048, displaced groups, both halves of every wave and all four position counts. It matched 3,375,104 pointers and 361,080 outputs and verified 1,376,272 untouched slots under address and undefined behavior sanitizers. The tests reject a read past the group, duplicate half-wave reads, a stale index, a damaged high word and a missing second row.
+
 ## Reproduce and roll back
 
 Use Strata commit `53f58154dc32c889d34be7ccd2a0985fc4fa97c7`. The checker restores the tree through patch 0067, verifies the inverse and optionally uses [the nine cached inputs](../tools/maya_hip_build.py) with Clang and LLD 23.1.8.
@@ -45,3 +66,5 @@ python3 -B tools/qwen4_fold278.py --strata "$strata" --inputs "$inputs" --clang 
 ```
 
 After migration, confirm dispatch, compare output bits for one to four positions with fixed routes, and alternate the control with `STRATA_TEST_FOLD278=1`. Keep other switches off. Verify tool use, exact edits and tasks before comparing decode, first-token latency, task time, GPU Wh and joules per correct task. Report one client separately from concurrent throughput. Remove the define and reverse the standalone patch to restore the control. No packaged binary changed.
+
+For the second comparison, substitute `qwen4_dest285.py` in the four commands. This checker applies 278 first. If 278 qualifies on hardware, keep it enabled in both arms and alternate `STRATA_TEST_DEST285=0`, `1`, `0`. Time one position and four separately before varying group widths or adding clients. Reverse 285 first, then 278. Neither experiment changes the shipped patch series.

@@ -2589,6 +2589,29 @@ def qwen4_fold_chart(down=False):
                 f"gfx906 · Mode 8 {projection} · Offline compiler comparison · GPU timing pending", out)
 
 
+def qwen4_dest_chart():
+    from qwen4_dest285 import geometry, table
+    before, after = table()
+    out = legend([("Reduction only", MUTED), ("Reuse addresses", BLUE)], 145, 83)
+    out.append(text(20, 83, "Positions", 13, weight="600"))
+    out.append(text(689, 83, "Extra lane reads", 13, MUTED))
+    for i, row in enumerate(geometry()):
+        y = 116 + 46 * i
+        out.append(text(49, y+5, str(row["positions"]), 15, anchor="middle", weight="600"))
+        for key, color, dy in (("original_wave_loads", MUTED, -10), ("shared_wave_loads", BLUE, 8)):
+            count = row[key]
+            w = count * 460 / 2048
+            out += [f'<rect x="145" y="{y+dy-6}" width="{w}" height="12" rx="2" fill="{color}"/>',
+                    text(155+w, y+dy+5, f"{count:,}", 13, color, weight="600")]
+        out.append(text(733, y+5, f'{row["shared_lane_reads"]:,}', 14, MUTED, "middle"))
+    out += [text(20, 298, "Each wave uses eight lane reads to share four 64-bit addresses, even for one position.", 14),
+            text(20, 324, f'The kernel goes from {before["waits"]} to {after["waits"]} wait sites, '
+                 f'{before["vgpr"]} to {after["vgpr"]} vector registers and '
+                 f'{before["sgpr"]} to {after["sgpr"]} scalar registers. No spills.', 13, MUTED)]
+    return page(880, 346, "Qwen4-35B-A3B · Wave loads for destination indices in Q4_K",
+                "gfx906 · 2,048 output rows · Calculated for full row pairs · GPU timing pending", out)
+
+
 def qwen4_wide_chart():
     from qwen4_wide252 import table
     data = {(r['kernel'], int(r['mode'])):r for r in table()}
@@ -3005,6 +3028,7 @@ def charts():
     yield "qwen4-wide252.svg", qwen4_wide_chart()
     yield "qwen4-fold257.svg", qwen4_fold_chart()
     yield "qwen4-fold278.svg", qwen4_fold_chart(down=True)
+    yield "qwen4-dest285.svg", qwen4_dest_chart()
     yield "qwen4-barrier274.svg", qwen4_barrier_chart()
     yield "qwen4-rows275.svg", qwen4_rows_chart()
     yield "qwen4-out277.svg", qwen4_out_chart()

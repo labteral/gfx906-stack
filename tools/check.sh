@@ -236,6 +236,7 @@ if command -v clang++ >/dev/null; then
   python3 -B tools/qwen4_wide252.py || fail=1
   python3 -B tools/qwen4_fold257.py || fail=1
   python3 -B tools/qwen4_fold278.py || fail=1
+  python3 -B tools/qwen4_dest285.py || fail=1
   python3 tools/qwen4_q6.py --repack || fail=1
 else
   note "Qwen4 vector alignment and Q6_K checks skipped (require Clang++)"
@@ -268,6 +269,7 @@ if [ "${1:-}" = "--patches" ]; then
         python3 -B tools/qwen4_staged154.py --strata "$w" || bad "Qwen4 staged expert grid check failed"
         python3 -B tools/qwen4_fold257.py --strata "$w" || bad "Qwen4 fused expert reduction mismatch"
         python3 -B tools/qwen4_fold278.py --strata "$w" || bad "Qwen4 down reduction mismatch"
+        python3 -B tools/qwen4_dest285.py --strata "$w" || bad "Qwen4 down destination mismatch"
         python3 -B tools/qwen4_barrier274.py --strata "$w" || bad "Qwen4 expert LDS barrier mismatch"
         python3 -B tools/qwen4_rows275.py --strata "$w" || bad "Qwen4 activation copy mismatch"
         python3 -B tools/qwen4_out277.py --strata "$w" || bad "Qwen4 down activation copy mismatch"

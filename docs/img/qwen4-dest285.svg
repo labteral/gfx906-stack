@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 346" width="880" height="346" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · Wave loads for destination indices in Q4_K</title>
+<rect x="0.5" y="0.5" width="879" height="345" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · Wave loads for destination indices in Q4_K</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · 2,048 output rows · Calculated for full row pairs · GPU timing pending</text>
+<rect x="145" y="73" width="12" height="12" rx="2" fill="#59636e"/>
+<text x="162.0" y="83.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Reduction only</text>
+<rect x="272.8" y="73" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="289.8" y="83.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Reuse addresses</text>
+<text x="20.0" y="83.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Positions</text>
+<text x="689.0" y="83.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Extra lane reads</text>
+<text x="49.0" y="121.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">1</text>
+<rect x="145" y="100" width="115.0" height="12" rx="2" fill="#59636e"/>
+<text x="270.0" y="111.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">512</text>
+<rect x="145" y="118" width="28.75" height="12" rx="2" fill="#0969da"/>
+<text x="183.8" y="129.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">128</text>
+<text x="733.0" y="121.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">1,024</text>
+<text x="49.0" y="167.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
+<rect x="145" y="146" width="230.0" height="12" rx="2" fill="#59636e"/>
+<text x="385.0" y="157.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">1,024</text>
+<rect x="145" y="164" width="28.75" height="12" rx="2" fill="#0969da"/>
+<text x="183.8" y="175.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">128</text>
+<text x="733.0" y="167.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">1,024</text>
+<text x="49.0" y="213.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">3</text>
+<rect x="145" y="192" width="345.0" height="12" rx="2" fill="#59636e"/>
+<text x="500.0" y="203.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">1,536</text>
+<rect x="145" y="210" width="28.75" height="12" rx="2" fill="#0969da"/>
+<text x="183.8" y="221.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">128</text>
+<text x="733.0" y="213.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">1,024</text>
+<text x="49.0" y="259.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">4</text>
+<rect x="145" y="238" width="460.0" height="12" rx="2" fill="#59636e"/>
+<text x="615.0" y="249.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">2,048</text>
+<rect x="145" y="256" width="28.75" height="12" rx="2" fill="#0969da"/>
+<text x="183.8" y="267.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">128</text>
+<text x="733.0" y="259.0" font-size="14" fill="#59636e" text-anchor="middle" font-weight="normal">1,024</text>
+<text x="20.0" y="298.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Each wave uses eight lane reads to share four 64-bit addresses, even for one position.</text>
+<text x="20.0" y="324.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">The kernel goes from 133 to 109 wait sites, 61 to 62 vector registers and 68 to 70 scalar registers. No spills.</text>
+</svg>

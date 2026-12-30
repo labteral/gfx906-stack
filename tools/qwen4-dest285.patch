@@ -1,0 +1,34 @@
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -6917,4 +6917,19 @@
+             continue;
+         }
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && STRATA_TEST_FOLD278 == 1 && STRATA_TEST_DEST285 == 1
++        // Every wave still has lanes 0..3 here, including on partial row pairs.
++        float* dst285[4] = {};
++        if constexpr (TD == 12 && NT == 256 && !SKIP_HOT && !NV16_SUB8 && !HALO_SUB512) {
++            const int ix = tid & 63;
++            const int v = ix < cn ? ent_dst[c0 + ix] : 0;
++            const uintptr_t addr = (uintptr_t) (out + (size_t) v * L.n_embd);
++#pragma unroll
++            for (int j = 0; j < 4; ++j) {
++                const unsigned lo = __builtin_amdgcn_readlane((unsigned) addr, j);
++                const unsigned hi = __builtin_amdgcn_readlane((unsigned) (addr >> 32), j);
++                dst285[j] = (float*) (lo | ((uintptr_t) hi << 32));
++            }
++        }
++#endif
+         for (int p = 0; p < LDS_RB / (2 * kWarps); ++p) {
+             const int r0 = blockIdx.x * LDS_RB + p * (2 * kWarps) + warp, r1 = r0 + kWarps;
+@@ -6956,6 +6971,11 @@
+                     for (int j = 0; j < NTC; ++j) {
+                         if (lane == 0) {
++#if STRATA_TEST_DEST285 == 1
++                            dst285[j][r0] = s0[j] * sd;
++                            if (two) dst285[j][r1] = s1[j] * sd;
++#else
+                             out[(size_t) ent_dst[c0 + j] * L.n_embd + r0] = s0[j] * sd;
+                             if (two) out[(size_t) ent_dst[c0 + j] * L.n_embd + r1] = s1[j] * sd;
++#endif
+                         }
+                     }

@@ -1,0 +1,5 @@
+positions,outputs,original_indices,shared_indices,original_wave_loads,shared_wave_loads,shared_lane_reads
+1,2048,2048,128,512,128,1024
+2,4096,4096,256,1024,128,1024
+3,6144,6144,384,1536,128,1024
+4,8192,8192,512,2048,128,1024

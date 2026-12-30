@@ -35,6 +35,11 @@ def restore(work, repo, env, *, path=PATCH, blob=TRIAL, guard=GUARD, occurrences
         staged.head.restore(repo, work, env)
     require('{"STRATA_EXP_MODE", "8"}' in (work / defaults).read_text().split(
         'constexpr bool kSm90TableByDefault = true;', 1)[1].split('};', 1)[0], 'gfx906 mode table')
+    return overlay(work, env, path, staged.EXTRA[IQ], blob, guard, occurrences)
+
+
+def overlay(work, env, path, prior, blob, guard, occurrences):
+    require(staged.h.blob(work / IQ) == prior, 'unexpected patch base')
     diff = path.read_bytes()
     stats = run(work, ['git', 'apply', '--no-index', '--numstat', '-'], data=diff, stage='scope')
     require(re.fullmatch(rb'\d+\t\d+\tengine/src/kernels/cuda/iq_kernels\.cu\n', stats), 'patch scope')
@@ -42,7 +47,7 @@ def restore(work, repo, env, *, path=PATCH, blob=TRIAL, guard=GUARD, occurrences
     def apply(reverse=False):
         run(work, ['git', 'apply', '--no-index', '--whitespace=error', *(['-R'] if reverse else []), '-'],
             data=diff, stage=path.stem)
-        require(staged.h.blob(work / IQ) == (staged.EXTRA[IQ] if reverse else blob), 'IQ file mismatch')
+        require(staged.h.blob(work / IQ) == (prior if reverse else blob), 'IQ file mismatch')
 
     base = (work / IQ).read_text()
     apply()
@@ -72,7 +77,7 @@ def replay(work, base, trial, sanitize):
     print('PASS  pinned 0067, byte-exact reversal, wrong shift rejected', flush=True)
 
 
-def compile_images(tmp, work, env, cc, inputs, apply, flag, variants=('fold',)):
+def compile_images(tmp, work, env, cc, inputs, apply, flag, variants=('fold',), *, common=()):
     def tool(name, *args):
         return sp.check_output([cc.with_name(name), *args], env=env, text=True, cwd=work)
 
@@ -91,7 +96,7 @@ def compile_images(tmp, work, env, cc, inputs, apply, flag, variants=('fold',)):
             apply()
         obj = tmp / (label + '.o')
         extra = [] if macro is None else [f'-D{flag}={macro}']
-        sp.run([cc, *flags, *extra, '-c', IQ, '-o', obj], env=env, cwd=work, check=True)
+        sp.run([cc, *flags, *common, *extra, '-c', IQ, '-o', obj], env=env, cwd=work, check=True)
         if label == 'off':
             require(obj.read_bytes() == (tmp / 'base.o').read_bytes(), 'disabled object differs')
             print('PASS  disabled HIP object byte-identical', flush=True)
@@ -121,7 +126,7 @@ def stats(tool, co, entry, label, *, target=TARGET):
         end += 4 * len(words.split())
         ops[op] += 1
     require(end == pc + len(code) and ops['s_endpgm'] == 1, 'incomplete kernel')
-    folded = label in ('fold257', 'fold278')
+    folded = label in ('fold257', 'fold278', 'dest285')
     for control in ('SWAP,16', 'row_ror:8', 'row_shl:4', 'quad_perm:[2,3,0,1]', 'quad_perm:[1,0,3,2]'):
         require(text.count(control) == (20 if folded else 0), 'unexpected lane control')
     require(text.count('row_mask:0xf bank_mask:0xf bound_ctrl:1') == (80 if folded else 0), 'DPP mask')
@@ -139,7 +144,8 @@ def stats(tool, co, entry, label, *, target=TARGET):
                 spills=fields['vgpr_spill_count'] + fields['sgpr_spill_count'], sha256=sha256(code).hexdigest())
 
 
-def compare(tool, first, second, *, label='fold257', offsets=(504, 153), target_sgpr=None, target=TARGET):
+def compare(tool, first, second, *, label='fold257', offsets=(504, 153), target_sgpr=None, target=TARGET,
+            target_vgpr=None, baseline='base'):
     host, images, tables = [], [], []
     for co in (first, second):
         obj = co.with_suffix('.o')
@@ -160,17 +166,20 @@ def compare(tool, first, second, *, label='fold257', offsets=(504, 153), target_
     for name in a:
         left, right = a[name], b[name]
         meta = left[2]
-        if name == target and target_sgpr is not None:
-            old, new = target_sgpr
-            meta, edits = re.subn(rf'^(    \.sgpr_count:\s+){old}$', rf'\g<1>{new}', meta, flags=re.M)
-            require(edits == 1, 'unexpected scalar register count')
+        if name == target:
+            for kind, change in [('sgpr', target_sgpr), ('vgpr', target_vgpr)]:
+                if change is not None:
+                    old, new = change
+                    meta, edits = re.subn(rf'^(    \.{kind}_count:\s+){old}$', rf'\g<1>{new}', meta, flags=re.M)
+                    require(edits == 1, 'unexpected ' + kind + ' count')
         require(left[1][0] == right[1][0] and elf.descriptor(left) == elf.descriptor(right) and meta == right[2],
                 'descriptor or launch metadata changed')
         if name != target:
             relocations.append(elf.unchanged(left[0], right[0], addresses))
     require((sum(relocations), sum(bool(r) for r in relocations)) == offsets, 'unexpected table references')
     print(f'PASS  same Linux host and tables, 886 unaffected kernels, {offsets[0]} PC offsets checked')
-    return [stats(tool, first, a[target], 'base', target=target), stats(tool, second, b[target], label, target=target)]
+    return [stats(tool, first, a[target], baseline, target=target),
+            stats(tool, second, b[target], label, target=target)]
 
 
 def validate(data):
