@@ -92,6 +92,7 @@ python3 -B tools/maya_flags178_test.py || fail=1
 python3 tools/maya_ne143.py || fail=1
 python3 tools/maya_lane145.py || fail=1
 python3 -B tools/maya_perm255.py || fail=1
+python3 -B tools/maya_sign269.py || fail=1
 python3 -B tools/maya_fold258.py || fail=1
 python3 -B tools/maya_group261.py || fail=1
 python3 -B tools/maya_group261_counts.py | cmp - docs/data/maya-group261-work.csv || fail=1
@@ -318,6 +319,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_ne143_math.py --maya "$w" &&
       python3 tools/maya_lane145_math.py --maya "$w" &&
       python3 tools/maya_lane145_math.py --maya "$w" --perm255 &&
+      python3 -B tools/maya_sign269_math.py --maya "$w" &&
       python3 -B tools/maya_fold258_math.py --maya "$w" &&
       python3 -B tools/maya_group261_math.py --maya "$w" &&
       python3 tools/maya_six149.py --maya "$w" &&

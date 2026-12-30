@@ -87,7 +87,8 @@ def permutation(work, src, changed, preprocess):
     print(f'PASS  {len(guards)} perm255 fallbacks and patch reversal', file=sys.stderr)
 
 
-def prepare(work, repo, cxx, perm=False):
+def patched(work, repo, cxx, patch):
+    """Export the pinned IQ sources and undo the patch before host simulation."""
     for path, digest in FILES.items():
         raw = blob(repo, path)
         require(hashlib.sha256(raw).hexdigest() == digest, f'unexpected {path} at {PIN}')
@@ -98,7 +99,7 @@ def prepare(work, repo, cxx, perm=False):
     target = work / SOURCE
     src = target.read_text()
     support(work, src)
-    patch = (HERE / 'maya-perm255.patch' if perm else PATCH).read_bytes()
+    patch = patch.read_bytes()
     apply = ['git', 'apply', '--no-index', '--whitespace=error']
     sp.run(apply, cwd=work, input=patch, check=True)
     changed = target.read_text()
@@ -111,6 +112,11 @@ def prepare(work, repo, cxx, perm=False):
                               cwd=work, text=True, input=text)
         return out.strip() + '\n'
 
+    return src, changed, preprocess
+
+
+def prepare(work, repo, cxx, perm=False):
+    src, changed, preprocess = patched(work, repo, cxx, HERE / 'maya-perm255.patch' if perm else PATCH)
     if perm:
         return permutation(work, src, changed, preprocess)
     before, after = gate(src), gate(changed)
@@ -139,7 +145,7 @@ def prepare(work, repo, cxx, perm=False):
     for name, body in [('original', original), ('patched', active), ('disabled', off)]:
         generated.append('namespace ' + name + ' {\n' + instrument(body) + '}\n')
     (work / 'gate.inc').write_text('\n'.join(generated))
-    print(f'Maya {PIN}, patch sha256={hashlib.sha256(patch).hexdigest()}, '
+    print(f'Maya {PIN}, patch sha256={hashlib.sha256(PATCH.read_bytes()).hexdigest()}, '
           f'{len(guards)} preprocessed fallbacks match upstream ignoring whitespace', file=sys.stderr)
 
 

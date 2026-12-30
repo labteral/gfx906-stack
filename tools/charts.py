@@ -1470,6 +1470,31 @@ def maya_fold_chart():
                 "Maya-XS · Compiled wave64 code · Gray original, blue trial · Device timing pending",out)
 
 
+def maya_sign269_chart():
+    from maya_sign269 import load
+    data = {(r["arm"], int(r["capacity"])): r for r in load()}
+    out = [text(20, 84, "Positions", 13, weight="600"),
+           text(113, 84, "Instructions in the dot product loop", 13, weight="600")]
+    for x, label in ((531, "Count"), (637, "Waits"), (747, "VGPRs"), (855, "SGPRs")):
+        out.append(text(x, 84, label, 13, anchor="end", weight="600"))
+    for i, n in enumerate((1, 4, 5, 6)):
+        y = 116 + 38*i
+        a, b = data["block", n], data["sign269", n]
+        out.append(text(20, y+5, "2 to 4" if n == 4 else str(n), 14, weight="600"))
+        for r, dy, color in ((a, -10, MUTED), (b, 1, BLUE)):
+            w = 0.63 * int(r["loop_instructions"])
+            out.append(f'<rect x="113" y="{y+dy}" width="{w:.1f}" height="9" fill="{color}"/>')
+        for x, key in ((531,"loop_instructions"), (637,"loop_waits"), (747,"vgpr"), (855,"sgpr")):
+            color = RED if int(b[key]) > int(a[key]) else INK
+            label = a[key] if a[key] == b[key] else a[key] + " to " + b[key]
+            out.append(text(x, y+5, label, 14, color, anchor="end"))
+    out.extend([f'<path d="M20 94 H858 M20 252 H858" stroke="{GRID}"/>',
+                text(20, 277, "Positions belong to one expert in one launch. Counts include conditional branches. Red marks increases.", 13),
+                text(20, 299, "The trial uses the same 2 KiB grid and eight byte permutations. Each wait may finish immediately.", 13, MUTED)])
+    return page(880, 319, "DeepSeek V4.1 Flash 1214 · IQ2_XXS signs on Radeon VII",
+                "Maya-XS · Compiled wave64 code · Gray original, blue trial · Hardware timing pending", out)
+
+
 def maya_perm_chart():
     with open(os.path.join(DATA,"maya-perm255.csv"),encoding="utf-8") as f:
         rows={(r["arm"],int(r["capacity"])):r for r in csv.DictReader(f)}
@@ -2673,6 +2698,7 @@ def charts():
     yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-share253.svg", maya_share_chart()
     yield "maya-perm255.svg", maya_perm_chart()
+    yield "maya-sign269.svg", maya_sign269_chart()
     yield "maya-fold258.svg", maya_fold_chart()
     yield "maya-group261.svg", maya_group261_chart()
     yield "maya-signs263.svg", maya_signs263_chart()

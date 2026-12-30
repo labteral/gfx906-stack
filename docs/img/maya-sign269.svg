@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 319" width="880" height="319" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · IQ2_XXS signs on Radeon VII</title>
+<rect x="0.5" y="0.5" width="879" height="318" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · IQ2_XXS signs on Radeon VII</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya-XS · Compiled wave64 code · Gray original, blue trial · Hardware timing pending</text>
+<text x="20.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Positions</text>
+<text x="113.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Instructions in the dot product loop</text>
+<text x="531.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Count</text>
+<text x="637.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Waits</text>
+<text x="747.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">VGPRs</text>
+<text x="855.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">SGPRs</text>
+<text x="20.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">1</text>
+<rect x="113" y="106" width="71.2" height="9" fill="#59636e"/>
+<rect x="113" y="117" width="59.9" height="9" fill="#0969da"/>
+<text x="531.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">113 to 95</text>
+<text x="637.0" y="121.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="normal">7 to 9</text>
+<text x="747.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">35</text>
+<text x="855.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">33</text>
+<text x="20.0" y="159.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">2 to 4</text>
+<rect x="113" y="144" width="203.5" height="9" fill="#59636e"/>
+<rect x="113" y="155" width="190.9" height="9" fill="#0969da"/>
+<text x="531.0" y="159.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">323 to 303</text>
+<text x="637.0" y="159.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">24</text>
+<text x="747.0" y="159.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">47 to 45</text>
+<text x="855.0" y="159.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="normal">44 to 45</text>
+<text x="20.0" y="197.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">5</text>
+<rect x="113" y="182" width="248.8" height="9" fill="#59636e"/>
+<rect x="113" y="193" width="237.5" height="9" fill="#0969da"/>
+<text x="531.0" y="197.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">395 to 377</text>
+<text x="637.0" y="197.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="normal">29 to 31</text>
+<text x="747.0" y="197.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">48</text>
+<text x="855.0" y="197.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="normal">46 to 47</text>
+<text x="20.0" y="235.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">6</text>
+<rect x="113" y="220" width="299.2" height="9" fill="#59636e"/>
+<rect x="113" y="231" width="287.3" height="9" fill="#0969da"/>
+<text x="531.0" y="235.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">475 to 456</text>
+<text x="637.0" y="235.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="normal">38 to 39</text>
+<text x="747.0" y="235.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">51 to 49</text>
+<text x="855.0" y="235.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="normal">48 to 49</text>
+<path d="M20 94 H858 M20 252 H858" stroke="#d8dee4"/>
+<text x="20.0" y="277.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Positions belong to one expert in one launch. Counts include conditional branches. Red marks increases.</text>
+<text x="20.0" y="299.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">The trial uses the same 2 KiB grid and eight byte permutations. Each wait may finish immediately.</text>
+</svg>

@@ -129,6 +129,8 @@ python3 -B tools/maya_startup155.py --trial signs265 --compare "$before" "$trial
 
 **Offline evidence.** The [Linux link](data/maya-signs265-linux.csv) was byte-identical across the three automatic trials. It added 7,384 bytes and kept all 33 HIP images identical to the control. The CPU object built with the patch disabled matched the original. The [linked host check](../tools/maya_auto265.py) compares 5,961,864 bytes per setting through two schedulers. All ten settings passed on the non-x86 fallback. The x86 check additionally requires 184,320 eligible rows per active option and zero for rejected options per scheduler. Hardware throughput, first response, task quality and energy remain open.
 
+The [native Linux comparison](https://github.com/labteral/gfx906-stack/actions/runs/52755042520) passed all ten settings with both queues. Each path compared 5,961,864 bytes. This confirms the output and selection checks on that x86 runner. Target Xeon performance remains open.
+
 ## Checking the AVX2 selector on a wider x86 host
 
 **Experiment 268.** The Linux runner for experiment 264 chose IQ2 v3 and fast IQ1_S. The Xeon E5-2697 v4 cannot select those paths. In the [pinned selector](https://github.com/mw00/project-maya/blob/51748ca0ee993e970e7dd15f06bbac624531e102/src/ds4/ds4_iq_cpu.cpp#L1665-L1692), IQ2 v2 needs AVX-VNNI and v3 needs additional AVX-512 features. Forcing `DS4_IQ_OWN=1` would bypass the calibration we want to check.

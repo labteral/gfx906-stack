@@ -1,0 +1,64 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -930,4 +930,23 @@
+ }
+
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_SIGN269 == 1
++__device__ __forceinline__ void unpack269(const uint8_t* __restrict__ row, int kb, const uint32_t* tab, Sub& s) {
++    const uint8_t* b = row + (size_t) (kb >> 3) * Ty<kIQ2_XXS>::B;
++    const uint8_t* q = b + 2 + 8 * (kb & 7);
++    const uint32_t a0 = ld2(q), a1 = ld2(q + 4);
++#pragma unroll
++    for (int l = 0; l < 4; ++l) {
++        const uint2 g = ((const uint2*) tab)[(a0 >> (8 * l)) & 255u];
++        const uint32_t sg = (a1 >> (7 * l)) & 127u;
++        // Repeat the seven sign bits at offsets 2, 9, 16 and 23. Bit 30
++        // supplies the parity sign. Both masks discard bit 31.
++        const uint32_t spread = sg * 0x00810204u | ((uint32_t) __popc(sg) << 30);
++        s.q[2 * l] = (int) __builtin_amdgcn_perm(0xd500e7f8u, 0x2b001908u, g.x | (spread & 0x04040404u));
++        s.q[2 * l + 1] = (int) __builtin_amdgcn_perm(0xd500e7f8u, 0x2b001908u, g.y | ((spread >> 4) & 0x04040404u));
++    }
++    s.s0 = s.s1 = 2 * (int) (a1 >> 28) + 1;
++    s.d = h2f(b) * 0.125f;
++}
++#endif
+ // ---------------------------------------------------------------- token / window experts
+ // RW rows a warp, 32 / RW lanes a row (a lane a sub-block a step), their sums over those lanes
+@@ -1161,4 +1180,9 @@
+     __shared__ __align__(16) uint32_t tab[kTabW<T, CT>];
+     __shared__ int es[NE];
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_SIGN269 == 1
++    constexpr bool sign269 = T == kIQ2_XXS && !PS && !AH && RP == 1 &&
++                             ((NE == 1 && !PAIR && RW == 2) ||
++                              ((NE == 4 || NE == 5 || NE == 6) && PAIR && RW == 4));
++#endif
+     const int lane32 = threadIdx.x & 31, lane = lane32 % LPR;
+     const size_t rb = row_bytes_t<T>(a.n_ff);
+@@ -1173,5 +1197,14 @@
+         if (!group(a, grp, blob, m0, m1)) continue;
+         if (!loaded) {
+-            load_tab_k<T, CT>(tab);
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_SIGN269 == 1
++            if constexpr (sign269) {
++                // Each byte is 8, 25 or 43. Keep selector 0, 1 or 3 for
++                // the positive palette. The sign selects byte 4, 5 or 7.
++                const uint32_t* src = (const uint32_t*) iq2xxs_grid;
++                for (int i = threadIdx.x; i < Ty<T>::TAB; i += blockDim.x)
++                    tab[i] = src[i] & 0x03030303u;
++            } else
++#endif
++                load_tab_k<T, CT>(tab);
+             loaded = true;
+         }
+@@ -1195,5 +1228,10 @@
+                     if (kb + LPR < nsb) nd.load(d, kb + LPR);
+                     Sub sd;
+-                    pd.get(d, kb, tab, sd);
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_SIGN269 == 1
++                    if constexpr (sign269) {
++                        unpack269(d, kb, tab, sd);
++                    } else
++#endif
++                        pd.get(d, kb, tab, sd);
+                     pd = nd;
+ #pragma unroll
