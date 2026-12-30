@@ -152,9 +152,15 @@ int run(std::string_view arm) {
     counts.print();
     return 0;
 }
+#ifdef MAYA_CALLS256
+#include "maya_calls256.hpp"
+#endif
 } // namespace maya::ds4::lane254
 
 int main(int argc,char** argv) {
+#ifdef MAYA_CALLS256
+    if (argc==8) return maya::ds4::lane254::calls256(argv);
+#endif
     assert(argc==2);
     return maya::ds4::lane254::run(argv[1]);
 }

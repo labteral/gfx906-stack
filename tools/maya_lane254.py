@@ -49,8 +49,9 @@ def prepare(root,maya,llama,env):
     return base
 
 
-def build(root,env,jobs):
+def build(root,env,jobs,*,calls=False):
     for cmd in (['cmake','-S','.','-B','build','-DCMAKE_BUILD_TYPE=Release',
+                 '-DCALLS256=' + ('ON' if calls else 'OFF'),
                  '-DFETCHCONTENT_FULLY_DISCONNECTED=ON','-DLANE254=ON'],
                 ['cmake','--build','build','--target','lane254','-j',str(jobs)]):
         sp.run(cmd,cwd=root,env=env,check=True,stdout=sys.stderr,timeout=600)
@@ -66,17 +67,22 @@ def settings(arm,schedule):
                 DS4_FAST_IQ2XXS='0')
 
 
-def inspect(lines,arm):
+def markers(lines,arm,*,down=True):
     markers = [line for line in lines if line.startswith(('ds4: stage251','ds4: share253','ds4: pair248'))]
     mode = 0
     if arm!='stock':
-        require(len(markers)==3,'incomplete paired reader')
+        require(len(markers)==2+int(down),'incomplete paired reader')
         match = re.fullmatch(rf'ds4: {arm} selected n=5120 fma=([13])',markers[1])
         require(match and markers[0]==f'ds4: {arm} ready' and
-                markers[2]==f'ds4: {arm} selected n=2304 fma={match[1]}','wrong reader or FMA mode')
+                (not down or markers[2]==f'ds4: {arm} selected n=2304 fma={match[1]}'),'wrong reader or FMA mode')
         mode = int(match[1])
     else:
         require(not markers,'paired reader selected on stock arm')
+    return mode
+
+
+def inspect(lines,arm):
+    mode = markers(lines,arm)
     results = [line for line in lines if line.startswith('lane254')]
     expected = rf'lane254 calls=36 slots={SLOTS} inputs={INPUTS} single=72 mixed=258 jobs=(\d+)'
     match = re.fullmatch(expected,results[0]) if len(results)==1 else None
@@ -114,6 +120,7 @@ def exercise(root,exe,env,*,require_native=False):
                 require(proc.stdout==ref,'linked projection bytes changed')
         print('PASS  lane254',label,'real ggml Q8_K and IQ2_XXS',schedule[0],f'FMA={fma}',
               jobs,'jobs',TOTAL,'bytes identical across three paths',flush=True)
+    return fma
 
 
 def main():

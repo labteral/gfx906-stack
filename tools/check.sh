@@ -139,6 +139,7 @@ python3 -B tools/maya_pair248_test.py || fail=1
 python3 -B tools/maya_stage251_test.py || fail=1
 python3 -B tools/maya_share253_counts.py | cmp - docs/data/maya-share253-summary.csv || fail=1
 python3 -B tools/maya_lane254_test.py || fail=1
+python3 -B tools/maya_calls256_test.py || fail=1
 python3 -B tools/maya_replace249_test.py || fail=1
 python3 -B tools/maya_replace249.py | cmp - docs/data/maya-replace249-summary.csv || fail=1
 python3 -B tools/maya_cpu250_test.py || fail=1
@@ -340,7 +341,7 @@ if [ "${1:-}" = "--patches" ]; then
       git init -q "$w/llama" &&
       git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&
       python3 tools/maya_prepare.py --check --maya "$w" --llama "$w/llama" &&
-      python3 -B tools/maya_lane254.py --maya "$w" --llama "$w/llama" &&
+      python3 -B tools/maya_calls256.py --matrix --maya "$w" --llama "$w/llama" &&
       python3 tools/maya_cpu_offline.py --maya "$w" --native "$w/llama" &&
       python3 -B tools/maya_queue169.py --maya "$w" --native "$w/llama" &&
       python3 -B tools/maya_pair179.py --maya "$w" --native "$w/llama" &&

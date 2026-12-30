@@ -46,6 +46,42 @@ The job column excludes direct calls to the auxiliary pool. The comparison cover
 
 On Apple silicon the test emulates AVX2 for IQ1_S and uses native Q8_K and IQ2_XXS kernels. On x86-64 it compiles the patched CPU translation unit and lets Maya choose its own correction mode. Use `--require-native` on the target Xeon to reject a skipped comparison, emulation or calibration fallback. These are untimed checks. They do not test model answers or GPU arithmetic.
 
+The [Linux x86-64 run](https://github.com/labteral/gfx906-stack/actions/runs/52727119381) passed all four schedules with native AVX2. The linked test selected FMA mode 3 and matched 18,291,024 bytes per path on each schedule. The separate counted test used modes 1 and 3 and matched 20,295,808 bytes per schedule as well.
+
+## Timing complete CPU calls
+
+**Experiment 256** compares four experts in one `cpu_experts_iq` call. It includes activation quantization, job dispatch, worker waits and both projections. The [driver](../tools/maya_calls256.py) and [fixture](../tools/maya_calls256.hpp) use generated weights and inputs. The default checks are untimed. One bank reuses the same weights. Four banks rotate through separate allocations. With IQ1_S down that changes the working set of weights from 27,648,000 to 110,592,000 bytes. Cache residency remains hardware dependent.
+
+| Input arrangement | Positions per expert | Inputs | Schedule | Banks | Workers | Down | Bytes compared per path |
+|---|---|---:|---|---:|---:|---|---:|
+| Shared | 1, 1, 1, 1 | 1 | Serial | 4 | 15 | IQ1_S | 2,892,800 |
+| Distinct | 1, 1, 1, 1 | 4 | Tickets | 1 | 1 | IQ1_S | 1,157,120 |
+| Mixed | 1, 1, 2, 2 | 3 | Parallel | 1 | 4 | IQ2_XXS | 1,357,824 |
+| Shared | 1, 1, 1, 1 | 1 | Split | 1 | 4 | IQ2_XXS | 1,157,120 |
+
+These are coverage cases from `--matrix`. They matched on the Apple silicon host with emulated IQ1_S. The x86-64 version also linked against the Linux CPU objects without a GPU runtime. The rows vary multiple inputs and cannot be compared for speed. For timing, change one setting at a time on the same host. A position belongs to one sequence.
+
+After migration, run the following only on an idle Linux x86-64 CPU with enough cores. Keep the CPU set, compiler, power settings and worker count fixed. The driver inherits affinity. It does not pin threads or enforce an exclusive CPU reservation.
+
+```sh
+set -e
+for trial in stage251 share253 combined
+do
+  for banks in 1 4
+  do
+    python3 -B tools/maya_calls256.py --maya "$maya" --llama "$llama" \
+      --run-native "$trial" --layout shared --workers 15 --schedule serial \
+      --banks "$banks" --down IQ1_S --passes 64 > "$out/$trial-$banks.csv"
+  done
+done
+```
+
+`stage251` compares local preparation with the original reader. `share253` compares shared preparation with local preparation. `combined` compares the two changes together with the original reader. All three paths use the same test executable, including the original reader. Repeat with `--layout distinct` and `--layout mixed`, and separately with `--down IQ2_XXS`. The latter uses the paired path only for gate/up. It must have no IQ1_S down marker.
+
+Each comparison starts with three untimed processes. Nine rounds then run control, candidate and control again in fresh processes. The timer covers 64 or 256 whole calls and bank selection. Allocation, calibration, warm-up, validation and output are outside the timer. The driver checks every bank before timing and the last call after timing. It requires the same FMA mode, scratch bytes, job counts and activation markers throughout. It rejects intervals under 10 ms. The CSV records each interval total, output and executable digests and the [existing noise rule](../tools/maya_iq1_bench.py). A time win requires at least seven rounds beating both controls and a median throughput gain over the faster control above 3%. A range greater than 3% of the minimum in either group makes timing inconclusive.
+
+Optionally add `--rapl-zone N` for an already readable [Linux powercap](https://docs.kernel.org/power/powercap/powercap.html) package counter. The zone must cover the whole allowed CPU set on one socket. Two reads bracket the timed section. Missing counters and nonpositive deltas fail the run. The report leaves energy fields empty without a counter and withholds the median saving above 3% spread. Package energy includes other activity on that socket. It excludes the Radeon VII and cannot establish total system energy or joules per generated token. The check does not change any power limit.
+
 ## Reproduce
 
 Use the [pinned sources](maya-pilot.md) and [Linux compiler inputs](maya-linux.md). The summary and chart work without the original trace. To confirm the counts from a local capture, add `--trace "$trace"` to the first command. Keep the capture private.
@@ -57,6 +93,7 @@ python3 -B tools/maya_share253.py --maya "$maya"
 python3 -B tools/maya_share253.py --maya "$maya" --sanitize
 python3 -B tools/maya_share253.py --maya "$maya" --tsan
 python3 -B tools/maya_lane254.py --maya "$maya" --llama "$llama"
+python3 -B tools/maya_calls256.py --matrix --maya "$maya" --llama "$llama"
 python3 -B tools/maya_stage251.py --share253 --maya "$maya" --llama "$llama" \
   --inputs "$inputs" --clang "$clang" > "$out/loops.csv"
 cmp "$out/loops.csv" docs/data/maya-share253-loops.csv
