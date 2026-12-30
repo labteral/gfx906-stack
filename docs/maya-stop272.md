@@ -6,6 +6,8 @@
 
 [Experiment 273](maya-step273.md) applies the same path analysis to the two input projections. Their gate and up weights use IQ1_S in every layer.
 
+[Experiment 293](maya-down293.md) keeps this exit and compares two IQ1_S tables and shared activation addresses in the output projection.
+
 [HIP patch](../tools/maya-stop272.patch) · [Compiler counts](data/maya-stop272.csv) · [Paths by live count](data/maya-stop272-paths.csv) · [Weighted ranges](data/maya-stop272-work.csv) · [Linked binary digests](data/maya-stop272-linux.csv)
 
 ## Why count live positions?

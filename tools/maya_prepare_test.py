@@ -232,6 +232,14 @@ class TrialTests(unittest.TestCase):
                     self.assertEqual(spec['arms']['trial']['environment'], spec['arms']['control']['environment'])
                     for switch in ('DS4_TEST_FLAGS178', symbol):
                         self.assertNotIn(switch, spec['arms']['trial']['environment'])
+                if label in ('down293-8k', 'down293'):
+                    common = ['-DDS4_TEST_STOP272=1']
+                    switch = '-DDS4_TEST_DOWN293_8K=1' if label.endswith('-8k') else '-DDS4_TEST_DOWN293=1'
+                    self.assertIn('maya-stop272.patch', spec['inputs'])
+                    self.assertIn('maya-down293.patch', spec['inputs'])
+                    self.assertNotIn('maya-perm255.patch', spec['inputs'])
+                    self.assertEqual(spec['builds']['control'], {'CXX': [], 'HIP': common})
+                    self.assertEqual(spec['builds']['trial'], {'CXX': [], 'HIP': common + [switch]})
                 if label in ('step273', 'perm273', 'addr276', 'perm276', 'perm292-fill', 'perm292'):
                     common = ['-DDS4_TEST_PERM255=1'] if label.startswith('perm') else []
                     addr = label in ('addr276', 'perm276', 'perm292-fill', 'perm292')
@@ -298,7 +306,7 @@ class TrialTests(unittest.TestCase):
                              'route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203', 'wave222',
                              'light223', 'scratch224', 'limit225', 'nap227', 'bank228', 'perm255', 'sign269', 'pick271', 'stop272',
                              'fold258', 'gate258', 'down258', 'step273', 'perm273', 'addr276', 'perm276',
-                             'perm292-fill', 'perm292',
+                             'perm292-fill', 'perm292', 'down293-8k', 'down293',
                              'tile286', 'line286', 'trit286', 'duo290'):
                     self.assertEqual(set(spec['builds']), {'control', 'trial'})
                 else:

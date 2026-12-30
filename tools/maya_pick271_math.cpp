@@ -5,6 +5,32 @@
 
 static size_t cases, partials, merged, fmas, mutations;
 
+#ifdef TEST_DOWN293
+static size_t table_calls, total_permutations, total_published;
+static const uint32_t* grid293() {
+    alignas(16) static uint32_t table[wide293 ? 4096 : 2048];
+    static bool ready;
+    if (!ready) {
+        std::fill_n(table, std::size(table), 0xdeadbeefu);
+        const Dim saved = threadIdx;
+        for (threadIdx.x = 0; threadIdx.x < kThreads; ++threadIdx.x) fill293(table);
+        threadIdx = saved;
+        for (int j = 0; j < 2048; ++j) {
+            if constexpr (wide293) {
+                for (int i = 0; i < 8; ++i) {
+                    int trit = int8_t(iq1s_grid[j] >> (8*i));
+                    int selector = (table[2*j + i/4] >> (8*(i%4))) & 255;
+                    assert(selector == trit + 1);
+                }
+            } else assert(table[j] == iq1s_grid_gpu[j]);
+        }
+        ready = true;
+    }
+    ++table_calls;
+    return table;
+}
+#endif
+
 template<int T, int NE, bool Pair>
 static Bits run(void (*fn)(Args, int), const Args& a, int live, bool changed) {
     constexpr int rw = Pair ? 4 : 2;
@@ -14,6 +40,9 @@ static Bits run(void (*fn)(Args, int), const Args& a, int live, bool changed) {
     trace.reserve(lanes * live);
     addends.clear();
     selected = 0;
+#ifdef TEST_DOWN293
+    permutations = published293 = table_calls = 0;
+#endif
     std::fill_n(a.part, size_t(128) * a.n_embd, 9.0f);
     // In persistent mode the first group is empty. The others have an
     // ordinary grid, and the same populated group is selected explicitly.
@@ -21,6 +50,11 @@ static Bits run(void (*fn)(Args, int), const Args& a, int live, bool changed) {
     for (blockIdx = {0, 1}; blockIdx.x < blocks; ++blockIdx.x)
         for (threadIdx.x = 0; threadIdx.x < kThreads; ++threadIdx.x) fn(a, 2);
     const int padded = (live + NE - 1) / NE * NE;
+#ifdef TEST_DOWN293
+    const size_t active = changed && T == kIQ1_S ? lanes : 0;
+    assert(table_calls == active && published293 == active * live);
+    assert(permutations == active * (padded / NE) * (a.n_ff / 256) * 8);
+#endif
     assert(trace.size() == lanes * live && addends.size() == (Pair ? lanes * padded : 0));
     assert(selected == (changed ? lanes * live * (a.n_ff / 256) : 0));
     bool used[128]{};
@@ -77,6 +111,10 @@ static void exercise(int width, int rows, int live, int pattern, bool grouped = 
     auto before = run<T,NE,true>(control::down_kernel<T,NE,1,false,4,ps,true>, a, live, false);
     const auto ordered = addends;
     auto after = run<T,NE,true>(trial::down_kernel<T,NE,1,false,4,ps,true>, a, live, change);
+#ifdef TEST_DOWN293
+    total_permutations += permutations;
+    total_published += published293;
+#endif
     assert(before == after && ordered == addends);
     // A matched final sum could still hide swapped partials. Compare both
     // positions with separate 16-lane chains and check every unused slot.
@@ -131,6 +169,11 @@ int main() {
     matrix<kIQ2_XXS,4>(); matrix<kIQ2_XXS,5>(); matrix<kIQ2_XXS,6>();
     exercise<kIQ1_S,1>(2304, 64, 1, 1, false);
     exercise<kIQ2_XXS,8>(2304, 64, 7, 2);
+#ifdef TEST_DOWN293
+    assert(total_permutations > 0 && total_published > 0);
+    std::printf("PASS  down293 %u KiB, %zu byte permutations, %zu staged rows in serial lanes\n",
+                wide293 ? 16 : 8, total_permutations, total_published);
+#endif
     std::printf("PASS  %s %zu cases, %zu selected FMAs, %zu live partials, %zu sums, %zu mutations detected\n",
                 stop272 ? "stop272" : "pick271", cases, fmas, partials, merged, mutations);
 }

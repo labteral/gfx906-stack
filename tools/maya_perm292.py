@@ -29,6 +29,11 @@ def registers(arm, n):
 def verify_fill(arm, n, body, pc, length, loop):
     addr.verify_setup(BASE, n, body, pc, length, loop, selectors=arm == WIDE)
     code, edges, _, _ = _dot_graph(body, pc, length)
+    verify_table(arm, code, edges)
+
+
+def verify_table(arm, code, edges):
+    """Check the same first-use grid layouts in the input and output projections."""
     ops = [op for op, _, _ in code]
     barrier = ops.index('s_barrier')
     writes = [i for i in range(barrier) if ops[i].startswith('ds_write')]

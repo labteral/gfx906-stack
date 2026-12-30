@@ -1,0 +1,120 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -1143,4 +1143,48 @@
+ }
+
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_STOP272 == 1
++#if DS4_TEST_DOWN293 == 1 || DS4_TEST_DOWN293_8K == 1
++#if DS4_TEST_DOWN293 == 1 && DS4_TEST_DOWN293_8K == 1
++#error "Choose one IQ1_S down table"
++#endif
++#define DS4_IQ_DOWN293
++#if DS4_TEST_DOWN293 == 1
++constexpr bool wide293 = true;
++#else
++constexpr bool wide293 = false;
++#endif
++// Read each packed word once. In the 16 KiB build also split its selectors.
++__device__ __forceinline__ void fill293(uint32_t* tab) {
++    static_assert(kThreads == 256 && Ty<kIQ1_S>::TAB == 2048);
++#pragma unroll
++    for (int first = 0; first < Ty<kIQ1_S>::TAB; first += 4 * kThreads) {
++#pragma unroll
++        for (int p = 0; p < 4; ++p) {
++            const int j = first + 4 * threadIdx.x + p;
++            const uint32_t g = iq1s_grid_gpu[j];
++            if constexpr (wide293) {
++                tab[2 * j] = g & 0x03030303u;
++                tab[2 * j + 1] = (g >> 4) & 0x03030303u;
++            } else tab[j] = g;
++        }
++    }
++}
++__device__ __forceinline__ void decode293(const uint8_t* __restrict__ row, int kb, const uint32_t* tab, Sub& s) {
++    Raw1 r;
++    iq1_load<kIQ1_S>(row, kb, r);
++    const uint32_t palette = (r.h & 0x8000u) ? 0x0007fff7u : 0x000901f9u;
++#pragma unroll
++    for (int l = 0; l < 4; ++l) {
++        const uint32_t j = ((r.q4 >> (8 * l)) & 255u) | (((r.h >> (3 * l)) & 7u) << 8);
++        const uint32_t lo = wide293 ? tab[2 * j] : tab[j] & 0x03030303u;
++        const uint32_t hi = wide293 ? tab[2 * j + 1] : (tab[j] >> 4) & 0x03030303u;
++        s.q[2 * l] = (int) __builtin_amdgcn_perm(palette, palette, lo);
++        s.q[2 * l + 1] = (int) __builtin_amdgcn_perm(palette, palette, hi);
++    }
++    s.s0 = s.s1 = 2 * (int) ((r.h >> 12) & 7u) + 1;
++    s.d = __half2float(__ushort_as_half((unsigned short) r.s01)) * 0.125f;
++}
++#endif
++#endif
+ // grid (n_embd / (8 RW RP), groups): RW rows of the down a warp a pass for NE entries a pass, against their int8 h ->
+ // part.  PS (RP 1): as gate_up_kernel's
+@@ -1159,5 +1203,13 @@
+     static_assert(!PS || RP == 1, "a persistent item: one pass of rows");
+     static_assert(!PAIR || (RP == 1 && RW == 4), "PAIR runs RW=4 without RP");
++#ifdef DS4_IQ_DOWN293
++    constexpr bool fast293 = T == kIQ1_S && PS && PAIR && !AH && RP == 1 && RW == 4 &&
++                             (NE == 4 || NE == 5 || NE == 6);
++    __shared__ __align__(16) uint32_t tab[fast293 && wide293 ? 2 * Ty<kIQ1_S>::TAB : kTabW<T, CT>];
++    struct alignas(16) Rows293 { const float* d; const int8_t* q; };
++    __shared__ Rows293 rows293[NE];
++#else
+     __shared__ __align__(16) uint32_t tab[kTabW<T, CT>];
++#endif
+     __shared__ int es[NE];
+     const int lane32 = threadIdx.x & 31, lane = lane32 % LPR;
+@@ -1173,4 +1225,8 @@
+         if (!group(a, grp, blob, m0, m1)) continue;
+         if (!loaded) {
++#ifdef DS4_IQ_DOWN293
++            if constexpr (fast293) fill293(tab);
++            else
++#endif
+             load_tab_k<T, CT>(tab);
+             loaded = true;
+@@ -1179,4 +1235,14 @@
+             const int ne = min(NE, m1 - mm);
+             __syncthreads();
++#ifdef DS4_IQ_DOWN293
++            if constexpr (fast293) {
++                if ((int) threadIdx.x < ne) {
++                    const int e = a.grp_ptr != nullptr ? a.grp_ent[mm + threadIdx.x] : mm + threadIdx.x;
++                    es[threadIdx.x] = e;
++                    rows293[threadIdx.x].d = a.hd + (size_t) e * nsb;
++                    rows293[threadIdx.x].q = a.hq + (size_t) e * a.n_ff;
++                }
++            } else
++#endif
+             if ((int) threadIdx.x < ne) es[threadIdx.x] = a.grp_ptr != nullptr ? a.grp_ent[mm + threadIdx.x] : mm + threadIdx.x;
+             __syncthreads();
+@@ -1208,4 +1274,8 @@
+                     if (kb + LPR < nsb) nd.load(d, kb + LPR);
+                     Sub sd;
++#ifdef DS4_IQ_DOWN293
++                    if constexpr (fast293) decode293(d, kb, tab, sd);
++                    else
++#endif
+                     pd.get(d, kb, tab, sd);
+                     pd = nd;
+@@ -1218,7 +1288,14 @@
+                             if (i == ne) break;
+                             const int entry = i == 0 ? first : es[i];
++#ifdef DS4_IQ_DOWN293
++                            const int4* hp = (const int4*) ((fast293 ? rows293[i].q : a.hq + (size_t) entry * a.n_ff)
++                                                            + (size_t) kb * 32);
++                            const int4 ha = hp[0], hb = hp[1];
++                            const float sum = fma_no_contract((fast293 ? rows293[i].d : a.hd + (size_t) entry * nsb)[kb],
++#else
+                             const int4* hp = (const int4*) (a.hq + (size_t) entry * a.n_ff + (size_t) kb * 32);
+                             const int4 ha = hp[0], hb = hp[1];
+                             const float sum = fma_no_contract(a.hd[(size_t) entry * nsb + kb],
++#endif
+                                                               sub_dot<T, kMinDN>(sd, ha, hb),
+                                                               odd ? bd[i] : ad[i]);
+@@ -1266,3 +1343,6 @@
+         }
+     }
++#ifdef DS4_IQ_DOWN293
++#undef DS4_IQ_DOWN293
++#endif
+ }

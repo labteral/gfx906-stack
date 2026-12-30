@@ -54,11 +54,13 @@ def ranges(arm, fmt, n, paths, *, projections=1):
         yield row
 
 
-def metrics(tool, co, kernels, arm, grids, targets=TARGETS, paths=None):
+def metrics(tool, co, kernels, arm, grids, targets=TARGETS, paths=None, *, inspect=None):
     for name, pc, code, fields, body, ops in elf.disassemble(tool, co, kernels, targets):
         fmt, n = targets[name]
         grid = '_ZL13iq1s_grid_gpu' if fmt == 'IQ1_S' else '_ZL11iq2xxs_grid'
         loop = dot_loop(body, pc, len(code))
+        if inspect:
+            inspect(arm, n, body, pc, len(code), loop, ops)
         if paths is not None and name in EARLY:
             paths.extend(ranges(arm, fmt, n, dot_paths(body, pc, len(code))))
 
@@ -78,7 +80,7 @@ def metrics(tool, co, kernels, arm, grids, targets=TARGETS, paths=None):
                    normalized_sha256=elf.normalized(code, pc, body, grids[grid][0]))
 
 
-def compare_images(tool, first, second, arm, targets, registers, *, lds=None, rsrc=None):
+def compare_images(tool, first, second, arm, targets, registers, *, lds=None, rsrc=None, vgpr_field=None):
     a, b = [elf.image(tool, co, False) for co in (first, second)]
     require(a.keys() == b.keys() and targets.keys() <= a.keys(), 'IQ image inventory')
     grids = elf.constants(tool, first)
@@ -103,7 +105,9 @@ def compare_images(tool, first, second, arm, targets, registers, *, lds=None, rs
                 notes = notes.replace(token, f'.{key}:     {new}')
             # The low six bits of COMPUTE_PGM_RSRC1 encode groups of four VGPRs.
             require(kd[48] & 63 == (va-1)//4, 'VGPR field')
-            kd = kd[:48] + bytes([(kd[48] & 192) | ((vb-1)//4)]) + kd[49:]
+            field = (vb-1)//4 if vgpr_field is None else vgpr_field[targets[name]]
+            require((vb-1)//4 <= field < 64, 'insufficient vector allocation')
+            kd = kd[:48] + bytes([(kd[48] & 192) | field]) + kd[49:]
             if rsrc is not None:
                 # Check both encoded allocation fields independently of the
                 # exact register counts in the notes. Preserve every other bit.
@@ -161,7 +165,18 @@ def verify_images(root, cc, env, original, candidate, left, right, obj, *, arm='
     if arm == 'stop272':
         require(elf.outer(original.read_bytes(), first.read_bytes()) ==
                 elf.outer(candidate.read_bytes(), second.read_bytes()), 'changed host executable')
-    baseline = obj.with_name(obj.name.replace(f'-{arm}.o', '-iq-off.o'))
+    check_host(root, tool, obj, arm, 'iq-off', targets)
+    paths = []
+    rows = compare(tool, first, second, arm, paths)
+    validate(rows, arm)
+    require(to_csv(rows) == table.read_text(), arm + ' compiler table drift')
+    with PATHS.open() as f:
+        expected = [r for r in csv.DictReader(f) if r['arm'] in ('block', arm)]
+    require(to_csv(paths) == to_csv(expected), arm + ' branch path drift')
+
+
+def check_host(root, tool, obj, arm, control, targets):
+    baseline = obj.with_name(obj.name.replace(f'-{arm}.o', f'-{control}.o'))
     require(baseline != obj and baseline.exists(), 'missing control object')
     with tempfile.TemporaryDirectory(dir=root) as work:
         host = []
@@ -171,13 +186,6 @@ def verify_images(root, cc, env, original, candidate, left, right, obj, *, arm='
             host.append(dest.read_bytes())
         require(host[0] == host[1], 'changed IQ host object')
     elf.host_check(tool, obj, set(targets), False, switches=())
-    paths = []
-    rows = compare(tool, first, second, arm, paths)
-    validate(rows, arm)
-    require(to_csv(rows) == table.read_text(), arm + ' compiler table drift')
-    with PATHS.open() as f:
-        expected = [r for r in csv.DictReader(f) if r['arm'] in ('block', arm)]
-    require(to_csv(paths) == to_csv(expected), arm + ' branch path drift')
 
 
 def to_csv(rows):

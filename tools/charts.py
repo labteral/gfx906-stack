@@ -1651,6 +1651,44 @@ def maya_perm292_chart():
                 "Modeled instructions for gate and up projections  ·  Four waves per item  ·  GPU timing pending", out)
 
 
+def maya_down293_chart():
+    from maya_down293 import ARMS, scenarios, load
+    work = {(r["arm"], r["grid_blocks"]): r for r in scenarios()}
+    kernels, paths = load()
+    labels = ["Control, 8 KiB", "Staged, 8 KiB", "Staged, 16 KiB"]
+    colors = [MUTED, "#397c88", BLUE]
+    out = [text(20, 91, "Output projection", 14, weight="600"),
+           text(190, 91, "Instructions per 32 rows", 14, weight="600"),
+           text(718, 91, "Reduction", 14, anchor="end", weight="600"),
+           text(840, 91, "Wait sites", 14, anchor="end", weight="600")]
+    for i, arm in enumerate(ARMS):
+        y = 124 + i*37
+        r = work[arm, 120]
+        count = float(r["instructions"])
+        change = f'{float(r["saving_pct"]):.1f}%' if i else "Control"
+        out += [text(20, y+5, labels[i], 14),
+                f'<rect x="190" y="{y-9}" width="{count*.065:.1f}" height="18" rx="2" fill="{colors[i]}"/>',
+                text(593, y+5, f"{count:,.0f}", 14, anchor="end", weight="600"),
+                text(718, y+5, change, 14, colors[i], "end", "600"),
+                text(840, y+5, f'{float(r["wait_sites"]):.1f}', 14, anchor="end")]
+    out += [f'<path d="M20 229 H840" stroke="{GRID}"/>',
+            text(20, 261, "Compiled kernels at 4 / 5 / 6 slots", 14, weight="600"),
+            text(430, 261, "One active slot¹", 13, anchor="end", weight="600"),
+            text(603, 261, "VGPRs per thread", 13, anchor="end", weight="600"),
+            text(840, 261, "Shared bytes per block", 13, anchor="end", weight="600")]
+    for i, arm in enumerate(ARMS):
+        y = 293 + 29*i
+        rows = [r for r in kernels if r["arm"] == arm]
+        costs = [r for r in paths if r["arm"] == arm and r["live"] == 1]
+        out.append(text(20, y, labels[i], 14, colors[i], weight="600"))
+        for x, data, field in ((430, costs, "instructions_min"), (603, rows, "vgpr"), (840, rows, "lds_bytes")):
+            out.append(text(x, y, " / ".join(f"{r[field]:,}" for r in data), 14, anchor="end"))
+    out += [text(20, 390, "¹ Instructions per wave per pass. The model includes first fill, setup and nine passes over 430,835 groups.", 13, MUTED),
+            text(20, 412, "Register counts come from compiler notes. The 16 KiB descriptors reserve 68 VGPRs at all three capacities.", 13, MUTED)]
+    return page(860, 432, "DeepSeek V4.1 Flash 1214  ·  IQ1_S expert output on gfx906",
+                "Modeled work with 120 blocks per launch  ·  One mixed sequence  ·  GPU timing pending", out)
+
+
 def maya_addr276_chart():
     from maya_addr276 import windows
     data = {(r["arm"],r["scope"]): r for r in windows()}
@@ -3150,6 +3188,7 @@ def charts():
     yield "maya-step273.svg", maya_expert_paths_chart(gate=True)
     yield "maya-addr276.svg", maya_addr276_chart()
     yield "maya-perm292.svg", maya_perm292_chart()
+    yield "maya-down293.svg", maya_down293_chart()
     yield "maya-fold258.svg", maya_fold_chart()
     yield "maya-group261.svg", maya_group261_chart()
     yield "maya-signs263.svg", maya_signs263_chart()

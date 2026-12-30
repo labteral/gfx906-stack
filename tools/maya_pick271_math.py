@@ -10,12 +10,49 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from maya_lane145_math import patched
-from maya_ne143_math import HERE, kernel, part, require, slices
+from maya_ne143_math import HERE, function, kernel, part, require, slices
 
 FLAGS = ('MAYA_USE_HIP', '__HIP_DEVICE_COMPILE__', '__gfx906__', 'DS4_TEST_PICK271')
 
 
-def prepare(work, repo, cxx, stop=False):
+def staged(work, repo, cxx, control, flags, wide):
+    _, trial, preprocess = patched(work, repo, cxx, HERE / 'maya-stop272.patch', HERE / 'maya-down293.patch')
+    start = '#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_STOP272'
+    helper = part(trial, start, '// grid (n_embd / (8 RW RP), groups):')
+    marker = 'template <int T, int NE, int RP = 1, bool AH = false, int RW = kDnRW,'
+    before, after = [function(src, marker) for src in (control, trial)]
+    require(trial.replace(helper, '').replace(after, before) == control, 'down-only patch')
+    knob = 'DS4_TEST_DOWN293' if wide else 'DS4_TEST_DOWN293_8K'
+    active = (*flags, knob)
+    guards = [(*flags, knob+'=0'), (*flags, knob+'=2'),
+              tuple('__gfx908__' if x == '__gfx906__' else x for x in active)]
+    guards += [tuple(x for x in active if x != omit) for omit in active]
+    source = helper + after + '\n#ifdef DS4_IQ_DOWN293\n#error leaked scope\n#endif'
+    for opts in guards:
+        require(preprocess(source, opts).split() == preprocess(before, opts).split(), 'different staged fallback')
+    head, sep, body = preprocess(source, active).partition(marker)
+    require(sep and head.count('__builtin_amdgcn_perm(') == 2 and
+            'constexpr bool wide293 = ' + str(wide).lower() + ';' in head, 'missing down decoder')
+    body = sep + body
+    # Each serial lane receives all group entries. The simulator checks a
+    # block-wide fill separately, using the original 256 thread indices.
+    tab = '__shared__ __align__(16) uint32_t tab[fast293 && wide293 ? 2 * Ty<kIQ1_S>::TAB : kTabW<T, CT>];'
+    for needle, count, new in [
+            (tab, 1, 'const uint32_t* tab = nullptr;'),
+            ('fill293(tab);', 1, 'tab = grid293();'),
+            ('if ((int) threadIdx.x < ne)', 2, 'for (Dim threadIdx{}; threadIdx.x < ne; ++threadIdx.x)'),
+            ('rows293[threadIdx.x].d =', 1, '++published293; rows293[threadIdx.x].d =')]:
+        require(body.count(needle) == count, 'row preparation marker ' + needle)
+        body = body.replace(needle, new)
+    emulator = (HERE / 'maya_perm255_math.hpp').read_text().partition('#ifdef TEST_FILL292')[0]
+    support = '\n'.join(('#include <cassert>', 'static void check(bool ok, const char*) { assert(ok); }',
+                         emulator, '#define __builtin_amdgcn_perm perm255', head, '#undef __builtin_amdgcn_perm',
+                         'static size_t published293;', 'static const uint32_t* grid293();'))
+    print(f'PASS  {knob} {len(guards)} fallbacks and reversal', file=sys.stderr)
+    return support, body
+
+
+def prepare(work, repo, cxx, stop=False, down=None):
     label = 'stop272' if stop else 'pick271'
     flags = (*FLAGS[:-1], 'DS4_TEST_' + label.upper())
     src, changed, preprocess = patched(work, repo, cxx, HERE / f'maya-{label}.patch')
@@ -35,6 +72,10 @@ def prepare(work, repo, cxx, stop=False):
         require(preprocess(before, opts).split() == preprocess(after, opts).split(), 'different fallback')
     original = preprocess(before, ())
     active = preprocess(after, flags)
+    support = ''
+    if down:
+        require(stop, 'staged down requires the stop272 control')
+        support, active = staged(work, repo, cxx, changed, flags, down == 'down293')
     pick = 'odd ? bd[i] : ad[i]'
     require(active.count(pick) == 1 and pick not in original, 'missing accumulator selection')
     if stop:
@@ -52,13 +93,18 @@ def prepare(work, repo, cxx, stop=False):
     require(active.count('++selected;') == 1, 'selection instrumentation')
     bad = (active.replace('i == 0 ? first : es[i]', 'i <= 1 ? first : es[i]', 1) if stop else
            active.replace(pick, 'odd ? ad[i] : bd[i]'))
+    if down:
+        # Change only a pointer in the tested projections. The IQ2_XXS
+        # path still exercises its original stop272 negative control.
+        bad = bad.replace('rows293[i].q', 'rows293[0].q')
+        require(bad.count('rows293[0].q') == 1, 'missing staged input mutation')
     common = slices(src, (work/'ds4_iq.cuh').read_text(), (work/'ggml-common.h').read_text())
     prefix = common[:common.index('template <int T, int NE,')]
     shim = (HERE / 'maya_ne143_math.cpp').read_text().partition('constexpr int embd =')[0]
     require(shim.count('#include "kernels.inc"') == 1, 'serial lane harness')
     (work / 'serial.inc').write_text(shim)
     (work / 'kernels.inc').write_text('\n'.join((
-        prefix, 'static size_t selected;', f'constexpr bool stop272 = {str(stop).lower()};',
+        prefix, support, 'static size_t selected;', f'constexpr bool stop272 = {str(stop).lower()};',
         'constexpr bool enabled(int T, int NE, int RP, bool AH, int RW, bool PS, bool PAIR) {',
         'return ' + condition + '; }',
         'namespace control {', original, '}', 'namespace trial {', active, '}',
@@ -70,9 +116,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--maya', required=True, type=Path)
     parser.add_argument('--sanitize', action='store_true')
-    parser.add_argument('--stop272', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--stop272', action='store_true')
+    for arm in ('down293-8k', 'down293'):
+        mode.add_argument('--'+arm, action='store_const', dest='down', const=arm)
     args = parser.parse_args()
-    label = 'stop272' if args.stop272 else 'pick271'
+    label = args.down or ('stop272' if args.stop272 else 'pick271')
     require(not Path(tempfile.gettempdir()).resolve().is_relative_to(HERE.parent), 'set TMPDIR outside checkout')
     with tempfile.TemporaryDirectory(prefix=f'maya-{label}-') as name:
         work = Path(name).resolve()
@@ -83,14 +132,16 @@ def main():
                           GIT_CONFIG_NOSYSTEM='1', GIT_CEILING_DIRECTORIES=str(work.parent),
                           TMPDIR=name, CLANG_MODULE_CACHE_PATH=str(work/'cache'))
         cxx = shlex.split(os.environ.get('CXX', 'c++'))
-        prepare(work, args.maya.resolve(), cxx, args.stop272)
+        prepare(work, args.maya.resolve(), cxx, args.stop272 or bool(args.down), args.down)
         flags = ['-std=c++20', '-O2', '-fno-fast-math', '-ffp-contract=off']
+        if args.down:
+            flags.append('-DTEST_DOWN293=1')
         if args.sanitize:
             flags += ['-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-fno-omit-frame-pointer']
         exe = work / 'cpu'
         sp.run([*cxx, *flags, '-I', work, HERE / 'maya_pick271_math.cpp', '-o', exe], cwd=work, check=True)
         sp.run([exe], cwd=work, check=True)
-    print(f'PASS  {label} seven compile guards and patch reversal')
+    print(f'PASS  {label} and patch reversal')
 
 
 if __name__ == '__main__':

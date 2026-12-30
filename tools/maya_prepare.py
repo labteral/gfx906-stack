@@ -206,6 +206,9 @@ TRIALS = {
     'sign269': Trial('maya-sign269.patch', 'DS4_TEST_SIGN269', 'HIP', False),
     'pick271': Trial('maya-pick271.patch', 'DS4_TEST_PICK271', 'HIP', False),
     'stop272': Trial('maya-stop272.patch', 'DS4_TEST_STOP272', 'HIP', False),
+    **{name: Trial('maya-down293.patch', switch, 'HIP', False,
+                   prerequisites=('maya-stop272.patch',), shared_hip=('DS4_TEST_STOP272',))
+       for name, switch in [('down293-8k', 'DS4_TEST_DOWN293_8K'), ('down293', 'DS4_TEST_DOWN293')]},
     'step273': Trial('maya-step273.patch', 'DS4_TEST_STEP273', 'HIP', False),
     'perm273': Trial('maya-step273.patch', 'DS4_TEST_STEP273', 'HIP', False,
                      prerequisites=('maya-perm255.patch',), shared_hip=('DS4_TEST_PERM255',)),

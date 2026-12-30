@@ -8,6 +8,7 @@
 | [Wave index exchange](maya-lane145.md) | 57,162,040 | 4,172 | 1 of 33 |
 | [IQ1_S byte permutations](maya-perm255.md) · [digests](data/maya-perm255-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [IQ1_S grid fill and selectors](maya-perm292.md) · [packed](data/maya-perm292-fill-linux.csv) · [expanded](data/maya-perm292-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
+| [IQ1_S down rows and selectors](maya-down293.md) · [packed](data/maya-down293-8k-linux.csv) · [expanded](data/maya-down293-linux.csv) | 57,157,944 | 4,172 | 1 of 33 |
 | [IQ2_XXS sign selection](maya-sign269.md) · [digests](data/maya-sign269-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [IQ1_S and IQ2_XXS reductions](maya-fold258.md) · [gate/up](data/maya-gate258-linux.csv) · [down](data/maya-down258-linux.csv) · [combined](data/maya-fold258-linux.csv) | 57,162,040 each | 4,172 | 1 of 33 each |
 | [Stage observer with distinct CPU experts](maya-sample150.md) | 57,168,928 | 4,172 | 0 of 33 |
@@ -70,6 +71,8 @@ Omit `--observer` to build just the first two rows. Hashes depend on the exact c
 Use `--perm255` for the separate [IQ1_S gate/up experiment](maya-perm255.md). The disabled object must match the pinned build. The linked comparison checks all four changed symbols, the other 1,441 kernels in the same image and the surrounding executable. The smaller device image leaves more padding in its bundle.
 
 Use `--perm292-fill` and `--perm292` separately for the [two grid layouts](maya-perm292.md). Each uses the `perm276` byte decoder with the early exit and staged addresses as its control. The checked scope covers the three persistent grouped kernels and all first-use loads.
+
+Use `--down293-8k` and `--down293` separately for [expert output rows](maya-down293.md). Each uses `stop272` as its control. Both shrink the executable by one page. Compare the host objects after removing the HIP bundle, the other 32 images and the 1,442 unaffected IQ kernels.
 
 Use `--sign269` for the [IQ2_XXS down projection](maya-sign269.md). The check covers the same image boundaries and verifies the four loops containing the dot products. The scalar register allocation changes at capacity six.
 
