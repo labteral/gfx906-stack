@@ -147,7 +147,7 @@ def stats(tool, co, entry, label, *, target=TARGET):
 
 
 def compare(tool, first, second, *, label='fold257', offsets=(504, 153), target_sgpr=None, target=TARGET,
-            target_vgpr=None, baseline='base'):
+            target_vgpr=None, baseline='base', target_lds=None):
     host, images, tables = [], [], []
     for co in (first, second):
         obj = co.with_suffix('.o')
@@ -169,6 +169,14 @@ def compare(tool, first, second, *, label='fold257', offsets=(504, 153), target_
         left, right = a[name], b[name]
         meta, kd = left[2], elf.descriptor(left)
         if name == target:
+            if target_lds is not None:
+                # The first word of the HSA descriptor is the static LDS size.
+                old, new = target_lds
+                require(kd[:4] == old.to_bytes(4, 'little'), 'unexpected fixed LDS')
+                kd = new.to_bytes(4, 'little') + kd[4:]
+                meta, edits = re.subn(rf'^(    \.group_segment_fixed_size:\s+){old}$', rf'\g<1>{new}',
+                                      meta, flags=re.M)
+                require(edits == 1, 'unexpected LDS metadata')
             for kind, change in [('sgpr', target_sgpr), ('vgpr', target_vgpr)]:
                 if change is not None:
                     old, new = change

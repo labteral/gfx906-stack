@@ -168,11 +168,11 @@ def follow(ops, jumps, choice, n):
     return count
 
 
-def walk_wave(ops, jumps, choice):
+def walk_wave(ops, jumps, choice, *, limit=4096):
     """Follow reviewed branch decisions for one wave through the kernel exit."""
     count = Counter()
     i = 0
-    for _ in range(4096):
+    for _ in range(limit):
         op = ops[i].split()[0]
         count[op] += 1
         if op=='s_endpgm':

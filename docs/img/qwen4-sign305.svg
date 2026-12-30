@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 886 424" width="886" height="424" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B  ·  IQ2_XXS expert weights</title>
+<rect x="0.5" y="0.5" width="885" height="423" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B  ·  IQ2_XXS expert weights</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906  ·  Wave instructions per full block  ·  2,048 inputs  ·  Nonzero output maxima</text>
+<rect x="119" y="75" width="12" height="12" rx="2" fill="#59636e"/>
+<text x="136.0" y="85.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Series 0067</text>
+<rect x="226.7" y="75" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="243.7" y="85.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">sign305</text>
+<text x="20.0" y="85.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Positions</text>
+<text x="658.0" y="85.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">Change</text>
+<text x="760.0" y="85.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">Waits</text>
+<text x="866.0" y="85.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">Change</text>
+<text x="52.0" y="129.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">1</text>
+<rect x="119" y="108" width="232.18" height="12" rx="2" fill="#59636e"/>
+<text x="360.2" y="119.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">9,287</text>
+<text x="760.0" y="119.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">380</text>
+<rect x="119" y="128" width="194.78" height="12" rx="2" fill="#0969da"/>
+<text x="322.8" y="139.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">7,791</text>
+<text x="760.0" y="139.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">508</text>
+<text x="658.0" y="139.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">-16.1%</text>
+<text x="866.0" y="139.0" font-size="13" fill="#a64807" text-anchor="end" font-weight="600">+128</text>
+<text x="52.0" y="193.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
+<rect x="119" y="172" width="293.55" height="12" rx="2" fill="#59636e"/>
+<text x="421.6" y="183.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">11,742</text>
+<text x="760.0" y="183.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">905</text>
+<rect x="119" y="192" width="248.15" height="12" rx="2" fill="#0969da"/>
+<text x="376.1" y="203.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">9,926</text>
+<text x="760.0" y="203.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">649</text>
+<text x="658.0" y="203.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">-15.5%</text>
+<text x="866.0" y="203.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-256</text>
+<text x="52.0" y="257.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">3</text>
+<rect x="119" y="236" width="350.73" height="12" rx="2" fill="#59636e"/>
+<text x="478.7" y="247.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">14,029</text>
+<text x="760.0" y="247.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">1,169</text>
+<rect x="119" y="256" width="302.93" height="12" rx="2" fill="#0969da"/>
+<text x="430.9" y="267.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">12,117</text>
+<text x="760.0" y="267.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">817</text>
+<text x="658.0" y="267.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">-13.6%</text>
+<text x="866.0" y="267.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">-352</text>
+<text x="52.0" y="321.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">4</text>
+<rect x="119" y="300" width="401.70" height="12" rx="2" fill="#59636e"/>
+<text x="529.7" y="311.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">16,068</text>
+<text x="760.0" y="311.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">1,422</text>
+<rect x="119" y="320" width="363.90" height="12" rx="2" fill="#0969da"/>
+<text x="491.9" y="331.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">14,556</text>
+<text x="760.0" y="331.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">1,486</text>
+<text x="658.0" y="331.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="600">-9.4%</text>
+<text x="866.0" y="331.0" font-size="13" fill="#a64807" text-anchor="end" font-weight="600">+64</text>
+<path d="M20 352 H866" stroke="#d8dee4"/>
+<text x="20.0" y="379.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Each block produces 32 gate and up pairs for one expert. Several positions can come from one conversation.</text>
+<text x="20.0" y="403.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Counts from compiled code. Each wait can take a different time. Radeon VII speed, quality and energy remain unmeasured.</text>
+</svg>
