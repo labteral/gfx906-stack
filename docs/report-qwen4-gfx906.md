@@ -6,6 +6,8 @@ lang: en
 
 # Executive summary
 
+[30 Dec · Temporary memory ownership in the narrow and wide HIP paths](qwen4-pools234.md)
+
 [29 Dec · Q6_K verifier head across six widths, two paired schedules and the alignment check on 135,168 reads](qwen4-pair163.md)
 
 [29 Dec · Bound the two staged expert launches by the available transfer slots](qwen4-staged154.md)

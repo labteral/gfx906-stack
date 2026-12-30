@@ -217,6 +217,7 @@ if [ "${1:-}" = "--patches" ]; then
         python3 -B tools/qwen4_wave212.py --strata "$w" || bad "Qwen4 paired activation or dispatch mismatch"
         python3 -B tools/qwen4_mixed216.py --strata "$w" || bad "Qwen4 three-row mixed reduction mismatch"
         python3 -B tools/qwen4_half221.py --strata "$w" || bad "Qwen4 half-block projection mismatch"
+        python3 -B tools/qwen4_pools234.py --strata "$w" || bad "Qwen4 scratch ownership or initialization mismatch"
         python3 -B tools/qwen4_suffix181.py --strata "$w" || bad "Qwen4 suffix checks failed"
         python3 -B tools/qwen4_reset182.py --strata "$w" || bad "Qwen4 reset checks failed"
       fi

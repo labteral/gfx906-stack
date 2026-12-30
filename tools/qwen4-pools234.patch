@@ -1,0 +1,184 @@
+diff --git a/engine/src/kernels/cuda/gfx906_narrow.cu b/engine/src/kernels/cuda/gfx906_narrow.cu
+index cf18c29961e74c60592396cef763ab644aabc52a..03f487e9b280fcdb3bbf45f3d732895bb2e26d19 100644
+--- a/engine/src/kernels/cuda/gfx906_narrow.cu
++++ b/engine/src/kernels/cuda/gfx906_narrow.cu
+@@ -14,4 +14,7 @@
+ #include <cstdio>
+ #include <cstdlib>
++#if STRATA_TEST_POOLS234 == 1
++#include "gfx906_pools234.cuh"
++#endif
+
+ #include "gfx906_narrow_hc.cuh"
+@@ -28,4 +31,8 @@ void check_launch(const char* what) {
+ constexpr int kSets = 4;
+ constexpr size_t kPart = 64 * 80 * sizeof(float), kSet = kPart + 32 * sizeof(unsigned);
++#if STRATA_TEST_POOLS234 == 1
++pools234::Pool<kSet, kSets, true> narrow234;
++char* set_of(void* stream) { return narrow234.get(stream); }
++#else
+ char* g_sets = nullptr;
+ void* g_stream[kSets] = {};
+@@ -38,4 +45,5 @@ char* set_of(void* stream) {
+     return nullptr;
+ }
++#endif
+ template <class D, int TP, int PR, int DP, int LB>
+ void dense(const uint8_t* w, const nd::Q81* x, float* y, int n_in, int n_out, int T, int blocks, cudaStream_t st) {
+@@ -46,4 +54,10 @@ void dense(const uint8_t* w, const nd::Q81* x, float* y, int n_in, int n_out, in
+
+ void gfx906_narrow_init() {
++#if STRATA_TEST_POOLS234 == 1
++    if (on("STRATA_GFX906_NARROW_HC") && !narrow234.init()) {
++        (void) cudaGetLastError();
++        std::fprintf(stderr, "gfx906 pools234: narrow scratch unavailable\n");
++    }
++#else
+     if (g_sets != nullptr || !on("STRATA_GFX906_NARROW_HC")) return;
+     if (cudaMalloc((void**) &g_sets, kSets * kSet) != cudaSuccess || cudaMemset(g_sets, 0, kSets * kSet) != cudaSuccess) {
+@@ -51,4 +65,5 @@ void gfx906_narrow_init() {
+         g_sets = nullptr;
+     }
++#endif
+ }
+
+diff --git a/engine/src/kernels/cuda/gfx906_pools234.cuh b/engine/src/kernels/cuda/gfx906_pools234.cuh
+new file mode 100644
+index 0000000000000000000000000000000000000000..e9a0ebee71a745b4be8071ba2e9a5abf481ee9bb
+--- /dev/null
++++ b/engine/src/kernels/cuda/gfx906_pools234.cuh
+@@ -0,0 +1,64 @@
++// Process-lifetime storage for captured graphs. Never recycle a slot by stream handle.
++#pragma once
++#include <mutex>
++
++namespace strata::kernels::pools234 {
++template<size_t Bytes, int Sets, bool Clear>
++class Pool {
++    static_assert(Bytes && Bytes % 128 == 0 && Sets > 0);
++    using Id = unsigned long long;
++    struct Card {
++        std::mutex lock;
++        char* base = nullptr;
++        Id streams[Sets]{};
++        int used = 0;
++    };
++    static constexpr int cards = 64;
++    Card slot[cards];
++
++    static bool clear(char* ptr) {
++        cudaStream_t init{};
++        if (cudaStreamCreateWithFlags(&init, cudaStreamNonBlocking) != cudaSuccess) return false;
++        const bool ok = cudaMemsetAsync(ptr, 0, Bytes * Sets, init) == cudaSuccess &&
++                        cudaStreamSynchronize(init) == cudaSuccess;
++        const bool done = cudaStreamDestroy(init) == cudaSuccess;
++        if (!done) std::fprintf(stderr, "gfx906 pools234: setup stream cleanup failed\n");
++        return ok && done;
++    }
++public:
++    // Called at verifier initialization on the target device, outside capture.
++    bool init() {
++        int device = -1;
++        if (cudaGetDevice(&device) != cudaSuccess || device < 0 || device >= cards) return false;
++        Card& c = slot[device];
++        std::lock_guard<std::mutex> hold(c.lock);
++        if (c.base) return true;
++        void* p = nullptr;
++        if (cudaMalloc(&p, Bytes * Sets) != cudaSuccess) return false;
++        char* ptr = static_cast<char*>(p);
++        if (Clear && !clear(ptr)) {
++            if (cudaFree(p) != cudaSuccess) std::fprintf(stderr, "gfx906 pools234: storage cleanup failed\n");
++            return false;
++        }
++        c.base = ptr;
++        return true;
++    }
++
++    char* get(void* key) {
++        auto stream = static_cast<hipStream_t>(key);
++        if (stream == hipStreamLegacy) stream = nullptr;
++        hipDevice_t device = -1;
++        Id id = 0;
++        if (hipStreamGetDevice(stream, &device) != hipSuccess || device < 0 || device >= cards ||
++            hipStreamGetId(stream, &id) != hipSuccess) return nullptr;
++        Card& c = slot[device];
++        std::lock_guard<std::mutex> hold(c.lock);
++        if (!c.base) return nullptr;
++        for (int i = 0; i < c.used; ++i)
++            if (c.streams[i] == id) return c.base + i * Bytes;
++        if (c.used == Sets) return nullptr;
++        c.streams[c.used] = id;
++        return c.base + c.used++ * Bytes;
++    }
++};
++}  // namespace strata::kernels::pools234
+diff --git a/engine/src/kernels/cuda/gfx906_wide.cu b/engine/src/kernels/cuda/gfx906_wide.cu
+index 6c9c7f153eba7b3987f80cad7b7da0290cd80f88..d29592922db63bd7f71f0026c30d9c6aaae1842d 100644
+--- a/engine/src/kernels/cuda/gfx906_wide.cu
++++ b/engine/src/kernels/cuda/gfx906_wide.cu
+@@ -27,4 +27,7 @@
+ #include <cstdio>
+ #include <cstdlib>
++#if STRATA_TEST_POOLS234 == 1
++#include "gfx906_pools234.cuh"
++#endif
+
+ namespace strata::kernels {
+@@ -539,5 +542,9 @@ __global__ void bf16_tile_kernel(const float* __restrict__ x, int64_t ldx, const
+ }
+
++#if STRATA_TEST_POOLS234 == 1
++pools234::Pool<size_t(HSL) * kWindowMaxT * HLR * sizeof(float), 4, false> wide234;
++#else
+ float* g_hc_part = nullptr;   // the K slices' partial sums (1 MiB at 64 rows): allocated at start (gfx906_wide_init), never in a graph capture
++#endif
+ void check_launch(const char* what) {
+     const cudaError_t e = cudaGetLastError();
+@@ -575,5 +582,11 @@ bool gfx906_wide_bf16(const float* x, int64_t ldx, const uint16_t* w, float* y,
+ bool gfx906_wide_router(const float* x, const uint16_t* w, float* logits, const uint16_t* w_gate, float* gate, int n_in, int n_out, int T, void* stream) {
+     static const int mn = env_min_t("STRATA_GFX906_WIDE_ROUTER", "STRATA_GFX906_WIDE_ROUTER_MIN_T");
++#if STRATA_TEST_POOLS234 == 1
++    if (T < mn || T > kWindowMaxT || n_in != HN || n_out != HLR) return false;
++    float* const g_hc_part = reinterpret_cast<float*>(wide234.get(stream));
++    if (g_hc_part == nullptr) return false;
++#else
+     if (T < mn || T > 64 || n_in != HN || n_out != HLR || g_hc_part == nullptr) return false;
++#endif
+     const auto st = static_cast<cudaStream_t>(stream);   // (the hyper-connection reads' stream: they share the partial sums' buffer)
+     const dim3 gd(HLR / 64, T > 16 ? (unsigned) ((T + 31) / 32) : 1u, HN / HKS);
+@@ -586,4 +599,11 @@ bool gfx906_wide_router(const float* x, const uint16_t* w, float* logits, const
+
+ void gfx906_wide_init() {
++#if STRATA_TEST_POOLS234 == 1
++    if (kWindowMaxT <= 8 || env_min_t("STRATA_GFX906_WIDE_HC", "STRATA_GFX906_WIDE_HC_MIN_T") > kWindowMaxT) return;
++    if (!wide234.init()) {
++        (void) cudaGetLastError();
++        std::fprintf(stderr, "gfx906 pools234: wide scratch unavailable\n");
++    }
++#else
+     if (g_hc_part != nullptr || kWindowMaxT <= 8 || env_min_t("STRATA_GFX906_WIDE_HC", "STRATA_GFX906_WIDE_HC_MIN_T") > kWindowMaxT) return;
+     if (cudaMalloc((void**) &g_hc_part, size_t(HSL) * kWindowMaxT * HLR * sizeof(float)) != cudaSuccess) {
+@@ -592,4 +612,5 @@ void gfx906_wide_init() {
+         std::fprintf(stderr, "gfx906 wide window: no VRAM for the hyper-connection sums, the narrow read is kept\n");
+     }
++#endif
+ }
+
+@@ -598,4 +619,7 @@ bool gfx906_wide_hc_read(const FusedGrArgs* a, int T, float* xn, void* stream, b
+     if (T < mn || T > 64 || a[0].w_down == nullptr || a[0].w_up == nullptr || a[0].q8_down != nullptr || a[0].s_down != nullptr ||
+         a[0].s_up != nullptr) return false;
++#if STRATA_TEST_POOLS234 == 1
++    if (T < 2 || T > kWindowMaxT) return false;
++#endif
+     const FusedGrArgs& z = a[0];
+     const ptrdiff_t rst = a[1].R - z.R;
+@@ -608,5 +632,9 @@ bool gfx906_wide_hc_read(const FusedGrArgs* a, int T, float* xn, void* stream, b
+             (z.q8_mixed != nullptr && b.q8_mixed != z.q8_mixed + (ptrdiff_t) t * (HN / 32) * 36)) return false;
+     }
++#if STRATA_TEST_POOLS234 == 1
++    float* const part = reinterpret_cast<float*>(wide234.get(stream));
++#else
+     float* const part = g_hc_part;
++#endif
+     if (part == nullptr) return false;
+     const auto st = static_cast<cudaStream_t>(stream);
