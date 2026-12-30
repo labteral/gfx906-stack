@@ -96,16 +96,21 @@ def observe(header, layer, windows, start, end, **kwargs):
                  layout=Census(layer,group,**kwargs))
 
 
+def train(headers,windows,start):
+    profile = {p:Counter() for p in POLICIES}
+    for layer,header in enumerate(headers):
+        observe(header,layer,windows[layer],start//2,start,profile=profile)
+        for scores in profile.values():
+            scores.pop((layer,header[0]),None)
+    return profile
+
+
 def replay(trace):
     headers,windows,_ = read_trace(trace.read_bytes())
     rows = []
     for fold,start,end in FOLDS:
         # Learn from a disjoint past interval. Freeze every decision before seeing test routes.
-        profile = {p:Counter() for p in POLICIES}
-        for layer,header in enumerate(headers):
-            observe(header,layer,windows[layer],start//2,start,profile=profile)
-            for scores in profile.values():
-                scores.pop((layer,header[0]),None)
+        profile = train(headers,windows,start)
         view = {(gb,p):choose(profile[p],gb*10**9//PACKED) for gb,p in ARMS if gb}
         view[0,'all'] = None,MAX_SLOTS
         hist = Counter()

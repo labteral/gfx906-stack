@@ -68,6 +68,43 @@ python3 -B tools/maya_iq1_mca.py --maya "$maya" --planes232 | cmp - docs/data/ma
 
 For a native test follow the [isolated CPU procedure](maya-iq1-bench.md#after-migration) with `--planes232` on both the `--require-native` and `--run-native` commands. The comparison uses the unmodified reader and the new copy. Conversion and bitwise checking are outside the timed interval. The rotating case reads 103,219,200 payload bytes per candidate leg against 73,728,000 for the control. Keep results separate by count and shape. Omitting `--planes232` restores the previous fixture.
 
+## Isolated Maya pilot
+
+**Experiment 233 · built for Linux, hardware test pending.** The [opt-in patch](../tools/maya-planes233.patch) connects the reader to Maya's CPU expert path. It prepares a fixed set of copies once at startup. The GPU placement, routing decisions, CPU and GPU split, original weights, and [33 device images](data/maya-planes233-linux.csv) stay unchanged. There are no new Radeon VII timings.
+
+| Private mask | All three matrices | Gate and up only | Extra payload | Groups covered in the earlier replay | Extra logical reads |
+|---|---:|---:|---:|---:|---:|
+| 1 GB | 78 | 38 | 999,936,000 B | 11,186 | 27.20 GB |
+| 4 GB | 308 | 158 | 3,999,744,000 B | 40,862 | 99.67 GB |
+
+These are the [final interval counts for widths 1–6](data/maya-copies231-summary.csv) out of 379,806 CPU groups in the mixed prompt and verification capture. Each eligible expert sees one position, even when a window contains several positions. The 12 and 24 GB rows above remain replay only. Start with 1 GB to limit pressure on the existing pinned host weights.
+
+The pilot requires a single NUMA part, the XS geometry, rank131, the original AVX2 row path and a known estimate of available host RAM. It reserves no memory on the device. It checks for 8 GiB of host headroom beyond the remaining payload before packing, every 16 experts and before publication. This does not guarantee headroom under external load or a tighter process limit. A malformed mask, a failed allocation or insufficient reported RAM leaves dispatch on the original rows. The model exposes the immutable bank to workers only after construction completes. Each call checks the shape, weight addresses, activation type and group size. IQ2_XXS down projections use the existing reader.
+
+### Prepare and verify
+
+Use the [pinned sources](maya-pilot.md#prepare-offline) and a new destination. The first three commands use public inputs only. The last command requires the original private route capture. It trains on the same past interval as the final replay and writes a local 15,368-byte mask with mode 0600. Keep it private with the fixed profile and coefficient file.
+
+```sh
+python3 -B tools/maya_planes233.py --maya "$maya" --sanitize
+python3 -B tools/maya_prepare.py --trial planes233 --maya "$maya" --llama "$llama" --out "$out"
+python3 -B tools/maya_prepare.py --verify "$out"
+python3 -B tools/maya_planes233.py --trace "$trace" --gb 1 --private-out "$mask"
+```
+
+The [host fixture](../tools/maya_planes233.cpp) runs the patched setup and dispatch with synthetic matrices, simulated memory pressure and the original IQ1_S row functions. Scalar emulation matched **29,952** copied and **3,584** fallback outputs byte for byte, including the gate/up activation and clamping. The IQ2_XXS case checks dispatch only. The fixture also rejected 33 invalid setups, tested disabled controls and simulated allocation failure. It checks native AVX2 as well on compatible x86-64 hosts. This does not establish model quality.
+
+### After migration
+
+First qualify the standalone rotating CPU test above. If useful, follow the [isolated build and comparison](maya-pilot.md) with one executable. Keep `DS4_IQ_OWN=1 DS4_IQ_AVX2=1 DS4_FAST_IQ1S=0` and `DS4_TEST_PLANES233_FILE="$mask"` fixed. Verify the same local mask digest before each arm. Use `DS4_TEST_PLANES233=0`, `1`, then `0` in fresh processes. Record the extra setup time and peak RAM. Check the three logs locally.
+
+```sh
+python3 -B tools/maya_startup155.py --fixed "$fixed" --trial planes233-1gb \
+    --compare "$before" "$candidate" "$after"
+```
+
+The checker requires the exact budget, zero skipped entries and both dispatch markers in the middle process alone. A marker establishes use at least once. Coverage in a live session can differ from the replay. Only consider a fresh 4 GB comparison (`--gb 4` and `--trial planes233-4gb`) if memory pressure permits. Check fixed outputs, tools and files for A1 and B1 separately. Include TTFT, wall time, GPU Wh and joules per token. Track CPU or wall energy separately where available. To revert, use the disabled arm in a fresh process or return to the original build and environment.
+
 ## Reproduce and decide
 
 [Anonymous hit histograms](data/maya-copies231.csv) · [Slot counts](data/maya-copies231-slots.csv) · [All bands and rates](data/maya-copies231-summary.csv)

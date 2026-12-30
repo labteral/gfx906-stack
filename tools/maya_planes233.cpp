@@ -1,0 +1,268 @@
+// Run the actual packing, selection, epilogue and fallback code from the overlay.
+// The fixture supplies model geometry, memory availability and CPU dispatch controls.
+#include <atomic>
+#include <cassert>
+#include <memory>
+#include <thread>
+#include "support.inc"
+
+namespace maya::ds4::gguf {
+using ::original::hsum_ggml;
+using ::original::mul_exact;
+}
+
+#ifdef MAYA_EMULATE
+namespace emu {
+#define IQ_X86 1
+#include "extra.inc"
+#endif
+namespace test233 {
+using ::original::g_iq1_fma;
+#include "decl.inc"
+enum {GGML_TYPE_IQ1_S=19, GGML_TYPE_IQ1_M=29, GGML_TYPE_IQ2_XXS=16, GGML_TYPE_Q8_K=15};
+struct ISA { bool avx2=true, f16c=true; } hw;
+struct Config { bool ok=false; int fma=0; } mode;
+ISA isa() { return hw; }
+Config fast_iq1s_cfg() { return mode; }
+Config fast_iq1m_cfg() { return {}; }
+bool fast_iq2xxs_use(int) { return false; }
+bool can=true;
+bool own_nt(int,int) { return can; }
+int native(const IqCpu&) { return 0; }
+namespace kc {
+void native_gu_rows_split(...) { std::abort(); }
+void native_down_rows_split(...) { std::abort(); }
+namespace iq1v {
+void iq1s_gate_up(...) { std::abort(); }
+void iq1m_gate_up(...) { std::abort(); }
+void iq2xxs_gate_up(...) { std::abort(); }
+void iq1s_down(...) { std::abort(); }
+void iq1m_down(...) { std::abort(); }
+void iq2xxs_down(...) { std::abort(); }
+}
+}
+unsigned originals=0;
+void own_rows(int type,const uint8_t* w,size_t rb,int n,const void* const* act,int nt,
+              float* const* dst,int r0,int r1) {
+    ++originals;
+    if (type==GGML_TYPE_IQ1_S) {
+        ::original::iq1s_rows_n(w,rb,n,act,nt,dst,r0,r1);
+    } else {
+        // Only check fallback selection here. IQ2_XXS arithmetic is outside the trial.
+        assert(type==GGML_TYPE_IQ2_XXS);
+        for (int i=0; i<nt; ++i) std::fill_n(dst[i],r1-r0,-2.75f);
+    }
+}
+#include "cpu.inc"
+int expert_type(int layout,int mat) { return mat<2 ? 19 : layout; }
+} // namespace test233
+#ifdef MAYA_EMULATE
+} // namespace emu
+namespace gg = emu::test233;
+#else
+namespace gg = test233;
+#endif
+
+struct Ent {
+    int e=1,n=1;
+    const uint8_t* src[3]{};
+};
+struct Layer {
+    int il=0,k_exp=6,n_exp=384,lay=19;
+    bool mtp=false;
+    std::vector<int> ram=std::vector<int>(384,1);
+};
+
+struct Model {
+    bool cache123=true,store=false,copy_mode=true,ln_win=true,ln_zc=true,ln_land=true;
+    std::vector<int> rank131{1},ln_dev{0};
+    int NH=1;
+    struct { int nl=40,dim=5120,ff=2304,n_exp=384; } g;
+    std::vector<Layer> L=std::vector<Layer>(40);
+    const uint8_t* src[3]{};
+    static inline unsigned samples=0;
+    static inline uint64_t room=16ull<<30;
+    static inline unsigned exhaust_after=99;
+    bool oom=false;
+    Model() {
+        for (int i=0; i<40; ++i) L[i].il=i;
+        L[2].lay=16;
+        L[3].ram[7]=-1;
+    }
+
+    static uint64_t ram_avail() { return ++samples>exhaust_after ? 0 : room; }
+    const uint8_t* mx_part_ptr(const Layer& l,int e,int r,int x) const {
+        assert(l.ram[e]>=0 && !x && (r<2 || l.lay==19));
+        if (oom && l.il==2) throw std::bad_alloc();
+        return src[r];
+    }
+
+#include "setup.inc"
+
+    const gg::Packed233* get(const Layer& l,const Ent& entry,int node=0) const {
+#include "pick.inc"
+        return pick233(entry,node);
+    }
+};
+
+static void write_profile(const std::vector<uint8_t>& f) {
+    FILE* out=std::fopen("selection","wb");
+    assert(out && std::fwrite(f.data(),1,f.size(),out)==f.size());
+    assert(!std::fclose(out));
+}
+
+static int rejects=0;
+static void rejected(Model& m) {
+    m.samples=0;
+    assert(!m.install233());
+    assert(!m.active233.load() && !m.owner233);
+    ++rejects;
+}
+
+static void failures(Model& m, const std::vector<uint8_t>& plan) {
+    rejected(m);  // no file
+    for (int how=0; how<6; ++how) {
+        auto f=plan;
+        switch (how) {
+            case 0: f[0]^=1; break;
+            case 1: f.push_back(1); break;
+            case 2: f.pop_back(); break;
+            case 3: f[8]=2; break;
+            case 4: std::fill(f.begin()+8,f.end(),0); break;
+            case 5: std::fill(f.begin()+8,f.end(),1); break;
+        }
+        write_profile(f);
+        rejected(m);
+    }
+    write_profile(plan);
+    for (bool* v : {&m.ln_win,&m.ln_zc,&m.ln_land,&m.copy_mode,&m.cache123,
+                    &gg::hw.avx2,&gg::hw.f16c,&gg::can}) {
+        *v=false; rejected(m); *v=true;
+    }
+    for (bool* v : {&m.store,&m.L[2].mtp,&gg::mode.ok}) {
+        *v=true; rejected(m); *v=false;
+    }
+    for (int* v : {&m.NH,&m.g.nl,&m.g.n_exp,&m.g.dim,&m.g.ff,&m.L[2].il,
+                   &m.L[2].k_exp,&m.L[2].n_exp,&m.L[2].lay}) {
+        ++*v; rejected(m); --*v;
+    }
+    m.rank131.clear(); rejected(m); m.rank131.push_back(1);
+    m.room=~uint64_t{0}; rejected(m);
+    m.room=(8ull<<30)+16127999; rejected(m);
+    m.room=16ull<<30;
+    for (unsigned calls : {1u,2u}) {
+        m.exhaust_after=calls;
+        rejected(m);
+    }
+    m.exhaust_after=99;
+    m.oom=true;
+    bool thrown=false;
+    try { (void)m.install233(); } catch (const std::bad_alloc&) { thrown=true; }
+    assert(thrown && !m.owner233 && !m.active233.load());
+    ++rejects;
+    m.oom=false;
+}
+
+int main(int argc, char**) {
+#ifndef MAYA_EMULATE
+    if (!supported()) return 77;
+#endif
+    Model m;
+    std::vector<block_iq1_s> w(46080*3);
+    std::vector<block_q8_K> y(40);
+    fill({"xs",2,20,0,2304,0},w,y);
+    for (int i=0; i<3; ++i) m.src[i]=reinterpret_cast<const uint8_t*>(w.data()+46080*i);
+    std::vector<uint8_t> plan(8+40*384);
+    std::memcpy(plan.data(),"XS233v1\n",8);
+    plan[8+1]=plan[8+2*384+23]=plan[8+3*384+7]=1;
+    if (argc>1) {
+        write_profile(plan);
+        m.oom=argc==3;
+        m.setup233();
+        assert(!m.get(m.L[0],{}) && !m.owner233 && (m.samples>0)==m.oom);
+        return 0;
+    }
+    failures(m,plan);
+    assert(!m.get(m.L[0],{}));
+    m.samples=0;
+    std::atomic<bool> stop=false;
+    std::thread reader([&]{
+        while (!stop.load()) {
+            const auto* entry=m.get(m.L[0],{});
+            if (entry) assert(entry->codes.size()==3*46080 && m.get(m.L[2],Ent{23}));
+            else std::this_thread::yield();
+        }
+    });
+    m.setup233();
+    stop.store(true);
+    reader.join();
+    const auto* full=m.get(m.L[0],{});
+    const auto* mixed=m.get(m.L[2],Ent{23});
+    assert(full && mixed && full->codes.size()==3*46080 && mixed->meta.size()==2*46080);
+    assert(!m.get(m.L[3],Ent{7}) && !m.get(m.L[0],{},1) && !m.get(m.L[0],Ent{1,2}));
+    for (int e : {-1,0,2,384}) assert(!m.get(m.L[0],Ent{e}));
+    for (int i=0;i<3;++i) {
+        Ent ent;
+        ent.src[i]=m.src[i];
+        assert(!m.get(m.L[0],ent));
+    }
+    assert(!m.install233() && full==m.get(m.L[0],{}));
+    const void* input[2]{y.data(),y.data()+20};
+    unsigned bytes=0, eligible=0, fallback=0;
+    auto compare = [&](bool down,const gg::Packed233* p,int nt,int start,int end,
+                       int variant,bool packed,float limit) {
+        gg::IqCpu f{};
+        f.tg=f.td=19;
+        f.n_embd=5120; f.n_ff=2304; f.gu_row=1000; f.d_row=450;
+        f.gu_act=f.d_act=15;
+        if (variant==1) f.gu_act=f.d_act=14;
+        if (variant==2) f.n_embd=4096;
+        if (variant==3) f.td=16;
+        const uint8_t* gate=m.src[variant==4 ? 1 : 0];
+        const uint8_t* up=m.src[variant==5 ? 2 : 1];
+        const uint8_t* d=m.src[variant==6 ? 1 : 2];
+        constexpr int stride=5128;
+        std::vector<float> a(nt*stride,1234.5f),b=a;
+        for (int arm=0; arm<2; ++arm) {
+            float* dst[2]{(arm ? b : a).data()+4,nullptr};
+            if (nt==2) dst[1]=dst[0]+stride;
+            gg::originals=0;
+#ifdef MAYA_EMULATE
+            emu::lanes.clear();
+#endif
+            if (down) {
+                if (arm) gg::iq_cpu_down(f,d,input,nt,dst,start,end,p);
+                else gg::iq_cpu_down(f,d,input,nt,dst,start,end);
+            } else {
+                if (arm) gg::iq_cpu_gate_up(f,gate,up,input,nt,dst,start,end,limit,p);
+                else gg::iq_cpu_gate_up(f,gate,up,input,nt,dst,start,end,limit);
+            }
+            assert(gg::originals==(arm && packed ? 0u : down ? 1u : 2u));
+            for (int t=0;t<nt;++t) {
+                assert(dst[t][-1]==1234.5f && dst[t][end]==1234.5f);
+                if (start) assert(dst[t][start-1]==1234.5f);
+                for (int r=start;r<end;++r) assert(std::isfinite(dst[t][r]) && dst[t][r]!=1234.5f);
+            }
+        }
+        assert(!std::memcmp(a.data(),b.data(),a.size()*sizeof(float)));
+        (packed ? eligible : fallback)+=nt*(end-start);
+        bytes+=nt*(end-start)*sizeof(float);
+    };
+    for (int mode=0;mode<4;++mode) {
+        original::g_iq1_fma=mode;
+        compare(false,full,1,0,2304,0,true,0);
+        compare(true,full,1,0,5120,0,true,0);
+        compare(false,mixed,1,17,81,0,true,0.07f);
+        compare(true,mixed,1,23,87,3,false,0);
+        for (bool down : {false,true}) {
+            compare(down,nullptr,1,64,128,0,false,0);
+            compare(down,full,2,64,128,0,false,0);
+            compare(down,full,1,64,128,1,false,0);
+            compare(down,full,1,64,128,2,false,0);
+            compare(down,full,1,64,128,down ? 6 : 4,false,0);
+        }
+        compare(false,full,1,64,128,5,false,0);
+    }
+    std::printf("%d rejected setups, %u packed outputs, %u fallback outputs, %u bytes checked\n",
+                rejects,eligible,fallback,bytes);
+}

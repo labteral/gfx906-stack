@@ -26,6 +26,7 @@
 | [Peer pause](maya-flags178.md#what-peers-do-while-they-wait) · [digests](data/maya-nap227-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [Banked flags](maya-flags178.md#what-peers-do-while-they-wait) · [digests](data/maya-bank228-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [CPU and transfer timings](maya-balance229.md#measure-the-two-lanes-together) · [digests](data/maya-cost230-linux.csv) | 57,165,784 | 4,172 | 0 of 33 |
+| [Static CPU copies](maya-copies231.md#isolated-maya-pilot) · [digests](data/maya-planes233-linux.csv) | 57,176,832 | 4,172 | 0 of 33 |
 
 [Full digests](data/maya-linux.csv) · [Source list and per-file flags](../tools/maya_linux_units.csv) · [Inspection tests](../tools/maya_linux_test.py)
 
@@ -79,6 +80,8 @@ Use `--buffers` for the [three host changes](maya-buffers.md). Each starts from 
 Use `--ticks226` for the [clock observer](maya-sample150.md#separating-two-waits-inside-fetch). It rebuilds `ds4_main.cpp`, `ds4_model.cu` and `ds4_gguf.cu` after the 96 control units. Only the image containing fetch changes. The other four kernel bodies in that image and the fetch argument layout match the control.
 
 Use `--cost230` for the [paired host timings](maya-balance229.md#measure-the-two-lanes-together). Only `ds4_model.cu` needs rebuilding after the control. The check requires identical device images and verifies the observer switch and record formats in the second file only.
+
+Use `--planes233` for [static IQ1_S host copies](maya-copies231.md#isolated-maya-pilot). The trial rebuilds `ds4_model.cu` and `ds4_iq_cpu.cpp`. The checker verifies the private mask header, switches and dispatch markers only occur in the trial, with identical device images across the pair.
 
 ## What the check covers
 

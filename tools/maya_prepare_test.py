@@ -45,7 +45,17 @@ class TrialTests(unittest.TestCase):
                 spec = p.plan(self.root, label)
                 p.check_plan(self.root, spec)
                 self.assertEqual(spec['order'], ['control', 'trial', 'control'])
-                self.assertEqual(spec['required_local_file'], {'DS4_TEST_RANK131': 11827200})
+                files = {'DS4_TEST_RANK131': 11827200}
+                if label == 'planes233':
+                    files['DS4_TEST_PLANES233_FILE'] = 15368
+                    self.assertIn('maya_planes232.hpp',spec['inputs'])
+                    self.assertEqual(spec['builds']['shared'],
+                                     {k:['-DDS4_TEST_PLANES233=1'] for k in ('CXX','HIP')})
+                    for arm, value in (('control','0'),('trial','1')):
+                        settings = spec['arms'][arm]['environment']
+                        self.assertEqual(settings['DS4_TEST_PLANES233'],value)
+                        self.assertEqual(settings['DS4_FAST_IQ1S'],'0')
+                self.assertEqual(spec['required_local_file'], files)
                 if label == 'even161':
                     self.assertEqual(spec['builds']['shared'], {'CXX': [], 'HIP': []})
                     for arm, value in (('control', '0'), ('trial', '1')):

@@ -135,6 +135,9 @@ TRIALS = {
     'ticks226': Trial('maya-ticks226.patch', 'DS4_TEST_SAMPLE150', 'CXX+HIP',
                       prerequisites=('maya-sample150.patch',)),
     'cost230': Trial('maya-cost230.patch', 'DS4_TEST_COST230', 'HIP', include='maya_cost230.hpp'),
+    'planes233': Trial('maya-planes233.patch','DS4_TEST_PLANES233','CXX+HIP',
+                       extra=(('DS4_IQ_OWN','1'),('DS4_IQ_AVX2','1'),('DS4_FAST_IQ1S','0')),
+                       include='maya_planes232.hpp'),
     'width156': Trial('maya-width156.patch', 'DS4_TEST_WIDTH156', 'CXX'),
     'bonus166': Trial('maya-bonus166.patch', 'DS4_TEST_BONUS166', 'HIP',
                       extra=(('DS4_TEST_BONUS166_AUDIT', '0'),)),
@@ -197,6 +200,9 @@ def overlay(root, trial, reverse=False):
 
 def plan(root, name):
     trial = TRIALS[name]
+    required = {'DS4_TEST_RANK131': TABLE_BYTES}
+    if name == 'planes233':
+        required['DS4_TEST_PLANES233_FILE'] = 8+40*384
     files = ['maya_prepare.py', *BASE, *trial.prerequisites, trial.patch, *([trial.include] if trial.include else [])]
     builds, arms = {}, {}
     for arm in ('control', 'trial'):
@@ -206,7 +212,7 @@ def plan(root, name):
     return dict(schema=1, trial=name, maya=PIN, llama_cpp=LLAMA, target='gfx906',
                 sources={p: inventory(root / p) for p in ('maya', 'llama.cpp')},
                 inputs={p: digest(HERE / p) for p in files}, builds=builds, arms=arms,
-                order=['control', 'trial', 'control'], required_local_file={'DS4_TEST_RANK131': TABLE_BYTES})
+                order=['control', 'trial', 'control'], required_local_file=required)
 
 
 def encoded(obj):

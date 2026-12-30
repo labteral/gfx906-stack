@@ -23,7 +23,8 @@ TIMEOUT = ("ds4: PCIe lane: the device's pull of streamed experts not seen by th
 VOTE = re.compile(r"ds4: vote138 windows=(\d{1,15}) resets=0 skipped=0")
 GATE = re.compile(r"maya ds4 ne143 selected projection=gate_up type=19 capacity=([23])")
 GROUPS = re.compile(r"maya ds4 groups153 selected capacity=([4568]) blocks=(\d{1,4}) full=(\d{1,4})")
-TRIALS = ('vote138', 'gate143', 'groups153')
+PLANES = {'planes233-1gb': (78, 38), 'planes233-4gb': (308, 158)}
+TRIALS = ('vote138', 'gate143', 'groups153', *PLANES)
 
 
 class Invalid(ValueError):
@@ -57,6 +58,7 @@ def inspect(lines, trial=None, profile=None):
     pinned, table, stream, timeout = None, False, False, False
     caches, vote, profile_seen = 0, 0, False
     planners, layers, capacities, checks = set(), set(), set(), {}
+    copies_ready, projections = False, set()
     for raw in lines:
         line = raw.rstrip('\r\n')
         if profile is not None and line.startswith(('ds4: expert profile', 'ds4: no expert profile')):
@@ -102,6 +104,19 @@ def inspect(lines, trial=None, profile=None):
             require(stream and trial != 'vote138' and m and int(m[1]) < 40 and int(m[1]) not in layers,
                     'invalid or repeated ranked layer')
             layers.add(int(m[1]))
+        elif line.startswith('ds4: planes233'):
+            require(stream and trial in PLANES, 'unexpected CPU copy marker')
+            full, mixed = PLANES[trial]
+            size = (3*full + 2*mixed)*46080*70
+            ready = f'ds4: planes233 ready full={full} mixed={mixed} skipped=0 bytes={size}'
+            if line == ready:
+                require(not copies_ready and not layers, 'late or repeated CPU copy setup')
+                copies_ready = True
+            else:
+                selected = re.fullmatch(r'ds4: planes233 selected (gate_up|down)', line)
+                require(copies_ready and selected and selected[1] not in projections,
+                        'missing, incomplete or repeated CPU copy setup or dispatch')
+                projections.add(selected[1])
         elif line.startswith('ds4: vote138'):
             m = VOTE.fullmatch(line)
             require(stream and trial == 'vote138' and m and int(m[1]) == (1 if not vote else 256 if vote == 1 else vote + 256),
@@ -117,6 +132,7 @@ def inspect(lines, trial=None, profile=None):
     require(profile is None or profile_seen, 'no fixed initial profile')
     require(stream and (vote > 0 if trial == 'vote138' else len(layers) == 40), 'incomplete setup or routing markers')
     require(trial not in ('gate143', 'groups153') or capacities, 'no selected capacity')
+    require(trial not in PLANES or len(projections) == 2, 'missing CPU copy dispatch')
     return Startup(pinned, tuple(checks[f] for f in FORMATS), timeout, vote, tuple(sorted(capacities)))
 
 
