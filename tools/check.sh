@@ -102,6 +102,10 @@ python3 -B tools/maya_addr276.py --window | cmp - docs/data/maya-addr276-window.
 python3 -B tools/maya_perm292.py | cmp - docs/data/maya-perm292-work.csv || fail=1
 python3 -B tools/maya_down293.py | cmp - docs/data/maya-down293-work.csv || fail=1
 python3 -B tools/maya_grid296.py | cmp - docs/data/maya-grid296-work.csv || fail=1
+python3 -B tools/gfx906_occupancy.py || fail=1
+if command -v "${CXX:-c++}" >/dev/null; then
+  python3 -B tools/gfx906_occupancy_test.py || fail=1
+fi
 python3 -B tools/maya_fold258.py || fail=1
 python3 -B tools/maya_group261.py || fail=1
 python3 -B tools/maya_group261_counts.py | cmp - docs/data/maya-group261-work.csv || fail=1

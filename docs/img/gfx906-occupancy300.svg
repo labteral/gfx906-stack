@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 862 448" width="862" height="448" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Radeon VII  ·  Estimated block capacity for four expert projections</title>
+<rect x="0.5" y="0.5" width="861" height="447" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Radeon VII  ·  Estimated block capacity for four expert projections</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906  ·  ROCm 7.2.4 resource model  ·  60 compute units  ·  Four wave64s per block</text>
+<text x="20.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Projection</text>
+<text x="224.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Build</text>
+<text x="374.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">VGPRs</text>
+<text x="506.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">LDS bytes</text>
+<text x="550.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Blocks per CU</text>
+<text x="842.0" y="84.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">60 CUs</text>
+<path d="M20 95 H842" stroke="#d8dee4"/>
+<text x="20.0" y="115.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek down</text>
+<text x="224.0" y="115.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">code294</text>
+<text x="374.0" y="115.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">57</text>
+<text x="506.0" y="115.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">8,272</text>
+<text x="842.0" y="115.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">240</text>
+<rect x="550" y="103" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="584" y="103" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="618" y="103" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="652" y="103" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="686" y="103" width="30" height="14" rx="2" fill="#d8dee4"/>
+<text x="745.0" y="115.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">4</text>
+<text x="224.0" y="147.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">grid296</text>
+<text x="374.0" y="147.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">48</text>
+<text x="506.0" y="147.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">8,272</text>
+<text x="842.0" y="147.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">300</text>
+<rect x="550" y="135" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="584" y="135" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="618" y="135" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="652" y="135" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="686" y="135" width="30" height="14" rx="2" fill="#0969da"/>
+<text x="745.0" y="147.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">5</text>
+<path d="M20 159 H842" stroke="#d8dee4"/>
+<text x="20.0" y="179.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek gate/up</text>
+<text x="224.0" y="179.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">gate295</text>
+<text x="374.0" y="179.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">71</text>
+<text x="506.0" y="179.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">8,272</text>
+<text x="842.0" y="179.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">180</text>
+<rect x="550" y="167" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="584" y="167" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="618" y="167" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="652" y="167" width="30" height="14" rx="2" fill="#d8dee4"/>
+<rect x="686" y="167" width="30" height="14" rx="2" fill="#d8dee4"/>
+<text x="745.0" y="179.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">3</text>
+<text x="224.0" y="211.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">cap297</text>
+<text x="374.0" y="211.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">64</text>
+<text x="506.0" y="211.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">8,272</text>
+<text x="842.0" y="211.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">240</text>
+<rect x="550" y="199" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="584" y="199" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="618" y="199" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="652" y="199" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="686" y="199" width="30" height="14" rx="2" fill="#d8dee4"/>
+<text x="745.0" y="211.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">4</text>
+<path d="M20 223 H842" stroke="#d8dee4"/>
+<text x="20.0" y="243.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Qwen 4 down</text>
+<text x="224.0" y="243.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">slots291</text>
+<text x="374.0" y="243.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">61</text>
+<text x="506.0" y="243.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">2,304</text>
+<text x="842.0" y="243.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">240</text>
+<rect x="550" y="231" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="584" y="231" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="618" y="231" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="652" y="231" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="686" y="231" width="30" height="14" rx="2" fill="#d8dee4"/>
+<text x="745.0" y="243.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">4</text>
+<text x="224.0" y="275.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">batch298</text>
+<text x="374.0" y="275.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">64</text>
+<text x="506.0" y="275.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">2,304</text>
+<text x="842.0" y="275.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">240</text>
+<rect x="550" y="263" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="584" y="263" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="618" y="263" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="652" y="263" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="686" y="263" width="30" height="14" rx="2" fill="#d8dee4"/>
+<text x="745.0" y="275.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">4</text>
+<path d="M20 287 H842" stroke="#d8dee4"/>
+<text x="20.0" y="307.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Qwen 4 gate/up</text>
+<text x="224.0" y="307.0" font-size="14" fill="#59636e" text-anchor="start" font-weight="600">fold257</text>
+<text x="374.0" y="307.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">79</text>
+<text x="506.0" y="307.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10,240</text>
+<text x="842.0" y="307.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">180</text>
+<rect x="550" y="295" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="584" y="295" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="618" y="295" width="30" height="14" rx="2" fill="#59636e"/>
+<rect x="652" y="295" width="30" height="14" rx="2" fill="#d8dee4"/>
+<rect x="686" y="295" width="30" height="14" rx="2" fill="#d8dee4"/>
+<text x="745.0" y="307.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">3</text>
+<text x="224.0" y="339.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">read299</text>
+<text x="374.0" y="339.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">80</text>
+<text x="506.0" y="339.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10,240</text>
+<text x="842.0" y="339.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">180</text>
+<rect x="550" y="327" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="584" y="327" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="618" y="327" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="652" y="327" width="30" height="14" rx="2" fill="#d8dee4"/>
+<rect x="686" y="327" width="30" height="14" rx="2" fill="#d8dee4"/>
+<text x="745.0" y="339.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">3</text>
+<text x="224.0" y="371.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="600">iq299</text>
+<text x="374.0" y="371.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">82</text>
+<text x="506.0" y="371.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">10,240</text>
+<text x="842.0" y="371.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">180</text>
+<rect x="550" y="359" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="584" y="359" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="618" y="359" width="30" height="14" rx="2" fill="#0969da"/>
+<rect x="652" y="359" width="30" height="14" rx="2" fill="#d8dee4"/>
+<rect x="686" y="359" width="30" height="14" rx="2" fill="#d8dee4"/>
+<text x="745.0" y="371.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">3</text>
+<text x="20.0" y="405.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Gray marks each control. LDS includes the dynamic activation buffer. One square represents one 256-thread block.</text>
+<text x="20.0" y="428.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">These estimates describe resource limits. HIP queries, active grids and task performance await device testing.</text>
+</svg>

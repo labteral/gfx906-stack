@@ -64,6 +64,8 @@ These assumptions give three blocks per compute unit for the four [earlier gate/
 
 ## Reproduce and roll back
 
+The [HIP module check](gfx906-occupancy300.md) reproduces these four device images offline. After migration it can query the reported block limits on the test card before running the engine.
+
 Use the [source pins](maya-pilot.md#prepare-offline), [Linux inputs](maya-linux.md) and a fresh output directory. With a private route archive, add `--trace "$trace"` to the counter to verify the two-group floor independently.
 
 ```sh

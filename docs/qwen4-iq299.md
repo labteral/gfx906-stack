@@ -53,6 +53,8 @@ Both columns compare active blocks with fold257. The [down projection](qwen4-bat
 
 ## Reproduce and reverse
 
+The separate [HIP module check](gfx906-occupancy300.md) includes the 9,216 dynamic LDS bytes when comparing the three gate/up builds.
+
 Use the [pinned Strata checkout and offline LLVM inputs](qwen4-fold257.md#reproduce-and-reverse). The script applies 257 then 299 on top of 0067 in a temporary directory, verifies each reversal and checks the published tables. The last command builds four HIP objects from the cached packages.
 
 ```sh

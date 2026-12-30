@@ -1652,6 +1652,35 @@ def maya_perm292_chart():
                 "Modeled instructions for gate and up projections  ·  Four waves per item  ·  GPU timing pending", out)
 
 
+def gfx906_occupancy_chart():
+    from gfx906_occupancy import recorded
+    data = recorded()
+    out = [text(x, 84, label, 13, weight="600", anchor=anchor) for x, label, anchor in (
+        (20, "Projection", "start"), (224, "Build", "start"), (374, "VGPRs", "end"),
+        (506, "LDS bytes", "end"), (550, "Blocks per CU", "start"), (842, "60 CUs", "end"))]
+    names = {"deepseek-down": "DeepSeek down", "deepseek-gate": "DeepSeek gate/up",
+             "qwen-down": "Qwen 4 down", "qwen-gate": "Qwen 4 gate/up"}
+    for i, row in enumerate(data):
+        y = 114 + 32*i
+        first = i == 0 or row["family"] != data[i-1]["family"]
+        color = MUTED if first else BLUE
+        if first:
+            out += [f'<path d="M20 {y-19} H842" stroke="{GRID}"/>',
+                    text(20, y+1, names[row["family"]], 14, weight="600")]
+        out += [text(224, y+1, row["arm"], 14, color, weight="600"),
+                text(374, y+1, str(row["vgpr"]), 14, anchor="end"),
+                text(506, y+1, f'{row["static_lds"]+row["dynamic_lds"]:,}', 14, anchor="end"),
+                text(842, y+1, str(row["blocks_60cu"]), 14, color, "end", "600")]
+        for j in range(5):
+            fill = color if j < row["blocks_per_cu"] else GRID
+            out.append(f'<rect x="{550+34*j}" y="{y-11}" width="30" height="14" rx="2" fill="{fill}"/>')
+        out.append(text(745, y+1, str(row["blocks_per_cu"]), 14, color, "end", "600"))
+    out += [text(20, 405, "Gray marks each control. LDS includes the dynamic activation buffer. One square represents one 256-thread block.", 13),
+            text(20, 428, "These estimates describe resource limits. HIP queries, active grids and task performance await device testing.", 13, MUTED)]
+    return page(862, 448, "Radeon VII  ·  Estimated block capacity for four expert projections",
+                "gfx906  ·  ROCm 7.2.4 resource model  ·  60 compute units  ·  Four wave64s per block", out)
+
+
 def maya_grid296_chart():
     from maya_grid296 import scenarios, TRIAL, CAP
     from maya_down293 import BASE, PACKED, CODE, WIDE
@@ -3287,6 +3316,7 @@ def charts():
     yield "maya-perm292.svg", maya_perm292_chart()
     yield "maya-down293.svg", maya_down293_chart()
     yield "maya-grid296.svg", maya_grid296_chart()
+    yield "gfx906-occupancy300.svg", gfx906_occupancy_chart()
     yield "maya-fold258.svg", maya_fold_chart()
     yield "maya-group261.svg", maya_group261_chart()
     yield "maya-signs263.svg", maya_signs263_chart()
