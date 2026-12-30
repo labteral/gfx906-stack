@@ -1,12 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 870 374" width="870" height="374" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
-<title>DeepSeek V4.1 Flash 1214  ·  Four-slot IQ1_S output on Radeon VII</title>
-<rect x="0.5" y="0.5" width="869" height="373" rx="8" fill="#ffffff" stroke="#d8dee4"/>
-<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214  ·  Four-slot IQ1_S output on Radeon VII</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 870 632" width="870" height="632" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214  ·  Four-slot IQ1_S kernels on Radeon VII</title>
+<rect x="0.5" y="0.5" width="869" height="631" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214  ·  Four-slot IQ1_S kernels on Radeon VII</text>
 <text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Modeled loop work and block limits  ·  60 compute units  ·  One fill per active block  ·  GPU timing pending</text>
 <text x="20.0" y="86.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Down kernel</text>
 <text x="195.0" y="86.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Loop instructions per 32 rows</text>
 <text x="602.0" y="86.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Blocks per CU</text>
 <text x="850.0" y="86.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">Fills</text>
+<path d="M20 299 H850" stroke="#d8dee4"/>
+<text x="20.0" y="326.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Gate and up</text>
+<text x="195.0" y="326.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Loop instructions per 8 row pairs</text>
+<text x="602.0" y="326.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Blocks per CU</text>
+<text x="850.0" y="326.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">Fills</text>
 <text x="20.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Original early exit</text>
 <rect x="195" y="109" width="293.0" height="14" rx="2" fill="#59636e"/>
 <text x="558.0" y="121.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">4,883</text>
@@ -57,7 +62,58 @@
 <rect x="648" y="260" width="19" height="16" rx="2" fill="#a14c00"/>
 <rect x="671" y="260" width="19" height="16" rx="2" fill="#a14c00"/>
 <rect x="694" y="260" width="19" height="16" rx="2" fill="#a14c00"/>
-<path d="M20 299 H850" stroke="#d8dee4"/>
-<text x="20.0" y="326.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Same 8 KiB pair table. The fifth block costs 108 extra loop instructions per item and 25% more fills.</text>
-<text x="20.0" y="351.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">36,260 layer visits in one mixed sequence. The loop excludes setup, table loads, reductions and writes.</text>
+<text x="20.0" y="361.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Original row staging</text>
+<rect x="195" y="349" width="208.8" height="14" rx="2" fill="#59636e"/>
+<text x="558.0" y="361.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">3,480</text>
+<text x="742.0" y="361.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">3</text>
+<text x="850.0" y="361.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">9.32 M</text>
+<rect x="602" y="348" width="19" height="16" rx="2" fill="#59636e"/>
+<rect x="625" y="348" width="19" height="16" rx="2" fill="#59636e"/>
+<rect x="648" y="348" width="19" height="16" rx="2" fill="#59636e"/>
+<rect x="671" y="348" width="19" height="16" rx="2" fill="#d8dee4"/>
+<rect x="694" y="348" width="19" height="16" rx="2" fill="#d8dee4"/>
+<text x="20.0" y="399.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Vector fill, 8 KiB</text>
+<rect x="195" y="387" width="208.8" height="14" rx="2" fill="#397c88"/>
+<text x="558.0" y="399.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">3,480</text>
+<text x="742.0" y="399.0" font-size="14" fill="#397c88" text-anchor="end" font-weight="600">3</text>
+<text x="850.0" y="399.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">9.32 M</text>
+<rect x="602" y="386" width="19" height="16" rx="2" fill="#397c88"/>
+<rect x="625" y="386" width="19" height="16" rx="2" fill="#397c88"/>
+<rect x="648" y="386" width="19" height="16" rx="2" fill="#397c88"/>
+<rect x="671" y="386" width="19" height="16" rx="2" fill="#d8dee4"/>
+<rect x="694" y="386" width="19" height="16" rx="2" fill="#d8dee4"/>
+<text x="20.0" y="437.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Vector fill, 16 KiB</text>
+<rect x="195" y="425" width="180.0" height="14" rx="2" fill="#0969da"/>
+<text x="558.0" y="437.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">3,000</text>
+<text x="742.0" y="437.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">3</text>
+<text x="850.0" y="437.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">9.32 M</text>
+<rect x="602" y="424" width="19" height="16" rx="2" fill="#0969da"/>
+<rect x="625" y="424" width="19" height="16" rx="2" fill="#0969da"/>
+<rect x="648" y="424" width="19" height="16" rx="2" fill="#0969da"/>
+<rect x="671" y="424" width="19" height="16" rx="2" fill="#d8dee4"/>
+<rect x="694" y="424" width="19" height="16" rx="2" fill="#d8dee4"/>
+<text x="20.0" y="475.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Pair codes, 8 KiB</text>
+<rect x="195" y="463" width="196.8" height="14" rx="2" fill="#7b42a4"/>
+<text x="558.0" y="475.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">3,280</text>
+<text x="742.0" y="475.0" font-size="14" fill="#7b42a4" text-anchor="end" font-weight="600">3</text>
+<text x="850.0" y="475.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">9.32 M</text>
+<rect x="602" y="462" width="19" height="16" rx="2" fill="#7b42a4"/>
+<rect x="625" y="462" width="19" height="16" rx="2" fill="#7b42a4"/>
+<rect x="648" y="462" width="19" height="16" rx="2" fill="#7b42a4"/>
+<rect x="671" y="462" width="19" height="16" rx="2" fill="#d8dee4"/>
+<rect x="694" y="462" width="19" height="16" rx="2" fill="#d8dee4"/>
+<text x="20.0" y="513.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Pair codes, 64 VGPRs</text>
+<rect x="195" y="501" width="201.6" height="14" rx="2" fill="#a14c00"/>
+<text x="558.0" y="513.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">3,360</text>
+<text x="742.0" y="513.0" font-size="14" fill="#a14c00" text-anchor="end" font-weight="600">4</text>
+<text x="850.0" y="513.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">12.43 M</text>
+<rect x="602" y="500" width="19" height="16" rx="2" fill="#a14c00"/>
+<rect x="625" y="500" width="19" height="16" rx="2" fill="#a14c00"/>
+<rect x="648" y="500" width="19" height="16" rx="2" fill="#a14c00"/>
+<rect x="671" y="500" width="19" height="16" rx="2" fill="#a14c00"/>
+<rect x="694" y="500" width="19" height="16" rx="2" fill="#d8dee4"/>
+<path d="M20 539 H850" stroke="#d8dee4"/>
+<text x="20.0" y="566.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">One more block per CU costs 25% more table fills for down and 33% more for gate and up.</text>
+<text x="20.0" y="590.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">One mixed sequence with 36,260 down and 51,800 gate/up visits. Compare within each projection.</text>
+<text x="20.0" y="611.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">The loop excludes setup, table loads, reductions and writes. All pair codes use an 8 KiB table.</text>
 </svg>

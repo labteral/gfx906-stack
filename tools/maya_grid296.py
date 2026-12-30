@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check one persistent down kernel and model ROCm 7.2.4 grid caps on a 60-CU gfx906."""
+"""Check persistent down and gate/up kernels and model ROCm 7.2.4 grid caps on a 60-CU gfx906."""
 import argparse
 from collections import Counter
 from pathlib import Path
@@ -16,28 +16,54 @@ import maya_pick271 as pick
 from maya_policy import IQ1, LAYERS, size
 
 TRIAL = 'grid296'
+CAP = 'cap297'
 TARGETS = {symbol: key for symbol, key in down.TARGETS.items() if key == ('IQ1_S', 4)}
+GATE_TARGETS = {symbol: n for symbol, n in gate.TARGETS.items() if n == 4}
 CSV = pick.elf.DATA / 'maya-grid296.csv'
 PATHS = pick.elf.DATA / 'maya-grid296-paths.csv'
 CUS, SIMD, WAVE, THREADS = 60, 4, 64, 256
 
 
-def load():
-    rows, paths = down.read(CSV), down.read(PATHS)
-    for result, ref in zip((rows, paths), down.load(), strict=True):
-        expected = [r for r in ref if r['capacity'] == 4 and r['arm'] == down.CODE]
-        require(result[:len(expected)] == expected and len(result) == len(expected)*2, 'code294 control')
+def load(arm=TRIAL):
+    require(arm in (TRIAL, CAP), 'unknown grid trial')
+    if arm == TRIAL:
+        rows, paths = down.read(CSV), down.read(PATHS)
+        base, tables, delta = down.CODE, down.load(), 3
+        fields = dict(arm=arm, vgpr=48, sgpr=63, instructions=545, waits=31,
+                      code_bytes=3112, loop_instructions=177)
+    else:
+        rows, paths = (down.read(pick.elf.DATA / f'maya-{CAP}{suffix}.csv') for suffix in ('', '-paths'))
+        base, tables, delta = gate.GATE, gate.load(), 4
+        fields = dict(arm=arm, vgpr=64, sgpr=82, instructions=1108, waits=46,
+                      code_bytes=6184, loop_instructions=270)
+    for result, ref in zip((rows, paths), tables, strict=True):
+        expected = [r for r in ref if r['capacity'] == 4 and r['arm'] == base]
+        require(result[:len(expected)] == expected and len(result) == len(expected)*2, base + ' control')
     control, trial = rows
-    fields = dict(arm=TRIAL, vgpr=48, sgpr=63, instructions=545, waits=31,
-                  code_bytes=3112, loop_instructions=177)
     require(re.fullmatch('[a-f0-9]{64}', trial['normalized_sha256']) and
             trial['normalized_sha256'] != control['normalized_sha256'] and
             trial == dict(control, **fields, normalized_sha256=trial['normalized_sha256']),
             'four-slot resource or instruction mismatch')
     for before, after in zip(paths[:4], paths[4:], strict=True):
-        require(after == dict(before, arm=TRIAL, instructions_min=before['instructions_min']+3,
-                              instructions_max=before['instructions_max']+3), 'four-slot path drift')
+        require(after == dict(before, arm=arm, instructions_min=before['instructions_min']+delta,
+                              instructions_max=before['instructions_max']+delta), 'four-slot path drift')
     return rows, paths
+
+
+def inspect_gate(label, n, body, pc, length, loop):
+    if label == gate.GATE:
+        return gate.verify_fill(label, n, body, pc, length, loop)
+    require(label == CAP and n == 4, 'unexpected eager gate kernel')
+    gate.addr.verify_setup(gate.BASE, n, body, pc, length, loop)
+    code, edges, _, head = gate._dot_graph(body, pc, length)
+    ops = [op for op, _, _ in code]
+    start, end = ops.index('s_getpc_b64'), ops.index('s_branch')
+    pre = ops[start:end]
+    require(end < head and ops[start-1] == 's_cbranch_scc1' and max(edges[start-1]) > end and
+            all(edges[i] == {i+1} for i in range(start, end)) and
+            pre.count('s_getpc_b64') == pre.count('global_load_dwordx4') == pre.count('ds_write_b128') == 2 and
+            pre.count('v_perm_b32') == 8 and 's_barrier' not in pre, 'eager gate selector fill')
+    return 8
 
 
 def verify_images(root, cc, env, original, candidate, left, right, obj, *, arm):
@@ -47,21 +73,30 @@ def verify_images(root, cc, env, original, candidate, left, right, obj, *, arm):
     def inspect(label, n, *args):
         down.inspect(down.CODE, n, *args, eager=label == TRIAL)
 
-    require(arm == TRIAL and len(TARGETS) == 1, 'unexpected grid trial')
+    require(arm in (TRIAL, CAP) and len(TARGETS) == len(GATE_TARGETS) == 1, 'unexpected grid trial')
     require(len(left) == len(right) == 33 and [i for i in range(33) if left[i] != right[i]] == [4],
             'expected a single changed IQ image')
     first, second = original.with_suffix('.co'), candidate.with_suffix('.co')
     require(first.stat().st_size == second.stat().st_size and
             pick.elf.outer(original.read_bytes(), first.read_bytes()) ==
             pick.elf.outer(candidate.read_bytes(), second.read_bytes()), 'changed host or image size')
-    pick.check_host(root, tool, obj, TRIAL, down.CODE, TARGETS)
-    regs = {('IQ1_S', 4): (57, 48, 64, 63)}
-    a, b, grids = pick.compare_images(tool, first, second, arm, TARGETS, regs)
     paths = []
-    rows = [*pick.metrics(tool, first, a, down.CODE, grids, TARGETS, paths, inspect=inspect),
-            *pick.metrics(tool, second, b, TRIAL, grids, TARGETS, paths, inspect=inspect, offsets=(0, 4096))]
-    for actual, expected in zip((rows, paths), load(), strict=True):
-        require(pick.to_csv(actual) == pick.to_csv(expected), 'grid296 linked table drift')
+    if arm == TRIAL:
+        pick.check_host(root, tool, obj, TRIAL, down.CODE, TARGETS)
+        regs = {('IQ1_S', 4): (57, 48, 64, 63)}
+        a, b, grids = pick.compare_images(tool, first, second, arm, TARGETS, regs)
+        rows = [*pick.metrics(tool, first, a, down.CODE, grids, TARGETS, paths, inspect=inspect),
+                *pick.metrics(tool, second, b, TRIAL, grids, TARGETS, paths, inspect=inspect, offsets=(0, 4096))]
+    else:
+        pick.check_host(root, tool, obj, CAP, gate.GATE, GATE_TARGETS)
+        a, b, grids = pick.compare_images(tool, first, second, arm, GATE_TARGETS,
+                                          {4: (71, 64, 85, 82)}, rsrc={4: (10, 10)})
+        table = grids['_ZL13iq1s_grid_gpu'][0]
+        rows = [*gate.step.metrics(tool, first, a, table, gate.GATE, paths, inspect_gate, targets=GATE_TARGETS),
+                *gate.step.metrics(tool, second, b, table, arm, paths, inspect_gate, targets=GATE_TARGETS,
+                                   offsets=(0, 4096))]
+    for actual, expected in zip((rows, paths), load(arm), strict=True):
+        require(pick.to_csv(actual) == pick.to_csv(expected), arm + ' linked table drift')
 
 
 def limits(vgpr, sgpr, shared, *, reserved=None):
@@ -119,8 +154,11 @@ def scenarios(trace=None):
     trial, paths = load()
     base_rows, base_paths = down.load()
     down_rows = (base_rows + trial[1:], base_paths + paths[4:])
+    trial, paths = load(CAP)
+    base_rows, base_paths = gate.load()
+    gate_rows = (base_rows + trial[1:], base_paths + paths[4:])
     for role, module, layers, (kernels, branches) in (
-            ('gate_up', gate, LAYERS, gate.load()), ('down', down, iq1_layers, down_rows)):
+            ('gate_up', gate, LAYERS, gate_rows), ('down', down, iq1_layers, down_rows)):
         loops = {(r['arm'], r['capacity'], r['live']): r['instructions_min'] for r in branches}
         for r in kernels:
             n, arm = r['capacity'], r['arm']

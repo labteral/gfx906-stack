@@ -250,7 +250,7 @@ class TrialTests(unittest.TestCase):
                     self.assertNotIn('maya-perm255.patch', spec['inputs'])
                     self.assertEqual(spec['builds']['control'], {'CXX': [], 'HIP': common})
                     self.assertEqual(spec['builds']['trial'], {'CXX': [], 'HIP': common + [switch]})
-                if label == 'gate295':
+                if label in ('gate295', 'cap297'):
                     self.assertIn('maya-code294.cuh', spec['inputs'])
                     common = []
                     for name in ('perm255', 'step273', 'addr276', 'perm292'):
@@ -259,8 +259,14 @@ class TrialTests(unittest.TestCase):
                         common.append(f'-DDS4_TEST_{key}=1')
                     self.assertIn('maya-gate295.patch', spec['inputs'])
                     self.assertNotIn('maya-down293.patch', spec['inputs'])
+                    switch = '-DDS4_TEST_GATE295=1'
+                    if label == 'cap297':
+                        common.append(switch)
+                        switch = '-DDS4_TEST_CAP297=1'
+                        self.assertIn('maya-cap297.patch', spec['inputs'])
+                        self.assertNotIn('maya-grid296.patch', spec['inputs'])
                     self.assertEqual(spec['builds']['control'], {'CXX': [], 'HIP': common})
-                    self.assertEqual(spec['builds']['trial'], {'CXX': [], 'HIP': common + ['-DDS4_TEST_GATE295=1']})
+                    self.assertEqual(spec['builds']['trial'], {'CXX': [], 'HIP': common + [switch]})
                     self.assertEqual(spec['arms']['trial']['environment'], spec['arms']['control']['environment'])
                 if label in ('step273', 'perm273', 'addr276', 'perm276', 'perm292-fill', 'perm292'):
                     common = ['-DDS4_TEST_PERM255=1'] if label.startswith('perm') else []
@@ -328,7 +334,7 @@ class TrialTests(unittest.TestCase):
                              'route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203', 'wave222',
                              'light223', 'scratch224', 'limit225', 'nap227', 'bank228', 'perm255', 'sign269', 'pick271', 'stop272',
                              'fold258', 'gate258', 'down258', 'step273', 'perm273', 'addr276', 'perm276',
-                             'perm292-fill', 'perm292', 'gate295', 'down293-8k', 'down293', 'code294', 'grid296',
+                             'perm292-fill', 'perm292', 'gate295', 'cap297', 'down293-8k', 'down293', 'code294', 'grid296',
                              'tile286', 'line286', 'trit286', 'duo290'):
                     self.assertEqual(set(spec['builds']), {'control', 'trial'})
                 else:

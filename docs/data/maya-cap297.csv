@@ -1,0 +1,3 @@
+arm,capacity,code_bytes,instructions,waits,loop_instructions,loop_waits,branches,fmac,dots,permutes,vector_loads,lds_reads,barriers,vgpr,sgpr,lds_bytes,private_bytes,spills,normalized_sha256
+gate295,4,6224,1117,47,266,9,5,8,64,24,18,12,2,71,85,8272,0,0,9b3f6883c70f3c927bccfda6b9409fd7dd850a8d0bf5390f3183f1e2eebacf11
+cap297,4,6184,1108,46,270,9,5,8,64,24,18,12,2,64,82,8272,0,0,2512130e34d2a91948eae37d2bbddc59ccfa1d4e93263ecf4ce38064adb4c8d0

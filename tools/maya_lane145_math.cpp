@@ -237,6 +237,14 @@ static Bits run(Kernel fn, const Args& a, int groups, bool use_wave, bool select
                 check(std::memcmp(block.table, iq1s_grid_gpu, sizeof iq1s_grid_gpu) == 0, "incomplete codebook");
         }
     }
+#ifdef TEST_CAP297
+    // Blocks with no live batch never consume the eagerly filled table.
+    // All their lanes have now returned, so the complete table can be checked.
+    if (visits292 && !block.barriers) {
+        check(block.work.empty() && block.table, "unpublished table");
+        check295(block.table);
+    }
+#endif
     for (auto& lane : lanes) lane.task.destroy();
     check(block.barriers == (use_wave ? size_t(block.needs_table) : 2 * block.work.size()), "barrier count");
     for (auto& c : block.lane)
@@ -307,6 +315,13 @@ static void compare(Counts& counts, const Args& a, int groups, int blocks, bool 
             constexpr bool wide = PS && !Off && NE >= 4 && NE <= 6;
 #else
             constexpr bool wide = false;
+#endif
+#ifdef TEST_CAP297
+            // Eager staging covers all assigned tiles, even a null-only plan.
+            if constexpr (PS && !Off && NE == 4) {
+                const int live = a.grp_ptr ? min(groups, *a.n_groups) : groups;
+                block.needs_table = blockIdx.x < live * (a.n_ff / kWarps);
+            }
 #endif
             auto got = run(trial, a, groups, expect_wave, wide);
 #ifdef TEST_FILL292
@@ -405,6 +420,18 @@ int main() {
 #endif
     compare<1>(full, a, 9, 67, false);
     compare<4>(full, a, 9, 67, false);
+#ifdef TEST_CAP297
+    Counts reversed{}, shared{};
+    a.tr[0] = bytes;
+    a.tr[1] = 0;
+    compare<4>(reversed, a, 9, 240, false);
+    a.tr[0] = 0;
+    compare<4>(shared, a, 9, 240, false);
+    a.tr[1] = bytes;
+    check(reversed.values == shared.values && shared.values > 0, "gate/up role coverage");
+    reversed.print("up-first");
+    shared.print("same-address");
+#endif
     compare<5>(full, a, 9, 67, false);
     compare<6>(full, a, 9, 67, false);
     a.n_ff = 32;
@@ -435,7 +462,7 @@ int main() {
 #endif
 
     // Stride five crosses holes within a block. Plan entries >=8 still use
-    // input row zero. An all-hole launch must skip even the codebook load.
+    // input row zero. Only eager staging fills the table for null-only work.
     unsigned long long plan[] = {0, p, 0, q, 0, 0, p, 0, q, 0, p, 0};
     a.grp_ptr = nullptr;
     a.grp_start = a.grp_ent = a.n_groups = nullptr;

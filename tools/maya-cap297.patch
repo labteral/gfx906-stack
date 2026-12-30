@@ -1,0 +1,48 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -1106,5 +1106,12 @@
+ // and 1 for 16-31)
+ template <int T, int NE, int RP = 1, bool AH = false, int RW = kGuRW, int EPI = 0, bool PS = false, bool PAIR = false>
++#if defined(DS4_IQ_GATE295) && DS4_TEST_CAP297 == 1
++#define DS4_IQ_CAP297
++__global__ void __launch_bounds__(kThreads, (T == kIQ1_S && PS && !PAIR && !AH && RP == 1 &&
++                                            RW == 1 && EPI == 0 && NE == 4) ? 4 : 1)
++gate_up_kernel(const Args a, int groups) {
++#else
+ __global__ void __launch_bounds__(kThreads) gate_up_kernel(const Args a, int groups) {
++#endif
+ #if DS4_IQ_STRICT_FP
+ #pragma clang fp contract(off)
+@@ -1138,4 +1145,11 @@
+     const int items = PS ? live_groups(a, groups) * nbx : 1;
+     bool loaded = false;
++#ifdef DS4_IQ_CAP297
++    constexpr bool cap297 = step273 && NE == 4;
++    if constexpr (cap297) {
++        if ((int) blockIdx.x < items) iq1s_table292(tab);
++        loaded = true;
++    }
++#endif
+     for (int it = PS ? (int) blockIdx.x : 0; it < items; it += PS ? (int) gridDim.x : 1) {
+         const int grp = PS ? it / nbx : (int) blockIdx.y, bx = PS ? it % nbx : (int) blockIdx.x;
+@@ -1171,5 +1185,12 @@
+                 if (row >= a.n_ff) continue;   // (a whole warp: n_ff % (8 RW) == 0)
+                 const uint8_t* g = blob + a.tr[kRole0<EPI>] + (size_t) row * rb;
++#ifdef DS4_IQ_CAP297
++                // Same row stride for both roles. Subtract within this blob
++                // so the displacement is signed even when up comes first.
++                const uint8_t* u = cap297 ? g + ((blob + a.tr[1]) - (blob + a.tr[kRole0<EPI>]))
++                                          : blob + a.tr[1] + (size_t) row * rb;
++#else
+                 const uint8_t* u = blob + a.tr[1] + (size_t) row * rb;
++#endif
+                 float ag[NE], au[NE], bg[NE], bu[NE];
+ #pragma unroll
+@@ -1282,4 +1303,7 @@
+ #ifdef DS4_IQ_SELECTORS292
+ #undef DS4_IQ_SELECTORS292
++#endif
++#ifdef DS4_IQ_CAP297
++#undef DS4_IQ_CAP297
+ #endif
+ }

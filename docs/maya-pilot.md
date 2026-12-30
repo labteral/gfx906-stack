@@ -83,6 +83,7 @@ The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changin
 | [code294](maya-down293.md#two-ternary-values-in-one-byte) | Encode both trits in one selector byte at the first fill | 2 | Bracket with down293-8k at the same shared memory size. Check signed products and exact outputs. |
 | [gate295](maya-perm292.md#paired-codes-in-gate-and-up-projections) | Use paired trits in gate and up only | 2 | Bracket with perm292-fill. Check scalar register use, occupancy, grid size and exact outputs. |
 | [grid296](maya-grid296.md) | Request five waves per SIMD for four-slot IQ1_S down | 2 | Bracket with code294. Check actual blocks per CU, grid sizes, table fills and exact outputs. |
+| [cap297](maya-grid296.md#gate-and-up) | Request four waves per SIMD for four-slot IQ1_S gate/up | 2 | Bracket with gate295 alone. Check actual grids, both matrix orders, sparse plans and energy per correct task. |
 | [sign269](maya-sign269.md) | Select four signed IQ2_XXS weights per byte permutation | 2 | Check the down projection at capacity four, then extra waits at one, five and six |
 | [pick271](maya-pick271.md) | Select the running sum before the FMA in paired down projections | 2 | Check grouped IQ1_S and IQ2_XXS separately. Watch the extra register at IQ2_XXS capacity five |
 | [stop272](maya-stop272.md) | Stop at the last active entry in four grouped down kernels | 2 | Compare one live entry with a full group at fixed capacity. Keep pick271 separate. Check IQ1_S at six slots and verify that the two larger IQ2_XXS kernels stay unchanged. |

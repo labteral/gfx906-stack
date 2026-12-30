@@ -118,7 +118,7 @@ def patched(work, repo, cxx, patch, *extra):
     return src, changed, preprocess
 
 
-def selectors(work, repo, cxx, series, control, flags, preprocess, wide, coded):
+def selectors(work, repo, cxx, series, control, flags, preprocess, wide, coded, cap):
     patches = (*series, HERE / 'maya-addr276.patch', HERE / 'maya-perm292.patch')
     _, trial, _ = patched(work, repo, cxx, *patches)
     start = '#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_PERM255'
@@ -149,6 +149,30 @@ def selectors(work, repo, cxx, series, control, flags, preprocess, wide, coded):
         require(preprocess(new + gate(trial) + guard, opts).split() ==
                 preprocess(old + gate(control), opts).split(), 'different selector fallback ' + str(opts))
     text = preprocess(new + gate(trial) + guard, active)
+    if cap:
+        require(coded, 'cap297 requires gate295')
+        _, candidate, _ = patched(work, repo, cxx, *patches, HERE / 'maya-gate295.patch',
+                                  HERE / 'maya-cap297.patch')
+        require(candidate.replace(gate(candidate), gate(trial)) == trial, 'cap297 scope')
+        guard += '\n#ifdef DS4_IQ_CAP297\n#error macro leaked\n#endif'
+        toggle = 'DS4_TEST_CAP297'
+        options = [active, (*active, toggle+'=0'), (*active, toggle+'=2'),
+                   (*flags, 'DS4_TEST_PERM292', toggle), (*flags[:-1], knob, toggle)]
+        options.extend((*defs, toggle) for defs in guards)
+        for opts in options:
+            require(preprocess(new + gate(candidate) + guard, opts).split() ==
+                    preprocess(new + gate(trial) + guard, opts).split(), 'different cap297 fallback ' + str(opts))
+        text = preprocess(new + gate(candidate) + guard, (*active, toggle))
+        lo = text.index('void __launch_bounds__(kThreads,')
+        hi = text.index('gate_up_kernel(', lo)
+        require(' '.join(text[lo:hi].split()) == 'void __launch_bounds__(kThreads, (T == kIQ1_S && PS && '
+                '!PAIR && !AH && RP == 1 && RW == 1 && EPI == 0 && NE == 4) ? 4 : 1)', 'launch bounds')
+        text = text[:lo] + 'void __launch_bounds__(kThreads) ' + text[hi:]
+        eager = 'if ((int) blockIdx.x < items) iq1s_table292(tab);'
+        require(text.count(eager) == 1, 'cap297 load marker')
+        text = text.replace(eager, 'if ((int) blockIdx.x < items) { begin_load(tab, sizeof(tab) / '
+                            'sizeof(*tab)); iq1s_table292(tab); }')
+        print(f'PASS  {len(options)} cap297 fallbacks and patch reversal', file=sys.stderr)
     decode, marker, kernel = text.partition('template <int T, int NE,')
     require(marker and decode.count('__builtin_amdgcn_perm(') == 2+2*wide+4*coded and
             kernel.count('iq1s_perm292(') == 2*wide and kernel.count('decode294(') == 2*coded and
@@ -160,7 +184,7 @@ def selectors(work, repo, cxx, series, control, flags, preprocess, wide, coded):
     return marker + kernel
 
 
-def early_exit(work, repo, cxx, perm, addresses=False, wide=False, fill=False, coded=False):
+def early_exit(work, repo, cxx, perm, addresses=False, wide=False, fill=False, coded=False, cap=False):
     decoder = HERE / 'maya-perm255.patch'
     series = [decoder] if perm else []
     series.append(HERE / 'maya-step273.patch')
@@ -199,7 +223,7 @@ def early_exit(work, repo, cxx, perm, addresses=False, wide=False, fill=False, c
         active = preprocess(body + '\n#ifdef DS4_Q8_ROWS276\n#error rows macro leaked\n#endif',
                             (*base, *flags, knob))
         if wide or fill:
-            active = selectors(work, repo, cxx, series, prepared, (*base, *flags, knob), preprocess, wide, coded)
+            active = selectors(work, repo, cxx, series, prepared, (*base, *flags, knob), preprocess, wide, coded, cap)
         store = 'rows276[threadIdx.x].d ='
         rows = 'for (int p = 0; p < RP; ++p)'
         require(active.count(store) == active.count(rows) == 1, 'address markers')
@@ -219,9 +243,9 @@ def early_exit(work, repo, cxx, perm, addresses=False, wide=False, fill=False, c
     print(f'PASS  {len(guards)} step273 fallbacks and patch reversal', file=sys.stderr)
 
 
-def prepare(work, repo, cxx, perm=False, step=False, addresses=False, wide=False, fill=False, coded=False):
+def prepare(work, repo, cxx, perm=False, step=False, addresses=False, wide=False, fill=False, coded=False, cap=False):
     if wide or fill:
-        return early_exit(work, repo, cxx, True, True, wide, fill, coded)
+        return early_exit(work, repo, cxx, True, True, wide, fill, coded, cap)
     if step or addresses:
         return early_exit(work, repo, cxx, perm, addresses)
     src, changed, preprocess = patched(work, repo, cxx, HERE / 'maya-perm255.patch' if perm else PATCH)
@@ -268,7 +292,10 @@ def main():
     table.add_argument('--perm292-fill', action='store_true', help='fill the packed grid four entries at a time')
     table.add_argument('--perm292', action='store_true', help='include perm255, step273, addr276 and paired selectors')
     table.add_argument('--gate295', action='store_true', help='encode two ternary values per selector byte')
+    table.add_argument('--cap297', action='store_true', help='stage the gate295 table before the four-slot loop')
     opt = parser.parse_args()
+    if opt.cap297:
+        opt.gate295 = True
     if opt.gate295:
         opt.perm292_fill = True
     if opt.perm292 or opt.perm292_fill:
@@ -284,7 +311,7 @@ def main():
                           TMPDIR=str(work), CLANG_MODULE_CACHE_PATH=str(work / 'cache'))
         cxx = shlex.split(os.environ.get('CXX', 'c++'))
         prepare(work, opt.maya.resolve(), cxx, opt.perm255, opt.step273, opt.addr276, opt.perm292,
-                opt.perm292_fill, opt.gate295)
+                opt.perm292_fill, opt.gate295, opt.cap297)
         flags = ['-std=c++20', '-O2', '-fno-fast-math', '-ffp-contract=off']
         if opt.perm255:
             flags.append('-DTEST_PERM255=1')
@@ -298,6 +325,8 @@ def main():
             flags.append('-DTEST_PERM292=1')
         if opt.gate295:
             flags.append('-DTEST_GATE295=1')
+        if opt.cap297:
+            flags.append('-DTEST_CAP297=1')
         if opt.sanitize:
             flags += ['-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-fno-omit-frame-pointer']
         sp.run([*cxx, *flags, '-I', work, HERE / 'maya_lane145_math.cpp', '-o', 'cpu'], check=True, cwd=work)

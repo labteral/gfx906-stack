@@ -1,0 +1,9 @@
+arm,format,capacity,live,signatures,dots,fmac,vector_loads,lds_reads,instructions_min,instructions_max,waits_min,waits_max,branches_min,branches_max
+gate295,IQ1_S,4,1,1,16,2,9,9,146,146,3,3,2,2
+gate295,IQ1_S,4,2,1,32,4,12,10,187,187,5,5,3,3
+gate295,IQ1_S,4,3,1,48,6,15,11,228,228,7,7,4,4
+gate295,IQ1_S,4,4,1,64,8,18,12,266,266,9,9,5,5
+cap297,IQ1_S,4,1,1,16,2,9,9,150,150,3,3,2,2
+cap297,IQ1_S,4,2,1,32,4,12,10,191,191,5,5,3,3
+cap297,IQ1_S,4,3,1,48,6,15,11,232,232,7,7,4,4
+cap297,IQ1_S,4,4,1,64,8,18,12,270,270,9,9,5,5

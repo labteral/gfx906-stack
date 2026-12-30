@@ -365,6 +365,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_lane145_math.py --maya "$w" --perm292-fill &&
       python3 tools/maya_lane145_math.py --maya "$w" --perm292 &&
       python3 tools/maya_lane145_math.py --maya "$w" --gate295 &&
+      python3 tools/maya_lane145_math.py --maya "$w" --cap297 &&
       python3 -B tools/maya_sign269_math.py --maya "$w" &&
       python3 -B tools/maya_pick271_math.py --maya "$w" &&
       python3 -B tools/maya_pick271_math.py --maya "$w" --stop272 &&

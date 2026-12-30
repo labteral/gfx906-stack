@@ -12,6 +12,7 @@
 | [IQ1_S ternary pairs](maya-down293.md#two-ternary-values-in-one-byte) · [digests](data/maya-code294-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [IQ1_S gate and up pairs](maya-perm292.md#paired-codes-in-gate-and-up-projections) · [digests](data/maya-gate295-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [Four-slot down grid](maya-grid296.md) · [digests](data/maya-grid296-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
+| [Four-slot gate and up grid](maya-grid296.md#gate-and-up) · [digests](data/maya-cap297-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [IQ2_XXS sign selection](maya-sign269.md) · [digests](data/maya-sign269-linux.csv) | 57,162,040 | 4,172 | 1 of 33 |
 | [IQ1_S and IQ2_XXS reductions](maya-fold258.md) · [gate/up](data/maya-gate258-linux.csv) · [down](data/maya-down258-linux.csv) · [combined](data/maya-fold258-linux.csv) | 57,162,040 each | 4,172 | 1 of 33 each |
 | [Stage observer with distinct CPU experts](maya-sample150.md) | 57,168,928 | 4,172 | 0 of 33 |
@@ -82,6 +83,8 @@ Use `--code294` to compare [paired trits](maya-down293.md#two-ternary-values-in-
 Use `--gate295` to compare [the same encoding in gate and up](maya-perm292.md#paired-codes-in-gate-and-up-projections) with `perm292-fill`. The 8 KiB table size is fixed and down is unchanged in both builds.
 
 Use `--grid296` for the [four-slot launch bound](maya-grid296.md). Its `code294` control must match the published binary. The verifier checks the two separate addresses for the halves of the same table.
+
+Use `--cap297` separately for the [four-slot gate/up kernel](maya-grid296.md#gate-and-up). Its `gate295` control must match the published binary. The verifier checks the early table fill, both wave setup paths and all four live counts.
 
 Use `--sign269` for the [IQ2_XXS down projection](maya-sign269.md). The check covers the same image boundaries and verifies the four loops containing the dot products. The scalar register allocation changes at capacity six.
 

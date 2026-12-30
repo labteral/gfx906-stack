@@ -1653,18 +1653,27 @@ def maya_perm292_chart():
 
 
 def maya_grid296_chart():
-    from maya_grid296 import scenarios, TRIAL
+    from maya_grid296 import scenarios, TRIAL, CAP
     from maya_down293 import BASE, PACKED, CODE, WIDE
-    rows = {r["arm"]: r for r in scenarios() if r["projection"] == "down" and r["capacity"] == 4}
+    import maya_perm292 as gate
+    rows = {r["arm"]: r for r in scenarios() if r["capacity"] == 4}
     out = [text(20, 86, "Down kernel", 14, weight="600"),
            text(195, 86, "Loop instructions per 32 rows", 14, weight="600"),
            text(602, 86, "Blocks per CU", 14, weight="600"),
-           text(850, 86, "Fills", 14, anchor="end", weight="600")]
+           text(850, 86, "Fills", 14, anchor="end", weight="600"),
+           f'<path d="M20 299 H850" stroke="{GRID}"/>',
+           text(20, 326, "Gate and up", 14, weight="600"),
+           text(195, 326, "Loop instructions per 8 row pairs", 14, weight="600"),
+           text(602, 326, "Blocks per CU", 14, weight="600"),
+           text(850, 326, "Fills", 14, anchor="end", weight="600")]
     for j, (key, label, color) in enumerate((
             (BASE, "Original early exit", MUTED), (PACKED, "Staged, 8 KiB", "#397c88"),
             (WIDE, "Staged, 16 KiB", BLUE), (CODE, "Pair codes, 8 KiB", "#7b42a4"),
-            (TRIAL, "Pair codes, 48 VGPRs", "#a14c00"))):
-        y = 116 + 38*j
+            (TRIAL, "Pair codes, 48 VGPRs", "#a14c00"),
+            (gate.BASE, "Original row staging", MUTED), (gate.PACKED, "Vector fill, 8 KiB", "#397c88"),
+            (gate.WIDE, "Vector fill, 16 KiB", BLUE), (gate.GATE, "Pair codes, 8 KiB", "#7b42a4"),
+            (CAP, "Pair codes, 64 VGPRs", "#a14c00"))):
+        y = 116 + 38*j + 50*(j >= 5)
         r = rows[key]
         count = float(r["loop_per_item"])
         out += [text(20, y+5, label, 14),
@@ -1675,10 +1684,11 @@ def maya_grid296_chart():
         for i in range(5):
             fill = color if i < r["blocks_per_cu"] else GRID
             out.append(f'<rect x="{602+i*23}" y="{y-8}" width="19" height="16" rx="2" fill="{fill}"/>')
-    out += [f'<path d="M20 299 H850" stroke="{GRID}"/>',
-            text(20, 326, "Same 8 KiB pair table. The fifth block costs 108 extra loop instructions per item and 25% more fills.", 14, weight="600"),
-            text(20, 351, "36,260 layer visits in one mixed sequence. The loop excludes setup, table loads, reductions and writes.", 13, MUTED)]
-    return page(870, 374, "DeepSeek V4.1 Flash 1214  ·  Four-slot IQ1_S output on Radeon VII",
+    out += [f'<path d="M20 539 H850" stroke="{GRID}"/>',
+            text(20, 566, "One more block per CU costs 25% more table fills for down and 33% more for gate and up.", 14, weight="600"),
+            text(20, 590, "One mixed sequence with 36,260 down and 51,800 gate/up visits. Compare within each projection.", 13, MUTED),
+            text(20, 611, "The loop excludes setup, table loads, reductions and writes. All pair codes use an 8 KiB table.", 13, MUTED)]
+    return page(870, 632, "DeepSeek V4.1 Flash 1214  ·  Four-slot IQ1_S kernels on Radeon VII",
                 "Modeled loop work and block limits  ·  60 compute units  ·  One fill per active block  ·  GPU timing pending", out)
 
 

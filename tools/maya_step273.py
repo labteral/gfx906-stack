@@ -20,9 +20,9 @@ CONTROLS = {'step273': 'block', 'perm273': 'perm255'}
 ARMS = ('block', 'step273', 'perm255', 'perm273')
 
 
-def metrics(tool, co, kernels, table, arm, paths, inspect=None):
-    for key, pc, code, fields, body, ops in elf.disassemble(tool, co, kernels, TARGETS):
-        n = TARGETS[key]
+def metrics(tool, co, kernels, table, arm, paths, inspect=None, *, targets=TARGETS, offsets=(0,)):
+    for key, pc, code, fields, body, ops in elf.disassemble(tool, co, kernels, targets):
+        n = targets[key]
         loop = dot_loop(body, pc, len(code))
         fill_perms = (inspect(arm, n, body, pc, len(code), loop) or 0) if inspect else 0
         paths.extend(pick.ranges(arm, 'IQ1_S', n, dot_paths(body, pc, len(code)), projections=2))
@@ -39,7 +39,7 @@ def metrics(tool, co, kernels, table, arm, paths, inspect=None):
                    sgpr=int(fields['sgpr_count']), lds_bytes=int(fields['group_segment_fixed_size']),
                    private_bytes=int(fields['private_segment_fixed_size']),
                    spills=int(fields['vgpr_spill_count']) + int(fields['sgpr_spill_count']),
-                   normalized_sha256=elf.normalized(code, pc, body, table))
+                   normalized_sha256=elf.normalized(code, pc, body, table, offsets=offsets))
 
 
 def registers(arm, n):

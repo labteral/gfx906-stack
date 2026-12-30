@@ -209,30 +209,37 @@ class Linux(unittest.TestCase):
                 self.assertEqual(before[key], after[key])
 
     def test_persistent_grid_caps(self):
-        trial = occupancy.TRIAL
-        self.assertIn(trial, linux.ISOLATED)
-        self.assertEqual(linux.IQ_CONTROLS[trial], down.CODE)
-        with (perm.DATA / 'maya-code294-linux.csv').open() as f:
-            _, reference = csv.DictReader(f)
-        with (perm.DATA / 'maya-grid296-linux.csv').open() as f:
-            before, after = csv.DictReader(f)
-        self.assertEqual(before, reference)
-        self.assertRegex(after['binary_sha256'], r'^[0-9a-f]{64}$')
-        self.assertNotEqual(before['binary_sha256'], after['binary_sha256'])
-        self.assertEqual(after, dict(before, arm=trial, binary_sha256=after['binary_sha256']))
+        for trial, control in ((occupancy.TRIAL, down.CODE), (occupancy.CAP, grid.GATE)):
+            self.assertIn(trial, linux.ISOLATED)
+            self.assertEqual(linux.IQ_CONTROLS[trial], control)
+            with (perm.DATA / f'maya-{control}-linux.csv').open() as f:
+                _, reference = csv.DictReader(f)
+            with (perm.DATA / f'maya-{trial}-linux.csv').open() as f:
+                before, after = csv.DictReader(f)
+            self.assertEqual(before, reference)
+            self.assertRegex(after['binary_sha256'], r'^[0-9a-f]{64}$')
+            self.assertNotEqual(before['binary_sha256'], after['binary_sha256'])
+            self.assertEqual(after, dict(before, arm=trial, binary_sha256=after['binary_sha256']))
         rows = list(occupancy.scenarios())
-        self.assertEqual(len(rows), 25)
+        self.assertEqual(len(rows), 26)
         for r in rows:
             arm, n = r['arm'], r['capacity']
             expected = 3 if arm in grid.ARMS or arm == down.WIDE else 4
-            if arm in (trial, down.BASE) and n == 4:
+            if arm in (occupancy.TRIAL, down.BASE) and n == 4:
                 expected = 5
             self.assertEqual(r['grid_blocks'], 60*expected)
             self.assertEqual(r['table_fills'], r['visits']*60*expected)
-        a, b = [next(r for r in rows if r['arm'] == arm and r['capacity'] == 4) for arm in (down.CODE, trial)]
+        def four(arm):
+            return next(r for r in rows if r['arm'] == arm and r['capacity'] == 4)
+        a, b = four(down.CODE), four(occupancy.TRIAL)
         self.assertEqual((b['visits'], b['groups'], b['items']), (36260, 296321, 47411360))
         self.assertEqual(b['table_fills'] - a['table_fills'], 2175600)
         self.assertAlmostEqual(float(b['loop_per_item']) - float(a['loop_per_item']), 108)
+        a, b = four(grid.GATE), four(occupancy.CAP)
+        self.assertEqual((b['visits'], b['groups'], b['items']), (51800, 416743, 120021984))
+        self.assertEqual(b['table_fills'] - a['table_fills'], 3108000)
+        self.assertAlmostEqual(float(b['loop_per_item']) - float(a['loop_per_item']), 80)
+        self.assertEqual(occupancy.limits(65, 82, 8272)['blocks_per_cu'], 3)
         self.assertEqual(occupancy.limits(49, 63, 8272)['blocks_per_cu'], 4)
         self.assertEqual(occupancy.limits(48, 63, 16464)['blocks_per_cu'], 3)
         with self.assertRaises(ValueError):
