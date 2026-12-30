@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 420" width="860" height="420" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek · Modeled reduction in the cost of serving experts from RAM</title>
+<rect x="0.5" y="0.5" width="859" height="419" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek · Modeled reduction in the cost of serving experts from RAM</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Offline replay · 70,920 layer visits · Widths 1 to 6 in one sequence · No measured change in tokens per second</text>
+<rect x="230" y="72" width="12" height="12" rx="2" fill="#59636e"/>
+<text x="247.0" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Original split</text>
+<rect x="357.8" y="72" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="374.8" y="82.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Replanned with cache updates</text>
+<text x="20.0" y="82.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Assumed rate change</text>
+<text x="835.0" y="75.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Cost increase with</text>
+<text x="835.0" y="91.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">settings alone</text>
+<path d="M230 99V358" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="230.0" y="374.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0%</text>
+<path d="M360 99V358" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="360.0" y="374.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">10%</text>
+<path d="M490 99V358" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="490.0" y="374.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">20%</text>
+<path d="M620 99V358" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="620.0" y="374.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">30%</text>
+<text x="20.0" y="125.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">CPU +25%</text>
+<rect x="230" y="109" width="115.400" height="10" rx="2" fill="#59636e"/>
+<text x="352.4" y="119.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">8.88%</text>
+<rect x="230" y="123" width="170.741" height="10" rx="2" fill="#0969da"/>
+<text x="407.7" y="133.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">13.13%</text>
+<text x="835.0" y="125.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="normal">+4.53%</text>
+<text x="20.0" y="168.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Transfer +25%</text>
+<rect x="230" y="152" width="25.462" height="10" rx="2" fill="#59636e"/>
+<text x="262.5" y="162.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">1.96%</text>
+<rect x="230" y="166" width="86.837" height="10" rx="2" fill="#0969da"/>
+<text x="323.8" y="176.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">6.68%</text>
+<text x="835.0" y="168.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="normal">+6.35%</text>
+<text x="20.0" y="211.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Transfer at link limit*</text>
+<rect x="230" y="195" width="28.023" height="10" rx="2" fill="#59636e"/>
+<text x="265.0" y="205.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">2.16%</text>
+<rect x="230" y="209" width="123.892" height="10" rx="2" fill="#0969da"/>
+<text x="360.9" y="219.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">9.53%</text>
+<text x="835.0" y="211.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="normal">+12.34%</text>
+<text x="20.0" y="254.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">Both +25%</text>
+<rect x="230" y="238" width="237.876" height="10" rx="2" fill="#59636e"/>
+<text x="474.9" y="248.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">18.30%</text>
+<rect x="230" y="252" width="237.876" height="10" rx="2" fill="#0969da"/>
+<text x="474.9" y="262.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">18.30%</text>
+<text x="835.0" y="254.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">Unchanged</text>
+<text x="20.0" y="297.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">CPU +50%</text>
+<rect x="230" y="281" width="145.651" height="10" rx="2" fill="#59636e"/>
+<text x="382.7" y="291.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">11.20%</text>
+<rect x="230" y="295" width="298.915" height="10" rx="2" fill="#0969da"/>
+<text x="535.9" y="305.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">22.99%</text>
+<text x="835.0" y="297.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="normal">+8.49%</text>
+<text x="20.0" y="340.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">CPU +50%, transfer +25%</text>
+<rect x="230" y="324" width="325.074" height="10" rx="2" fill="#59636e"/>
+<text x="562.1" y="334.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">25.01%</text>
+<rect x="230" y="338" width="350.357" height="10" rx="2" fill="#0969da"/>
+<text x="587.4" y="348.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">26.95%</text>
+<text x="835.0" y="340.0" font-size="14" fill="#cf222e" text-anchor="end" font-weight="normal">+3.34%</text>
+<text x="20.0" y="401.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">*Ideal PCIe 3.0 ×16 payload before packet overhead. All scenarios use the same recorded routes.</text>
+</svg>

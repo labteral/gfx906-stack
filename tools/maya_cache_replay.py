@@ -140,7 +140,8 @@ def read_trace(data, *, ordered=False, development=False):
 
 
 def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, probe=None, retention=None, promote=None,
-                 margin=None, layout=None):
+                 margin=None, layout=None, planner=None):
+    require(planner is None or policy != 'observed', 'observed misses cannot replay alternative cache histories')
     static = initial[0]
     if capacity is None:
         capacity = len(initial) - 1
@@ -172,7 +173,11 @@ def replay_layer(initial, windows, blob, policy, history, tie, capacity=None, pr
             elif e != static:
                 candidates.append(e)
         host += len(candidates)
-        planned = pulls(blob, len(candidates))
+        if planner is None:
+            planned = pulls(blob, len(candidates))
+        else:
+            planned = planner(blob, len(candidates))
+            require(type(planned) is int and 0 <= planned <= min(len(candidates), 16), 'invalid warm split')
         stream += planned
         # The single-row split uses the first warm picks in router order.
         # Windows use decreasing multiplicity then increasing expert index.

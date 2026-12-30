@@ -18,6 +18,8 @@ The first command applies and reverses each overlay in turn and checks the resto
 
 ## Choose the test
 
+The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changing the split before measuring the new host. Hold the original planner fixed for the first implementation comparison.
+
 | Name | What changes | Executables | First check |
 |---|---|---:|---|
 | [sample150](maya-sample150.md) | Sample three layers every eighth eligible forward | 1 | Diagnostic only, check complete triples and observer cost |

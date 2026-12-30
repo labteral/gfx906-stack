@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · CPU or PCIe first?** A [replay with independent cache histories](docs/maya-balance229.md) estimates that 25% more CPU throughput would cut the cost of serving missing experts by 13.13%. The same transfer improvement would cut it by 6.68%. Changing only the planner made both cases worse. The [chart](docs/img/maya-balance229.svg) separates these hypotheses from the live session results above.
+
 **30 Dec · Waiting for expert weights.** The [gfx906 clock observer](docs/maya-sample150.md#separating-two-waits-inside-fetch) separates two waits inside fetch. Two [independent polling trials](docs/maya-flags178.md#what-peers-do-while-they-wait) target energy and flag traffic. In a [CPU simulation](docs/img/maya-bank228.svg), one flag per matrix cut reads by 48.24% on delayed transfers and saved none on immediate success. Radeon speed and energy remain unmeasured.
 
 **30 Dec · Expert memory and row coverage.** The [prompt buffer trial](docs/maya-buffers.md) requests 33.75 MiB per Maya-XS stream, down from 72 MiB. The [chart](docs/img/maya-buffers.svg) also shows the memory left after simulated failures. A separate MXFP4 fix covered every group in the CPU dispatch test. Radeon memory usage, task quality and speed still need live checks.

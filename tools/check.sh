@@ -121,6 +121,8 @@ python3 -B tools/maya_room219_test.py || fail=1
 python3 -B tools/maya_room219.py --csv | cmp - docs/data/maya-room219.csv || fail=1
 python3 -B tools/maya_look220_test.py || fail=1
 python3 -B tools/maya_look220.py --csv | cmp - docs/data/maya-look220.csv || fail=1
+python3 -B tools/maya_balance229_test.py || fail=1
+python3 -B tools/maya_balance229.py | cmp - docs/data/maya-balance229-summary.csv || fail=1
 python3 -B tools/maya_even161_test.py || fail=1
 python3 -B tools/maya_query165.py || fail=1
 python3 tools/maya_predict.py > /dev/null || fail=1
@@ -236,6 +238,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_sum204.py --maya "$w" &&
       python3 -B tools/maya_pack206.py --maya "$w" &&
       python3 -B tools/maya_mask208.py --maya "$w" &&
+      python3 -B tools/maya_balance229.py --maya "$w" >/dev/null &&
       python3 -B tools/maya_inline174.py --maya "$w" &&
       python3 -B tools/maya_ack177.py --maya "$w" &&
       python3 -B tools/maya_split193.py --maya "$w" &&

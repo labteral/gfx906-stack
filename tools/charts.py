@@ -1239,6 +1239,37 @@ def maya_slots_chart():
                 "Modeled rank131 placement · Mixed prompt and decode windows · Width counts positions in one session", out)
 
 
+def maya_balance_chart():
+    with open(os.path.join(DATA, "maya-balance229-summary.csv"), encoding="utf-8") as f:
+        rows = {r["policy"]: r for r in csv.DictReader(f) if r["widths"] == "1-6" and r["fold"] == "held"}
+    series = (("cpu125", "CPU +25%"), ("link125", "Transfer +25%"),
+              ("wire", "Transfer at link limit*"), ("both125", "Both +25%"),
+              ("cpu150", "CPU +50%"), ("cpu150link125", "CPU +50%, transfer +25%"))
+    out = legend([("Original split", MUTED), ("Replanned with cache updates", BLUE)], 230, 82)
+    out.append(text(20, 82, "Assumed rate change", 13, weight="600"))
+    out.append(text(835, 75, "Cost increase with", 13, anchor="end", weight="600"))
+    out.append(text(835, 91, "settings alone", 13, anchor="end", weight="600"))
+    for x in range(0,31,10):
+        pos = 230 + 13*x
+        out.append(f'<path d="M{pos} 99V358" stroke="{GRID}" stroke-dasharray="3 3"/>')
+        out.append(text(pos, 374, f"{x}%", 12, MUTED, "middle"))
+    for i, (name, title) in enumerate(series):
+        y, row = 120+43*i, rows[name]
+        base = int(row["base_us"])
+        out.append(text(20, y+5, title, 14))
+        for field, offset, color in (("frozen_us", -11, MUTED), ("replay_us", 3, BLUE)):
+            gain = 100*(1-float(row[field])/base)
+            w = gain*13
+            out.append(f'<rect x="230" y="{y+offset}" width="{w:.3f}" height="10" rx="2" fill="{color}"/>')
+            out.append(text(237+w, y+offset+10, f"{gain:.2f}%", 12, color, weight="600"))
+        cost = 100*(int(row["settings_only_us"])/base-1)
+        out.append(text(835, y+5, f"+{cost:.2f}%" if cost else "Unchanged", 14,
+                        RED if cost else MUTED, "end"))
+    out.append(text(20, 401, "*Ideal PCIe 3.0 ×16 payload before packet overhead. All scenarios use the same recorded routes.", 13, MUTED))
+    return page(860, 420, "DeepSeek · Modeled reduction in the cost of serving experts from RAM",
+                "Offline replay · 70,920 layer visits · Widths 1 to 6 in one sequence · No measured change in tokens per second", out)
+
+
 def maya_poll_chart():
     with open(os.path.join(DATA, "maya-bank228.csv"), encoding="utf-8") as f:
         cases = {r["case"]: r for r in csv.DictReader(f)}
@@ -2026,6 +2057,7 @@ def charts():
     yield "maya-wave222.svg", maya_wave222_chart()
     yield "maya-buffers.svg", maya_buffers_chart()
     yield "maya-bank228.svg", maya_poll_chart()
+    yield "maya-balance229.svg", maya_balance_chart()
     yield "maya-calibration157.svg", maya_calibration_chart()
     yield "maya-second207.svg", maya_second_chart()
     yield "maya-mask208.svg", maya_mask_chart()
