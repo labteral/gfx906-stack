@@ -43,7 +43,7 @@ def stage(work):
     return after,apply
 
 
-def adapter(source):
+def adapter(source, *, three=True):
     # Inline the templated folds so every exchange suspends its lane. The first
     # five XORs remain within a half-wave. XOR 32 crosses the half-wave boundary.
     raw = source[HC.name].decode()
@@ -54,7 +54,7 @@ def adapter(source):
     def inline(m):
         return ('{ constexpr int M='+m[1]+', BIT='+m[2]+'; float* v=q;\n'+inner+' }')
     text,n = re.subn(r'fold<([^,]+), (\d+)>\(q\);',inline,text)
-    check(n==14,'unexpected fold count')
+    check(n==(14 if three else 12),'unexpected fold count')
     text = re.sub(r'xperm<(\w+)>\((\w+(?:\[\d+\])?)\)',r'SHUFFLE(\1,\2)',text)
     check('xperm<' not in text and 'fold<' not in text,'missing collective')
     text = text.replace('__device__ __forceinline__ ','')
@@ -64,12 +64,13 @@ def adapter(source):
     text = replace(text,'if (l < V) p[','if (l < V) assert(idx>=0 && idx<V && !(indices[half][wv][idx]++));\n        if (l < V) p[')
     text = replace(text,'if (mine) gate[','if (mine) assert(t<TP && row<32 && !(owners[wv][t][row]++));\n        if (mine) gate[')
     text = re.sub(r'^#pragma unroll.*\n','',text,flags=re.M)
-    text = replace(text,'q[0] = keep + SHUFFLE(8,send);',
-                   'q[0] = keep + SHUFFLE(8,wrong ? keep : send);',2)
+    if three:
+        text = replace(text,'q[0] = keep + SHUFFLE(8,send);',
+                       'q[0] = keep + SHUFFLE(8,wrong ? keep : send);',2)
     launch = between(source[SOURCE.name].decode(),'    const auto st = static_cast<cudaStream_t>(stream);',
                      '    check_launch("hyper-connection read");')
     launch = launch[launch.index('\n')+1:]
-    launch = replace(launch,'<<<nhc::DOWN + nhc::UP, 256, 0, st>>>','',4)
+    launch = replace(launch,'<<<nhc::DOWN + nhc::UP, 256, 0, st>>>','',4 if three else 3)
     return text+'\nvoid select_hc(int T) {\n    nhc::Args m{};\n'+launch+'}\n'
 
 

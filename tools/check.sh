@@ -193,6 +193,7 @@ python3 -B tools/qwen4_wave212.py || fail=1
 python3 -B tools/qwen4_mixed216.py || fail=1
 python3 -B tools/qwen4_half221.py || fail=1
 python3 -B tools/qwen4_hc235.py --check-table || fail=1
+python3 -B tools/qwen4_hcq262.py --check-table || fail=1
 python3 -B tools/qwen4_lds243.py --check-table || fail=1
 python3 -B tools/qwen4_spill245.py || fail=1
 python3 -B tools/qwen4_wide252.py --check-table || fail=1
@@ -203,6 +204,7 @@ python3 tools/qwen4_diag.py || fail=1
 if command -v clang++ >/dev/null; then
   python3 tools/qwen4_alignment.py || fail=1
   python3 -B tools/qwen4_hc235.py || fail=1
+  python3 -B tools/qwen4_hcq262.py || fail=1
   python3 -B tools/qwen4_lds243.py || fail=1
   python3 -B tools/qwen4_load244.py || fail=1
   python3 -B tools/qwen4_wide252.py || fail=1

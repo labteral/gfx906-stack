@@ -63,6 +63,8 @@ All four `--matrix` cases passed on [Linux x86-64 with native AVX2](https://gith
 
 ### Isolating index calculation
 
+The [Linux x86-64 run with native AVX2](https://github.com/labteral/gfx906-stack/actions/runs/52741517206) matched all five paths at FMA mode 3 across four worker schedules and all four whole-call cases. The four-bank case used 15 workers. These are output checks. CPU timing and energy on the target Xeon remain open.
+
 **Experiment 260** adds the [direct index pass](maya-pair248.md#direct-grid-indices) to both ways of preparing Q8. The [build helper](../tools/maya_index260.py) extracts the tested function and call site from `index259`. The benchmark executable contains both index loops. It picks a function once in each process after the original dispatch checks. The first call records that choice before timing. A missing, duplicate or wrong selection fails the comparison. The driver restores the two temporary headers even on a failed build.
 
 | `--run-native` | Control | Candidate | Question |

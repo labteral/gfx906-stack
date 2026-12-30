@@ -83,7 +83,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 
 **30 Dec · Expert reductions.** [The gate/up and down trials](docs/maya-fold258.md) keep the same FP32 addition order at each output. In the [16 compiled kernels](docs/img/maya-fold258.svg) wait counts fall without increasing registers. The down projection adds delay slots, so it has its own test switch. The three experimental builds leave the published A1 and B1 rates unchanged.
 
-**30 Dec · CPU checks with real ggml kernels.** [Three readers on native Linux AVX2](https://github.com/labteral/gfx906-stack/actions/runs/52727119381) matched 18,291,024 bytes per path under each of four worker schedules. The [five-path comparison](docs/maya-share253.md#isolating-index-calculation) adds direct indices with and without shared Q8 inputs. It matches the original with emulated IQ1_S, including rotating weights and mixed formats. Target Xeon timing and package energy remain open.
+**30 Dec · CPU checks with real ggml kernels.** [All five paths on native Linux AVX2](https://github.com/labteral/gfx906-stack/actions/runs/52741517206) matched 18,291,024 bytes per path under each of four worker schedules. The [comparison](docs/maya-share253.md#isolating-index-calculation) isolates direct indices and shared Q8 inputs, including rotating weights and mixed formats. Target Xeon timing and package energy remain open.
 
 **30 Dec · Radeon VII expert kernels.** [Selecting IQ1_S weights four bytes at a time](docs/maya-perm255.md) brings the one-position gate/up kernel from 71 to 63 vector registers per thread. The [compiled code](docs/img/maya-perm255.svg) has one more wait site at one position and two fewer at two to four. The CPU simulator matched all 8,388,608 signed values checked. Speed and energy still need a Radeon VII run.
 
@@ -260,6 +260,8 @@ The [Qwen4 lookup comparison](docs/qwen4-suffix181.md) replays 95 public files o
 Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of three rounds. [Method, model correction and output differences](docs/report-phase13-gfx906.md). These timings do not establish equal answer quality.
 
 ### Qwen4 experiments awaiting hardware tests
+
+**30 Dec · Q8 output in the hyper-connection reader.** The [new store path](docs/qwen4-hcq262.md) removes one block barrier and reduces [shared memory](docs/img/qwen4-hcq262.svg) from 5,184 to 4,096 bytes at four positions. All 2,560 Q8 blocks matched on CPU. The cost of byte stores on the GPU is still unknown.
 
 **30 Dec · IQ4_XS gate and up projections.** In [the mode 8 trial](docs/qwen4-fold257.md) the compiler combines 60 lane transfers with additions. The [compiled kernel](docs/img/qwen4-fold257.svg) has 288 wait instructions, down from 367. Its register count stays at 79 and it has four more no-ops. CPU replay matched 40,960 output values. The trial is off by default.
 

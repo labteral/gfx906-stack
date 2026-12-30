@@ -2186,6 +2186,29 @@ def qwen4_lds_chart():
                 "One session · 17 to 64 positions · Read counts cover only the final exchange · Gray original, blue trial",out)
 
 
+def qwen4_hcq262_chart():
+    from qwen4_hcq262 import load
+    data = load()
+    out = [text(x,85,heading,13,weight="600") for x,heading in (
+        (20,"Positions"),(130,"Shared bytes per block"),(543,"Wait sites"),(656,"Instructions"),(801,"VGPRs"))]
+    for i, (name,a,b) in enumerate(zip(("1","2","3 or 4"),data[:3],data[3:],strict=True)):
+        y = 124+52*i
+        out.append(text(43,y+4,name,14,weight="600",anchor="middle"))
+        for r,dy,color in ((a,-16,MUTED),(b,1,BLUE)):
+            size = int(r['group_segment_fixed_size'])
+            w = size/15
+            out += [f'<rect x="130" y="{y+dy}" width="{w:.1f}" height="15" rx="2" fill="{color}"/>',
+                    text(130+w+7,y+dy+12,f"{size:,}",13,color,weight="600")]
+        for x,key in ((578,"waits"),(697,"instructions"),(824,"vgpr_count")):
+            left,right = [f"{int(r[key]):,}" for r in (a,b)]
+            out.append(text(x,y+5,left if left==right else f"{left} to {right}",14,anchor="middle"))
+    out += [f'<path d="M20 95 H860 M20 258 H860" stroke="{GRID}"/>',
+            text(20,282,"Each trial kernel removes one block barrier and ten shared read instructions. Five lane exchanges sum the Q8 values.",13),
+            text(20,305,"Three positions use the four-slot kernel. The timing impact of byte stores on Radeon VII is unknown.",13,MUTED)]
+    return page(880,326,"Qwen4-35B-A3B · Writing Q8 blocks in the hyper-connection reader",
+                "One sequence · Compiled gfx906 code · Gray original, blue trial · No timing data",out)
+
+
 def qwen4_fold_chart():
     from qwen4_fold257 import TABLE, validate
     validate(TABLE.read_text())
@@ -2624,6 +2647,7 @@ def charts():
     yield "qwen4-lds243.svg", qwen4_lds_chart()
     yield "qwen4-wide252.svg", qwen4_wide_chart()
     yield "qwen4-fold257.svg", qwen4_fold_chart()
+    yield "qwen4-hcq262.svg", qwen4_hcq262_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
     yield "maya-policy.svg", policy_chart()

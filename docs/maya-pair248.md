@@ -40,6 +40,8 @@ cmp "$out/stage251.csv" docs/data/maya-stage251.csv
 
 ## Direct grid indices
 
+The [native Linux AVX2 run](https://github.com/labteral/gfx906-stack/actions/runs/52740386460) also passed the direct-index dispatch checks for FMA modes 1 and 3. The [whole-call comparisons](maya-share253.md#isolating-index-calculation) cover both local and shared Q8 inputs.
+
 The [next patch](../tools/maya-index259.patch) keeps the 16 KiB grid, the original 50-byte blocks and the Q8 arrangement from `stage251`. Three high bits complete each eight-bit value. Their offsets in a 16-bit word are 0, 3, 6 and 9. The byte shuffle starts the fourth field at the upper byte, so its offset becomes 1. Multiplication by 256, 32, 4 and 128 moves each field to bit 8. Masking with `0x700` discards the surrounding bits, including the scale and sign.
 
 Clang drops two right shifts and replaces a load plus a permutation with a memory broadcast. The index loop falls from 20 instructions to 17. The replay requires the five connecting instructions and the dot loop to match the previous revision. The [cycle estimates](data/maya-index259.csv) fall by 1.1% and 4.6% for nine blocks, 1.0% and 4.9% for 20 blocks, in no-alias and conservative order. The translation unit was reassembled and the [Linux link](data/maya-index259-linux.csv) retained all 33 HIP images byte for byte.

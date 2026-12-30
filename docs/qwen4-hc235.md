@@ -6,6 +6,8 @@
 
 ## What changes in a single session
 
+The [Q8 output trial](qwen4-hcq262.md) changes the last stores in this reader. Test each overlay separately to distinguish the cost of a padded position from quantization.
+
 The narrow BF16 reader in Strata 0065–0067 handles one to four positions together. For three positions it normally duplicates the last input, computes four slots and discards the fourth result. A position is a row of one verification window. Several clients and [three draft positions in the MTP graph](qwen4-mixed216.md) are separate workloads.
 
 Each slot computes a 256 × 8,192 down projection and an 8,192 × 256 up projection. An optional 4 × 8,192 injection adds 32,768 products. Skipping the repeat therefore removes **4,194,304 products** without injection or **4,227,072** with it. Both kernels still have 64 down and 64 up blocks in a single launch. The main BF16 weight payload remains 8 MiB, plus 64 KiB with injection.

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 326" width="880" height="326" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · Writing Q8 blocks in the hyper-connection reader</title>
+<rect x="0.5" y="0.5" width="879" height="325" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · Writing Q8 blocks in the hyper-connection reader</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">One sequence · Compiled gfx906 code · Gray original, blue trial · No timing data</text>
+<text x="20.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Positions</text>
+<text x="130.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Shared bytes per block</text>
+<text x="543.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Wait sites</text>
+<text x="656.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Instructions</text>
+<text x="801.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">VGPRs</text>
+<text x="43.0" y="128.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">1</text>
+<rect x="130" y="108" width="89.6" height="15" rx="2" fill="#59636e"/>
+<text x="226.6" y="120.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">1,344</text>
+<rect x="130" y="125" width="68.3" height="15" rx="2" fill="#0969da"/>
+<text x="205.3" y="137.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">1,024</text>
+<text x="578.0" y="129.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">89 to 83</text>
+<text x="697.0" y="129.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">1,469 to 1,414</text>
+<text x="824.0" y="129.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">94</text>
+<text x="43.0" y="180.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">2</text>
+<rect x="130" y="160" width="174.9" height="15" rx="2" fill="#59636e"/>
+<text x="311.9" y="172.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">2,624</text>
+<rect x="130" y="177" width="136.5" height="15" rx="2" fill="#0969da"/>
+<text x="273.5" y="189.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">2,048</text>
+<text x="578.0" y="181.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">120 to 115</text>
+<text x="697.0" y="181.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">1,901 to 1,853</text>
+<text x="824.0" y="181.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">107</text>
+<text x="43.0" y="232.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">3 or 4</text>
+<rect x="130" y="212" width="345.6" height="15" rx="2" fill="#59636e"/>
+<text x="482.6" y="224.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">5,184</text>
+<rect x="130" y="229" width="273.1" height="15" rx="2" fill="#0969da"/>
+<text x="410.1" y="241.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="600">4,096</text>
+<text x="578.0" y="233.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">190 to 185</text>
+<text x="697.0" y="233.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2,740 to 2,692</text>
+<text x="824.0" y="233.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">125</text>
+<path d="M20 95 H860 M20 258 H860" stroke="#d8dee4"/>
+<text x="20.0" y="282.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Each trial kernel removes one block barrier and ten shared read instructions. Five lane exchanges sum the Q8 values.</text>
+<text x="20.0" y="305.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Three positions use the four-slot kernel. The timing impact of byte stores on Radeon VII is unknown.</text>
+</svg>
