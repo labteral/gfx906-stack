@@ -1,0 +1,18 @@
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -7030,7 +7030,14 @@
+     constexpr bool kStageSplit = (TG == 16 || TG == 17 || TG == 18 || TG == 21 || TG == 22);
+     for (int c0 = e0; c0 < e1; c0 += LDS_NT) {
+         const int cn = min(LDS_NT, e1 - c0);
+-        __syncthreads();
++#if defined(STRATA_HIP_GFX906) && defined(__gfx906__) && (STRATA_TEST_BARRIER274 == 1 || STRATA_TEST_BARRIER274 == 2)
++        // The previous dot barrier protects sx_raw. The next copy barrier protects res.
++        if constexpr (TG == 23 && NT == 256 && !SKIP_HOT && !NV64_SUB16 && !SUB16_64) {
++            // Keep the original per-wave wait outside the entry loop. Mode 2 lets LLVM move it.
++            if constexpr (STRATA_TEST_BARRIER274 == 1) __builtin_amdgcn_s_waitcnt(0x70);
++        } else
++#endif
++            __syncthreads();
+         for (int j = 0; j < cn; ++j) {
+             const int* src = (const int*) (xq + (size_t) ent_tok[c0 + j] * xb);
+             for (int i = tid; i < xb * 9; i += NT) sx_raw[j * xb * 9 + i] = src[i];

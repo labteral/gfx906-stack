@@ -2404,6 +2404,31 @@ def qwen4_dense267_chart():
                 "24 gfx906 layouts · One sequence · Gray original, blue trial · Static counts",out)
 
 
+def qwen4_barrier_chart():
+    from qwen4_barrier274 import table
+    data = table()
+    out = [text(20, 85, "Build", 14, weight="600"),
+           text(232, 85, "Barriers per block", 14, weight="600"),
+           text(462, 85, "Extra wait instructions per wave", 14, weight="600")]
+    for j in range(4):
+        out.append(text(511+94*j, 111, f"{j+1} " + ("entry" if not j else "entries"), 13, MUTED, "middle"))
+    for i, (row, label, color) in enumerate(zip(data, ("Original", "Keep wait in place", "Let LLVM move it"),
+                                               (MUTED, BLUE, ORANGE))):
+        y = 141+39*i
+        out.append(text(20, y+5, label, 14, weight="600"))
+        for k in range(int(row["barriers"])):
+            out.append(f'<rect x="{233+47*k}" y="{y-11}" width="43" height="22" rx="3" fill="{color}"/>')
+        out.append(text(394, y+5, row["barriers"], 15, weight="600"))
+        for j in range(4):
+            extra = j if row["arm"] == "free274" else 0
+            out.append(text(511+94*j, y+5, f"+{extra}" if extra else "0", 15,
+                            "#9a4500" if extra else INK, "middle", "600"))
+    out += [text(20, 268, "All three kernels have 367 static wait sites. Moving one inside the entry loop can make it run four times.", 14),
+            text(20, 294, "Each entry is a position routed to the same expert. Counts describe one chunk. Device timing is pending.", 13, MUTED)]
+    return page(880, 315, "Qwen4-35B-A3B · Removing one block barrier from IQ4_XS gate and up",
+                "gfx906 · Mode 8 · Four waves per block · Instruction counts from compiled code", out)
+
+
 def qwen4_fold_chart():
     from qwen4_fold257 import TABLE, validate
     validate(TABLE.read_text())
@@ -2848,6 +2873,7 @@ def charts():
     yield "qwen4-lds243.svg", qwen4_lds_chart()
     yield "qwen4-wide252.svg", qwen4_wide_chart()
     yield "qwen4-fold257.svg", qwen4_fold_chart()
+    yield "qwen4-barrier274.svg", qwen4_barrier_chart()
     yield "qwen4-hcq262.svg", qwen4_hcq262_chart()
     yield "qwen4-hcf266.svg", qwen4_hcf266_chart()
     yield "qwen4-dense267.svg", qwen4_dense267_chart()

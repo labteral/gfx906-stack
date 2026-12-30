@@ -273,6 +273,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**30 Dec · Synchronizing the IQ4_XS experts.** The [gate and up trial](docs/qwen4-barrier274.md) removes one of three block barriers per chunk. [The two builds](docs/img/qwen4-barrier274.svg) differ in where a wait runs. Keeping it outside the loop preserves every other instruction after branch offsets are resolved.
+
 **30 Dec · Dense projections within Qwen4.** [All 24 selectable layouts](docs/qwen4-dense267.md) have fewer [wait instructions](docs/img/qwen4-dense267.svg) and keep their original register counts. CPU replay matched 245,760 outputs. Vector memory waits stayed fixed. The extra arithmetic needs a device test.
 
 **30 Dec · Cross-lane sums in the hyper-connection reader.** The [isolated HIP trial](docs/qwen4-hcf266.md) cuts [wait instructions](docs/img/qwen4-hcf266.svg) from 190 to 86 at four positions while increasing FP32 adds from 145 to 205. The 32 simulated windows matched byte for byte. Device time and energy remain open.

@@ -8,6 +8,8 @@
 
 ## Which work reaches this kernel
 
+The [separate synchronization experiment](qwen4-barrier274.md) keeps the original lane reductions and removes one block barrier per chunk. Test the changes independently first.
+
 The [UD-IQ4_XS model](qwen4-q6.md#which-head-and-which-kernel) uses IQ4_XS for the routed gate and up projections. Its Q4_K down projection and Q6_K vocabulary matrix use different kernels. The [gfx906 defaults](../engines/strata/patches/) select expert mode 8 via the 9.0 table when enabled. The fallback in `iq_kernels.cu` alone would select mode 7. Check the actual dispatch on each build.
 
 For a 2,048-element row, eight 256-element blocks give 64 work items. Each group of 32 lanes processes two items per lane. Two such groups share each hardware wave. The kernel handles one to four entries for an expert at a time and reuses decoded weights across entries. Several entries can come from verifying proposals within **one conversation**. They give no concurrency result. The change applies to the regular 32-lane path of `native_gu_fused_kernel<23,256,false,false,false>`, including other compatible widths. The 80-item path, other formats, alternate layouts and quantization after SwiGLU retain the original arithmetic.

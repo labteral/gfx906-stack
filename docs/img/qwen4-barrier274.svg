@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 315" width="880" height="315" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · Removing one block barrier from IQ4_XS gate and up</title>
+<rect x="0.5" y="0.5" width="879" height="314" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · Removing one block barrier from IQ4_XS gate and up</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">gfx906 · Mode 8 · Four waves per block · Instruction counts from compiled code</text>
+<text x="20.0" y="85.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Build</text>
+<text x="232.0" y="85.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Barriers per block</text>
+<text x="462.0" y="85.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Extra wait instructions per wave</text>
+<text x="511.0" y="111.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">1 entry</text>
+<text x="605.0" y="111.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">2 entries</text>
+<text x="699.0" y="111.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">3 entries</text>
+<text x="793.0" y="111.0" font-size="13" fill="#59636e" text-anchor="middle" font-weight="normal">4 entries</text>
+<text x="20.0" y="146.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Original</text>
+<rect x="233" y="130" width="43" height="22" rx="3" fill="#59636e"/>
+<rect x="280" y="130" width="43" height="22" rx="3" fill="#59636e"/>
+<rect x="327" y="130" width="43" height="22" rx="3" fill="#59636e"/>
+<text x="394.0" y="146.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">3</text>
+<text x="511.0" y="146.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">0</text>
+<text x="605.0" y="146.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">0</text>
+<text x="699.0" y="146.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">0</text>
+<text x="793.0" y="146.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">0</text>
+<text x="20.0" y="185.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Keep wait in place</text>
+<rect x="233" y="169" width="43" height="22" rx="3" fill="#0969da"/>
+<rect x="280" y="169" width="43" height="22" rx="3" fill="#0969da"/>
+<text x="394.0" y="185.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">2</text>
+<text x="511.0" y="185.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">0</text>
+<text x="605.0" y="185.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">0</text>
+<text x="699.0" y="185.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">0</text>
+<text x="793.0" y="185.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">0</text>
+<text x="20.0" y="224.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Let LLVM move it</text>
+<rect x="233" y="208" width="43" height="22" rx="3" fill="#f0883e"/>
+<rect x="280" y="208" width="43" height="22" rx="3" fill="#f0883e"/>
+<text x="394.0" y="224.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">2</text>
+<text x="511.0" y="224.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">0</text>
+<text x="605.0" y="224.0" font-size="15" fill="#9a4500" text-anchor="middle" font-weight="600">+1</text>
+<text x="699.0" y="224.0" font-size="15" fill="#9a4500" text-anchor="middle" font-weight="600">+2</text>
+<text x="793.0" y="224.0" font-size="15" fill="#9a4500" text-anchor="middle" font-weight="600">+3</text>
+<text x="20.0" y="268.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">All three kernels have 367 static wait sites. Moving one inside the entry loop can make it run four times.</text>
+<text x="20.0" y="294.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Each entry is a position routed to the same expert. Counts describe one chunk. Device timing is pending.</text>
+</svg>

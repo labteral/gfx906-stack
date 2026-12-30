@@ -29,25 +29,25 @@ TARGET = ('_ZN6strata7kernels22native_gu_fused_kernelILi23ELi256ELb0ELb0ELb0EEEv
           'PK10block_q8_1NS0_18NativeExpertLayoutEPS6_')
 
 
-def restore(work, repo, env):
+def restore(work, repo, env, *, path=PATCH, blob=TRIAL, guard=GUARD, occurrences=2):
     defaults = Path('engine/src/core/nv_defaults.cpp')
     with scoped.dict(staged.head.BLOBS, {**staged.EXTRA, defaults: '34ceb2f0695e132ff0a0b836c08183936d266f96'}):
         staged.head.restore(repo, work, env)
     require('{"STRATA_EXP_MODE", "8"}' in (work / defaults).read_text().split(
         'constexpr bool kSm90TableByDefault = true;', 1)[1].split('};', 1)[0], 'gfx906 mode table')
-    diff = PATCH.read_bytes()
+    diff = path.read_bytes()
     stats = run(work, ['git', 'apply', '--no-index', '--numstat', '-'], data=diff, stage='scope')
     require(re.fullmatch(rb'\d+\t\d+\tengine/src/kernels/cuda/iq_kernels\.cu\n', stats), 'patch scope')
 
     def apply(reverse=False):
         run(work, ['git', 'apply', '--no-index', '--whitespace=error', *(['-R'] if reverse else []), '-'],
-            data=diff, stage='fold257')
-        require(staged.h.blob(work / IQ) == (staged.EXTRA[IQ] if reverse else TRIAL), 'IQ file mismatch')
+            data=diff, stage=path.stem)
+        require(staged.h.blob(work / IQ) == (staged.EXTRA[IQ] if reverse else blob), 'IQ file mismatch')
 
     base = (work / IQ).read_text()
     apply()
     trial = (work / IQ).read_text()
-    require(trial.count(GUARD) == 2 and 'case 23: STRATA_GU_FUSED_PDL(23)' in base, 'dispatch')
+    require(trial.count(guard) == occurrences and 'case 23: STRATA_GU_FUSED_PDL(23)' in base, 'dispatch')
     apply(True)
     require(base == (work / IQ).read_text(), 'patch reversal')
     return base, trial, apply
@@ -72,7 +72,7 @@ def replay(work, base, trial, sanitize):
     print('PASS  pinned 0067, byte-exact reversal, wrong shift rejected', flush=True)
 
 
-def build(tmp, work, env, cc, inputs, apply):
+def compile_images(tmp, work, env, cc, inputs, apply, flag, variants=('fold',)):
     def tool(name, *args):
         return sp.check_output([cc.with_name(name), *args], env=env, text=True, cwd=work)
 
@@ -86,11 +86,11 @@ def build(tmp, work, env, cc, inputs, apply):
     for bc in ('ockl.bc', 'ocml.bc', 'oclc_isa_version_906.bc', 'oclc_wavefrontsize64_on.bc'):
         require(str(root / staged.hip.DEVICE / bc) in plan.stderr, 'missing ' + bc)
     print('PASS  nine build inputs and LLVM tools', flush=True)
-    for label, macro in (('base', None), ('off', 0), ('fold', 1)):
+    for label, macro in (('base', None), ('off', 0), *zip(variants, range(1, len(variants)+1))):
         if label == 'off':
             apply()
         obj = tmp / (label + '.o')
-        extra = [] if macro is None else [f'-D{FLAG}={macro}']
+        extra = [] if macro is None else [f'-D{flag}={macro}']
         sp.run([cc, *flags, *extra, '-c', IQ, '-o', obj], env=env, cwd=work, check=True)
         if label == 'off':
             require(obj.read_bytes() == (tmp / 'base.o').read_bytes(), 'disabled object differs')
@@ -101,7 +101,11 @@ def build(tmp, work, env, cc, inputs, apply):
         tool('clang-offload-bundler', '--type=o', '--unbundle', '--targets=' + staged.h.TARGET,
              '--input=' + str(fat), '--output=' + str(obj.with_suffix('.co')))
     apply(True)
-    return compare(tool, tmp / 'base.co', tmp / 'fold.co')
+    return tool, tmp / 'base.co', *(tmp / (v + '.co') for v in variants)
+
+
+def build(tmp, work, env, cc, inputs, apply):
+    return compare(*compile_images(tmp, work, env, cc, inputs, apply, FLAG))
 
 
 def stats(tool, co, entry, label):
@@ -118,8 +122,8 @@ def stats(tool, co, entry, label):
         ops[op] += 1
     require(end == pc + len(code) and ops['s_endpgm'] == 1, 'incomplete kernel')
     for control in ('SWAP,16', 'row_ror:8', 'row_shl:4', 'quad_perm:[2,3,0,1]', 'quad_perm:[1,0,3,2]'):
-        require(text.count(control) == (0 if label == 'base' else 20), 'unexpected lane control')
-    require(text.count('row_mask:0xf bank_mask:0xf bound_ctrl:1') == (0 if label == 'base' else 80), 'DPP mask')
+        require(text.count(control) == (20 if label == 'fold257' else 0), 'unexpected lane control')
+    require(text.count('row_mask:0xf bank_mask:0xf bound_ctrl:1') == (80 if label == 'fold257' else 0), 'DPP mask')
 
     def count(prefix):
         return sum(n for op, n in ops.items() if op.startswith(prefix))
@@ -134,7 +138,7 @@ def stats(tool, co, entry, label):
                 spills=fields['vgpr_spill_count'] + fields['sgpr_spill_count'], sha256=sha256(code).hexdigest())
 
 
-def compare(tool, first, second):
+def compare(tool, first, second, *, label='fold257', offsets=(504, 153)):
     host, images, tables = [], [], []
     for co in (first, second):
         obj = co.with_suffix('.o')
@@ -158,9 +162,9 @@ def compare(tool, first, second):
                 'descriptor or launch metadata changed')
         if name != TARGET:
             relocations.append(elf.unchanged(left[0], right[0], addresses))
-    require(sum(relocations) == 504 and sum(bool(r) for r in relocations) == 153, 'unexpected table references')
-    print('PASS  same Linux host and tables, 886 unaffected kernels, 504 PC offsets checked')
-    return [stats(tool, first, a[TARGET], 'base'), stats(tool, second, b[TARGET], 'fold257')]
+    require((sum(relocations), sum(bool(r) for r in relocations)) == offsets, 'unexpected table references')
+    print(f'PASS  same Linux host and tables, 886 unaffected kernels, {offsets[0]} PC offsets checked')
+    return [stats(tool, first, a[TARGET], 'base'), stats(tool, second, b[TARGET], label)]
 
 
 def validate(data):
