@@ -67,6 +67,29 @@ class Copies(unittest.TestCase):
         self.assertEqual(m.payload(962,417),11999232000)
         self.assertEqual(m.payload(*m.MAX_SLOTS),133423718400)
 
+    def test_compact(self):
+        rows = m.load(m.DATA.with_name('maya-pack237-copies.csv'),m.INDEX+tuple(m.COLUMNS.values()))
+        slots = m.load(m.DATA.with_name('maya-pack237-slots.csv'),('fold','gb','policy','full','mixed'))
+        self.assertRaises(ValueError,m.audit,rows,slots)
+        self.assertRaises(ValueError,m.payload,1,1,61)
+        original = m.load(m.DATA,m.INDEX+tuple(m.COLUMNS.values()))
+        # A partial placement can create its own buckets where the all-copy count is zero.
+        def all_copies(data):
+            return {tuple(r[k] for k in m.INDEX):r['all'] for r in data if r['all']}
+        self.assertEqual(all_copies(original),all_copies(rows))
+        self.assertEqual(m.payload(1088,468,62),11999232000)
+        self.assertEqual(m.payload(*m.MAX_SLOTS,62),118175293440)
+        out = list(m.summaries(rows,slots,62))
+        self.assertEqual(len(out),156)
+        for r in out:
+            self.assertEqual(r['extra_weight_bytes'],r['projections']*m.PROJECTION*12)
+            self.assertLessEqual(r['cpu_later_hits'],r['hits'])
+            if r['gb']:
+                self.assertLessEqual(r['payload_bytes'],r['gb']*10**9)
+        held = {r['gb']:r['hits'] for r in out if r['fold']=='held'
+                and r['policy']=='cpu' and r['widths']=='1-6'}
+        self.assertEqual(held,{1:12719,4:45516,12:118258,24:203674})
+
     def test_data(self):
         rows = m.load(m.DATA,m.INDEX+tuple(m.COLUMNS.values()))
         slots = m.load(m.SLOTS,('fold','gb','policy','full','mixed'))

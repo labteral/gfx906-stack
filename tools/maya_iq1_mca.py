@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from maya_iq1_single import DATA, add_planes, prepare, require
+from maya_iq1_single import DATA, add_planes, layouts, prepare, require
 
 
 def replace(text, old, new):
@@ -123,8 +123,8 @@ def loops(asm, path):
     return found
 
 
-def plane_loops(asm):
-    """Include side information and both 32-byte loads in each full 256-weight iteration."""
+def plane_loops(asm, layout="planes232"):
+    """Require one whole block, including all side information and input advances."""
     symbol = r"^_ZN9planes2324rowsILb([01])EEEv\w+:\n(.*?)\.seh_endproc"
     found = {}
     for spec, body in re.findall(symbol, asm, re.M | re.S):
@@ -138,12 +138,27 @@ def plane_loops(asm):
                         "vpmaddwd": 2, "vpaddw": 7, "vpaddd": 2, "vcvtph2ps": 1, "vcvtdq2ps": 2,
                         "vpsllw": 8, "vpand": 9, "vpunpcklbw": 1, "vpsignw": 1, "vpmovzxbw": 1,
                         "vpshufb": 2, "vpshufd": 10, "vmulss": 2-int(spec), "vaddss": 1-int(spec)}
+            steps = (64,6,292,16)
+            if layout in ("tile236","pack237"):
+                compact = layout=="pack237"
+                steps = (56 if compact else 64,6,288)
+                expected.update(vpsllw=7, vpand=13 if compact else 8, vpsignw=0, vpmovzxbw=0,
+                                vpmovsxbw=1, vpabsw=1, vpsraw=1, vpshufd=2,
+                                vpshufb=7 if compact else 2, vmovdqa=8 if compact else 10,
+                                vpmulhuw=int(compact), vpmullw=int(compact),
+                                vpblendd=int(compact), vpaddb=2*int(compact))
+                # Count record reads, excluding stack reloads. GCC may fold one into the blend.
+                del expected["vmovdqu"]
+                reads = [line for line in block.splitlines() if line.split()[0] in ("vmovdqu","vpblendd")
+                         and "(" in line and "(%rsp)" not in line]
+                require(len(reads)==2*int(compact),
+                        f"unexpected input loads for {layout}")
             require(all(ops[k] == v for k,v in expected.items()) and mode not in found
                     and ",8)" not in block and "iq1s_grid" not in block
                     and len(re.findall(r"vpmaddwd\t.*%xmm",block)) == 1
                     and len(re.findall(r"vfmadd\d+ps\t",block)) == 1
                     and len(re.findall(r"vfmadd\d+ss\t",block)) == int(spec)
-                    and all(f"addq\t${step}," in block for step in (64,6,292,16)),
+                    and all(f"addq\t${step}," in block for step in steps),
                     f"unexpected packed stream {mode}")
             found[mode] = match[0]
     require(set(found)=={"fused","unfused"}, "missing packed loops")
@@ -241,11 +256,10 @@ def analyze(args, tmp):
 
     prepare(args.maya.resolve(), tmp, run)
     base = ["-std=c++20", "-fno-fast-math", "-ffp-contract=off"]
-    if args.planes232:
-        add_planes(tmp)
-        base += ["-DMAYA_PLANES232", "-DMAYA_PLANES_CHECK"]
+    if args.layout:
+        base += [*add_planes(tmp, args.layout), "-DMAYA_PLANES_CHECK"]
         src = "maya_iq1_single.cpp"
-        paths = ("original", "planes232")
+        paths = ("original", args.layout)
     else:
         fixture(tmp)
         src = "probes.cpp"
@@ -264,7 +278,7 @@ def analyze(args, tmp):
         run([args.cxx, *base, "-O3", *flags, "-S", src, "-o", "probes.s"])
         asm = (tmp / "probes.s").read_text()
         for path in paths:
-            blocks = plane_loops(asm) if path == "planes232" else loops(asm, path)
+            blocks = plane_loops(asm, path) if path == args.layout else loops(asm, path)
             for mode in ("fused", "unfused"):
                 if args.show:
                     if args.show == f"{build}/{path}/{mode}":
@@ -286,7 +300,7 @@ def main():
     parser.add_argument("--cxx", default="x86_64-w64-mingw32-g++")
     parser.add_argument("--host-cxx", default="c++", help="local compiler for scalar emulation only")
     parser.add_argument("--mca", default="/opt/homebrew/opt/llvm/bin/llvm-mca")
-    parser.add_argument("--planes232", action="store_true", help="compare the original row loop and static IQ1_S copies")
+    layouts(parser.add_mutually_exclusive_group())
     parser.add_argument("--show", metavar="BUILD/PATH/DELTA", help="print one loop only, skip simulation and parity")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="maya-iq1-mca-") as directory:

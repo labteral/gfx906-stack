@@ -105,13 +105,14 @@ def train(headers,windows,start):
     return profile
 
 
-def replay(trace):
+def replay(trace,block_bytes=70):
+    require(block_bytes in (62,70),'unknown copy format')
     headers,windows,_ = read_trace(trace.read_bytes())
     rows = []
     for fold,start,end in FOLDS:
         # Learn from a disjoint past interval. Freeze every decision before seeing test routes.
         profile = train(headers,windows,start)
-        view = {(gb,p):choose(profile[p],gb*10**9//PACKED) for gb,p in ARMS if gb}
+        view = {(gb,p):choose(profile[p],gb*10**9//(block_bytes*PROJECTION)) for gb,p in ARMS if gb}
         view[0,'all'] = None,MAX_SLOTS
         hist = Counter()
         for layer,header in enumerate(headers):
@@ -152,11 +153,12 @@ def load(path, columns):
         return [{k:v if k in ('fold','policy','band') else int(v) for k,v in row.items()} for row in reader]
 
 
-def payload(full, mixed):
-    return PACKED*(3*full+2*mixed)
+def payload(full, mixed, block_bytes=70):
+    require(block_bytes in (62,70),'unknown copy format')
+    return block_bytes*PROJECTION*(3*full+2*mixed)
 
 
-def audit(hist, sizes):
+def audit(hist, sizes, block_bytes=70):
     from maya_reuse import read_public
     slots = {}
     for r in sizes:
@@ -164,7 +166,7 @@ def audit(hist, sizes):
         counts = r['full'],r['mixed']
         require((gb,p) in ARMS and (fold,gb,p) not in slots and
                 all(0<=n<=limit for n,limit in zip(counts,MAX_SLOTS)), 'invalid slots')
-        actual = payload(*counts)
+        actual = payload(*counts,block_bytes)
         require(0<actual<=gb*10**9 if gb else counts==MAX_SLOTS, 'RAM budget exceeded')
         slots[fold,gb,p] = counts
     require(set(slots)=={(f,*a) for f,_,_ in FOLDS for a in ARMS},'missing placement')
@@ -207,8 +209,8 @@ def benefit(blob,n,h,rate):
     return min(gap,saving)
 
 
-def summaries(hist, sizes):
-    base,slots = audit(hist,sizes)
+def summaries(hist, sizes, block_bytes=70):
+    base,slots = audit(hist,sizes,block_bytes)
     for f,_,_ in FOLDS:
         for widths in (*BANDS,'1-6'):
             bands = ('1','2-6') if widths=='1-6' else (widths,)
@@ -234,21 +236,23 @@ def summaries(hist, sizes):
                     for rate in (125,150,200):
                         saved[rate] += benefit(blob,n,h,rate)*v
                 full,mixed = slots[f,gb,p]
-                yield dict(fold=f,widths=widths,gb=gb,policy=p,payload_bytes=payload(full,mixed),
+                yield dict(fold=f,widths=widths,gb=gb,policy=p,payload_bytes=payload(full,mixed,block_bytes),
                            visits=visits,cpu_groups=groups,hits=hits,cpu_later_hits=exposed,projections=projections,
-                           extra_weight_bytes=projections*PROJECTION*(70-50),base_us=elapsed//UNIT,
+                           extra_weight_bytes=projections*PROJECTION*(block_bytes-50),base_us=elapsed//UNIT,
                            **{f'saving_pct_{rate}':f'{100*saved[rate]/elapsed:.4f}' for rate in (125,150,200)})
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
+    parser.add_argument('--pack237',action='store_true',help='use 62-byte copies for the same RAM limits')
     parser.add_argument('--trace',type=Path,help='check aggregate histograms against the original private capture')
     opt = parser.parse_args()
-    hist = load(DATA,INDEX+tuple(COLUMNS.values()))
-    slots = load(SLOTS,('fold','gb','policy','full','mixed'))
+    block_bytes = 62 if opt.pack237 else 70
+    hist = load(DATA.with_name('maya-pack237-copies.csv') if opt.pack237 else DATA,INDEX+tuple(COLUMNS.values()))
+    slots = load(DATA.with_name('maya-pack237-slots.csv') if opt.pack237 else SLOTS,('fold','gb','policy','full','mixed'))
     if opt.trace:
-        require(compress(replay(opt.trace))==(hist,slots),'route replay differs from aggregate data')
-    write(list(summaries(hist,slots)))
+        require(compress(replay(opt.trace,block_bytes))==(hist,slots),'route replay differs from aggregate data')
+    write(list(summaries(hist,slots,block_bytes)))
 
 
 if __name__ == '__main__':

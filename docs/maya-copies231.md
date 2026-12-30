@@ -44,6 +44,8 @@ Each column counts eligible groups covered. Compare across a row because interva
 
 ## Reading the copy with AVX2
 
+The [next comparison](maya-tile236.md) holds the split fixed and reorders the activation bytes. It compares this layout with another 70-byte reader and a compact 62-byte reader.
+
 **Offline experiment 232.** The [encoder and reader](../tools/maya_planes232.hpp) implement the 70-byte layout above for the [IQ1_S row and worker fixtures](maya-iq1-bench.md). There is no model allocation or serving change. A 64-byte aligned array holds the signs. A separate six-byte record holds the original half scale and the eight high nibbles of the original words. The encoder reads the original grid once during conversion. Each copy keeps the values −1, 0 and +1 in two bits as `11`, `00` and `01`.
 
 Each byte contains four values for the same column of four successive 32-value chunks. The reader moves the chosen two bits into the top of each byte with a 16-bit shift and masks with `0xc0`. Even at a six-bit shift the bits arriving from the neighboring byte land below the mask. The remaining bytes are −64, 0 and +64. The original signed-byte operation needs only the sign and zero test, so even negating a Q8 value of −128 gives the same wrapped result. The [pair-sum bounds](maya-iq1-single.md#arithmetic-and-dispatch) still apply. The integer delta converts in SIMD, the eight FP32 lanes accumulate in their original order, and both scalar FMA decisions are preserved.

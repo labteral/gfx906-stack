@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from maya_iq1_single import PIN, TOOLS, add_planes, prepare, require
+from maya_iq1_single import PIN, TOOLS, add_planes, layouts, prepare, require
 
 SHAPES = [(nb, rows, rotate) for nb, rows in ((9, 5120), (20, 2304)) for rotate in (0, 1)]
 
@@ -31,7 +31,7 @@ def summary(samples):
     return verdict, wins, spread, f"{100 * gain:.3f}"
 
 
-def report(rows, workers, simd_delta=False, planes232=False):
+def report(rows, workers, simd_delta=False, layout=None):
     # Buffer the whole report until every bracket, shape and output has passed.
     require(len(rows) == 9 * len(SHAPES), "incomplete run")
     records = []
@@ -46,8 +46,8 @@ def report(rows, workers, simd_delta=False, planes232=False):
                             f"{100 * spread:.3f}", wins, gain, verdict))
     writer = csv.writer(sys.stdout, lineterminator="\n")
     legs = "scaled_before_ns scaled_simd_delta_ns scaled_after_ns" if simd_delta else "before_ns scaled_ns after_ns"
-    if planes232:
-        legs = "before_ns planes232_ns after_ns"
+    if layout:
+        legs = f"before_ns {layout}_ns after_ns"
     writer.writerow(f"workers nb rows buffers passes round {legs} spread_pct wins median_gain_pct verdict".split())
     writer.writerows(records)
 
@@ -87,10 +87,9 @@ def main(args, tmp):
     shutil.copyfile(TOOLS / src, tmp / src)
     cxx = shlex.split(args.cross or os.environ.get("CXX", "c++"))
     flags = ["-std=c++20", "-pthread", "-O3", "-fno-fast-math", "-ffp-contract=off"]
-    if args.planes232:
-        add_planes(tmp)
-        flags.append("-DMAYA_PLANES232")
-        print("Control = original IQ1_S, candidate = precomputed two-bit planes",file=sys.stderr)
+    if args.layout:
+        flags += add_planes(tmp, args.layout)
+        print(f"Control = original IQ1_S, candidate = {args.layout}",file=sys.stderr)
     if args.simd_delta:
         add_simd_delta(tmp, not args.run_native and args.cross is None)
         flags.append("-DMAYA_SIMD_DELTA")
@@ -109,7 +108,7 @@ def main(args, tmp):
     rows = [tuple(map(int, line.split(","))) for line in raw.splitlines()]
     if args.run_native:
         print(f"Maya {PIN}, FMA mode 3, {run([*cxx, '--version']).stdout.decode().splitlines()[0]}", file=sys.stderr)
-        report(rows, args.workers, args.simd_delta, args.planes232)
+        report(rows, args.workers, args.simd_delta, args.layout)
     else:
         require(rows == [(*shape, 2) for shape in SHAPES], "incomplete emulation")
         if platform.machine().lower() in ("amd64", "x86_64"):
@@ -137,7 +136,7 @@ if __name__ == "__main__":
     parser.add_argument("--workers", type=int, choices=(1, 15), default=1)
     candidate = parser.add_mutually_exclusive_group()
     candidate.add_argument("--simd-delta", action="store_true", help="compare 139 against 139 with SIMD delta conversion")
-    candidate.add_argument("--planes232", action="store_true", help="compare original rows against static IQ1_S copies")
+    layouts(candidate)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--check", action="store_true", help="untimed emulation and native x86 check where available (default)")
     modes.add_argument("--sanitize", action="store_true", help="untimed checks with address and undefined behavior sanitizers")

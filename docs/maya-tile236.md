@@ -1,0 +1,66 @@
+# Maya XS · Fewer scale shuffles or smaller CPU copies
+
+**Offline AVX2 study, 30 December.** Start the hardware comparison with the transposed 70-byte reader. It has the shortest modeled loop on both row lengths. Keep the 62-byte reader for a second, independent test if memory traffic limits the larger copy. The compact layout covers 11,483 more CPU groups at 12 GB in the final replay interval. It spends more instructions decoding each block.
+
+![Broadwell loop estimates and CPU copy coverage at 12 GB](img/maya-tile236.svg)
+
+This is one sequence of mixed prompt and verification work. Width is the number of positions, and each eligible CPU group uses one position. There is no new measurement of A1, B1, concurrent serving, TTFT, task time, power or tok/s. [Measured task results](../README.md) remain unchanged. The two new formats are isolated [row and worker fixtures](../tools/maya_tile236.hpp). The [Maya pilot](maya-copies231.md#isolated-maya-pilot) still uses layout 232.
+
+## Work per 256 weights
+
+[As before](maya-iq1-mca.md), GCC 16.2.0 generates the complete loop for Broadwell and LLVM 23.1.8 schedules it. The two cycle columns show simulated cycles per block for the 9-block down and 20-block gate/up shapes. Separate correction rounds the scalar multiply before the add. The vector accumulation order is the same in both modes.
+
+| Reader | Correction | Bytes | Instructions | µops | Loads / stores | 9 blocks | 20 blocks |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Original | Fused | 50 | 153 | 173 | 79 / 0 | 48.89 | 46.75 |
+| Two-bit 232 | Fused | 70 | 89 | 96 | 18 / 0 | 30.78 | 27.60 |
+| Transposed 236 | Fused | 70 | 77 | 82 | 16 / 0 | 25.89 | 23.55 |
+| Compact 237 | Fused | 62 | 95 | 109 | 25 / 0 | 37.22 | 35.45 |
+| Original | Separate | 50 | 155 | 177 | 80 / 1 | 49.67 | 47.70 |
+| Two-bit 232 | Separate | 70 | 91 | 100 | 19 / 1 | 31.00 | 27.95 |
+| Transposed 236 | Separate | 70 | 79 | 86 | 17 / 1 | 26.67 | 24.15 |
+| Compact 237 | Separate | 62 | 97 | 113 | 26 / 1 | 37.11 | 35.20 |
+
+The original, [232](data/maya-planes232.csv), [236](data/maya-tile236.csv) and [237](data/maya-pack237.csv) comparisons include both compiler target settings. Each original row matches the prior results. Stack traffic and the conservative alias simulation are in those tables. In particular, 237 spills in the second target configuration. The fused 20-block estimate for 236 drops 14.67% from 232. None of these estimates includes preparing the activation, converting the weights, DRAM contention, lost cache locality or scheduling 15 workers.
+
+## Where the savings come from
+
+The previous reader broadcast eight scales separately. In each half of a Q8 block, the new reader transposes four 32-byte chunks once per row range. Input byte `32*c + 4*g + t` moves to `32*t + 4*g + c`. Each integer lane `g` still receives the same 32 products across both halves, including signed-byte wrap at −128. Each half can now use one scale vector four times. The transpose runs outside the modeled loop and inside the worker benchmark. The thread-local buffer uses 288 bytes per block, or 5,760 bytes for the longer row.
+
+The signed odd scale is stored as a four-bit signed integer `n` with value `2*n+1`. Sign extension, a right shift and setting the low bit recover the exact correction scale. Its absolute value feeds the pair products. Eight pairs at magnitude 15 still fit in a signed word. The original FP16 block scale and both scalar FMA decisions are preserved.
+
+Layout 236 stores four signs per byte. Layout 237 uses seven bits per quartet. The sum of one entry in a 16-byte table and one in an eight-byte table, modulo 256, encodes all 81 possible quartets. Two different two-bit values give the same negative direction. The encoder exploits this redundancy and verifies coverage at compile time. The 32 pairs of four-bit indices occupy 28 leading bytes and four trailing bytes. The middle 24 bytes hold the remaining pairs of three-bit indices. Two overlapping 32-byte reads at offsets 0 and 24 stay inside the 56-byte sign record. Both readers keep six separate bytes of metadata. The 62-byte size describes storage. The overlap still requires two full vector loads.
+
+## What fits in host RAM
+
+[The same chronological replay](maya-copies231.md#how-the-choices-were-made) selects copies using prior CPU work after the GPU split. It keeps expert choices, transfers, VRAM and CPU assignments fixed. In the last interval, 373,987 of 379,806 CPU groups at widths 1 to 6 handled one position. The compact copy covers more such groups in all three intervals at each budget. Extra reads count the logical weight payload above the original 50 bytes per block, once per copied projection.
+
+| Budget | 70 B groups | 62 B groups | 62 B coverage | 70 B extra reads | 62 B extra reads |
+|---|---:|---:|---:|---:|---:|
+| 1 GB | 11,186 | 12,719 | 3.40% | 27.20 GB | 18.32 GB |
+| 4 GB | 40,862 | 45,516 | 12.17% | 99.67 GB | 66.56 GB |
+| 12 GB | 106,775 | 118,258 | 31.62% | 263.74 GB | 175.37 GB |
+| 24 GB | 186,774 | 203,674 | 54.46% | 463.03 GB | 302.79 GB |
+
+The 12 GB compact selection uses 1,088 full and 468 mixed copies, totaling 11,999,232,000 bytes. The original weights remain available for GPU transfers, multiple positions and mixed IQ2_XXS down projections. A full compact copy needs 8,570,880 bytes. Reading it once in 212 µs would require 40.43 GB/s of payload from RAM if nothing were cached. The larger copy requires 45.65 GB/s at the same time. Neither figure is a measured memory rate.
+
+The [62-byte aggregate](data/maya-pack237-summary.csv) and [70-byte aggregate](data/maya-copies231-summary.csv) retain the same hypothetical speed multipliers to isolate the placement effect. For example, at 1.25× on copied CPU work, the modeled cost of serving missing experts falls 3.00% and 2.73% respectively at 12 GB. The compact reader would have to achieve that assumed throughput despite the extra instructions. The loop estimates do not supply that rate. [Anonymous counts](data/maya-pack237-copies.csv) and [placements by size](data/maya-pack237-slots.csv) contain no route IDs.
+
+## Replay and decision
+
+The [small-domain checks](../tools/maya_tile236_test.py) cover the scale nibbles, table coverage, both 16-bit extraction windows and assignment of all 448 stored sign bits. Both layouts matched 79,832 single-position outputs and 547,408 pre-FMA integer vectors in scalar emulation, plus the 3,980 fallback outputs. The untimed 15-worker runs passed with AddressSanitizer and UndefinedBehaviorSanitizer. Apple Clang and MinGW GCC also produced x86-64 objects.
+
+```sh
+python3 -B tools/maya_tile236_test.py
+python3 -B tools/maya_copies231_test.py
+python3 -B tools/maya_copies231.py --pack237 | cmp - docs/data/maya-pack237-summary.csv
+for layout in tile236 pack237; do
+    python3 -B tools/maya_iq1_single.py --maya "$maya" --"$layout" | cmp - docs/data/maya-iq1-single.csv
+    python3 -B tools/maya_iq1_bench.py --maya "$maya" --workers 15 --sanitize --"$layout"
+    python3 -B tools/maya_iq1_mca.py --maya "$maya" --"$layout" | cmp - "docs/data/maya-$layout.csv"
+done
+# Only with the original private capture
+python3 -B tools/maya_copies231.py --pack237 --trace "$trace" | cmp - docs/data/maya-pack237-summary.csv
+```
+
+After migration, run the [native CPU procedure](maya-iq1-bench.md#after-migration) separately with `--tile236` and `--pack237` on both the parity and timing commands. Keep the original kernel before and after each candidate. Require bitwise parity, inspect hot and rotating matrices and compare 1 and 15 workers separately. The rotating legs read 73,728,000 original, 103,219,200 transposed or 91,422,720 compact payload bytes. Omit the option to restore the prior fixture. Do not mix the layouts, cached codes or placement masks. Any later serving test must check A1 and B1 separately with tools, exact outputs, first-token latency, task time and energy per correct task.

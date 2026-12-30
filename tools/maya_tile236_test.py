@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Exhaustive small-domain checks for the two transposed IQ1_S fixtures."""
+from itertools import product
+from pathlib import Path
+import re
+import sys
+import unittest
+
+sys.dont_write_bytecode = True
+from maya_planes232_test import load
+
+HEADER = Path(__file__).with_name('maya_tile236.hpp').read_text()
+
+
+def palette(name, count):
+    table, = re.findall(rf"uint8_t {name}\[{count}\]=\{{([0-9,]+)\}};", HEADER)
+    entries = [int(x) for x in table.split(',')]
+    if len(entries)!=count or not all(0<=x<256 for x in entries):
+        raise ValueError('bad palette')
+    return entries
+
+
+def trits(v):
+    return tuple((0,1,-1,-1)[(v>>s)&3] for s in range(0,8,2))
+
+
+class Tiles(unittest.TestCase):
+    def test_scale_pair(self):
+        for byte in range(256):
+            for high in (0,1):
+                nibble=(byte>>(4*high))&15
+                b=byte if high else (byte*16)&255
+                signed=(((b+128)%256-128)>>3)|1
+                src=nibble if nibble<8 else 23-nibble
+                self.assertEqual(signed,(1+2*(src&7))*(-1 if src&8 else 1))
+
+    def test_lanes(self):
+        # The 32 terms of each dot lane may be regrouped in integer arithmetic.
+        # Neither the lane itself nor its FP32 accumulation order may change.
+        for g in range(8):
+            src=[(c,4*g+t) for c in range(8) for t in range(4)]
+            dst=[(4*side+u,4*g+t) for side,t,u in product(range(2),range(4),range(4))]
+            self.assertCountEqual(src,dst)
+        for q,trit in product(range(-128,128),range(4)):
+            expected=q*(0,1,-1,-1)[trit]
+            signed=trit*64 if trit<2 else trit*64-256
+            self.assertEqual((expected+128)%256-128,0 if not signed else q if signed>0 else (-(q+128)%256)-128)
+        self.assertLess(8*2*15*128,32768)
+
+    def test_palettes(self):
+        a,b = palette('paletteA',16),palette('paletteB',8)
+        all_codes={trits((x+y)&255) for x,y in product(a,b)}
+        self.assertEqual(all_codes,set(product((-1,0,1),repeat=4)))
+        for x,y in product(a,b):
+            code=(x+y)&255
+            self.assertEqual(trits(code|((code>>1)&0x55)),trits(code))
+
+    def test_unpack(self):
+        # Each three-byte group is two overlapping 16-bit words. Cover all
+        # possible words at both offsets, including unrelated neighboring bits.
+        for w in range(65536):
+            first=((w&0xfc00)*0x0040>>16)|((w&0x03f0)*0x0010)
+            last=((w&0x0fc0)*0x0400>>16)|((w&0x003f)*0x0100)
+            self.assertEqual((first&255,first>>8),(w>>10,(w>>4)&63))
+            self.assertEqual((last&255,last>>8),((w>>6)&63,w&63))
+        touched=[]
+        for j in range(32):
+            col=j if j<28 else j+24
+            self.assertIn(col,range(56))
+            for s in (0,1):
+                touched.extend(range(8*col+4*s,8*col+4*s+4))
+                p=8*28+6*(j^3)+3*s
+                touched.extend(range(p,p+3))
+        self.assertEqual(sorted(touched),list(range(56*8)))
+
+    def test_schedule(self):
+        prev=load('maya-planes232.csv')
+        base=[r for r in prev if r['path']=='original']
+        table={}
+        for name in ('planes232','tile236','pack237'):
+            rows=load(f'maya-{name}.csv')
+            self.assertEqual(len(rows),8)
+            self.assertEqual([r for r in rows if r['path']=='original'],base)
+            for r in rows:
+                if r['path']==name:
+                    self.assertEqual(r['ymm_maddwd'],'1')
+                    self.assertEqual(int(r['uops']),4*float(r['block_rt']))
+                table[r['build'],r['path'],r['delta']]=r
+        self.assertEqual(len(table),16)
+        for build,mode in product(('attr','broadwell'),('fused','unfused')):
+            order=['tile236','planes232','pack237','original']
+            for field in ('uops','cycles_per_block_9','cycles_per_block_20'):
+                values=[float(table[build,name,mode][field]) for name in order]
+                self.assertTrue(all(0<x<y for x,y in zip(values,values[1:])))
+
+
+if __name__=='__main__':
+    unittest.main()

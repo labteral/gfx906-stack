@@ -33,7 +33,13 @@ constexpr auto variant_name = "simd_delta";
 #elif defined(MAYA_PLANES232)
 namespace baseline = original;
 namespace variant = planes232;
+#if defined(MAYA_PACK237)
+constexpr auto variant_name = "pack237";
+#elif defined(MAYA_TILE236)
+constexpr auto variant_name = "tile236";
+#else
 constexpr auto variant_name = "planes232";
+#endif
 #else
 namespace baseline = original;
 namespace variant = enabled;

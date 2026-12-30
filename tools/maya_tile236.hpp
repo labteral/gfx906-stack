@@ -1,0 +1,196 @@
+// Optional host-only IQ1_S reader for one row of activations.
+// Include after the pinned ggml tables, hsum_ggml and mul_exact in an IQ_F16C build.
+#pragma once
+
+namespace planes232 {
+static_assert(QK_K==256 && sizeof(block_iq1_s)==50);
+static_assert(std::endian::native==std::endian::little);
+
+// Host fixture only. Encode from the original weights for each layout.
+// The signs and the scale nibbles cannot be interchanged with the 232 format.
+struct Meta { uint8_t nibbles[4]; uint16_t d; };
+static_assert(sizeof(Meta)==6);
+
+#ifdef MAYA_PACK237
+// A mod-256 sum of two small table entries represents four trits. The
+// signed-byte operation treats both 10 and 11 as negative. Build the inverse
+// at compile time, choosing the first occurrence of each canonical tuple.
+struct Codes { uint8_t q[56]; };
+static_assert(sizeof(Codes)==56);
+inline constexpr uint8_t paletteA[16]={20,162,71,248,127,44,48,68,4,83,111,115,63,16,142,252};
+inline constexpr uint8_t paletteB[8]={16,21,195,81,1,209,212,141};
+inline constexpr auto to_index=[] {
+    std::array<uint8_t,256> table{};
+    table.fill(255);
+    int covered=0;
+    for (int i=0;i<128;++i) {
+        const uint8_t sum=uint8_t(paletteA[i&15]+paletteB[i>>4]);
+        const int canonical=sum|((sum>>1)&0x55);
+        if (table[canonical]==255) {
+            table[canonical]=uint8_t(i);
+            ++covered;
+        }
+    }
+    if (covered!=81) std::abort();
+    return table;
+}();
+
+inline void put(Codes& out,int side,int j,uint8_t code) {
+    // Two 4-bit indices per column. Insert 24 bytes between columns 27 and 28.
+    // Each three-byte group holds four pairs of 3-bit indices, MSB first.
+    const int idx=to_index[code];
+    out.q[j<28 ? j : j+24]|=uint8_t((idx&15)<<(4*side));
+    const int bit=6*(j^3)+3*side;
+    const int shifted=(idx>>4)<<(bit%8);
+    out.q[28+bit/8]|=uint8_t(shifted);
+    if (bit%8>5) out.q[29+bit/8]|=uint8_t(shifted>>8);
+}
+
+IQ_F16C inline void decode(const Codes& src,__m256i& left,__m256i& right) {
+    // Two overlapping loads stay within this record, even on the last row.
+    const __m256i first=_mm256_loadu_si256(reinterpret_cast<const __m256i*>(src.q));
+    const __m256i p=_mm256_loadu_si256(reinterpret_cast<const __m256i*>(src.q+24));
+    const __m256i v=_mm256_blend_epi32(first,p,0x80);
+    // Expand 12 bytes in each lane. The even fields shift right by 10 and 6.
+    // The odd fields shift left by 4 and 8 into the high byte of each word.
+    const __m256i w=_mm256_shuffle_epi8(p,_mm256_setr_epi8(
+        5,6,4,5,8,9,7,8,11,12,10,11,14,15,13,14,1,2,0,1,4,5,3,4,7,8,6,7,10,11,9,10));
+    const __m256i even=_mm256_mulhi_epu16(_mm256_and_si256(w,_mm256_set1_epi32(0x0fc0fc00)),
+                                           _mm256_set1_epi32(0x04000040));
+    const __m256i odd=_mm256_mullo_epi16(_mm256_and_si256(w,_mm256_set1_epi32(0x003f03f0)),
+                                         _mm256_set1_epi32(0x01000010));
+    const __m256i small=_mm256_or_si256(even,odd);
+    const __m256i tabA=_mm256_broadcastsi128_si256(_mm_loadu_si128(reinterpret_cast<const __m128i*>(paletteA)));
+    const __m256i tabB=_mm256_broadcastq_epi64(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(paletteB)));
+    const __m256i ia=_mm256_shuffle_epi8(tabA,_mm256_and_si256(v,_mm256_set1_epi8(15)));
+    const __m256i ib=_mm256_shuffle_epi8(tabA,_mm256_and_si256(_mm256_srli_epi16(v,4),_mm256_set1_epi8(15)));
+    // small < 64 and tabB repeats after eight entries, so bit 3 has no effect.
+    const __m256i ja=_mm256_shuffle_epi8(tabB,small);
+    const __m256i jb=_mm256_shuffle_epi8(tabB,_mm256_and_si256(_mm256_srli_epi16(small,3),_mm256_set1_epi8(7)));
+    left=_mm256_add_epi8(ia,ja);
+    right=_mm256_add_epi8(ib,jb);
+}
+#else
+struct alignas(64) Codes { uint8_t q[2][32]; };
+static_assert(sizeof(Codes)==64);
+inline void put(Codes& out,int side,int j,uint8_t code) {
+    out.q[side][j]=code;
+}
+IQ_F16C inline void decode(const Codes& src,__m256i& left,__m256i& right) {
+    left=_mm256_load_si256(reinterpret_cast<const __m256i*>(src.q[0]));
+    right=_mm256_load_si256(reinterpret_cast<const __m256i*>(src.q[1]));
+}
+#endif
+
+inline void encode(const block_iq1_s& x, Codes& out, Meta& m) {
+    constexpr uint64_t low = 0x0303030303030303ULL;
+    out={};
+    m.d=x.d;
+    // Signed odd scale s = 2 * signed_nibble + 1 in [-15,15].
+    auto nibble=[](int n){ return n>=8 ? 23-n : n; };
+    for (int c=0; c<4; ++c)
+        m.nibbles[c]=uint8_t(nibble(x.qh[2*c]>>12) | (nibble(x.qh[2*c+1]>>12)<<4));
+    for (int side=0;side<2;++side) {
+        for (int c=0;c<4;++c) {
+            for (int j=0;j<4;++j) {
+                const int k=side*4+c;
+                const int idx=x.qs[k*4+j] | (((x.qh[k]>>(3*j))&7)<<8);
+                const uint64_t code=iq1s_grid[idx]&low;
+                uint8_t u=0,v=0;
+                for (int t=0;t<4;++t) {
+                    u|=uint8_t(code>>(8*t))<<(2*t);
+                    v|=uint8_t(code>>(32+8*t))<<(2*t);
+                }
+                put(out,side,8*j+c,u);
+                put(out,side,8*j+c+4,v);
+            }
+        }
+    }
+}
+
+// out[32*t+4*g+c] = src[32*c+4*g+t]. Keep the four bytes of
+// each original integer dot lane in that lane, exchanging t and c.
+IQ_F16C inline void transpose(const int8_t* src,int8_t* out) {
+    const __m256i mask=_mm256_setr_epi32(0x0c080400,0x0d090501,0x0e0a0602,0x0f0b0703,
+                                          0x0c080400,0x0d090501,0x0e0a0602,0x0f0b0703);
+    const __m256i a=_mm256_shuffle_epi8(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(src)),mask);
+    const __m256i b=_mm256_shuffle_epi8(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(src+32)),mask);
+    const __m256i c=_mm256_shuffle_epi8(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(src+64)),mask);
+    const __m256i d=_mm256_shuffle_epi8(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(src+96)),mask);
+    const __m256i ac=_mm256_unpacklo_epi8(a,c), bd=_mm256_unpacklo_epi8(b,d);
+    const __m256i ac2=_mm256_unpackhi_epi8(a,c), bd2=_mm256_unpackhi_epi8(b,d);
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(out),_mm256_unpacklo_epi8(ac,bd));
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(out+32),_mm256_unpackhi_epi8(ac,bd));
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(out+64),_mm256_unpacklo_epi8(ac2,bd2));
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(out+96),_mm256_unpackhi_epi8(ac2,bd2));
+}
+
+template<int K>
+IQ_F16C inline __m256i pairs(__m256i q, __m256i scales, const int8_t* y) {
+    // Shift the selected pair of bits to the top of each byte. Any bits crossing
+    // a byte boundary stay below bit 6 and disappear in the mask.
+    const __m256i direction=_mm256_and_si256(_mm256_slli_epi16(q,6-2*K),_mm256_set1_epi8(-64));
+    const __m256i act=_mm256_load_si256(reinterpret_cast<const __m256i*>(y+32*K));
+    return _mm256_maddubs_epi16(scales,_mm256_sign_epi8(act,direction));
+}
+
+IQ_F16C inline __m256i half_dot(__m256i q, __m256i scales, const int8_t* y) {
+    const __m256i a=_mm256_add_epi16(pairs<0>(q,scales,y),pairs<1>(q,scales,y));
+    const __m256i b=_mm256_add_epi16(pairs<2>(q,scales,y),pairs<3>(q,scales,y));
+    return _mm256_add_epi16(a,b);
+}
+
+template<bool Fa>
+IQ_F16C void rows(const Codes* data, const Meta* meta, size_t stride, int nb,
+                  const block_q8_K* y, float* out, int r0, int r1, bool ff) {
+    const __m128i k1=_mm_set1_epi16(1);
+    const __m256i lo=_mm256_setr_epi32(0x06040200,0x06040200,0x06040200,0x06040200,
+                                        0x06040200,0x06040200,0x06040200,0x06040200);
+    const __m256i hi=_mm256_add_epi8(lo,_mm256_set1_epi8(8));
+    struct alignas(32) Input { int8_t qs[256]; int16_t sums[8]; float d; };
+    static_assert(sizeof(Input)==288);
+    thread_local std::vector<Input> buf;
+    buf.resize(size_t(nb));
+    Input* in=buf.data();
+    for (int i=0;i<nb;++i) {
+        transpose(y[i].qs,in[i].qs);
+        transpose(y[i].qs+128,in[i].qs+128);
+        in[i].d=y[i].d;
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(in[i].sums),_mm_hadd_epi16(
+            _mm_loadu_si128(reinterpret_cast<const __m128i*>(y[i].bsums)),
+            _mm_loadu_si128(reinterpret_cast<const __m128i*>(y[i].bsums+8))));
+    }
+    for (int r=r0; r<r1; ++r) {
+        const Codes* q=data+size_t(r)*stride;
+        const Meta* m=meta+size_t(r)*stride;
+        __m256 acc=_mm256_setzero_ps();
+        float delta=0;
+        for (int i=0; i<nb; ++i) {
+            int bits;
+            std::memcpy(&bits,m[i].nibbles,sizeof(bits));
+            const __m128i h=_mm_cvtsi32_si128(bits);
+            // Sign-extend the high four bits. The forced low one erases the
+            // only bit from the neighboring nibble that can survive the shift.
+            const __m128i z=_mm_cvtepi8_epi16(_mm_unpacklo_epi8(_mm_slli_epi16(h,4),h));
+            const __m128i signed_scale=_mm_or_si128(_mm_srai_epi16(z,3),k1);
+            const __m128i positive=_mm_abs_epi16(signed_scale);
+            const __m256i ls=_mm256_broadcastsi128_si256(positive);
+            __m256i left,right;
+            decode(q[i],left,right);
+            const __m256i a=half_dot(left,_mm256_shuffle_epi8(ls,lo),in[i].qs);
+            const __m256i b=half_dot(right,_mm256_shuffle_epi8(ls,hi),in[i].qs+128);
+            // 8 pairs times 2 signed bytes times 15 stays in [-30720,30480].
+            const __m256i dot=_mm256_madd_epi16(_mm256_add_epi16(a,b),_mm256_set1_epi16(1));
+            __m128i ps=_mm_madd_epi16(signed_scale,_mm_loadu_si128(reinterpret_cast<const __m128i*>(in[i].sums)));
+            ps=_mm_add_epi32(ps,_mm_shuffle_epi32(ps,0x4e));
+            ps=_mm_add_epi32(ps,_mm_shuffle_epi32(ps,0xb1));
+            const float correction=_mm_cvtss_f32(_mm_cvtepi32_ps(ps));
+            const float d=in[i].d*_mm_cvtss_f32(_mm_cvtph_ps(_mm_cvtsi32_si128(int(m[i].d))));
+            acc=_mm256_fmadd_ps(_mm256_set1_ps(d),_mm256_cvtepi32_ps(dot),acc);
+            delta=Fa ? std::fma(d,correction,delta) : delta+original::mul_exact(d,correction);
+        }
+        const float total=original::hsum_ggml(acc);
+        out[r-r0]=ff ? std::fma(IQ1S_DELTA,delta,total) : total+original::mul_exact(IQ1S_DELTA,delta);
+    }
+}
+} // namespace planes232

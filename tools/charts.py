@@ -1270,6 +1270,51 @@ def maya_copies_chart():
                 f"Offline replay · Share of {eligible:,} CPU groups serving one position · Last interval, widths 1 to 6", out)
 
 
+def maya_tile_chart():
+    def data(name):
+        with open(os.path.join(DATA, "maya-" + name + ".csv"), encoding="utf-8") as f:
+            return list(csv.DictReader(f))
+    loops = {r["path"]: r for table in ("planes232","tile236","pack237") for r in data(table)
+             if r["build"]=="broadwell" and r["delta"]=="fused"}
+    out = [text(20,82,"Reader",13,weight="600"), text(214,82,"Bytes",13,anchor="end",weight="600"),
+           text(240,82,"Cycles per block, 20-block row",13,weight="600"),
+           text(678,82,"9-block row",13,anchor="end",weight="600"),
+           text(840,82,"Loads / stores",13,anchor="end",weight="600")]
+    for i,(name,label,size,color) in enumerate((("original","Original",50,MUTED),
+                  ("planes232","Two-bit 232",70,MUTED),("tile236","Transposed 236",70,BLUE),
+                  ("pack237","Compact 237",62,GREEN))):
+        y = 110 + 32*i
+        r = loops[name]
+        width = 6.05*float(r["cycles_per_block_20"])
+        out.extend([text(20,y+4,label,14,color,weight="600"), text(214,y+4,str(size),14,anchor="end"),
+                    f'<rect x="240" y="{y-8}" width="{width:.2f}" height="15" rx="2" fill="{color}"/>',
+                    text(248+width,y+4,f"{float(r['cycles_per_block_20']):.2f}",14,color,weight="600"),
+                    text(678,y+4,f"{float(r['cycles_per_block_9']):.2f}",14,anchor="end"),
+                    text(840,y+4,f"{r['loads']} / {r['stores']}",14,anchor="end")])
+    out.extend([f'<path d="M20 231 H840" stroke="{GRID}"/>',
+                text(20,258,"12 GB of extra RAM",14,weight="600"),
+                text(240,258,"Eligible CPU groups covered",13,weight="600"),
+                text(678,258,"Groups",13,anchor="end",weight="600"),
+                text(840,258,"Extra reads",13,anchor="end",weight="600")])
+    for i,(name,label,color) in enumerate((("copies231","70 bytes · 232 and 236",BLUE),
+                                           ("pack237","62 bytes · 237",GREEN))):
+        rows = {r["gb"]: r for r in data(name+"-summary") if r["fold"]=="held"
+                and r["widths"]=="1-6" and r["policy"] in ("cpu","all")}
+        picked = rows["12"]
+        pct = 100*int(picked["hits"])/int(rows["0"]["hits"])
+        width = 9*pct
+        y = 288+32*i
+        out.extend([text(20,y+4,label,14,color,weight="600"),
+                    f'<rect x="240" y="{y-8}" width="{width:.2f}" height="15" rx="2" fill="{color}"/>',
+                    text(248+width,y+4,f"{pct:.2f}%",14,color,weight="600"),
+                    text(678,y+4,f"{int(picked['hits']):,}",14,anchor="end"),
+                    text(840,y+4,f"{int(picked['extra_weight_bytes'])/1e9:.2f} GB",14,anchor="end")])
+    out.extend([text(20,356,"Bottom panel · One sequence, last interval, 1 to 6 positions. Extra logical reads relative to 50-byte weights.",13,MUTED),
+                text(20,377,"Loop estimates exclude preparation, memory stalls and worker scheduling. Hardware speed and energy are unknown.",13,MUTED)])
+    return page(860,398,"DeepSeek · Trading CPU work for smaller expert copies",
+                "Offline · AVX2 inner loop on modeled Broadwell cores · Fused correction · Lower cycle counts are better",out)
+
+
 def maya_balance_chart():
     with open(os.path.join(DATA, "maya-balance229-summary.csv"), encoding="utf-8") as f:
         rows = {r["policy"]: r for r in csv.DictReader(f) if r["widths"] == "1-6" and r["fold"] == "held"}
@@ -2111,6 +2156,7 @@ def charts():
     yield "maya-bank228.svg", maya_poll_chart()
     yield "maya-balance229.svg", maya_balance_chart()
     yield "maya-copies231.svg", maya_copies_chart()
+    yield "maya-tile236.svg", maya_tile_chart()
     yield "maya-calibration157.svg", maya_calibration_chart()
     yield "maya-second207.svg", maya_second_chart()
     yield "maya-mask208.svg", maya_mask_chart()
