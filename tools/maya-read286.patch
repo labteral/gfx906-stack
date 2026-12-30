@@ -1,0 +1,55 @@
+--- a/src/ds4/maya_tile236.hpp
++++ b/src/ds4/maya_tile236.hpp
+@@ -304,8 +304,26 @@
+ #endif
+             const __m128i h=_mm_cvtsi32_si128(bits);
++#if DS4_TEST_READ286 == 1
++            // Put each signed nibble in the top four bits of a word.
++            // OR with 1 discards the next bit after the arithmetic shift.
++            const __m128i codes=_mm_unpacklo_epi8(_mm_slli_epi16(h,4),h);
++            const __m128i z=_mm_unpacklo_epi8(codes,codes);
++            const __m128i signed_scale=_mm_or_si128(_mm_srai_epi16(z,11),k1);
++            __m128i ps=_mm_madd_epi16(signed_scale,_mm_loadu_si128(reinterpret_cast<const __m128i*>(in[i].sums)));
++            ps=_mm_add_epi32(ps,_mm_shuffle_epi32(ps,0x4e));
++            ps=_mm_add_epi32(ps,_mm_shuffle_epi32(ps,0xb1));
++            const float correction=_mm_cvtss_f32(_mm_cvtepi32_ps(ps));
++#if defined(MAYA_LINE246) || defined(MAYA_TRIT281)
++            const float d=in[i].d*_mm_cvtss_f32(_mm_cvtph_ps(_mm_cvtsi32_si128(factor)));
++#else
++            const float d=in[i].d*_mm_cvtss_f32(_mm_cvtph_ps(_mm_cvtsi32_si128(int(m[i].d))));
++#endif
++            delta=Fa ? std::fma(d,correction,delta) : delta+original::mul_exact(d,correction);
++#else
+             // Sign-extend the high four bits. The forced low one erases the
+             // only bit from the neighboring nibble that can survive the shift.
+             const __m128i z=_mm_cvtepi8_epi16(_mm_unpacklo_epi8(_mm_slli_epi16(h,4),h));
+             const __m128i signed_scale=_mm_or_si128(_mm_srai_epi16(z,3),k1);
++#endif
+             const __m128i positive=_mm_abs_epi16(signed_scale);
+             const __m256i ls=_mm256_broadcastsi128_si256(positive);
+@@ -315,4 +333,9 @@
+             __m256i left,right,last;
+             decode(q[i],left,right,last);
++#if DS4_TEST_READ286 == 1 && !defined(MAYA_EMULATE)
++            // Keep the three decoded sign vectors in registers before
++            // starting either half dot. This emits no instructions.
++            __asm__("" : "+x"(left), "+x"(right), "+x"(last));
++#endif
+ #else
+             __m256i left,right;
+@@ -328,4 +351,5 @@
+             // 8 pairs times 2 signed bytes times 15 stays in [-30720,30480].
+             const __m256i dot=_mm256_madd_epi16(_mm256_add_epi16(a,b),_mm256_set1_epi16(1));
++#if DS4_TEST_READ286 != 1
+             __m128i ps=_mm_madd_epi16(signed_scale,_mm_loadu_si128(reinterpret_cast<const __m128i*>(in[i].sums)));
+             ps=_mm_add_epi32(ps,_mm_shuffle_epi32(ps,0x4e));
+@@ -337,6 +361,9 @@
+             const float d=in[i].d*_mm_cvtss_f32(_mm_cvtph_ps(_mm_cvtsi32_si128(int(m[i].d))));
+ #endif
++#endif
+             acc=_mm256_fmadd_ps(_mm256_set1_ps(d),_mm256_cvtepi32_ps(dot),acc);
++#if DS4_TEST_READ286 != 1
+             delta=Fa ? std::fma(d,correction,delta) : delta+original::mul_exact(d,correction);
++#endif
+         }
+         const float total=original::hsum_ggml(acc);

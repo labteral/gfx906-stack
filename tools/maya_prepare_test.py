@@ -54,7 +54,7 @@ class TrialTests(unittest.TestCase):
                 if label in p.COPY_TRIALS:
                     files['DS4_TEST_PLANES233_FILE'] = 15368
                     self.assertIn('maya_planes232.hpp' if label=='planes233' else 'maya_tile236.hpp',spec['inputs'])
-                    self.assertEqual('maya_trit281.hpp' in spec['inputs'],label=='trit282')
+                    self.assertEqual('maya_trit281.hpp' in spec['inputs'],label in ('trit282','trit286'))
                     self.assertIn('maya-planes233.patch',spec['inputs'])
                     if label!='planes233':
                         self.assertIn('maya-tile238.patch',spec['inputs'])
@@ -62,12 +62,21 @@ class TrialTests(unittest.TestCase):
                     if label in p.BUILD_LAYOUTS:
                         self.assertIn('maya-build242.patch',spec['inputs'])
                         flags['CXX'].append('-DDS4_TEST_BUILD242=1')
-                    self.assertEqual(spec['builds']['shared'],flags)
+                    if label in p.READ_LAYOUTS:
+                        self.assertIn('maya-read286.patch',spec['inputs'])
+                        self.assertIn(p.COPY_TRIALS[p.READ_LAYOUTS[label]].patch,spec['inputs'])
+                        self.assertEqual(spec['builds']['control'],flags)
+                        self.assertEqual(spec['builds']['trial'],dict(flags,CXX=flags['CXX']+['-DDS4_TEST_READ286=1']))
+                    else:
+                        self.assertEqual(spec['builds']['shared'],flags)
                     for arm, value in (('control','0'),('trial','1')):
                         settings = spec['arms'][arm]['environment']
                         if label in p.BUILD_LAYOUTS:
                             self.assertEqual(settings['DS4_TEST_BUILD242'],value)
                             self.assertEqual(settings['DS4_TEST_PLANES233'],'1')
+                        elif label in p.READ_LAYOUTS:
+                            self.assertEqual(settings['DS4_TEST_PLANES233'],'1')
+                            self.assertNotIn('DS4_TEST_READ286',settings)
                         else:
                             self.assertEqual(settings['DS4_TEST_PLANES233'],value)
                         self.assertEqual(settings['DS4_FAST_IQ1S'],'0')
@@ -278,7 +287,8 @@ class TrialTests(unittest.TestCase):
                 if label in ('lane145', 'triple141', 'iq1', 'six149', 'live152', 'flags178', 'ring213', 'lifetime214',
                              'route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203', 'wave222',
                              'light223', 'scratch224', 'limit225', 'nap227', 'bank228', 'perm255', 'sign269', 'pick271', 'stop272',
-                             'fold258', 'gate258', 'down258', 'step273', 'perm273', 'addr276', 'perm276'):
+                             'fold258', 'gate258', 'down258', 'step273', 'perm273', 'addr276', 'perm276',
+                             'tile286', 'line286', 'trit286'):
                     self.assertEqual(set(spec['builds']), {'control', 'trial'})
                 else:
                     self.assertEqual(set(spec['builds']), {'shared'})

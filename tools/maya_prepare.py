@@ -92,11 +92,21 @@ COPY_TRIALS = {
 }
 
 BUILD_LAYOUTS = {'tile242':'tile238','pack242':'pack239'}
+READ_LAYOUTS = {'tile286':'tile238','line286':'line247','trit286':'trit282'}
+COPY_BASES = {**BUILD_LAYOUTS, **READ_LAYOUTS}
 for name,base in BUILD_LAYOUTS.items():
     reader = COPY_TRIALS[base]
     COPY_TRIALS[name] = Trial('maya-build242.patch','DS4_TEST_BUILD242','CXX',
                               extra=(*COPY_SETTINGS,('DS4_TEST_PLANES233','1')),
                               include=reader.include,prerequisites=(*reader.prerequisites,reader.patch),
+                              shared_hip=(reader.switch,),shared_cxx=(reader.switch,))
+
+for name,base in READ_LAYOUTS.items():
+    reader = COPY_TRIALS[base]
+    COPY_TRIALS[name] = Trial('maya-read286.patch','DS4_TEST_READ286','CXX',runtime=False,
+                              extra=(*COPY_SETTINGS,('DS4_TEST_PLANES233','1')),
+                              include=reader.include,extra_headers=reader.extra_headers,
+                              prerequisites=(*reader.prerequisites,reader.patch),
                               shared_hip=(reader.switch,),shared_cxx=(reader.switch,))
 
 AUTO265 = {'iq2v265':1, 'signs265':2, 'width265':3}
@@ -317,9 +327,13 @@ def prepare(root, maya, llama, name):
     return verify(root)
 
 
+def build_id(spec, flavor):
+    return spec['trial'] + '-' + flavor + '-' + hashlib.sha256(encoded(spec).encode()).hexdigest()[:12]
+
+
 def cmake(root, folder, rocm, spec, flavor):
     build = spec['builds'][flavor]
-    label = spec['trial'] + '-' + flavor + '-' + hashlib.sha256(encoded(spec).encode()).hexdigest()[:12]
+    label = build_id(spec, flavor)
     # ggml assertions use __FILE__. Trim the checkout prefix in C as well as C++ and HIP.
     mapping = '-ffile-prefix-map=' + str(root) + '=.'
     options = dict(CMAKE_BUILD_TYPE='Release', CMAKE_SKIP_RPATH='ON', CMAKE_EXPORT_COMPILE_COMMANDS='ON',

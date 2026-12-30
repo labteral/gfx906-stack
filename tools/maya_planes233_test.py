@@ -38,7 +38,9 @@ class Planes(unittest.TestCase):
 
     def test_isolation(self):
         from maya_prepare import COPY_TRIALS
-        self.assertEqual(set(p.LAYOUTS)|set(p.BUILD_LAYOUTS),set(COPY_TRIALS))
+        self.assertEqual(set(p.LAYOUTS)|set(p.COPY_BASES),set(COPY_TRIALS))
+        for alias,layout in p.COPY_BASES.items():
+            self.assertEqual(p.encoded([(0,3),(39,383)],alias),p.encoded([(0,3),(39,383)],layout))
         self.assertEqual(set(p.LAYOUTS),set(startup.COPY_NAMES))
         blobs=[p.encoded([(39,383),(0,0),(2,37)],kind)[0] for kind in p.LAYOUTS]
         self.assertEqual(len({b[8:] for b in blobs}),1)
@@ -78,6 +80,43 @@ class Planes(unittest.TestCase):
                         path.write_text('\n'.join(start()+[marker(int(i==1),42+i)]+tail))
                     self.assertEqual([x.build_us for x in startup.audit(paths,trial)],[42,43,44])
                     self.assertRaises(startup.Invalid,startup.audit,paths[1:]+paths[:1],trial)
+
+    def test_two_reader_builds(self):
+        import maya_prepare as prep
+        for kind,layout in prep.READ_LAYOUTS.items():
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                for sub in ('maya','llama.cpp'):
+                    (root/sub).mkdir()
+                    (root/sub/'VERSION').write_text('1.2.35\n')
+                spec = prep.plan(root,kind)
+                (root/'plan.json').write_text(prep.encoded(spec))
+                paths = [root/str(i) for i in range(3)]
+                def marker(arm):
+                    return f'ds4: build {prep.build_id(spec,arm)} (Maya 1.2.35)'
+                for gb in (1,4):
+                    trial = f'{kind}-{gb}gb'
+                    self.assertEqual(startup.READ_TRIALS[trial],f'{layout}-{gb}gb')
+                    full,mixed = startup.PLANES[startup.READ_TRIALS[trial]]
+                    size = p.payload(full,mixed,p.LAYOUTS[layout][1])
+                    ready = f'ds4: {layout} ready full={full} mixed={mixed} skipped=0 bytes={size}'
+                    body = start()+[ready]+LAYERS+[f'ds4: {layout} selected {s}' for s in ('gate_up','down')]
+                    logs = [[marker(arm)] + body + [f'process {i}'] for i,arm in
+                            enumerate(('control','trial','control'))]
+                    for path,log in zip(paths,logs,strict=True):
+                        path.write_text('\n'.join(log))
+                    self.assertEqual(len(startup.audit(paths,trial,plan=root)),3)
+                    self.assertRaises(startup.Invalid,startup.audit,paths,trial)
+                    swapped = [paths[1],paths[0],paths[2]]
+                    self.assertRaises(startup.Invalid,startup.audit,swapped,trial,plan=root)
+                    for bad in [body, logs[1][:-2], [marker('control')]+body,
+                                [marker('trial'),marker('trial')]+body, body+[marker('trial')],
+                                [marker('trial').replace('1.2.35','1.2.34')]+body]:
+                        paths[1].write_text('\n'.join(bad))
+                        self.assertRaises(startup.Invalid,startup.audit,paths,trial,plan=root)
+                paths[1].write_text('\n'.join(logs[1]))
+                (root/'maya'/'VERSION').write_text('changed')
+                self.assertRaises(startup.Invalid,startup.audit,paths,trial,plan=root)
 
     def test_budget_and_dispatch(self):
         for kind in p.LAYOUTS:

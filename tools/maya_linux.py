@@ -19,7 +19,8 @@ import urllib.request
 
 sys.dont_write_bytecode = True
 from maya_hip_build import DEVICE, build_env, headers, manifest
-from maya_prepare import AUTO265, BUILD_LAYOUTS, COPY_TRIALS, HERE, LLAMA, PIN, TRIALS, UNITS, digest, export, overlay, require
+from maya_prepare import (AUTO265, BUILD_LAYOUTS, COPY_BASES, COPY_TRIALS, READ_LAYOUTS, HERE, LLAMA, PIN,
+                          TRIALS, UNITS, digest, export, overlay, require)
 
 LINK_INPUTS = HERE / 'maya_linux_inputs.csv'
 FILES = HERE / 'maya_linux_units.csv'
@@ -566,10 +567,22 @@ def build(root, opt):
                     require(all((m in image)==enabled for m in markers),'wrong static IQ1_S copy build')
                     for m in (b'DS4_TEST_BUILD242\0',b'ds4: build242 table=%d us=%lld'):
                         require((m in image)==(mode in BUILD_LAYOUTS and enabled),'wrong encoder trial')
-                    for kind in COPY_TRIALS.keys()-BUILD_LAYOUTS.keys():
+                    for kind in COPY_TRIALS.keys()-COPY_BASES.keys():
                         names = (f'XS{kind[-3:]}v1\n', f'ds4: {kind} ready full=', f'ds4: {kind} selected %s')
-                        require(all((m.encode() in image)==(kind==BUILD_LAYOUTS.get(mode,mode) and enabled) for m in names),
+                        require(all((m.encode() in image)==(kind==COPY_BASES.get(mode,mode) and enabled) for m in names),
                                 'mixed IQ1_S layouts')
+                if mode in READ_LAYOUTS:
+                    prior = READ_LAYOUTS[mode]
+                    i = targets['ds4_iq_cpu.cpp']
+                    objects[i] = compile_one(root, env, cc, rows[i], i, prior)
+                    control = link(root, env, objects, prior)
+                    reference, images = inspect(root, env, cc, control)
+                    with (HERE.parent / 'docs/data' / f'maya-{prior}-linux.csv').open() as stream:
+                        _, known = csv.DictReader(stream)
+                    require(known == dict(arm=prior, **{k:str(v) for k,v in reference.items()}) and
+                            images == left and reference != trial, 'disabled reader differs or trial vanished')
+                    overlay(root, TRIALS[mode], reverse=True)
+                    return [reference, trial]
                 return [base,trial]
             if mode == 'cost230':
                 markers = (b'DS4_TEST_COST230\0', b'cost230_begin 1', b'cost230_row %d %d %d %d %d',
@@ -658,6 +671,8 @@ def main():
         arms = ('perm255', 'perm273')
     elif opt.isolated in ('addr276', 'perm276'):
         arms = ('perm273' if opt.isolated == 'perm276' else 'step273', opt.isolated)
+    elif opt.isolated in READ_LAYOUTS:
+        arms = (READ_LAYOUTS[opt.isolated], opt.isolated)
     elif opt.isolated in POLL or opt.isolated in QUANT:
         arms = ('block', *series_for(opt.isolated))
     elif opt.isolated:

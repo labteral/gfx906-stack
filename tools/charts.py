@@ -1302,6 +1302,36 @@ def maya_copies_chart():
                 f"Offline replay · Share of {eligible:,} CPU groups serving one position · Last interval, widths 1 to 6", out)
 
 
+def maya_read286_chart():
+    from maya_read286 import ACTIVE, STEPS, results
+    data = results()
+    out = [text(20,82,"Reader",13,weight="600")]
+    for x,label in [(175,"Clang 23 · Linux reader"),(524,"GCC 16 · MinGW fixture")]:
+        out.extend([text(x,82,label,14,weight="600"),
+                    text(x,105,"Base",12,MUTED),text(x+58,105,"286",12,MUTED),
+                    text(x+219,105,"Change",12,MUTED,"middle"),
+                    f'<path d="M{x+219} 114 V266" stroke="{GRID}"/>'])
+    for i,layout in enumerate(STEPS):
+        y = 133+38*i
+        a,b,old,new = data[layout,"fused"]
+        name = ACTIVE.get(layout, "probe only")
+        out.append(text(20,y+4,f"{a['bytes']} B · {name}",14,weight="600"))
+        for x,v,w in [(175,int(a["noalias20"])/20,int(b["noalias20"])/20),
+                      (524,float(old["cycles_per_block_20"]),float(new["cycles_per_block_20"]))]:
+            delta = 100*(w/v-1)
+            color = BLUE if delta<0 else RED
+            edge = x+219+delta*5
+            out.extend([text(x,y+4,f"{v:.2f}",14),text(x+58,y+4,f"{w:.2f}",14,weight="600"),
+                        f'<rect x="{min(x+219,edge):.2f}" y="{y-7}" width="{abs(5*delta):.2f}" height="14" fill="{color}"/>',
+                        text(edge+(-5 if delta<0 else 5),y+4,f"{delta:+.1f}%",12,color,
+                             "end" if delta<0 else "start","600")])
+    out.extend([f'<path d="M20 276 H860" stroke="{GRID}"/>',
+                text(20,299,"Compare each pair within its own build. Blue means fewer modeled cycles. Red means more.",13),
+                text(20,321,"The estimate excludes input preparation, cache misses and worker synchronization. No hardware timings.",12,MUTED)])
+    return page(880,340,"DeepSeek XS · Moving scale correction earlier in the AVX2 loop",
+                "Broadwell model · cycles per block over 20 iterations · fused correction · independent memory accesses",out)
+
+
 def maya_tile_chart():
     def data(name):
         with open(os.path.join(DATA, "maya-" + name + ".csv"), encoding="utf-8") as f:
@@ -2965,6 +2995,7 @@ def charts():
     yield "maya-balance229.svg", maya_balance_chart()
     yield "maya-copies231.svg", maya_copies_chart()
     yield "maya-tile236.svg", maya_tile_chart()
+    yield "maya-read286.svg", maya_read286_chart()
     yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-share253.svg", maya_share_chart()

@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from maya_iq1_single import DATA, add_planes, layouts, prepare, require
+from maya_iq1_single import DATA, TOOLS, add_planes, layouts, prepare, require
 
 
 def replace(text, old, new):
@@ -181,7 +181,7 @@ def two_pass(run, mca, pieces):
     return result
 
 
-def plane_loops(asm, layout="planes232"):
+def plane_loops(asm, layout="planes232", read286=False):
     """Require one whole block, including all side information and input advances."""
     symbol = r"^_ZN9planes2324rowsILb([01])EEEv\w+:\n(.*?)\.seh_endproc"
     found = {}
@@ -211,6 +211,8 @@ def plane_loops(asm, layout="planes232"):
                 if layout=="trit281":
                     steps = (58,288)
                     expected.update(vpsllw=9, vpshufb=6, vpaddb=0, vpsubb=3, vpcmpgtb=3, vpsrlw=1)
+                if read286:
+                    expected.update(vpunpcklbw=2, vpmovsxbw=0)
                 # Count record reads, excluding stack reloads. GCC may fold one into the blend.
                 del expected["vmovdqu"]
                 reads = [line for line in block.splitlines() if line.split()[0] in ("vmovdqu","vpblendd")
@@ -322,6 +324,9 @@ def analyze(args, tmp):
     base = ["-std=c++20", "-fno-fast-math", "-ffp-contract=off"]
     if args.layout:
         base += [*add_planes(tmp, args.layout), "-DMAYA_PLANES_CHECK"]
+        if args.read286:
+            run(["git", "apply", "-p3", "--no-index", "--whitespace=error", TOOLS/"maya-read286.patch"])
+            base.append("-DDS4_TEST_READ286=1")
         src = "maya_iq1_single.cpp"
         paths = ("original", args.layout)
     else:
@@ -346,14 +351,15 @@ def analyze(args, tmp):
                 parts = paired_parts(asm,path)
                 blocks = {mode:v[2] for mode,v in parts.items()}
             else:
-                blocks = plane_loops(asm, path) if path == args.layout else loops(asm, path)
+                blocks = plane_loops(asm, path, args.read286) if path == args.layout else loops(asm, path)
             for mode in ("fused", "unfused"):
                 if args.show:
                     if args.show == f"{build}/{path}/{mode}":
                         sys.stdout.write(blocks[mode])
                         return
                     continue
-                row = dict(build=build, path=path, delta=mode)
+                label = path + "_read286" if args.read286 and path == args.layout else path
+                row = dict(build=build, path=label, delta=mode)
                 row.update(model(run, args.mca, blocks[mode], mode))
                 if args.layout=='pair248':
                     row.update(two_pass(run,args.mca,parts[mode]))
@@ -371,8 +377,11 @@ def main():
     parser.add_argument("--host-cxx", default="c++", help="local compiler for scalar emulation only")
     parser.add_argument("--mca", default="/opt/homebrew/opt/llvm/bin/llvm-mca")
     layouts(parser.add_mutually_exclusive_group(),stage=False)
+    parser.add_argument("--read286", action="store_true", help="test earlier correction on transposed weights")
     parser.add_argument("--show", metavar="BUILD/PATH/DELTA", help="print one loop only, skip simulation and parity")
     args = parser.parse_args()
+    if args.read286 and args.layout not in ("tile236","pack237","line246","trit281"):
+        parser.error("--read286 needs --tile236, --pack237, --line246 or --trit281")
     with tempfile.TemporaryDirectory(prefix="maya-iq1-mca-") as directory:
         analyze(args, Path(directory))
 

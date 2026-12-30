@@ -31,11 +31,14 @@ PLANES = {'planes233-1gb': (78, 38), 'planes233-4gb': (308, 158),
 COPY_NAMES = {'planes233':70,'tile238':70,'pack239':62,'line247':64,'trit282':58}
 BUILD_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
                 for mode,layout in (('tile242','tile238'),('pack242','pack239'))}
+READ_TRIALS = {f'{mode}-{gb}gb':f'{layout}-{gb}gb' for gb in (1,4)
+               for mode,layout in (('tile286','tile238'),('line286','line247'),('trit286','trit282'))}
 PAIRED = ('pair248','stage251','share253','index259')
 GROUPING = {'group261': 1, 'parallel261': 2}
 SIGNS = {'signs263': 1, 'iq2v263': 2}
 AUTO265 = {'iq2v265':1, 'signs265':2, 'width265':3}
-TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS, *PAIRED, *GROUPING, *SIGNS, *AUTO265)
+TRIALS = ('vote138', 'gate143', 'groups153', *PLANES, *BUILD_TRIALS, *READ_TRIALS,
+          *PAIRED, *GROUPING, *SIGNS, *AUTO265)
 
 
 class Invalid(ValueError):
@@ -78,9 +81,12 @@ class Startup:
                 f'last_vote_marker={self.vote} selected_capacities={caps}'+suffix)
 
 
-def inspect(lines, trial=None, profile=None, *, encoder=1):
+def inspect(lines, trial=None, profile=None, *, encoder=1, build_id=None):
     """One complete process log. Accept a reported timing fallback only for inspection."""
     require(trial in (None, *TRIALS), 'unsupported trial')
+    require((trial in READ_TRIALS) == (build_id is not None), 'missing or unexpected reader build ID')
+    trial = READ_TRIALS.get(trial,trial)
+    seen_build = False
     build = trial in BUILD_TRIALS
     trial = BUILD_TRIALS.get(trial,trial)
     build_us = 0
@@ -94,6 +100,10 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
     readers = ()
     for raw in lines:
         line = raw.rstrip('\r\n')
+        if build_id is not None and line.startswith('ds4: build '):
+            require(not seen_build and pinned is None and not stream and
+                    line == f'ds4: build {build_id} (Maya 1.2.35)', 'wrong, late or repeated reader build')
+            seen_build = True
         if profile is not None and line.startswith(('ds4: expert profile', 'ds4: no expert profile')):
             require(not profile_seen and not pinned and not table and not stream
                     and line == 'ds4: expert profile ' + str(profile), 'wrong or repeated initial profile')
@@ -190,6 +200,7 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
                 require(0 < int(m[2]) < int(m[3]) and int(m[3]) in range(1920, 7681, 960),
                         'invalid paired launch dimensions')
             capacities.add(int(m[1]))
+    require(build_id is None or seen_build, 'missing reader build marker, use --verbose')
     require(profile is None or profile_seen, 'no fixed initial profile')
     require(stream and (vote > 0 if trial == 'vote138' else len(layers) == 40), 'incomplete setup or routing markers')
     require(trial not in ('gate143', 'groups153') or capacities, 'no selected capacity')
@@ -202,8 +213,17 @@ def inspect(lines, trial=None, profile=None, *, encoder=1):
                    build_us,pair_fma,readers)
 
 
-def audit(paths, trial=None, profile=None):
+def audit(paths, trial=None, profile=None, *, plan=None):
     require(len(paths) in (1, 3), 'expected one log or three logs')
+    reader = trial in READ_TRIALS
+    require(reader == (plan is not None), 'specify --reader-plan for 286 only')
+    if reader:
+        from maya_prepare import build_id, verify
+        try:
+            spec = verify(plan)
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+            raise Invalid('reader plan verification failed') from None
+        require(spec['trial']==trial.split('-')[0], 'wrong reader plan')
     results, seen = [], set()
     for i, path in enumerate(paths):
         digest = hashlib.sha256()
@@ -214,8 +234,9 @@ def audit(paths, trial=None, profile=None):
                     yield raw.decode('utf-8', 'replace')
             selected = len(paths)==1 or i==1
             control = 'stage251' if trial=='share253' else None
-            result = inspect(decoded(), trial if selected or trial in BUILD_TRIALS or trial in AUTO265 else control,
-                             profile, encoder=int(selected))
+            label = build_id(spec, 'trial' if selected else 'control') if reader else None
+            result = inspect(decoded(), trial if selected or reader or trial in BUILD_TRIALS or trial in AUTO265 else control,
+                             profile, encoder=int(selected), build_id=label)
         require(digest.digest() not in seen, 'reused process log')
         seen.add(digest.digest())
         results.append(result)
@@ -239,6 +260,7 @@ def main():
     modes.add_argument('--compare', type=Path, nargs=3, metavar=('BEFORE', 'TRIAL', 'AFTER'))
     parser.add_argument('--trial', choices=TRIALS, help='require an additional dispatch marker for this trial')
     parser.add_argument('--fixed', type=Path, help='verify the 171 snapshot and exact profile marker')
+    parser.add_argument('--reader-plan', type=Path, help='prepared 286 tree to verify both --verbose build IDs')
     args = parser.parse_args()
     try:
         profile = None
@@ -248,7 +270,7 @@ def main():
                 profile = verify(args.fixed)
             except (OSError, RuntimeError, ValueError):
                 raise Invalid('fixed input verification failed') from None
-        results = audit(args.compare or [args.log], args.trial, profile)
+        results = audit(args.compare or [args.log], args.trial, profile, plan=args.reader_plan)
     except Invalid as exc:
         sys.exit('FAIL  ' + str(exc))
     except OSError:

@@ -14,7 +14,7 @@ import tempfile
 sys.dont_write_bytecode = True
 from maya_cache_replay import IQ1, LAYERS, read_trace, require
 from maya_copies231 import FOLDS, PROJECTION, SLOTS, choose, load, payload, size, train
-from maya_prepare import BUILD_LAYOUTS
+from maya_prepare import BUILD_LAYOUTS, COPY_BASES
 
 LAYOUTS = {'planes233': (b'XS233v1\n',70,SLOTS), 'tile238': (b'XS238v1\n',70,SLOTS),
            'pack239': (b'XS239v1\n',62,SLOTS.with_name('maya-pack237-slots.csv')),
@@ -24,7 +24,7 @@ COUNT = LAYERS*384
 
 
 def encoded(selected,kind='planes233'):
-    magic,block_bytes,_ = LAYOUTS[BUILD_LAYOUTS.get(kind,kind)]
+    magic,block_bytes,_ = LAYOUTS[COPY_BASES.get(kind,kind)]
     mask = bytearray(COUNT)
     full = mixed = 0
     for layer,e in selected:
@@ -47,7 +47,7 @@ def save(path,data):
 
 
 def export(trace,gb,dest,kind='planes233'):
-    _,block_bytes,slots = LAYOUTS[BUILD_LAYOUTS.get(kind,kind)]
+    _,block_bytes,slots = LAYOUTS[COPY_BASES.get(kind,kind)]
     headers,windows,_ = read_trace(trace.read_bytes())
     fold,start,_ = FOLDS[-1]
     require(fold=='held' and gb in (1,4),'unsupported prefix or budget')
@@ -129,7 +129,7 @@ def fixture(maya,sanitize,cross,kind='planes233'):
         patch(root,'maya-rounds142.patch')
         original = inventory(root/'maya')
         trial = TRIALS[kind]
-        layout = BUILD_LAYOUTS.get(kind,kind)
+        layout = COPY_BASES.get(kind,kind)
         original_weights = kind in ('pair248','stage251','index259')
         block_bytes = 50 if original_weights else LAYOUTS[layout][1]
         paired = kind!='planes233'
@@ -243,7 +243,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--maya',type=Path)
     mode.add_argument('--trace',type=Path)
-    parser.add_argument('--trial',choices=(*LAYOUTS,*BUILD_LAYOUTS,'pair248','stage251','index259'),default='planes233')
+    parser.add_argument('--trial',choices=(*LAYOUTS,*COPY_BASES,'pair248','stage251','index259'),default='planes233')
     parser.add_argument('--gb',type=int,choices=(1,4))
     parser.add_argument('--private-out',type=Path)
     parser.add_argument('--sanitize',action='store_true')
