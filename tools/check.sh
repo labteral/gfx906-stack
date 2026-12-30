@@ -126,6 +126,7 @@ python3 -B tools/maya_balance229_test.py || fail=1
 python3 -B tools/maya_balance229.py | cmp - docs/data/maya-balance229-summary.csv || fail=1
 python3 -B tools/maya_copies231_test.py || fail=1
 python3 -B tools/maya_copies231.py | cmp - docs/data/maya-copies231-summary.csv || fail=1
+python3 -B tools/maya_planes232_test.py || fail=1
 python3 -B tools/maya_even161_test.py || fail=1
 python3 -B tools/maya_query165.py || fail=1
 python3 tools/maya_predict.py > /dev/null || fail=1
@@ -284,9 +285,10 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_groups153.py --maya "$w" &&
       python3 tools/maya_groups153_math.py --maya "$w" &&
       { if command -v clang++ >/dev/null; then python3 tools/maya_fetch_hip.py --host --maya "$w"; fi; } &&
-      python3 tools/maya_iq1_single.py --maya "$w" > "$w/iq1-single.csv" &&
+      python3 tools/maya_iq1_single.py --maya "$w" --planes232 > "$w/iq1-single.csv" &&
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 &&
       python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --simd-delta &&
+      python3 tools/maya_iq1_bench.py --maya "$w" --check --workers 15 --planes232 &&
       git init -q "$w/llama" &&
       git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&
       python3 tools/maya_prepare.py --check --maya "$w" --llama "$w/llama" &&

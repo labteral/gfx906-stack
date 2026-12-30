@@ -69,6 +69,11 @@ def prepare(root, tmp, run):
     print("Maya source, ggml header and patch round trip OK", file=sys.stderr)
 
 
+def add_planes(tmp):
+    for name in ("maya_planes232.hpp", "maya_planes232_test.hpp"):
+        shutil.copyfile(TOOLS / name, tmp / name)
+
+
 def inspect_asm(asm):
     """Report compiler-specific static counts only when the corresponding labels are present."""
     functions = re.findall(r"^_+ZN\d+(original|disabled|enabled)14iq1s_rows_avx2ILi1E(Li[n01]+E)?\w+:"
@@ -100,6 +105,9 @@ def check(args, tmp):
     prepare(args.maya.resolve(), tmp, run)
     flags = ["-std=c++20", "-O3", "-fno-fast-math", "-ffp-contract=off"]
     source = "maya_iq1_single.cpp"
+    if args.planes232:
+        add_planes(tmp)
+        flags += ["-DMAYA_PLANES232", "-DMAYA_PLANES_CHECK"]
     for command in args.cross:
         cxx = shlex.split(command)
         run([*cxx, *flags, "-march=broadwell", "-S", source, "-o", "probe.s"])
@@ -113,6 +121,8 @@ def check(args, tmp):
     run([*cxx, *flags, "-DMAYA_EMULATE", source, "-o", "emulated"])
     result = run([tmp / "emulated"]).stdout
     require(result == DATA.read_bytes(), "emulated result differs from the checked CSV")
+    if args.planes232:
+        print("IQ1_S planes232, all copied codes, partial-copy and multi-position fallbacks checked",file=sys.stderr)
     print("Emulated kernels, integer lanes, dispatch counts, scalar reference and CSV OK", file=sys.stderr)
     native = False
     if platform.machine().lower() in ("amd64", "x86_64"):
@@ -134,6 +144,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--maya", required=True, type=Path, help="local Maya Git repository or pinned source tree")
     parser.add_argument("--require-native", action="store_true", help="fail if native AVX2 execution is skipped")
+    parser.add_argument("--planes232", action="store_true", help="also check two-bit IQ1_S copies and fallback")
     parser.add_argument("--sanitize", action="store_true", help="enable address and undefined behavior sanitizers")
     parser.add_argument("--cross", action="append", default=[], metavar="CXX",
                         help="also build a Broadwell object, e.g. 'clang++ -arch x86_64' (repeatable)")

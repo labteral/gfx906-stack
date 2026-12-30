@@ -28,6 +28,8 @@ For native coverage require the message `Native AVX2 worker parity passed (worke
 
 ## After migration
 
+The independent `--planes232` comparison uses the [two-bit CPU copy](maya-copies231.md#reading-the-copy-with-avx2) against original IQ1_S. Select it on the parity check and worker commands below. The candidate column is `planes232_ns`. This option and `--simd-delta` are mutually exclusive. The untimed `--sanitize` mode runs the worker checks with address and undefined behavior sanitizers.
+
 On an idle Linux x86-64 host, choose allowed CPU lists `ONE` and `FIFTEEN` with one logical CPU per physical core in the same NUMA node. Use the same compiler and placement throughout. The workers inherit the process mask. They can migrate within it.
 
 ```sh

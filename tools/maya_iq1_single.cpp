@@ -53,8 +53,14 @@ namespace enabled {
 #include "patched.inc"
 }
 #undef DS4_TEST_IQ1_SINGLE
+#ifdef MAYA_PLANES232
+#include "maya_planes232_test.hpp"
+#endif
 #ifdef MAYA_EMULATE
 }  // namespace emu
+#ifdef MAYA_PLANES232
+namespace planes232 = emu::planes232;
+#endif
 namespace original = emu::original;
 namespace disabled = emu::disabled;
 namespace enabled = emu::enabled;
@@ -170,6 +176,11 @@ void check(const Case& c) {
     std::vector<block_iq1_s> w((c.first + c.rows) * stride);
     std::vector<block_q8_K> y(c.nt * c.nb);
     fill(c, w, y);
+#ifdef MAYA_PLANES232
+    const planes232::Bank bank(w);
+    auto encoded=bank.at(0), absent=encoded;
+    absent.meta=nullptr;
+#endif
     std::vector<const void*> ap(c.nt);
     std::vector<float*> op(c.nt);
     for (int t = 0; t < c.nt; ++t) ap[t] = y.data() + t * c.nb;
@@ -194,18 +205,35 @@ void check(const Case& c) {
 #ifdef MAYA_EMULATE
         std::vector<emu::Lanes> original_lanes;
 #endif
+#ifdef MAYA_PLANES232
+        const auto functions = std::array{original::iq1s_rows_n, disabled::iq1s_rows_n, enabled::iq1s_rows_n,
+                                          planes232::iq1s_rows_n, planes232::iq1s_rows_n};
+#else
         const auto functions = std::array{original::iq1s_rows_n, disabled::iq1s_rows_n, enabled::iq1s_rows_n};
-        for (int impl = 0; impl < 3; ++impl) {
+#endif
+        for (int impl = 0; impl < int(functions.size()); ++impl) {
             std::fill(result.begin(), result.end(), guard);
             for (int t = 0; t < c.nt; ++t) op[t] = result.data() + t * pitch + 4;
 #ifdef MAYA_EMULATE
             emu::lanes.clear();
             emu::widenings = 0;
 #endif
-            functions[impl](reinterpret_cast<const uint8_t*>(w.data()), sizeof(w[0]) * stride, c.nb * QK_K,
+            const uint8_t* input=reinterpret_cast<const uint8_t*>(w.data());
+#ifdef MAYA_PLANES232
+            planes232::blocks_read=0;
+            if (impl>=3) input=reinterpret_cast<const uint8_t*>(impl==3 ? &encoded : &absent);
+#endif
+            functions[impl](input, sizeof(w[0]) * stride, c.nb * QK_K,
                             ap.data(), c.nt, op.data(), c.first, c.first + c.rows);
+#ifdef MAYA_PLANES232
+            if (planes232::blocks_read!=(impl==3 && c.nt==1 ? size_t(blocks) : 0))
+                fail(c, "wrong packed dispatch", mode);
+#endif
 #ifdef MAYA_EMULATE
             bool scaled = impl == 2 && c.nt == 1;
+#ifdef MAYA_PLANES232
+            scaled |= impl == 3 && c.nt == 1;
+#endif
             if (emu::widenings != size_t(blocks) * (scaled ? 1 : 8) || emu::lanes.size() != size_t(blocks))
                 fail(c, "wrong widening or block count", mode);
             if (impl == 0) original_lanes = emu::lanes;

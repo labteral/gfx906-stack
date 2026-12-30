@@ -6,6 +6,8 @@
 
 ## Why this path
 
+The later [static copy experiment](maya-copies231.md#reading-the-copy-with-avx2) reuses the bounded pair reduction and takes the grid lookup out of the inner loop for selected matrices. It costs 40% more bytes per copied matrix.
+
 In the [reuse census](data/maya-reuse.csv), summing `n1` and `groups` for `held,rank131` on the CPU gives **404,882 / 412,649 = 98.12%**. This is a modeled split across mixed prompt and decode windows. It measures group multiplicity. It cannot establish the fraction of CPU time spent here.
 
 Gate and up each use 2,304 rows of 20 IQ1_S blocks. In the 276,597 singleton groups with IQ1_S down, another 5,120 rows of nine blocks qualify. The 128,285 other singleton groups use IQ2_XXS down. Assuming every eligible call takes Maya's AVX2 rows, that gives `404882 × 2 × 2304 × 20 + 276597 × 5120 × 9 = 50,059,514,880` IQ1_S block evaluations on the held windows. The change saves no weight bytes.

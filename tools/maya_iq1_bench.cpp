@@ -2,6 +2,7 @@
 #include <atomic>
 #include <barrier>
 #include <chrono>
+#include <memory>
 #include <mutex>
 #include <thread>
 #if defined(MAYA_SIMD_DELTA) && defined(MAYA_UNTIMED)
@@ -29,6 +30,10 @@ namespace simd_delta = emu::simd_delta;
 namespace baseline = enabled;
 namespace variant = simd_delta;
 constexpr auto variant_name = "simd_delta";
+#elif defined(MAYA_PLANES232)
+namespace baseline = original;
+namespace variant = planes232;
+constexpr auto variant_name = "planes232";
 #else
 namespace baseline = original;
 namespace variant = enabled;
@@ -49,6 +54,9 @@ struct Batch {
     std::vector<block_iq1_s> w;
     std::vector<block_q8_K> y;
     std::vector<float> expected, out;
+#ifdef MAYA_PLANES232
+    std::unique_ptr<planes232::Bank> bank;
+#endif
 
     explicit Batch(int blocks)
         : nb(blocks), rows(nb == 9 ? 5120 : 2304), w(passes * rows * nb), y(passes * nb),
@@ -56,6 +64,9 @@ struct Batch {
         // One deterministic RNG stream across the entire bank, including the activations.
         const Case shape{"xs", 1, nb, 0, passes * rows, 0};
         fill(shape, w, y);
+#ifdef MAYA_PLANES232
+        bank=std::make_unique<planes232::Bank>(w);
+#endif
         for (int i = 0; i < passes * rows; ++i) {
             expected[i] = reference(&w[i * nb], &y[(i / rows) * nb], nb, 3);
             if (!std::isfinite(expected[i])) fail(shape, "nonfinite reference", 3, 0, i);
@@ -78,8 +89,20 @@ struct Batch {
 #if defined(MAYA_SIMD_DELTA) && defined(MAYA_UNTIMED)
         delta_hits[0] = delta_hits[1] = 0;
 #endif
-        kernel(reinterpret_cast<const uint8_t*>(&w[matrix * rows * nb]), nb * sizeof(w[0]),
-               nb * QK_K, &input, 1, &output, first, first + band);
+        const int base=matrix*rows*nb;
+        const uint8_t* weights=reinterpret_cast<const uint8_t*>(&w[base]);
+#ifdef MAYA_PLANES232
+        const auto view=bank->at(base);
+        const bool packed=kernel==variant::iq1s_rows_n;
+        if (packed) weights=reinterpret_cast<const uint8_t*>(&view);
+#ifdef MAYA_UNTIMED
+        planes232::blocks_read=0;
+#endif
+#endif
+        kernel(weights, nb * sizeof(w[0]), nb * QK_K, &input, 1, &output, first, first + band);
+#if defined(MAYA_PLANES232) && defined(MAYA_UNTIMED)
+        if (planes232::blocks_read!=(packed ? size_t(band*nb) : 0)) std::abort();
+#endif
 #if defined(MAYA_SIMD_DELTA) && defined(MAYA_UNTIMED)
         const bool simd = kernel == variant::iq1s_rows_n;
         if (delta_hits[simd] != band * nb || delta_hits[!simd] != 0) {
@@ -178,7 +201,8 @@ int main(int argc, char** argv) {
         return 77;
     }
 #endif
-    baseline::g_iq1_fma = variant::g_iq1_fma = 3;
+    baseline::g_iq1_fma = 3;
+    variant::g_iq1_fma = 3;
     Team team(std::atoi(argv[2]));
     for (int nb : {9, 20}) {
         Batch data(nb);

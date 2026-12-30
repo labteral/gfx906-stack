@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from maya_iq1_single import DATA, prepare, require
+from maya_iq1_single import DATA, add_planes, prepare, require
 
 
 def replace(text, old, new):
@@ -75,7 +75,6 @@ inline __m128 _mm_cvtepi32_ps(__m128i a) {
             ("enabled::iq1s_rows_n}", f"{name}::iq1s_rows_n, "),
         ):
             text = replace(text, anchor, extra + anchor)
-    text = replace(text, "impl < 3", "impl < int(functions.size())")
     # The first three implementations are original, patch disabled, and original_simd.
     text = replace(text, "impl == 2 &&", "impl >= 3 &&")
     (tmp / "probes.cpp").write_text(text)
@@ -121,6 +120,33 @@ def loops(asm, path):
                     f"ambiguous specialization {tag}")
             found[mode] = match[0]
     require(set(found) == {"fused", "unfused"}, f"missing {path} loops")
+    return found
+
+
+def plane_loops(asm):
+    """Include side information and both 32-byte loads in each full 256-weight iteration."""
+    symbol = r"^_ZN9planes2324rowsILb([01])EEEv\w+:\n(.*?)\.seh_endproc"
+    found = {}
+    for spec, body in re.findall(symbol, asm, re.M | re.S):
+        for match in re.finditer(r"^(\.L\d+):\n((?:\t[^\n]+\n)+?\tjne\t\1\n)", body, re.M):
+            block = match[2]
+            if "vpsignb" not in block:
+                continue
+            ops = Counter(line.split()[0] for line in block.splitlines())
+            mode = "fused" if spec == "1" else "unfused"
+            expected = {"movzwl": 1, "vpinsrq": 0, "vmovdqu": 10, "vpsignb": 8, "vpmaddubsw": 8,
+                        "vpmaddwd": 2, "vpaddw": 7, "vpaddd": 2, "vcvtph2ps": 1, "vcvtdq2ps": 2,
+                        "vpsllw": 8, "vpand": 9, "vpunpcklbw": 1, "vpsignw": 1, "vpmovzxbw": 1,
+                        "vpshufb": 2, "vpshufd": 10, "vmulss": 2-int(spec), "vaddss": 1-int(spec)}
+            require(all(ops[k] == v for k,v in expected.items()) and mode not in found
+                    and ",8)" not in block and "iq1s_grid" not in block
+                    and len(re.findall(r"vpmaddwd\t.*%xmm",block)) == 1
+                    and len(re.findall(r"vfmadd\d+ps\t",block)) == 1
+                    and len(re.findall(r"vfmadd\d+ss\t",block)) == int(spec)
+                    and all(f"addq\t${step}," in block for step in (64,6,292,16)),
+                    f"unexpected packed stream {mode}")
+            found[mode] = match[0]
+    require(set(found)=={"fused","unfused"}, "missing packed loops")
     return found
 
 
@@ -214,10 +240,18 @@ def analyze(args, tmp):
                               timeout=180, **kwargs)
 
     prepare(args.maya.resolve(), tmp, run)
-    fixture(tmp)
     base = ["-std=c++20", "-fno-fast-math", "-ffp-contract=off"]
+    if args.planes232:
+        add_planes(tmp)
+        base += ["-DMAYA_PLANES232", "-DMAYA_PLANES_CHECK"]
+        src = "maya_iq1_single.cpp"
+        paths = ("original", "planes232")
+    else:
+        fixture(tmp)
+        src = "probes.cpp"
+        paths = ("original", "scaled", "original_simd", "scaled_simd", "direct", "wide")
     if not args.show:
-        run([args.host_cxx, *base, "-O2", "-DMAYA_EMULATE", "probes.cpp", "-o", "parity"])
+        run([args.host_cxx, *base, "-O2", "-DMAYA_EMULATE", src, "-o", "parity"])
         require(run([tmp / "parity"]).stdout == DATA.read_bytes(), "emulation CSV mismatch")
         print("All emulated probes match the checked fixtures.", file=sys.stderr)
         for tool in (args.cxx, args.mca):
@@ -227,10 +261,10 @@ def analyze(args, tmp):
     for build, flags in (("broadwell", ["-march=broadwell"]), ("attr", [])):
         if args.show and not args.show.startswith(build + "/"):
             continue
-        run([args.cxx, *base, "-O3", *flags, "-S", "probes.cpp", "-o", "probes.s"])
+        run([args.cxx, *base, "-O3", *flags, "-S", src, "-o", "probes.s"])
         asm = (tmp / "probes.s").read_text()
-        for path in ("original", "scaled", "original_simd", "scaled_simd", "direct", "wide"):
-            blocks = loops(asm, path)
+        for path in paths:
+            blocks = plane_loops(asm) if path == "planes232" else loops(asm, path)
             for mode in ("fused", "unfused"):
                 if args.show:
                     if args.show == f"{build}/{path}/{mode}":
@@ -252,6 +286,7 @@ def main():
     parser.add_argument("--cxx", default="x86_64-w64-mingw32-g++")
     parser.add_argument("--host-cxx", default="c++", help="local compiler for scalar emulation only")
     parser.add_argument("--mca", default="/opt/homebrew/opt/llvm/bin/llvm-mca")
+    parser.add_argument("--planes232", action="store_true", help="compare the original row loop and static IQ1_S copies")
     parser.add_argument("--show", metavar="BUILD/PATH/DELTA", help="print one loop only, skip simulation and parity")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="maya-iq1-mca-") as directory:

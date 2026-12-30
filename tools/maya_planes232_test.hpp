@@ -1,0 +1,81 @@
+// Adapter used only by the two offline fixtures. The model's weight ABI is unchanged.
+#pragma once
+#ifdef MAYA_EMULATE
+inline auto _mm256_slli_epi16(__m256i a, int n) {
+    return make<uint16_t,32>([&](int i){return as<uint16_t>(a)[i]<<n;});
+}
+inline auto _mm_unpacklo_epi8(__m128i a, __m128i b) {
+    return make<uint8_t,16>([&](int i){return (i&1 ? b : a)[i/2];});
+}
+inline auto _mm_cvtepu8_epi16(__m128i a) {
+    return make<uint16_t,16>([&](int i){return a[i];});
+}
+inline auto _mm_slli_epi16(__m128i a,int n) {
+    return make<uint16_t,16>([&](int i){return as<uint16_t>(a)[i]<<n;});
+}
+inline __m128 _mm_cvtepi32_ps(__m128i a) {
+    const auto v=as<int32_t>(a);
+    return {float(v[0]),float(v[1]),float(v[2]),float(v[3])};
+}
+#endif
+#include "maya_planes232.hpp"
+
+namespace planes232 {
+using original::g_iq1_fma;
+struct View {
+    const block_iq1_s* base;
+    const Codes* codes;
+    const Meta* meta;
+};
+
+inline void validate(const block_iq1_s& x, const Codes& a, const Meta& m) {
+    if (m.d!=x.d) std::abort();
+    for (int c=0; c<8; ++c) {
+        const unsigned nibble=(m.nibbles[c/2]>>((c&1)*4))&15;
+        if (nibble!=(x.qh[c]>>12)) std::abort();
+        for (int j=0; j<32; ++j) {
+            const unsigned pos=c*4+j/8;
+            const unsigned idx=x.qs[pos]+256*((x.qh[c]>>(3*(j/8)))&7);
+            const int expected=int8_t(iq1s_grid[idx]>>(8*(j%8)));
+            const int v=(a.q[c/4][j]>>(2*(c%4)))&3;
+            if (v==2 || (v==3 ? -1 : v)!=expected) std::abort();
+        }
+    }
+}
+
+struct Bank {
+    const block_iq1_s* base;
+    std::vector<Codes> codes;
+    std::vector<Meta> meta;
+    explicit Bank(const std::vector<block_iq1_s>& raw)
+        : base(raw.data()), codes(raw.size()), meta(raw.size()) {
+        for (size_t i=0; i<raw.size(); ++i) {
+            encode(base[i],codes[i],meta[i]);
+            validate(base[i],codes[i],meta[i]);
+        }
+    }
+    View at(size_t offset) const {
+        return {base+offset,codes.data()+offset,meta.data()+offset};
+    }
+};
+
+#if defined(MAYA_UNTIMED) || defined(MAYA_PLANES_CHECK)
+inline thread_local size_t blocks_read;
+#endif
+
+inline void iq1s_rows_n(const uint8_t* bank, size_t rb, int n, const void* const* act, int nt,
+                        float* const* out, int r0, int r1) {
+    const auto& v=*reinterpret_cast<const View*>(bank);
+    if (nt!=1 || !v.codes || !v.meta) {
+        original::iq1s_rows_n(reinterpret_cast<const uint8_t*>(v.base),rb,n,act,nt,out,r0,r1);
+        return;
+    }
+    if (rb%sizeof(block_iq1_s) || n%256 || n<=0 || r0<0 || r1<r0) std::abort();
+    const auto fn=(g_iq1_fma&1) ? rows<true> : rows<false>;
+    fn(v.codes,v.meta,rb/sizeof(block_iq1_s),n/256,static_cast<const block_q8_K*>(act[0]),
+       out[0],r0,r1,(g_iq1_fma&2)!=0);
+#if defined(MAYA_UNTIMED) || defined(MAYA_PLANES_CHECK)
+    blocks_read+=size_t(r1-r0)*(n/256);
+#endif
+}
+} // namespace planes232

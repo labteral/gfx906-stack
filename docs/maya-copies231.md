@@ -42,6 +42,32 @@ The first two scores multiply counts by the number of applicable projections. Al
 
 Each column counts eligible groups covered. Compare across a row because interval lengths differ. The extra delay weighting did not improve coverage over CPU history at 12 GB. For the timing sensitivity, each IQ1_S projection gets one third of the original all-IQ1_S CPU coefficient. The mixed format retains the remainder of its 305 µs cost. If the copied work gets a rate multiplier `r`, subtract `265 × copied projections × (1 − 1/r) ÷ 3` µs per visit from the CPU path, stopping at the simultaneous transfer duration. Setup and the GPU tail stay fixed. These assumptions deliberately leave the effect of extra RAM traffic for a separate experiment.
 
+## Reading the copy with AVX2
+
+**Offline experiment 232.** The [encoder and reader](../tools/maya_planes232.hpp) implement the 70-byte layout above for the [IQ1_S row and worker fixtures](maya-iq1-bench.md). There is no model allocation or serving change. A 64-byte aligned array holds the signs. A separate six-byte record holds the original half scale and the eight high nibbles of the original words. The encoder reads the original grid once during conversion. Each copy keeps the values −1, 0 and +1 in two bits as `11`, `00` and `01`.
+
+Each byte contains four values for the same column of four successive 32-value chunks. The reader moves the chosen two bits into the top of each byte with a 16-bit shift and masks with `0xc0`. Even at a six-bit shift the bits arriving from the neighboring byte land below the mask. The remaining bytes are −64, 0 and +64. The original signed-byte operation needs only the sign and zero test, so even negating a Q8 value of −128 gives the same wrapped result. The [pair-sum bounds](maya-iq1-single.md#arithmetic-and-dispatch) still apply. The integer delta converts in SIMD, the eight FP32 lanes accumulate in their original order, and both scalar FMA decisions are preserved.
+
+| Broadwell loop | Instructions | µops | Loads / stores | Port 5 | Cycles/block, 9 blocks | Cycles/block, 20 blocks |
+|---|---:|---:|---:|---:|---:|---:|
+| Original, fused delta | 153 | 173 | 79 / 0 | 44.02 | 48.89 | 46.75 |
+| Copy, fused delta | 89 | 96 | 18 / 0 | 25.03 | 30.78 | 27.60 |
+| Original, separate delta | 155 | 177 | 80 / 1 | 44.68 | 49.67 | 47.70 |
+| Copy, separate delta | 91 | 100 | 19 / 1 | 25.53 | 31.00 | 27.95 |
+
+These are **instruction scheduling estimates** for the inner loop using [the same GCC 16.2.0 and LLVM 23.1.8 method](maya-iq1-mca.md) and `-march=broadwell`. Both loops include Q8 loads and the delta correction. The original starts with prepared indices and does 32 grid lookups. The copy starts with converted values and reads two sign vectors. Neither estimate includes preparation, real cache misses, RAM bandwidth or worker scheduling. The copy has fewer instructions but a longer final dot dependency and nonzero modeled pressure stalls. The [full comparison](data/maya-planes232.csv) includes a second compiler target configuration, stack traffic and conservative memory aliasing. Its four controls reproduce the original rows exactly.
+
+The [test adapter](../tools/maya_planes232_test.hpp) checks every encoded sign and scale against its source and sends missing copies or calls with multiple positions back to the original dispatcher. Local scalar emulation matched the [fixtures](data/maya-iq1-single.csv) for 79,832 single-position outputs and 547,408 pre-FMA integer vectors, plus 3,980 fallback outputs. The one-worker and 15-worker untimed checks also passed with AddressSanitizer and UndefinedBehaviorSanitizer. Apple Clang and MinGW GCC produced x86-64 objects. A Linux x86-64 cross-build of the fixture with Clang also succeeded. None of these checks measures the Xeon.
+
+```sh
+python3 -B tools/maya_planes232_test.py
+python3 -B tools/maya_iq1_single.py --maya "$maya" --planes232 | cmp - docs/data/maya-iq1-single.csv
+python3 -B tools/maya_iq1_bench.py --maya "$maya" --planes232 --workers 15 --sanitize
+python3 -B tools/maya_iq1_mca.py --maya "$maya" --planes232 | cmp - docs/data/maya-planes232.csv
+```
+
+For a native test follow the [isolated CPU procedure](maya-iq1-bench.md#after-migration) with `--planes232` on both the `--require-native` and `--run-native` commands. The comparison uses the unmodified reader and the new copy. Conversion and bitwise checking are outside the timed interval. The rotating case reads 103,219,200 payload bytes per candidate leg against 73,728,000 for the control. Keep results separate by count and shape. Omitting `--planes232` restores the previous fixture.
+
 ## Reproduce and decide
 
 [Anonymous hit histograms](data/maya-copies231.csv) · [Slot counts](data/maya-copies231-slots.csv) · [All bands and rates](data/maya-copies231-summary.csv)
