@@ -91,6 +91,7 @@ python3 -B tools/maya_resident209_test.py || fail=1
 python3 -B tools/maya_flags178_test.py || fail=1
 python3 tools/maya_ne143.py || fail=1
 python3 tools/maya_lane145.py || fail=1
+python3 -B tools/maya_perm255.py || fail=1
 python3 tools/maya_stream144_audit.py || fail=1
 python3 tools/maya_stream144_test.py || fail=1
 python3 tools/maya_visible146_test.py || fail=1
@@ -302,6 +303,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_ne143.py --maya "$w" &&
       python3 tools/maya_ne143_math.py --maya "$w" &&
       python3 tools/maya_lane145_math.py --maya "$w" &&
+      python3 tools/maya_lane145_math.py --maya "$w" --perm255 &&
       python3 tools/maya_six149.py --maya "$w" &&
       python3 tools/maya_sample150.py --maya "$w" &&
       python3 -B tools/maya_ticks226.py --maya "$w" &&

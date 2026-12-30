@@ -8,6 +8,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 import maya_linux as linux
+import maya_perm255 as perm
 
 
 def bundle():
@@ -50,6 +51,35 @@ class Linux(unittest.TestCase):
         self.assertNotEqual(check(), check(body=b'blocks'))
         self.assertRaises(ValueError, check, prefix=head[:-1] + b'Z')
         self.assertRaises(ValueError, check, after=b'group')
+
+    def test_perm255(self):
+        folder = Path(__file__).resolve().parents[1] / 'docs/data'
+        with (folder / 'maya-linux.csv').open() as f:
+            baseline = next(csv.DictReader(f))
+        with (folder / 'maya-perm255-linux.csv').open() as f:
+            ref, run = csv.DictReader(f)
+        self.assertEqual(ref, baseline)
+        self.assertEqual(run['arm'], 'perm255')
+        for field in ('binary_bytes', 'hip_bytes', 'device_images', 'descriptors', 'iq_index'):
+            self.assertEqual(ref[field], run[field])
+        for field in ('binary_sha256', 'outside_iq_sha256'):
+            self.assertRegex(run[field], r'^[0-9a-f]{64}$')
+            self.assertNotEqual(run[field], ref[field])
+        with perm.CSV.open() as f:
+            rows = list(csv.DictReader(f))
+        for key in ('spills', 'vgpr', 'waits', 'permutes', 'dots', 'instructions', 'lds_reads'):
+            bad = [*rows[:-1], {**rows[-1], key: '9999'}]
+            self.assertRaises(ValueError, perm.validate, bad)
+
+    def test_perm255_displacement(self):
+        def relocated(addr, reg=8, table=0x1000):
+            return addr, struct.pack('<III', 0xbe801c00 | (reg << 16), 0x8000ff00 | (reg << 16) | reg,
+                                     (table - addr - 4) % 2**32)
+        first, second = relocated(0x2300), relocated(0x2000)
+        self.assertEqual(perm.unchanged(first, second, {0x1000}), 1)
+        for bad in ((0x2000, first[1]), relocated(0x2000, reg=6), relocated(0x2000, table=0x1004)):
+            self.assertRaises(ValueError, perm.unchanged, first, bad, {0x1000, 0x1004})
+        self.assertRaises(ValueError, perm.unchanged, first, second, {0x1004})
 
     def test_bonus166(self):
         folder = Path(__file__).resolve().parents[1] / 'docs/data'

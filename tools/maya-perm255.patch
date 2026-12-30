@@ -1,0 +1,42 @@
+--- a/src/ds4/ds4_iq.cu
++++ b/src/ds4/ds4_iq.cu
+@@ -211,4 +211,21 @@
+     }
+ }
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_PERM255 == 1
++// The packed grid stores trit + 1 in each nibble. V_PERM_B32 selects
++// four signed bytes from (-9,-1,7) or (-7,1,9) with the same delta.
++__device__ __forceinline__ void iq1s_perm255(const uint8_t* __restrict__ row, int kb, const uint32_t* tab, Sub& s) {
++    Raw1 r;
++    iq1_load<kIQ1_S>(row, kb, r);
++    const uint32_t palette = (r.h & 0x8000u) ? 0x0007fff7u : 0x000901f9u;
++#pragma unroll
++    for (int l = 0; l < 4; ++l) {
++        const uint32_t g = tab[((r.q4 >> (8 * l)) & 255u) | (((r.h >> (3 * l)) & 7u) << 8)];
++        s.q[2 * l] = (int) __builtin_amdgcn_perm(palette, palette, g & 0x03030303u);
++        s.q[2 * l + 1] = (int) __builtin_amdgcn_perm(palette, palette, (g >> 4) & 0x03030303u);
++    }
++    s.s0 = s.s1 = 2 * (int) ((r.h >> 12) & 7u) + 1;
++    s.d = __half2float(__ushort_as_half((unsigned short) r.s01)) * 0.125f;
++}
++#endif
+ // CT: IQ1_M's codes from its code table (tab: kIq1mCodes entries of two words, the persistent kernels') - the grid
+ // lookup and the delta's bias in one load, the same codes
+@@ -1099,6 +1116,15 @@
+                     }
+                     Sub sg, su;
+-                    pg.get(g, kb, tab, sg);
+-                    if constexpr (TWO) pu.get(u, kb, tab, su);
++#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_PERM255 == 1
++                    if constexpr (T == kIQ1_S && PS && !PAIR && !AH && RP == 1 && RW == 1 && EPI == 0 &&
++                                  (NE == 1 || NE == 4 || NE == 5 || NE == 6)) {
++                        iq1s_perm255(g, kb, tab, sg);
++                        iq1s_perm255(u, kb, tab, su);
++                    } else
++#endif
++                    {
++                        pg.get(g, kb, tab, sg);
++                        if constexpr (TWO) pu.get(u, kb, tab, su);
++                    }
+ #pragma unroll
+                     for (int i = 0; i < NE; ++i)

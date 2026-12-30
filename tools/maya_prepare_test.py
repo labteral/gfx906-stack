@@ -181,7 +181,7 @@ class TrialTests(unittest.TestCase):
                     for switch in ('DS4_TEST_FLAGS178', symbol):
                         self.assertNotIn(switch, spec['arms']['trial']['environment'])
                 if label in ('flags178', 'ring213', 'lifetime214', 'route190', 'finite191', 'dpp195',
-                             'attn199', 'shape200', 'hot202', 'dual203', 'wave222', 'light223', 'scratch224', 'limit225'):
+                             'attn199', 'shape200', 'hot202', 'dual203', 'wave222', 'perm255', 'light223', 'scratch224', 'limit225'):
                     symbol = 'DS4_TEST_' + label.upper()
                     self.assertEqual(spec['builds']['trial'], {'CXX': [], 'HIP': ['-D' + symbol + '=1']})
                     self.assertEqual(spec['builds']['control'], {'CXX': [], 'HIP': []})
@@ -227,7 +227,7 @@ class TrialTests(unittest.TestCase):
                     self.assertIn('-DMAYA_ENABLE_CUDA=OFF', cmd)
                 if label in ('lane145', 'triple141', 'iq1', 'six149', 'live152', 'flags178', 'ring213', 'lifetime214',
                              'route190', 'finite191', 'dpp195', 'attn199', 'shape200', 'hot202', 'dual203', 'wave222',
-                             'light223', 'scratch224', 'limit225', 'nap227', 'bank228'):
+                             'light223', 'scratch224', 'limit225', 'nap227', 'bank228', 'perm255'):
                     self.assertEqual(set(spec['builds']), {'control', 'trial'})
                 else:
                     self.assertEqual(set(spec['builds']), {'shared'})

@@ -27,7 +27,7 @@ static Block block;
 
 static void check(bool ok, const char* message) {
     if (ok) return;
-    std::fprintf(stderr, "lane145 %s NE=%d wave_ids=%d block=(%d,%d) tid=%d barriers=%zu\n",
+    std::fprintf(stderr, "gate/up %s NE=%d wave_ids=%d block=(%d,%d) tid=%d barriers=%zu\n",
                  message, block.capacity, block.use_wave, blockIdx.x, blockIdx.y, threadIdx.x, block.barriers);
     std::exit(1);
 }
@@ -145,13 +145,18 @@ static Stop publish(int site, int word, int source) {
 #define __align__(n) __attribute__((aligned(n)))
 #define __syncthreads() (co_await Stop{__LINE__})
 #define __builtin_amdgcn_readlane(value, src) (co_await publish(__LINE__, (value), (src)))
+#ifdef TEST_PERM255
+#include "maya_perm255_math.hpp"
+#endif
 #include "gate.inc"
 
+#ifndef TEST_PERM255
 static_assert(selected<kIQ1_S, 2, true>() && selected<kIQ1_S, 3, true>() && selected<kIQ1_S, 4, true>());
 static_assert(!selected<kIQ1_S, 1, true>() && !selected<kIQ1_S, 5, true>() && !selected<kIQ1_S, 3, false>());
 static_assert(!selected<kIQ2_XXS, 3, true>() && !selected<kIQ1_M, 3, true>() && !selected<kIQ4_NL, 3, true>());
 static_assert(!selected<kIQ1_S, 3, true, 1>() && !selected<kIQ1_S, 3, true, 2>() && !selected<kIQ1_S, 3, true, 3>());
 static_assert(!selected<kIQ1_S, 3, true, 0, true>() && !selected<kIQ1_S, 3, true, 0, false, 2>());
+#endif
 
 // Run all 64 lanes to the same instruction. Check the physical source is
 // participating, then broadcast its actual register, never a reconstructed ID.
@@ -251,10 +256,22 @@ static void compare(Counts& counts, const Args& a, int groups, int blocks, bool 
     for (blockIdx.y = 0; blockIdx.y < gridDim.y; ++blockIdx.y)
         for (blockIdx.x = 0; blockIdx.x < gridDim.x; ++blockIdx.x) {
             schedule(a, groups, NE, PS);
+#ifdef TEST_PERM255
+            permutations = 0;
+#endif
             auto ref = run(control, a, groups, false);
             const auto before = block.barriers;
             const auto fetches = block.entries;
+#ifdef TEST_PERM255
+            check(!permutations, "active in control");
+#endif
             auto got = run(trial, a, groups, expect_wave);
+#ifdef TEST_PERM255
+            constexpr bool active = PS && !Off && (NE == 1 || NE == 4 || NE == 5 || NE == 6);
+            // Each batch visits eight rows of two matrices, eight permutes per 32 weights.
+            check(permutations == (active ? block.work.size() * 8 * 2 * 8 * (a.n_embd / 32) : 0),
+                  "permutations per batch");
+#endif
             check(block.entries == fetches * (expect_wave ? kThreads / wave : 1), "entry fetch total");
             if (ref != got) {
                 auto j = std::mismatch(ref.begin(), ref.end(), got.begin()).first - ref.begin();
@@ -309,6 +326,23 @@ int main() {
     a.h = sink.data();
 
     Counts full{}, holes{}, fallback{};
+#ifdef TEST_PERM255
+    grid255();
+    compare<1>(full, a, 9, 67, false);
+    compare<4>(full, a, 9, 67, false);
+    compare<5>(full, a, 9, 67, false);
+    compare<6>(full, a, 9, 67, false);
+    a.n_ff = 32;
+    compare<2>(fallback, a, 9, 5, false);
+    compare<3>(fallback, a, 9, 5, false);
+    compare<8>(fallback, a, 9, 5, false);
+    compare<16>(fallback, a, 9, 5, false);
+    compare<4, false>(fallback, a, 9, 4, false);
+    compare<1, true, true>(fallback, a, 9, 5, false);
+    compare<4, true, true>(fallback, a, 9, 5, false);
+    groups = 1;
+    compare<1>(holes, a, 9, 6, false);
+#else
     compare<2>(full, a, 9, 67, true);
     compare<3>(full, a, 9, 67, true);
     compare<4>(full, a, 9, 67, true);
@@ -323,6 +357,7 @@ int main() {
     compare<4, true, true>(fallback, a, 9, 5, false);
     groups = 1;  // only the empty first group, plus idle blocks
     compare<2>(holes, a, 9, 6, true);
+#endif
 
     // Stride five crosses holes within a block. Plan entries >=8 still use
     // input row zero. An all-hole launch must skip even the codebook load.
@@ -330,12 +365,19 @@ int main() {
     a.grp_ptr = nullptr;
     a.grp_start = a.grp_ent = a.n_groups = nullptr;
     a.plan_ptr = plan;
+#ifdef TEST_PERM255
+    compare<1>(holes, a, 12, 5, false);
+    compare<4>(holes, a, 12, 5, false);
+    compare<4>(holes, a, 1, 4, false);
+    std::puts("perm255 CPU simulation, bitwise FP32 comparisons before lanes_sum");
+#else
     compare<2>(holes, a, 12, 5, true);
     compare<3>(holes, a, 12, 5, true);
     compare<4>(holes, a, 12, 5, true);
     compare<4>(holes, a, 1, 4, true);
 
     std::puts("lane145 CPU simulation, wave-wide broadcasts, bitwise FP32 comparisons before lanes_sum");
+#endif
     full.print("grouped");
     holes.print("empty/plan");
     fallback.print("fallback");

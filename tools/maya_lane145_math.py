@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare the pinned and patched gate/up kernels by serial CPU wave64 simulation.
 
-Use --maya /path/to/local/git [--sanitize]. The patch is applied only in a
+Use --maya /path/to/local/git [--sanitize] [--perm255]. The patch is applied only in a
 temporary export. Check the actual device preprocessor branch with host Clang
 or GCC. No selector, device compiler, occupancy, hardware memory model, shuffle
 tree, activation epilogue or timing is tested. The NE143 host arithmetic shims
@@ -59,7 +59,35 @@ def instrument(body):
     return body.replace('a.grp_ent[', 'Entries{a.grp_ent}[')
 
 
-def prepare(work, repo, cxx):
+def permutation(work, src, changed, preprocess):
+    """Keep the original table load, row loop, reductions and epilogue."""
+    before, after = gate(src), gate(changed)
+    helper = part(changed, '#if defined(MAYA_USE_HIP) && defined(__HIP_DEVICE_COMPILE__) && defined(__gfx906__) && DS4_TEST_PERM255',
+                  "// CT: IQ1_M's codes")
+    require(changed.replace(helper, '').replace(after, before) == src, 'unexpected edit outside decoder')
+    start, end = 'Sub sg, su;', '#pragma unroll\n                    for (int i = 0; i < NE; ++i)'
+    require(before.replace(part(before, start, end), part(after, start, end)) == after, 'accumulation changed')
+    flags = ('MAYA_USE_HIP', '__HIP_DEVICE_COMPILE__', '__gfx906__', 'DS4_TEST_PERM255')
+    off = (*flags[:-1], 'DS4_TEST_PERM255=0')
+    guards = [off, (*flags[:-1], 'DS4_TEST_PERM255=2'), (*flags[:2], '__gfx908__', flags[-1])]
+    guards += [tuple(f for f in flags if f != omit) for omit in flags]
+    for opts in guards:
+        clean = preprocess(before, opts)
+        guarded = preprocess(helper + after, opts)
+        # A redundant scope around the two fallback calls is the only change.
+        fallback = part(clean, 'pg.get(', '#pragma unroll').strip()
+        require(''.join(guarded.split()) == ''.join(clean.replace(fallback, '{' + fallback + '}').split()),
+                'fallback changed ' + str(opts))
+    decode = preprocess(helper, flags)
+    require(decode.count('__builtin_amdgcn_perm(') == 2, 'permutation calls')
+    (work / 'decode255.inc').write_text(decode)
+    with (work / 'gate.inc').open('w') as f:
+        for name, body, defs in [('original', before, off), ('patched', after, flags), ('disabled', after, off)]:
+            f.write('namespace ' + name + ' {\n' + instrument(preprocess(body, defs)) + '}\n')
+    print(f'PASS  {len(guards)} perm255 fallbacks and patch reversal', file=sys.stderr)
+
+
+def prepare(work, repo, cxx, perm=False):
     for path, digest in FILES.items():
         raw = blob(repo, path)
         require(hashlib.sha256(raw).hexdigest() == digest, f'unexpected {path} at {PIN}')
@@ -70,14 +98,10 @@ def prepare(work, repo, cxx):
     target = work / SOURCE
     src = target.read_text()
     support(work, src)
-    patch = PATCH.read_bytes()
+    patch = (HERE / 'maya-perm255.patch' if perm else PATCH).read_bytes()
     apply = ['git', 'apply', '--no-index', '--whitespace=error']
     sp.run(apply, cwd=work, input=patch, check=True)
     changed = target.read_text()
-    before, after = gate(src), gate(changed)
-    require(src.replace(before, after) == changed, 'patch changed more than gate_up_kernel')
-    loop = 'for (int p = 0; p < RP; ++p)'
-    require(before[before.index(loop):] == after[after.index(loop):], 'row arithmetic changed')
     sp.run([*apply, '-R'], cwd=work, input=patch, check=True)
     require(target.read_text() == src, 'patch did not round-trip')
 
@@ -87,6 +111,12 @@ def prepare(work, repo, cxx):
                               cwd=work, text=True, input=text)
         return out.strip() + '\n'
 
+    if perm:
+        return permutation(work, src, changed, preprocess)
+    before, after = gate(src), gate(changed)
+    require(src.replace(before, after) == changed, 'patch changed more than gate_up_kernel')
+    loop = 'for (int p = 0; p < RP; ++p)'
+    require(before[before.index(loop):] == after[after.index(loop):], 'row arithmetic changed')
     # Compare before any host instrumentation. Outside this kernel the source
     # is byte-identical. Also check the guarded macro cannot leak past it.
     guarded = after + '\n#ifdef DS4_WAVE_IDS_145\n#error lane145 guard leaked\n#endif\n'
@@ -117,6 +147,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--maya', required=True, type=Path, help='local Maya Git repository')
     parser.add_argument('--sanitize', action='store_true', help='enable ASan and UBSan')
+    parser.add_argument('--perm255', action='store_true', help='exercise the byte permutation decoder')
     opt = parser.parse_args()
     require(not Path(tempfile.gettempdir()).resolve().is_relative_to(HERE.parent), 'set TMPDIR outside checkout')
     with tempfile.TemporaryDirectory(prefix='maya-lane145-') as directory:
@@ -128,8 +159,10 @@ def main():
                           GIT_CONFIG_NOSYSTEM='1', GIT_CEILING_DIRECTORIES=str(work.parent),
                           TMPDIR=str(work), CLANG_MODULE_CACHE_PATH=str(work / 'cache'))
         cxx = shlex.split(os.environ.get('CXX', 'c++'))
-        prepare(work, opt.maya.resolve(), cxx)
+        prepare(work, opt.maya.resolve(), cxx, opt.perm255)
         flags = ['-std=c++20', '-O2', '-fno-fast-math', '-ffp-contract=off']
+        if opt.perm255:
+            flags.append('-DTEST_PERM255=1')
         if opt.sanitize:
             flags += ['-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-fno-omit-frame-pointer']
         sp.run([*cxx, *flags, '-I', work, HERE / 'maya_lane145_math.cpp', '-o', 'cpu'], check=True, cwd=work)

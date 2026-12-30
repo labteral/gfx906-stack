@@ -161,6 +161,7 @@ TRIALS = {
     'dual203': Trial('maya-dual203.patch', 'DS4_TEST_DUAL203', 'HIP', False),
     'six149': Trial('maya-six149.patch', 'DS4_TEST_SIX149', 'HIP', False),
     'live152': Trial('maya-live152.patch', 'DS4_TEST_LIVE152', 'HIP', False),
+    'perm255': Trial('maya-perm255.patch', 'DS4_TEST_PERM255', 'HIP', False),
     'wave222': Trial('maya-wave222.patch', 'DS4_TEST_WAVE222', 'HIP', False,
                      prerequisites=('maya-live152.patch',)),
     'groups153': Trial('maya-groups153.patch', 'DS4_TEST_GROUPS153', 'HIP'),

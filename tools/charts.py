@@ -1376,6 +1376,29 @@ def maya_stage_chart():
                 "Modeled cycles for the index and dot loops · Broadwell · Clang 23.1.8 · Fused correction · Lower is better",out)
 
 
+def maya_perm_chart():
+    with open(os.path.join(DATA,"maya-perm255.csv"),encoding="utf-8") as f:
+        rows={(r["arm"],int(r["capacity"])):r for r in csv.DictReader(f)}
+    out=[text(20,83,"Positions",13,weight="600"),text(118,83,"Fewer instructions",13,weight="600")]
+    for x,label in [(555,"Instructions"),(716,"VGPRs"),(865,"Wait sites")]:
+        out.append(text(x,83,label,13,anchor="end",weight="600"))
+    for i,cap in enumerate((1,4,5,6)):
+        base,trial=rows["block",cap],rows["perm255",cap]
+        y=114+i*32
+        pct=100*(1-int(trial["instructions"])/int(base["instructions"]))
+        out.extend([text(23,y+4,"2 to 4" if cap==4 else str(cap),14,weight="600"),
+                    f'<rect x="118" y="{y-7}" height="14" width="{50*pct:.2f}" fill="{BLUE}" rx="1"/>',
+                    text(388,y+4,f"{pct:.2f}%",14,anchor="end")])
+        for x,key in [(555,"instructions"),(716,"vgpr"),(865,"waits")]:
+            color=RED if int(trial[key])>int(base[key]) else INK
+            out.append(text(x,y+4,f'{int(base[key]):,} to {int(trial[key]):,}',14,color,anchor="end"))
+    out.extend([f'<path d="M20 94 H872 M20 229 H872" stroke="{GRID}"/>',
+                text(20,253,"One position uses eight fewer vector registers per thread and adds one wait site.",14,weight="600"),
+                text(20,278,"Counts cover each compiled kernel. The time spent executing it on Radeon VII remains unmeasured.",13,MUTED)])
+    return page(898,299,"DeepSeek · IQ1_S gate and up projections on gfx906",
+                "Maya-XS · Original to byte permutation · Linked HIP code · Clang 23.1.8 · Static instruction counts",out)
+
+
 def maya_share_chart():
     with open(os.path.join(DATA,"maya-share253.csv"),encoding="utf-8") as f:
         rows=[r for r in csv.DictReader(f) if r["fold"]=="held" and r["band"] in ("1","2-6")]
@@ -2451,6 +2474,7 @@ def charts():
     yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-share253.svg", maya_share_chart()
+    yield "maya-perm255.svg", maya_perm_chart()
     yield "maya-replace249.svg", maya_replace_chart()
     yield "maya-cpu250.svg", maya_cpu250_chart()
     yield "maya-choice240.svg", maya_choice_chart()

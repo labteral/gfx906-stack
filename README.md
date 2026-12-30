@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**30 Dec · Radeon VII expert kernels.** [Selecting IQ1_S weights four bytes at a time](docs/maya-perm255.md) brings the one-position gate/up kernel from 71 to 63 vector registers per thread. The [compiled code](docs/img/maya-perm255.svg) has one more wait site at one position and two fewer at two to four. The CPU simulator matched all 8,388,608 signed values checked. Speed and energy still need a Radeon VII run.
+
 **30 Dec · Shared inputs for CPU experts.** In a replay of one sequence at widths 1–6, [115,550 of 188,253 inputs](docs/img/maya-share253.svg) served multiple eligible experts. [Preparing the input once](docs/maya-share253.md) reduces Q8 block permutations from 723.1 million to 6.1 million in the final interval at 64 rows per job. This leaves weight reads and dot products intact. The cost of moving data between cores still needs a Xeon measurement.
 
 **30 Dec · Repeated expert calls.** [Reserving selected experts for CPU use](docs/maya-replace249.md#keeping-selected-experts-on-the-cpu) saves 55.09 GB of modeled transfers in the final interval at widths 1–6, but changes the device for 77,330 picks. At widths 7–16, [processing repeated positions separately](docs/img/maya-cpu250.svg) raises the estimated cost by 5.43%. Keep the original split for the first hardware test.
