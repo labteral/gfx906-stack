@@ -43,6 +43,31 @@ class Auto264(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.inspect(self.transcript(passes=64,available=False),passes=64,native=False)
 
+    def test_avx2_limit(self):
+        tag='cap268 avx2=1 f16c=1 bmi2=1 wide=0'
+        def verify(lines,passes=0):
+            return auto.verify(self.case,2304,(0,2),passes,None,None,lines,self.raw,
+                               require_native=True,capped=True)
+        good=[tag]+self.transcript()
+        self.assertEqual(verify(good)[:2],('native','v1'))
+        self.assertEqual(verify([tag.replace('bmi2=1','bmi2=0')]+self.transcript())[:2],('native','v1'))
+        for old,new in (('wide=0','wide=1'),('avx2=1','avx2=0'),('f16c=1','f16c=0'),
+                        ('gate=0','gate=5'),('down=3','down=4')):
+            with self.subTest(old=old),self.assertRaises(ValueError):
+                verify([s.replace(old,new) for s in good])
+        for lines in (good[1:],good+[tag]):
+            self.assertRaises(ValueError,verify,lines)
+        self.assertRaises(ValueError,self.inspect,good)
+        self.assertRaises(ValueError,verify,[tag]+self.transcript(passes=64),64)
+        with patch.object(auto.sp,'run') as run:
+            with self.assertRaises(ValueError):
+                auto.exercise(None,None,{},self.case,2304,capped=True,trial='signs263')
+            with self.assertRaises(ValueError):
+                auto.exercise(None,None,{auto.cap.KEY:'1'},self.case,2304,trial='signs263')
+            run.assert_not_called()
+        with patch.object(auto,'exercise',side_effect=[('a','')]*4+[('b','')]*4),self.assertRaises(ValueError):
+            auto.matrix(None,None,{},True,compare_avx2=True)
+
     def test_invalid_selection(self):
         good=self.transcript()
         for old,new in (('down=3','down=8'),('gate=0','gate=99'),('workers=4','workers=1'),

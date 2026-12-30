@@ -44,6 +44,17 @@ class TestStartup(unittest.TestCase):
                                   (first+['dispatch,1,0,1'],marker,data),(lines,marker,data[:-1])):
                 self.assertRaises(ValueError,choices.verify,other,err,raw,mode)
 
+    def test_automatic_avx2_replay(self):
+        import maya_auto265 as choices
+        data=bytes(5961864)
+        tag='cap268 avx2=1 f16c=1 bmi2=1 wide=0'
+        marker='ds4: auto265 width=4096 gate=4 down=3,3,3 mode=1'
+        lines=['19,9,129,660480,1008','16,9,129,660480,1008','dispatch,1,0,184320']
+        self.assertEqual(choices.verify(lines,[tag,marker],data,1,capped=True),(lines[:2],data))
+        for err in ([tag],[marker],[tag,tag,marker],[tag,marker.replace('4 down','5 down')],
+                    [tag,marker.replace('3,3,3','3,1,3')],[tag,marker.replace('3,3,3','5,5,5')]):
+            self.assertRaises(ValueError,choices.verify,lines,err,data,1,capped=True)
+
     def test_automatic_control(self):
         import maya_prepare as p
         self.assertEqual(p.AUTO265,m.AUTO265)

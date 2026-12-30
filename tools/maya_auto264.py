@@ -13,6 +13,7 @@ import tempfile
 sys.dont_write_bytecode = True
 import maya_calls256 as calls
 import maya_cpu_offline as cpu
+import maya_cap268 as cap
 import maya_signs263 as signs
 from maya_cpu_offline import TOOLS, require, slice_code
 from maya_share253 import modified
@@ -76,7 +77,9 @@ def build(root,env,jobs):
     return root/'build/iq-auto'
 
 
-def verify(case,width,pair,passes,zone,limit,lines,raw,*,require_native,iq1=1):
+def verify(case,width,pair,passes,zone,limit,lines,raw,*,require_native,iq1=1,capped=False):
+    lines = cap.audit(lines,capped)
+    require(not capped or not passes,'cannot time a limited selector')
     require(case.td==16 and width in WIDTHS and pair in PAIRS.values() and iq1 in (0,1),'unsupported IQ2 trial')
     rows = [s for s in lines if s.startswith('auto264')]
     n = 9 if passes else 1
@@ -87,6 +90,8 @@ def verify(case,width,pair,passes,zone,limit,lines,raw,*,require_native,iq1=1):
     start = re.fullmatch(title,rows[0])
     require(start,'unexpected CPU setup or calibration width')
     gate,down = map(int,start.groups())
+    if capped:
+        cap.readers(gate,down)
     native = 0<=gate<len(GATE) and 0<=down<len(DOWN)
     require(native or (gate==down==-1 and not require_native and not passes),
             'AVX2 unavailable, invalid path or failed arithmetic self-check')
@@ -115,11 +120,14 @@ def verify(case,width,pair,passes,zone,limit,lines,raw,*,require_native,iq1=1):
     return (GATE[gate],DOWN[down],data) if native else ('fallback','fallback',data)
 
 
-def exercise(root,exe,env,case,width,*,trial=None,passes=64,zone=None,limit=None,require_native=False,iq1=1):
+def exercise(root,exe,env,case,width,*,trial=None,passes=64,zone=None,limit=None,require_native=False,iq1=1,capped=False):
     pair = PAIRS[trial or 'signs263']
     _,flow,tickets,parallel = calls.SCHEDULES[case.schedule]
     require(not any(k.startswith(('DS4_','MAYA_')) for k in env),'unexpected Maya overrides')
     opts = dict(env,DS4_CPU_FLOW=str(flow),DS4_LANE_XQ=str(tickets),DS4_LANE_PAR_QUANT=str(parallel))
+    require(cap.KEY not in env and not (capped and trial),'unexpected test selector in a benchmark')
+    if capped:
+        opts[cap.KEY]='1'
     argv = [case.layout,case.workers,case.banks,width,*pair,passes if trial else 0,zone if zone is not None else -1,iq1]
     binary = hashlib.sha256(exe.read_bytes()).hexdigest()
     result = sp.run([exe,*map(str,argv)],cwd=root,env=opts,capture_output=True,timeout=900)
@@ -128,8 +136,9 @@ def exercise(root,exe,env,case,width,*,trial=None,passes=64,zone=None,limit=None
     require(result.returncode==0,'CPU comparison failed\n'+lines[-1024:])
     require(binary==hashlib.sha256(exe.read_bytes()).hexdigest(),'benchmark executable changed')
     gate,down,rows = verify(case,width,pair,passes if trial else 0,zone,limit,lines.splitlines(),
-                            result.stdout,require_native=require_native,iq1=iq1)
-    print(f'PASS  auto264 {case.layout} {case.schedule} banks={case.banks} workers={case.workers} '
+                            result.stdout,require_native=require_native,iq1=iq1,capped=capped)
+    label='cap268' if capped else 'auto264'
+    print(f'PASS  {label} {case.layout} {case.schedule} banks={case.banks} workers={case.workers} '
           f'width={width} iq1rows={iq1} IQ1={gate} IQ2={down} bytes={len(result.stdout)} per path',file=sys.stderr)
     digest = hashlib.sha256(result.stdout).hexdigest()
     report = ''
@@ -140,14 +149,15 @@ def exercise(root,exe,env,case,width,*,trial=None,passes=64,zone=None,limit=None
     return digest,report
 
 
-def matrix(root,exe,env,require_native=None):
+def matrix(root,exe,env,require_native=None,*,compare_avx2=False):
     if require_native is None:
         require_native = platform.machine().lower() in ('x86_64','amd64')
     for case in (calls.Case('shared',15,4,16,'serial'),calls.Case('distinct',1,1,16,'tickets'),
                  calls.Case('mixed',4,1,16,'parallel'),calls.Case('shared',4,1,16,'split')):
-        digests = {exercise(root,exe,env,case,w,require_native=require_native,iq1=iq1)[0]
-                   for iq1 in (1,0) for w in WIDTHS}
-        require(len(digests)==1,'automatic calibration or IQ1 setting changed CPU output')
+        modes = (False,True) if compare_avx2 and require_native else (False,)
+        digests = {exercise(root,exe,env,case,w,require_native=require_native,iq1=iq1,capped=capped)[0]
+                   for capped in modes for iq1 in (1,0) for w in WIDTHS}
+        require(len(digests)==1,'automatic calibration, ISA limit or IQ1 setting changed CPU output')
 
 
 def main():

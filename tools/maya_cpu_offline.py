@@ -145,9 +145,11 @@ def native_check(tmp, llama, run, env, emit, queue=False):
     if not queue:
         import maya_auto264 as auto
         import maya_auto265 as choices
+        import maya_cap268 as cap
         import maya_signs263 as signs
         auto.instrument(tmp, signs.instrument(tmp))
         choices.instrument(tmp)
+        cap.instrument(tmp)
         targets.extend(("iq-signs", "iq-auto", "iq-choice"))
     unpack(llama, LLAMA, tmp / "llama", env, "ggml", "cmake")
     for f in ("maya_cpu_native.cpp", "maya_cpu_offline.cpp"):
@@ -158,7 +160,7 @@ def native_check(tmp, llama, run, env, emit, queue=False):
                 ["cmake", "--build", "build", "--target", *targets, "-j", "4"]):
         subprocess.run(cmd, cwd=tmp, env=env, check=True, stdout=sys.stderr, timeout=600)
     if not queue:
-        auto.matrix(tmp, tmp / "build/iq-auto", env)
+        auto.matrix(tmp, tmp / "build/iq-auto", env, compare_avx2=True)
     output = io.StringIO()
     writer = csv.writer(output, lineterminator="\n")
     writer.writerow(["mode", "down_type", "cases", "slots", "output_values", "jobs_saved"])
@@ -169,7 +171,7 @@ def native_check(tmp, llama, run, env, emit, queue=False):
         iq_probe(tmp, run, settings)
         if not queue:
             signs.linked(tmp, run, settings)
-            choices.linked(tmp, env, settings)
+            choices.linked(tmp, env, settings, compare_avx2=True)
         rows = [list(map(int, row)) for row in csv.reader(result.splitlines())]
         require([r[0] for r in rows] == [19, 16], "unexpected native formats")
         for td, cases, slots, values, saved in rows:
@@ -188,7 +190,8 @@ def check_host(args):
     with tempfile.TemporaryDirectory(prefix="maya-cpu-") as work:
         tmp = Path(work).resolve()
         require(TOOLS.parent not in tmp.parents, "set TMPDIR outside the checkout")
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("DS4_", "MAYA_", "GIT_"))}
+        env = {k: v for k, v in os.environ.items()
+               if k != "GFX906_TEST_CAP268" and not k.startswith(("DS4_", "MAYA_", "GIT_"))}
         env.update(TMPDIR=str(tmp), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
                    GIT_CEILING_DIRECTORIES=str(tmp.parent), GIT_NO_LAZY_FETCH="1",
                    GIT_ALLOW_PROTOCOL="file", LC_ALL="C")

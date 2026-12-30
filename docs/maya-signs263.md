@@ -129,6 +129,18 @@ python3 -B tools/maya_startup155.py --trial signs265 --compare "$before" "$trial
 
 **Offline evidence.** The [Linux link](data/maya-signs265-linux.csv) was byte-identical across the three automatic trials. It added 7,384 bytes and kept all 33 HIP images identical to the control. The CPU object built with the patch disabled matched the original. The [linked host check](../tools/maya_auto265.py) compares 5,961,864 bytes per setting through two schedulers. All ten settings passed on the non-x86 fallback. The x86 check additionally requires 184,320 eligible rows per active option and zero for rejected options per scheduler. Hardware throughput, first response, task quality and energy remain open.
 
+## Checking the AVX2 selector on a wider x86 host
+
+**Experiment 268.** The Linux runner for experiment 264 chose IQ2 v3 and fast IQ1_S. The Xeon E5-2697 v4 cannot select those paths. In the [pinned selector](https://github.com/mw00/project-maya/blob/51748ca0ee993e970e7dd15f06bbac624531e102/src/ds4/ds4_iq_cpu.cpp#L1665-L1692), IQ2 v2 needs AVX-VNNI and v3 needs additional AVX-512 features. Forcing `DS4_IQ_OWN=1` would bypass the calibration we want to check.
+
+The [host-only test](../tools/maya_cap268.py) repeats the matrix in fresh x86 processes after hiding AVX-512 and VNNI from Maya's IQ selector. It preserves the host's actual AVX2, FMA, F16C and BMI2 detection. It checks every output against the unrestricted run. The same check covers the control and three valid engine options under both schedulers. Each limited process must confirm the feature mask. The automatic IQ2 reader must stay the same at one, two and five positions with this mask.
+
+```sh
+python3 -B tools/maya_cpu_offline.py --maya "$maya" --native "$llama"
+```
+
+Only the temporary comparison sources contain this switch. The engine, ggml and the timed benchmark remain unchanged. CPU libraries can still use their own instruction selection. This exercises the decision logic on a wider host. It cannot reproduce the Xeon's timings, cache behavior or choice of fastest reader. Both comparison executables cross-linked for x86-64 Linux. The local Arm run exercises only the fallback.
+
 ## Hardware comparison after migration
 
 1. Run `python3 -B tools/maya_signs263.py --maya "$maya" --require-native` and the linked CPU check. Require AVX2, FMA and F16C. Use the same executable for the [isolated plans](maya-pilot.md) `iq2v263` and `signs263`. Each compares its own candidate with the same two-table control. Both runtime switches default to off. Conflicting or invalid values leave the original dispatch in place.
