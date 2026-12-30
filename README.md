@@ -263,6 +263,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**30 Dec · Dense projections within Qwen4.** [All 24 selectable layouts](docs/qwen4-dense267.md) have fewer [wait instructions](docs/img/qwen4-dense267.svg) and keep their original register counts. CPU replay matched 245,760 outputs. Vector memory waits stayed fixed. The extra arithmetic needs a device test.
+
 **30 Dec · Cross-lane sums in the hyper-connection reader.** The [isolated HIP trial](docs/qwen4-hcf266.md) cuts [wait instructions](docs/img/qwen4-hcf266.svg) from 190 to 86 at four positions while increasing FP32 adds from 145 to 205. The 32 simulated windows matched byte for byte. Device time and energy remain open.
 
 **30 Dec · Q8 output in the hyper-connection reader.** The [new store path](docs/qwen4-hcq262.md) removes one block barrier and reduces [shared memory](docs/img/qwen4-hcq262.svg) from 5,184 to 4,096 bytes at four positions. All 2,560 Q8 blocks matched on CPU. The cost of byte stores on the GPU is still unknown.

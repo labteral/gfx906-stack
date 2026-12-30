@@ -1,0 +1,32 @@
+diff --git a/engine/src/kernels/cuda/gfx906_narrow_dense.cuh b/engine/src/kernels/cuda/gfx906_narrow_dense.cuh
+index 3be2f00e22469b06b6a78b904bc2751f50f1048e..e81110e0d04f78b00ea99832b6b1db541b7bc6b0 100644
+--- a/engine/src/kernels/cuda/gfx906_narrow_dense.cuh
++++ b/engine/src/kernels/cuda/gfx906_narrow_dense.cuh
+@@ -8,5 +8,26 @@
+ #include "gfx906_narrow_hc.cuh"
+ namespace nd {
+-using nhc::fold; using nhc::xperm;
++using nhc::xperm;
++#if defined(STRATA_HIP_GFX906) && STRATA_TEST_DENSE267 == 1
++// Compute both candidate sums before choosing the local lane's half.
++// Only the selected shift at distance four is a valid XOR exchange.
++template <int M, int BIT> __device__ __forceinline__ void fold(float* v) {
++    if constexpr (M >= 2 && BIT < 16) {
++        const bool up = (__lane_id() & BIT) != 0;
++#pragma unroll
++        for (int i = 0; i < M; ++i) {
++            constexpr int lo = BIT == 1 ? 0xb1 : BIT == 2 ? 0x4e : BIT == 4 ? 0x104 : 0x128;
++            constexpr int hi = BIT == 4 ? 0x114 : lo;
++            const float a = v[i] + __int_as_float(__builtin_amdgcn_mov_dpp(__float_as_int(v[i]), lo, 15, 15, true));
++            const float b = v[M + i] + __int_as_float(__builtin_amdgcn_mov_dpp(__float_as_int(v[M + i]), hi, 15, 15, true));
++            v[i] = up ? b : a;
++        }
++    } else {
++        nhc::fold<M, BIT>(v);
++    }
++}
++#else
++using nhc::fold;
++#endif
+
+ __device__ __forceinline__ uint32_t perm(uint32_t hi, uint32_t lo, uint32_t sel) { return __builtin_amdgcn_perm(hi, lo, sel); }

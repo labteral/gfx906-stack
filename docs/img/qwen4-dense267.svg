@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 462" width="880" height="462" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Qwen4-35B-A3B · Wait instructions in the narrow dense projections</title>
+<rect x="0.5" y="0.5" width="879" height="461" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Qwen4-35B-A3B · Wait instructions in the narrow dense projections</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">24 gfx906 layouts · One sequence · Gray original, blue trial · Static counts</text>
+<text x="20.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Format</text>
+<text x="147.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">Inputs</text>
+<text x="251.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">1 position</text>
+<text x="372.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">2 positions</text>
+<text x="472.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">3 or 4 positions</text>
+<text x="811.0" y="85.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">VGPRs¹</text>
+<text x="20.0" y="120.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">IQ4_XS</text>
+<text x="147.0" y="120.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2,048</text>
+<text x="251.0" y="120.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">16 to 14</text>
+<text x="372.0" y="120.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">22 to 16</text>
+<rect x="472" y="103" width="120.9" height="12" rx="2" fill="#59636e"/>
+<text x="599.9" y="114.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">31</text>
+<rect x="472" y="117" width="66.3" height="12" rx="2" fill="#0969da"/>
+<text x="545.3" y="128.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">17</text>
+<text x="811.0" y="120.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">93</text>
+<text x="20.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">IQ4_XS</text>
+<text x="147.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4,096</text>
+<text x="251.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">17 to 15</text>
+<text x="372.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">22 to 16</text>
+<rect x="472" y="140" width="120.9" height="12" rx="2" fill="#59636e"/>
+<text x="599.9" y="151.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">31</text>
+<rect x="472" y="154" width="66.3" height="12" rx="2" fill="#0969da"/>
+<text x="545.3" y="165.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">17</text>
+<text x="811.0" y="157.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">95</text>
+<text x="20.0" y="194.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Q4_K</text>
+<text x="147.0" y="194.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2,048</text>
+<text x="251.0" y="194.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">19 to 17</text>
+<text x="372.0" y="194.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">22 to 16</text>
+<rect x="472" y="177" width="132.6" height="12" rx="2" fill="#59636e"/>
+<text x="611.6" y="188.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">34</text>
+<rect x="472" y="191" width="78.0" height="12" rx="2" fill="#0969da"/>
+<text x="557.0" y="202.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">20</text>
+<text x="811.0" y="194.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">128</text>
+<text x="20.0" y="231.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Q4_K</text>
+<text x="147.0" y="231.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4,096</text>
+<text x="251.0" y="231.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">19 to 17</text>
+<text x="372.0" y="231.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">23 to 17</text>
+<rect x="472" y="214" width="140.4" height="12" rx="2" fill="#59636e"/>
+<text x="619.4" y="225.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">36</text>
+<rect x="472" y="228" width="85.8" height="12" rx="2" fill="#0969da"/>
+<text x="564.8" y="239.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">22</text>
+<text x="811.0" y="231.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">128</text>
+<text x="20.0" y="268.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Q5_K</text>
+<text x="147.0" y="268.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2,048</text>
+<text x="251.0" y="268.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">18 to 16</text>
+<text x="372.0" y="268.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">43 to 29</text>
+<rect x="472" y="251" width="241.8" height="12" rx="2" fill="#59636e"/>
+<text x="720.8" y="262.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">62</text>
+<rect x="472" y="265" width="128.7" height="12" rx="2" fill="#0969da"/>
+<text x="607.7" y="276.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">33</text>
+<text x="811.0" y="268.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">205</text>
+<text x="20.0" y="305.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Q5_K</text>
+<text x="147.0" y="305.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4,096</text>
+<text x="251.0" y="305.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">19 to 17</text>
+<text x="372.0" y="305.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">43 to 29</text>
+<rect x="472" y="288" width="241.8" height="12" rx="2" fill="#59636e"/>
+<text x="720.8" y="299.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">62</text>
+<rect x="472" y="302" width="128.7" height="12" rx="2" fill="#0969da"/>
+<text x="607.7" y="313.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">33</text>
+<text x="811.0" y="305.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">207</text>
+<text x="20.0" y="342.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Q8_0</text>
+<text x="147.0" y="342.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2,048</text>
+<text x="251.0" y="342.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">17 to 15</text>
+<text x="372.0" y="342.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">23 to 17</text>
+<rect x="472" y="325" width="124.8" height="12" rx="2" fill="#59636e"/>
+<text x="603.8" y="336.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">32</text>
+<rect x="472" y="339" width="70.2" height="12" rx="2" fill="#0969da"/>
+<text x="549.2" y="350.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">18</text>
+<text x="811.0" y="342.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">102</text>
+<text x="20.0" y="379.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Q8_0</text>
+<text x="147.0" y="379.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">4,096</text>
+<text x="251.0" y="379.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">19 to 17</text>
+<text x="372.0" y="379.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">23 to 17</text>
+<rect x="472" y="362" width="124.8" height="12" rx="2" fill="#59636e"/>
+<text x="603.8" y="373.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">32</text>
+<rect x="472" y="376" width="70.2" height="12" rx="2" fill="#0969da"/>
+<text x="549.2" y="387.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="600">18</text>
+<text x="811.0" y="379.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">104</text>
+<path d="M20 95 H860 M20 396 H860" stroke="#d8dee4"/>
+<text x="20.0" y="421.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">¹ Vector registers at four slots. Every layout kept the same register count and number of 16-byte load instructions.</text>
+<text x="20.0" y="443.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Each group of lanes computes extra sums. Only a hardware test can establish the cost per token.</text>
+</svg>

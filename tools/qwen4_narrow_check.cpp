@@ -65,9 +65,10 @@ static uint32_t __builtin_amdgcn_perm(uint32_t hi, uint32_t lo, uint32_t selecto
 // stage. Only replay 6 contributes results and operation counts.
 constexpr int max_passes = 10;
 static int replay, op, barriers;
-static int sends[2][max_passes * 32][64];
+constexpr int max_ops = max_passes * 64;
+static int sends[2][max_ops][64];
 static int exchange(int value, int from) {
-    check(op < max_passes * 32 && unsigned(from) < 64);
+    check(op < max_ops && unsigned(from) < 64);
     sends[replay & 1][op][__lane_id()] = value;
     const int result = replay ? sends[1 - (replay & 1)][op][from] : 0;
     ++op;
@@ -81,6 +82,14 @@ static int __builtin_amdgcn_ds_bpermute(int addr, int x) {
     check(addr % 4 == 0);
     return exchange(x, addr / 4);
 }
+#if STRATA_TEST_DENSE267 == 1
+#include "qwen4_dpp266.hpp"
+static bool wrong267;
+static int __builtin_amdgcn_mov_dpp(int x, int op, int rows, int banks, bool zero) {
+    const int peer=peer266(threadIdx.x,op,rows,banks,zero,wrong267);
+    return value266(threadIdx.x,op,exchange(x,peer),wrong267);
+}
+#endif
 
 static float tiles[max_passes][2][64];
 static void __syncthreads() { ++barriers; }
@@ -277,6 +286,10 @@ static Result evaluate(const Plan& p, const Inputs& in, int k, int n, int t) {
     int shuffles = 0;
     for (int v = slots, bit = 1; bit < 64; bit *= 2, v /= 2)
         shuffles += v > 4 && p.tp == 3 ? 3 * v / 8 : std::max(1, v / 2);
+#if STRATA_TEST_DENSE267 == 1
+    // Both candidate sums exchange values until the final pair.
+    if (p.run == dispatch(true,p.type,k,n,t).run) shuffles += slots - 2;
+#endif
     check(counts.loads == units && counts.dots == (units + setup) * p.tp * 8);
     check(counts.shuffles == units / p.pr * shuffles);
     check(counts.shared_writes == (p.wk == 2 ? 2 * n * p.tp : 0));
@@ -321,6 +334,9 @@ static void compare(int type, int k, int n, int t, bool exact = false, bool acti
     std::puts("");
 }
 
+#if STRATA_TEST_DENSE267 == 1
+#include "qwen4_dense267.hpp"
+#else
 int main(int argc, char** argv) {
     check(argc == 2 && bits<std::array<uint8_t, 4>>(uint32_t(1))[0] == 1);
     const std::string mode(argv[1]);
@@ -345,3 +361,4 @@ int main(int argc, char** argv) {
     compare(8, 2048, 1920, 3, true);
     compare(8, 4096, 1928, 3, true);
 }
+#endif

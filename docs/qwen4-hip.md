@@ -21,6 +21,8 @@ The rows/depth patch compiles both alternatives. Each switch requires exactly `1
 
 ## Static results
 
+The separate [DPP reduction trial](qwen4-dense267.md) covers the original 24 dense launch layouts. It keeps both the load count and the original spills. The [hyper-connection trial](qwen4-hcf266.md) leaves all dense kernels unchanged.
+
 | Q4_K, 4096 inputs | VGPRs | VGPR spills | Private bytes | Signed dot sites | VM waits |
 |---|---:|---:|---:|---:|---:|
 | Four columns, original | 128 | 2 | 12 | 160 | 16 |

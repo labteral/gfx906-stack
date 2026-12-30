@@ -2,25 +2,7 @@
 #include "gfx906_lanes.hpp"
 
 #if STRATA_TEST_HCF266 == 1
-// Full row and bank masks only. Read a valid source even for a
-// zero-filled edge lane so every lane participates in the exchange.
-static int source266(int tid, int op) {
-    const int lane=tid&63, row=lane&~15, col=lane&15;
-    if (op<=0xff) return (lane&~3) | ((op >> (2*(col&3)))&3);
-    if (op==0x104) return col<12 ? lane+4 : -1;
-    if (op==0x114) return col>=4 ? lane-4 : -1;
-    assert(op==0x128);
-    return row+((col+16-8)&15);
-}
-static int peer266(int tid, int op, int rows, int banks, bool zero, bool corrupt) {
-    assert(rows==15 && banks==15 && zero);
-    if (corrupt && op==0x114) op=0x104;
-    return std::max(0,source266(tid,op));
-}
-static int value266(int tid, int op, int data, bool corrupt) {
-    if (corrupt && op==0x114) op=0x104;
-    return source266(tid,op)<0 ? 0 : data;
-}
+#include "qwen4_dpp266.hpp"
 #define __builtin_amdgcn_mov_dpp(value,op,rows,banks,zero) \
     value266(threadIdx.x,op,(co_await Exchange<int>(LaneOp::Read,__LINE__,64,value, \
         peer266(threadIdx.x,op,rows,banks,zero,wrong))),wrong)

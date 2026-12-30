@@ -78,6 +78,8 @@ Each process calibrates once. The [fixture](../tools/maya_auto264.cpp) runs the 
 
 One bank contains 30,597,120 weight bytes. Four banks rotate through 122,388,480 bytes. On Apple silicon both widths passed the fallback checks, 8,300,544 bytes per path for each IQ1_S setting. Flipping one bit in a disposable copy stopped the test before it returned any output. The x86-64 Linux executable cross-linked with 40 CPU library objects and no GPU runtime. Cross-linking gives no timing result.
 
+The [native Linux run](https://github.com/labteral/gfx906-stack/actions/runs/52753828987) passed all 16 combinations, comparing 16,601,088 bytes per path. That runner reported IQ1 `fast-3` and IQ2 `v3` at both widths in every case. The calibration change alone did not alter its reported choices. The target Xeon has its own calibration.
+
 ### Measuring on an idle Xeon
 
 Use the [pinned sources](maya-linux.md). The first command checks the table without collecting performance samples. Each later invocation times one comparison. Use the same CPU affinity and memory placement on every run.

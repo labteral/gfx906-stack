@@ -28,18 +28,22 @@ def stage(work, flag=FLAG):
     check(flag in (FLAG, FOLD), 'unknown HC variant')
     patch, expected = ((PATCH.with_name('qwen4-hcf266.patch'), '437fbe15712a35d1933324f8b0cc1aaab76bf4d2')
                        if flag == FOLD else (PATCH, '17dd7ddafaacdcdf7702dea30e882575c7005f55'))
+    return overlay(work, patch, HC, expected)
+
+
+def overlay(work, patch, target, expected):
     q.h.restore(work)
     before = snapshot(work)
     data = patch.read_bytes()
-    stats = run(work, ['git','apply','--no-index','--numstat','-'], data=data, stage='HC scope')
-    check([Path(s.split('\t')[-1]) for s in stats.decode().splitlines()] == [HC], 'unexpected patch scope')
+    stats = run(work, ['git','apply','--no-index','--numstat','-'], data=data, stage='narrow patch scope')
+    check([Path(s.split('\t')[-1]) for s in stats.decode().splitlines()] == [target], 'unexpected patch scope')
 
     def apply(reverse=False):
         run(work, ['git','apply','--no-index','--whitespace=error-all',*(['-R'] if reverse else []),'-'],
             data=data, stage=patch.name)
     apply()
     after = snapshot(work)
-    check(q.h.blob(work/HC) == expected, 'changed HC source')
+    check(q.h.blob(work/target) == expected, 'changed narrow source')
     apply(True)
     check(snapshot(work) == before, 'failed reversal')
     return before, after, apply
@@ -76,16 +80,20 @@ def replay(work, before, after, sanitize, flag=FLAG):
     print(f'PASS  {flag} 32 windows, 2560 Q8 blocks, {words*4} identical bytes including guards')
 
 
-def fold_metrics(body, ops, count, tp, trial):
+def check_dpp(body, ops, expected):
     # Check the final operands, including directions, masks and edge behavior.
-    counts = {1:(16,8,0,0,0), 2:(32,16,4,4,0), 4:(72,40,16,8,16)}
     forms = ('quad_perm:[1,0,3,2]', 'quad_perm:[2,3,0,1]', 'row_shl:4', 'row_shr:4', 'row_ror:8')
-    expected = counts[tp] if trial else (0,)*5
     actual = re.findall(r'^\s*v_add_f32_dpp v\d+, (v\d+), \1 (\S+) row_mask:0xf bank_mask:0xf bound_ctrl:1',
                         body, re.M)
     check(len(actual) == ops['v_add_f32_dpp'] == sum(expected) and
           tuple(sum(op == form for _,op in actual) for form in forms) == expected, 'DPP operands')
-    return dict(dpp_adds=len(actual), adds=count('v_add_f32'), selects=count('v_cndmask_b32'))
+    return len(actual)
+
+
+def fold_metrics(body, ops, count, tp, trial):
+    counts = {1:(16,8,0,0,0), 2:(32,16,4,4,0), 4:(72,40,16,8,16)}
+    dpp = check_dpp(body, ops, counts[tp] if trial else (0,)*5)
+    return dict(dpp_adds=dpp, adds=count('v_add_f32'), selects=count('v_cndmask_b32'))
 
 
 def metrics(tool, obj, arm, flag=FLAG):
@@ -111,7 +119,7 @@ def metrics(tool, obj, arm, flag=FLAG):
     return kernels, sorted(records,key=lambda r:r['tp'])
 
 
-def build(tmp, work, env, cc, inputs, apply, flag=FLAG):
+def build(tmp, work, env, cc, inputs, apply, flag=FLAG, *, inspect=metrics, prefix='_ZN3nhc11read_kernel'):
     def tool(name,*args):
         return sp.check_output([cc.with_name(name),*args],cwd=work,env=env,text=True)
     check('clang version 23.1.8' in tool(cc.name,'--version') and
@@ -128,21 +136,23 @@ def build(tmp, work, env, cc, inputs, apply, flag=FLAG):
         if arm == 'off':
             check((tmp/'control.o').read_bytes() == obj.read_bytes(), 'compiled-out object differs')
             break
-        kernels, rows = metrics(tool,obj,arm,flag)
+        kernels, rows = inspect(tool,obj,arm,flag)
         out.extend(rows)
         if arm == 'control':
             original = kernels
             continue
         check(original.keys() == kernels.keys(), 'different kernel inventory')
+        changed = 0
         for key,x in original.items():
             y = kernels[key]
-            if key.startswith('_ZN3nhc11read_kernel'):
-                check(x[0][1] != y[0][1], 'unchanged HC kernel')
+            if key.startswith(prefix):
+                check(x[0][1] != y[0][1], 'unchanged trial kernel')
+                changed += 1
             else:
                 check(x[0][1] == y[0][1] and elf.descriptor(x) == elf.descriptor(y) and x[2] == y[2],
-                      'changed dense kernel')
+                      'unrelated kernel changed')
     apply(True)
-    print(f'PASS  {flag} three linked gfx906 HC kernels, 30 unchanged, disabled object identical')
+    print(f'PASS  {flag} {changed} linked gfx906 kernels changed, {len(original)-changed} unchanged, disabled object identical')
     return [{k:str(v) for k,v in row.items()} for row in out]
 
 

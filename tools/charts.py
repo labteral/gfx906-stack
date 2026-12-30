@@ -2258,6 +2258,32 @@ def qwen4_hcf266_chart():
                 "One sequence · Static gfx906 instructions · Gray original, blue trial · No timing data",out)
 
 
+def qwen4_dense267_chart():
+    from qwen4_dense267 import load
+    data = load()
+    pairs = {(a['format'],a['wk'],a['tp']):(a,b) for a,b in zip(data[:24],data[24:],strict=True)}
+    out = [text(x,85,heading,13,weight="600",anchor=anchor) for x,heading,anchor in (
+        (20,"Format","start"),(147,"Inputs","middle"),(251,"1 position","middle"),
+        (372,"2 positions","middle"),(472,"3 or 4 positions","start"),(811,"VGPRs¹","middle"))]
+    for i,(fmt,wk) in enumerate(sorted({(k[0], k[1]) for k in pairs})):
+        y = 116+i*37
+        out += [text(20,y+4,fmt,14,weight="600"),text(147,y+4,f"{2048*int(wk):,}",14,anchor="middle")]
+        for x,tp in ((251,'1'),(372,'2')):
+            a,b = pairs[fmt,wk,tp]
+            out.append(text(x,y+4,f"{a['waits']} to {b['waits']}",14,anchor="middle"))
+        a,b = pairs[fmt,wk,'4']
+        for r,dy,color in ((a,-13,MUTED),(b,1,BLUE)):
+            w = int(r['waits'])*3.9
+            out += [f'<rect x="472" y="{y+dy}" width="{w:.1f}" height="12" rx="2" fill="{color}"/>',
+                    text(479+w,y+dy+11,r['waits'],12,color,weight="600")]
+        out.append(text(811,y+4,a['vgpr_count'],14,anchor="middle"))
+    out += [f'<path d="M20 95 H860 M20 396 H860" stroke="{GRID}"/>',
+            text(20,421,"¹ Vector registers at four slots. Every layout kept the same register count and number of 16-byte load instructions.",13),
+            text(20,443,"Each group of lanes computes extra sums. Only a hardware test can establish the cost per token.",13,MUTED)]
+    return page(880,462,"Qwen4-35B-A3B · Wait instructions in the narrow dense projections",
+                "24 gfx906 layouts · One sequence · Gray original, blue trial · Static counts",out)
+
+
 def qwen4_fold_chart():
     from qwen4_fold257 import TABLE, validate
     validate(TABLE.read_text())
@@ -2699,6 +2725,7 @@ def charts():
     yield "qwen4-fold257.svg", qwen4_fold_chart()
     yield "qwen4-hcq262.svg", qwen4_hcq262_chart()
     yield "qwen4-hcf266.svg", qwen4_hcf266_chart()
+    yield "qwen4-dense267.svg", qwen4_dense267_chart()
     yield "maya-anchor135.svg", anchor_chart()
     yield "maya-retention.svg", retention_chart()
     yield "maya-policy.svg", policy_chart()
