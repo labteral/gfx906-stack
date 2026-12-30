@@ -18,7 +18,7 @@ The first command applies and reverses each overlay in turn and checks the resto
 
 ## Choose the test
 
-Before timing `stage251` or `share253` with an agent, use the [complete CPU call check](maya-share253.md#timing-complete-cpu-calls) to distinguish input reuse from the cost of worker coordination.
+Before timing `stage251`, `share253` or `index259` with an agent, use the [complete CPU call check](maya-share253.md#isolating-index-calculation) to distinguish input reuse and index calculation from the cost of worker coordination.
 
 The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changing the split before measuring the new host. Hold the original planner fixed for the first implementation comparison. The [replay with static RAM copies](maya-choice240.md) checks this decision for both reader layouts.
 

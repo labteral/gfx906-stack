@@ -64,7 +64,7 @@ python3 -B tools/maya_prepare.py --trial index259 --maya "$maya" --llama "$llama
 python3 -B tools/maya_prepare.py --verify "$out/pilot259"
 ```
 
-After migration compare the original dispatcher and direct indices with `DS4_TEST_INDEX259=0`, `1`, `0` in separate processes using the same build. Require `index259 ready` and both projection markers only in the middle process. Zero restores the original path. To isolate the incremental change, bracket the enabled `index259` build with enabled `stage251` builds using the same inputs and fused mode. Keep [input sharing](maya-share253.md) disabled. The two comparisons answer different questions.
+After migration use the [whole CPU call fixture](maya-share253.md#isolating-index-calculation) first. Its `--run-native index259` comparison isolates the index change against `stage251` with local Q8 preparation. For the agent pilot, compare the original dispatcher and direct indices with `DS4_TEST_INDEX259=0`, `1`, `0` in separate processes using the same build. Require `index259 ready` and both projection markers only in the middle process. Zero restores the original path. The two comparisons answer different questions.
 
 ## Comparing the loops
 

@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
+import maya_index260 as index
 from maya_cpu_offline import LLAMA, TOOLS, require, slice_code, unpack
 from maya_hip_build import build_env
 from maya_prepare import inventory, overlay
@@ -17,6 +18,7 @@ from maya_share253 import TRIAL, modified, prepare_lane
 
 SCHEDULES = (('serial',1,0,0), ('tickets',1,1,0), ('parallel',0,0,1), ('split',1,0,1))
 ARMS = ('stock','stage251','share253')
+INDEX_ARMS = (*ARMS,*index.DIRECT)
 INPUTS = 276
 SLOTS = 516
 TOTAL = INPUTS*20*292 + SLOTS*(9*292+4*(2304+5120))
@@ -58,9 +60,13 @@ def build(root,env,jobs,*,calls=False):
     return root/'build/lane254'
 
 
-def settings(arm,schedule):
+def settings(arm,schedule,*,indices=False):
     _,flow,tickets,parallel = schedule
-    env = TRIAL.settings('trial' if arm=='share253' else 'control')
+    require(arm in (INDEX_ARMS if indices else ARMS),'unsupported reader')
+    path = index.DIRECT.get(arm,arm)
+    env = TRIAL.settings('trial' if path=='share253' else 'control')
+    if indices:
+        env[index.FLAG]=str(int(arm in index.DIRECT))
     if arm=='stock':
         env['DS4_TEST_STAGE251']='0'
     return dict(env,DS4_CPU_FLOW=str(flow),DS4_LANE_XQ=str(tickets),DS4_LANE_PAR_QUANT=str(parallel),
@@ -90,18 +96,20 @@ def inspect(lines,arm):
     return mode,int(match[1])
 
 
-def exercise(root,exe,env,*,require_native=False):
+def exercise(root,exe,env,*,require_native=False,indices=False):
     native = platform.machine().lower() in ('x86_64','amd64')
     require(native or not require_native,'native AVX2 requires x86-64')
     label = 'native AVX2' if native else 'emulated AVX2'
     fma = ref = None
+    arms = INDEX_ARMS if indices else ARMS
     for schedule in SCHEDULES:
         _,flow,tickets,_ = schedule
         # Only count work dispatched by run_nodes(). Independently quantized
         # blocks from the auxiliary pool are outside this counter.
         jobs = 36*4*(36+80+flow) + tickets*INPUTS
-        for arm in ARMS:
-            proc = sp.run([exe,arm],cwd=root,env={**env,**settings(arm,schedule)},
+        for arm in arms:
+            path = index.DIRECT.get(arm,arm)
+            proc = sp.run([exe,path],cwd=root,env={**env,**settings(arm,schedule,indices=indices)},
                           capture_output=True,timeout=300)
             log = proc.stderr.decode(errors='replace')
             if native and proc.returncode==77 and fma is None and arm=='stage251' and not proc.stdout:
@@ -109,7 +117,9 @@ def exercise(root,exe,env,*,require_native=False):
                 print('SKIP  native IQ1_S calibration did not select a fused AVX2 reader')
                 return
             require(proc.returncode==0,'linked CPU lane failed\n'+log[-1200:])
-            mode,count = inspect(log.splitlines(),arm)
+            if indices:
+                index.verify(log.splitlines(),arm)
+            mode,count = inspect(log.splitlines(),path)
             if mode:
                 require(fma in (None,mode),'FMA choice changed')
                 fma=mode
@@ -119,7 +129,7 @@ def exercise(root,exe,env,*,require_native=False):
             else:
                 require(proc.stdout==ref,'linked projection bytes changed')
         print('PASS  lane254',label,'real ggml Q8_K and IQ2_XXS',schedule[0],f'FMA={fma}',
-              jobs,'jobs',TOTAL,'bytes identical across three paths',flush=True)
+              jobs,'jobs',TOTAL,'bytes identical across',len(arms),'paths',flush=True)
     return fma
 
 

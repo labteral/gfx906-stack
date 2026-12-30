@@ -61,11 +61,27 @@ The [Linux x86-64 run](https://github.com/labteral/gfx906-stack/actions/runs/527
 
 All four `--matrix` cases passed on [Linux x86-64 with native AVX2](https://github.com/labteral/gfx906-stack/actions/runs/52731620774). Maya selected FMA mode 3. The original, staged and shared paths matched byte for byte in every row. The same cases passed on Apple silicon with emulated IQ1_S. These are untimed checks. For timing, change one setting at a time on the same host. A position belongs to one sequence.
 
+### Isolating index calculation
+
+**Experiment 260** adds the [direct index pass](maya-pair248.md#direct-grid-indices) to both ways of preparing Q8. The [build helper](../tools/maya_index260.py) extracts the tested function and call site from `index259`. The benchmark executable contains both index loops. It picks a function once in each process after the original dispatch checks. The first call records that choice before timing. A missing, duplicate or wrong selection fails the comparison. The driver restores the two temporary headers even on a failed build.
+
+| `--run-native` | Control | Candidate | Question |
+|---|---|---|---|
+| `stage251` | Original | Local Q8 | Does the paired reader help? |
+| `share253` | Local Q8 | Shared Q8 | Does reuse help with the previous indices? |
+| `combined` | Original | Shared Q8 | Do pairing and reuse together help? |
+| `index259` | Local Q8 | Local Q8 + direct indices | Does index calculation help with local inputs? |
+| `shared259` | Shared Q8 | Shared Q8 + direct indices | Does index calculation help with shared inputs? |
+| `reuse259` | Local Q8 + direct indices | Shared Q8 + direct indices | Does reuse help with direct indices? |
+
+With IQ1_S emulated on Apple silicon, all five paths matched the same serial reference for each of the four schedules above (18,291,024 bytes per path). All four bank and layout checks also matched, including mixed IQ2_XXS down projections. The Linux x86-64 cross-build linked both readers into a 3,643,864-byte CPU executable. Cross-compilation gives no hardware timings. The combinations are confined to the CPU fixture. They make no changes to the agent, GPU placement or model files.
+
 After migration, run the following only on an idle Linux x86-64 CPU with enough cores. Keep the CPU set, compiler, power settings and worker count fixed. The driver inherits affinity. It does not pin threads or enforce an exclusive CPU reservation.
 
 ```sh
 set -e
-for trial in stage251 share253 combined
+python3 -B tools/maya_calls256.py --maya "$maya" --llama "$llama" --matrix --require-native
+for trial in stage251 index259 share253 shared259 reuse259 combined
 do
   for banks in 1 4
   do
@@ -76,9 +92,9 @@ do
 done
 ```
 
-`stage251` compares local preparation with the original reader. `share253` compares shared preparation with local preparation. `combined` compares the two changes together with the original reader. All three paths use the same test executable, including the original reader. Repeat with `--layout distinct` and `--layout mixed`, and separately with `--down IQ2_XXS`. The latter uses the paired path only for gate/up. It must have no IQ1_S down marker.
+Repeat with `--layout distinct` and `--layout mixed`, and separately with `--down IQ2_XXS`. The latter uses the paired path only for gate/up. It must have no IQ1_S down marker. Keep each comparison separate. A win at one position per expert may disappear when a single sequence routes two positions to the same expert.
 
-Each comparison starts with three untimed processes. Nine rounds then run control, candidate and control again in fresh processes. The timer covers 64 or 256 whole calls and bank selection. Allocation, calibration, warm-up, validation and output are outside the timer. The driver checks every bank before timing and the last call after timing. It requires the same FMA mode, scratch bytes, job counts and activation markers throughout. It rejects intervals under 10 ms. The CSV records each interval total, output and executable digests and the [existing noise rule](../tools/maya_iq1_bench.py). A time win requires at least seven rounds beating both controls and a median throughput gain over the faster control above 3%. A range greater than 3% of the minimum in either group makes timing inconclusive.
+Each comparison starts with five untimed processes. Nine rounds then run control, candidate and control again in fresh processes. The timer covers 64 or 256 whole calls and bank selection. Allocation, calibration, warm-up, validation and output are outside the timer. The driver checks every bank before timing and the last call after timing. It requires the same FMA mode, scratch bytes, job counts and expected activation markers throughout. It rejects intervals under 10 ms. The CSV records each interval total, output and executable digests and the [existing noise rule](../tools/maya_iq1_bench.py). A time win requires at least seven rounds beating both controls and a median throughput gain over the faster control above 3%. A range greater than 3% of the minimum in either group makes timing inconclusive.
 
 Optionally add `--rapl-zone N` for an already readable [Linux powercap](https://docs.kernel.org/power/powercap/powercap.html) package counter. The zone must cover the whole allowed CPU set on one socket. Two reads bracket the timed section. Missing counters and nonpositive deltas fail the run. The report leaves energy fields empty without a counter and withholds the median saving above 3% spread. Package energy includes other activity on that socket. It excludes the Radeon VII and cannot establish total system energy or joules per generated token. The check does not change any power limit.
 
