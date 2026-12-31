@@ -4,6 +4,8 @@
 
 ## Matching the linked library
 
+The [Linux x86-64 rerun](https://github.com/labteral/gfx906-stack/actions/runs/52882944291/job/163715859275) passed on GNU 15.2.0. The probe selected fused rounding and all 75,524 blocks matched the linked library. The check used synthetic inputs and included patch reversal.
+
 The [ggml rounding helper](https://github.com/ggml-org/llama.cpp/blob/3cf03257f219afbe7334045ff7c6a06ac68c627d/ggml/src/ggml-quants.c#L621-L626) adds 12,582,912 to the scaled input and extracts the low bits. A compiler can fuse that addition with the multiplication. In block 419 at byte 79, the exact product of the float operands is about 70.500003. Rounding the product to float first yields 70.5 and then 70 under ties to even. Fusing the two operations yields 71. Rebuilding the original experiment with Apple Clang and `CFLAGS=-ffp-contract=fast` reproduced the same first failing block, offset and byte.
 
 On the first eligible call, the [patch](../tools/maya-quant311.patch) compares four generated blocks against the linked library. The probes vary the position and sign of the peak. The separate path rounds a float product. The fused path uses a vector multiply-add with ggml's bias and subtracts the integer bit pattern of that bias. Exactly one path must reproduce every scale, byte and group sum. A mixed or unrecognized result keeps the original implementation. Each subsequent call still checks the rounding environment. No compiler flag for the deployed model needs to change.

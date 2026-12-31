@@ -468,7 +468,7 @@ if [ "${1:-}" = "--patches" ]; then
       git init -q "$w/llama" &&
       git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&
       python3 -B tools/maya_quant311.py --maya "$w" --llama "$w/llama" &&
-      python3 -B tools/maya_quant312.py --maya "$w" --llama "$w/llama" --matrix &&
+      python3 -B tools/maya_quant312.py --maya "$w" --llama "$w/llama" --matrix --pool-check &&
       python3 tools/maya_prepare.py --check --maya "$w" --llama "$w/llama" &&
       python3 -B tools/maya_calls256.py --matrix --maya "$w" --llama "$w/llama" &&
       python3 -B tools/maya_calls287.py --reader tile286 --matrix --maya "$w" --llama "$w/llama" &&

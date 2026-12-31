@@ -160,6 +160,44 @@ def matrix():
         yield calls.Case('fan-21',4,4,td,'serial')
 
 
+def pool_cases():
+    # Compare real pool sizes. Keep the row reader, grouping and ticket schedule fixed.
+    for td in (19, 16):
+        for layout in (*PROFILE, 'fan-3221'):
+            yield layout, 1, td
+        yield 'fan-21', 4, td
+
+
+def pool_check(root, env):
+    """New process for each arm. Stock Q8_K only. Compare full scratch and outputs."""
+    exe = root / 'build/quant312'
+    digest = sha256(exe.read_bytes()).digest()
+    checked = jobs = snapshots = total = 0
+    for layout, banks, td in pool_cases():
+        reference = None
+        for workers in (15, 12, 15):
+            case = calls.Case(layout, workers, banks, td, 'serial')
+            p = sp.run([exe, 'stock', layout, str(workers), str(banks), str(td), '0', '-1'],
+                       env={**env, **settings(case, 'stock')}, cwd=root, capture_output=True, timeout=300)
+            lines = p.stderr.decode(errors='replace')
+            require(p.returncode == 0, 'pool check failed\n' + lines[-1024:])
+            reader, _, _ = inspect(case, 'stock', 0, False, lines.splitlines(), p.stdout, False)
+            current = (reader, p.stdout)
+            if reference is None:
+                reference = current
+            else:
+                require(reference == current, f'changed CPU reader or bytes with {case}')
+        checked += 1
+        jobs += case.jobs * banks
+        snapshots += banks + 1
+        total += len(reference[1])
+        print(f'PASS  pool319 {layout} banks={banks} td={td} rows={reader} '
+              f'jobs={case.jobs*banks} bytes={len(reference[1])}', file=sys.stderr)
+    require(digest == sha256(exe.read_bytes()).digest(), 'pool executable changed')
+    print(f'PASS  pool319 15/12/15 cases={checked} jobs={jobs} snapshots={snapshots} bytes={total}',
+          file=sys.stderr)
+
+
 def summarize(raw, recorded=False):
     from statistics import median
     rows = list(csv.DictReader(raw.splitlines()))
@@ -215,6 +253,7 @@ def main():
     mode.add_argument('--matrix',action='store_true',help='check all fixture cases without timing')
     mode.add_argument('--time-suite',action='store_true',help='measure the 12 published CPU shapes')
     mode.add_argument('--time',action='store_true',help='measure one complete CPU shape')
+    parser.add_argument('--pool-check',action='store_true',help='check 15/12/15 stock CPU pools without timing')
     parser.add_argument('--layout',choices=calls.LAYOUTS)
     parser.add_argument('--workers',type=int,choices=range(1,65))
     parser.add_argument('--banks',type=int,choices=(1,4))
@@ -226,6 +265,8 @@ def main():
     require(bool(opt.maya)==bool(opt.llama), 'supply both pinned repositories')
     timing = opt.time or opt.time_suite
     single = opt.layout or opt.workers or opt.banks or opt.down or opt.schedule
+    require(not opt.pool_check or (opt.maya and not (opt.summary or single or timing)),
+            'pool check needs the pinned repositories and its own fixed cases')
     require(not single or (opt.maya and not (opt.matrix or opt.time_suite)), 'choose one custom case')
     require(not (timing or opt.matrix) or opt.maya, 'source repositories required')
     require(not (opt.passes or opt.rapl_zone is not None) or timing, 'counters require timing')
@@ -257,9 +298,11 @@ def main():
         if timing:
             raw = measure(root,env,cases,opt.passes or 64,opt.rapl_zone,limit)
             summarize(raw)
-        else:
+        elif opt.matrix or not opt.pool_check:
             for case in cases:
                 exercise(root,env,case)
+        if opt.pool_check:
+            pool_check(root,env)
         trial.overlay(root/'maya',env,reverse=True)
     if timing:
         sys.stdout.write(raw)

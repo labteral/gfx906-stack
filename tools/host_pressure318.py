@@ -1,34 +1,61 @@
 #!/usr/bin/env python3
 """Read Linux host counters at four boundaries around one isolated inference run."""
 import argparse
+from collections import Counter
 import json
 import os
 from pathlib import Path
+import re
 import time
 
 # CPU full has no system-wide meaning. Never substitute zero for missing PSI.
 STALLS = ("cpu_some", "memory_some", "memory_full", "io_some", "io_full")
+POLICIES = {0: "OTHER", 1: "FIFO", 2: "RR", 3: "BATCH", 5: "IDLE", 6: "DEADLINE", 7: "EXT"}
 
 
-def process_counters(proc, pid):
-    """Fields 14, 15 and 22 of the named process. Omit the command and children."""
-    if type(pid) is not int or pid < 1:
-        raise ValueError("need a positive engine PID")
-    data = (proc / str(pid) / "stat").read_bytes()
+def stat_fields(directory):
+    data = (directory / "stat").read_bytes()
     # comm can contain spaces, newlines, closing parentheses and non-UTF8 bytes.
     prefix, sep, rest = data.rpartition(b")")
     fields = rest.split()  # Starts at field 3 (state).
-    if not sep or not prefix.startswith(f"{pid} (".encode()) or len(fields) < 20:
+    if not sep or not prefix.startswith(f"{directory.name} (".encode()) or len(fields) < 20:
         raise ValueError("invalid process counters")
     if fields[0] in (b"Z", b"X", b"x"):
         raise ValueError("engine has exited")
-    return dict(pid=pid, start=int(fields[19]), hz=os.sysconf("SC_CLK_TCK"),
-                user=int(fields[11]), system=int(fields[12]))
+    return fields
 
 
-def snapshot(proc=Path("/proc"), pid=None):
+def process_counters(proc, pid, scheduler=False):
+    """Fields 14, 15 and 22 of the named process. Omit the command and children."""
+    if type(pid) is not int or pid < 1:
+        raise ValueError("need a positive engine PID")
+    root = proc / str(pid)
+    fields = stat_fields(root)
+    result = dict(pid=pid, start=int(fields[19]), hz=os.sysconf("SC_CLK_TCK"),
+                  user=int(fields[11]), system=int(fields[12]))
+    if scheduler:
+        # Report all threads of the named process together. Thread IDs stay local.
+        tasks = root / "task"
+        ids = set(tasks.iterdir())
+        counts = Counter()
+        for directory in ids:
+            row = stat_fields(directory)
+            if len(row) < 39 or int(row[38]) not in POLICIES:
+                raise ValueError("missing or unsupported scheduler policy")
+            counts[POLICIES[int(row[38])]] += 1
+        after = stat_fields(root)
+        if (fields[19] != after[19] or len(ids) != int(fields[17]) or len(ids) != int(after[17])
+                or tasks / str(pid) not in ids or ids != set(tasks.iterdir())):
+            raise ValueError("thread set changed while reading scheduler policies")
+        result["policies"] = dict(sorted(counts.items()))
+    return result
+
+
+def snapshot(proc=Path("/proc"), pid=None, scheduler=False):
+    if scheduler and pid is None:
+        raise ValueError("scheduler check requires an engine PID")
     begin = time.monotonic_ns()
-    engine = None if pid is None else process_counters(proc, pid)
+    engine = None if pid is None else process_counters(proc, pid, scheduler)
     rows = [line.split() for line in (proc / "stat").read_text().splitlines() if line.strip()]
     ticks, = (row[1:9] for row in rows if row[0] == "cpu")
     boot, = (row[1:] for row in rows if row[0] == "btime")
@@ -69,9 +96,15 @@ def validate(s):
                 *(v for v in stalls.values() if v is not None)]
     engine = s["engine"]
     if engine is not None:
-        if not isinstance(engine, dict) or set(engine) != {"pid", "start", "hz", "user", "system"}:
+        required = {"pid", "start", "hz", "user", "system"}
+        if not isinstance(engine, dict) or set(engine) - {"policies"} != required:
             raise ValueError("invalid engine fields")
-        counters.extend(engine.values())
+        counters.extend(engine[k] for k in required)
+        if "policies" in engine:
+            counts = engine["policies"]
+            if not isinstance(counts, dict) or not counts or any(
+                    k not in POLICIES.values() or type(n) is not int or n < 1 for k, n in counts.items()):
+                raise ValueError("invalid policy counts")
     if any(type(n) is not int or n < 0 for n in counters):
         raise ValueError("invalid host counter")
     if engine is not None and (not engine["hz"] or not engine["pid"]):
@@ -125,6 +158,30 @@ def interval(a, b):
                 stalls_us=stalls)
 
 
+def pool_size(lines, task, expected):
+    """Extract the actual CPU participants from one pinned engine's startup summary."""
+    found = []
+    for line in lines:
+        if line.startswith("ds4: ") and "routed experts on the CPU lane" in line:
+            match = re.fullmatch(
+                r"ds4: [1-9]\d* routed experts on the CPU lane \(\d+\.\d GB"
+                r"(?:\): \d+ copied into RAM \(1 NUMA parts\), the rest in place in the model's files;"
+                r"|, in place in the model's files\),| of RAM, 1 NUMA parts\),) ([1-9]\d*) threads", line)
+            if task not in ("A1", "B1") or not match:
+                raise ValueError("unexpected Maya CPU pool summary")
+            found.append(int(match[1]))  # Maya includes the caller.
+        elif line.startswith("ds4: CPU lane: ") and "threads (measured," in line:
+            raise ValueError("fixed pool check requires an explicit Maya thread count")
+        elif line.startswith("strata generate: ") and "expert-pool workers" in line:
+            match = re.fullmatch(r"strata generate: ([1-9]\d*) expert-pool workers \+ the host thread", line)
+            if task != "Qwen4" or not match:
+                raise ValueError("expected an active Qwen 4 CPU pool with host participation")
+            found.append(int(match[1]) + 1)
+    if found != [expected]:
+        raise ValueError("missing, repeated or unexpected CPU pool size")
+    return expected
+
+
 def report(samples, task, sessions, outcome="unknown", other_requests=None):
     if len(samples) != 4 or sessions < 1 or (other_requests is not None and other_requests < 0):
         raise ValueError("need four snapshots, positive sessions and non-negative request counts")
@@ -132,6 +189,9 @@ def report(samples, task, sessions, outcome="unknown", other_requests=None):
         validate(sample)
     phases = {name: interval(a, b) for name, a, b in
               zip(("before", "during", "after"), samples, samples[1:])}
+    policies = [(s["engine"] or {}).get("policies") for s in samples]
+    if any(p != policies[0] for p in policies):
+        raise ValueError("thread policy counts or scheduler coverage changed")
     if outcome in ("failed", "interrupted") or other_requests:
         decision = "exclude"
     elif outcome != "passed" or other_requests is None:
@@ -140,7 +200,7 @@ def report(samples, task, sessions, outcome="unknown", other_requests=None):
         decision = "review"
     return dict(task=task, sessions=sessions, scope="serial" if sessions == 1 else "aggregate",
                 outcome=outcome, other_requests=other_requests, decision=decision,
-                online_cpus=len(samples[0]["cpus"]), phases=phases)
+                online_cpus=len(samples[0]["cpus"]), policies=policies[0], phases=phases)
 
 
 def main():
@@ -148,19 +208,30 @@ def main():
     modes = parser.add_subparsers(dest="action", required=True)
     read = modes.add_parser("snapshot", help="read local /proc once, keep the output private")
     read.add_argument("--pid", type=int, help="optionally include the named engine process")
+    read.add_argument("--scheduler", action="store_true", help="count scheduling policies for that PID")
     compare = modes.add_parser("report", help="summarize the three intervals")
     compare.add_argument("samples", type=Path, nargs=4, metavar="FILE")
     compare.add_argument("--task", required=True, choices=["A1", "B1", "Qwen4"])
     compare.add_argument("--sessions", required=True, type=int)
     compare.add_argument("--outcome", choices=["unknown", "passed", "failed", "interrupted"], default="unknown")
     compare.add_argument("--other-requests", type=int, help="independently verified external request count")
+    compare.add_argument("--pool-log", type=Path, help="private engine startup log for this arm")
+    compare.add_argument("--expect-total", type=int, help="CPU pool participants including the caller")
     args = parser.parse_args()
     try:
         if args.action == "snapshot":
-            result = snapshot(pid=args.pid)
+            result = snapshot(pid=args.pid, scheduler=args.scheduler)
         else:
+            if (args.pool_log is None) != (args.expect_total is None):
+                parser.error("supply both --pool-log and --expect-total")
             samples = [json.loads(path.read_text()) for path in args.samples]
             result = report(samples, args.task, args.sessions, args.outcome, args.other_requests)
+            if args.pool_log is not None:
+                with args.pool_log.open(errors="replace") as stream:
+                    n = pool_size((s.rstrip("\r\n") for s in stream), args.task, args.expect_total)
+                if result["policies"] and sum(result["policies"].values()) < n:
+                    raise ValueError("fewer process threads than reported pool participants")
+                result["pool_participants"] = n
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

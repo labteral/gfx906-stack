@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Reject silent fallback, missing groups, bad counters and invalid timing brackets."""
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
@@ -66,6 +68,47 @@ class Calls(unittest.TestCase):
         for case in q.matrix():
             a,b = [q.settings(case,arm) for arm in q.ARMS]
             self.assertEqual({k for k in a if b[k]!=a[k]}, {'DS4_TEST_QUANT311'})
+
+    def test_pool_matrix(self):
+        cases = [q.calls.Case(layout, 15, banks, td, 'serial') for layout, banks, td in q.pool_cases()]
+        self.assertEqual(len(set(cases)), 12)
+        self.assertEqual(sum(c.jobs * c.banks for c in cases), 7488)
+        self.assertEqual(sum(c.banks + 1 for c in cases), 30)
+        self.assertEqual(sum((c.banks + 1) * c.size for c in cases), 17256448)
+
+    def test_pool_controls(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            (root / 'build').mkdir()
+            (root / 'build/quant312').write_bytes(b'fixture')
+            for fault in ('none', 'trial', 'last', 'count', 'jobs', 'reader'):
+                actual = []
+
+                def fake_run(command, **kw):
+                    actual.append(command[3])
+                    self.assertEqual(command[1], 'stock')
+                    self.assertEqual(kw['env']['DS4_TEST_QUANT311'], '0')
+                    count = 15 if fault == 'count' else int(command[3])
+                    marker = self.rows[1].replace('workers=4', f'workers={count}').replace('active=1', 'active=0')
+                    if fault == 'jobs':
+                        marker = marker.replace('jobs=351', 'jobs=350')
+                    if fault == 'reader' and len(actual) == 2:
+                        marker = marker.replace('own=0', 'own=1')
+                    bad = (fault, len(actual)) in (('trial', 2), ('last', 3))
+                    output = bytearray(self.raw)
+                    if bad:
+                        output[0] = output[self.case.size] = 1
+                    return q.sp.CompletedProcess(command, 0, bytes(output), (marker+'\nreader312 fma=3').encode())
+
+                with patch.object(q.sp, 'run', side_effect=fake_run), patch.object(sys, 'stderr'), \
+                        patch.object(q.platform, 'machine', return_value='x86_64'), \
+                        patch.object(q, 'pool_cases', return_value=[('fan-21', 1, 19)]):
+                    if fault == 'none':
+                        q.pool_check(root, {})
+                        self.assertEqual(actual, ['15', '12', '15'])
+                    else:
+                        with self.subTest(fault=fault), self.assertRaises(ValueError):
+                            q.pool_check(root, {})
 
 
 if __name__ == '__main__':

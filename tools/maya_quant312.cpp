@@ -39,6 +39,7 @@ int measure312(int argc, char** argv) {
 #endif
     Original m;
 #include "loop312.inc"
+    assert(m.pools.size()==1 && m.pools.front()==&pool && pool.size()==workers);
     assert(std::fflush(stdout)==0 && own==gg::iq_cpu_own_rows(19));
 #ifdef IQ_X86
     assert(fma==gg::g_iq1_fma);
