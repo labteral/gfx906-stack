@@ -20,6 +20,20 @@ The trial applies to the BF16 loop, including the contiguous path after unpackin
 
 An exploratory compilation of the existing preloading template with two, four or eight rows raised vector register use in the plain contiguous kernel from 53 to 75, 108 or 156. The selected trial keeps the existing loop schedule. Instruction counts and requested bytes do not establish physical memory traffic or a speed gain.
 
+## Checking the rest of the attention kernel
+
+On 31 December we inspected the same [linked binaries](data/maya-attn199-linux.csv) again. The first addition after the dot product still takes the lane sum followed by its shuffled counterpart, even where the compiler assigned different temporary registers. The [checker](../tools/maya_attn199.py) reconstructs the kernel bytes from the disassembly and checks them against the linked image. It compares address inputs, branch destinations and the instruction words outside the modified loop. Relative branches can change their encoded distance when the loop shrinks by four bytes.
+
+| Specialization | Relative branches checked across the kernel | Instructions after the first reduction add |
+|---|---:|---:|
+| Indexed BF16 | 38 | 365 |
+| Contiguous BF16 | 37 | 365 |
+| Contiguous with output transform | 160 | 2,382 |
+
+All three pairs matched under these checks. These are static counts. They cannot establish that the same rows are selected or that long answers match on a device.
+
+For the first device comparison, record the actual attended row count `n_win + n_sel`. Check 63, 64 and 65 rows around the [64-row tile boundary](https://github.com/mw00/project-maya/blob/51748ca0ee993e970e7dd15f06bbac624531e102/src/ds4/ds4_kernels.cu#L2788-L2855), the first compressed row, a nonconsecutive selection and both sides of the model's sliding window rollover. A prompt length alone does not determine the row count. Check fixed continuations before free generation and compare accepted drafts as well as output tokens. Invalidate the comparison if the two fresh controls disagree. [Qwen4 uses a different selection rule](qwen4-windows322.md).
+
 ## Reproduce the checks
 
 The [CPU fixture](../tools/maya_attn199.cpp) runs the new lane body extracted from the pinned source. It checks all 65,536 BF16 encodings in eight starting positions, preserved payload order for 4,718,592 values overall and 262,144 finite dot products with host contraction disabled. Optimized and ASan/UBSan runs passed. Five inactive preprocessing configurations retained the original loop. This fixture does not execute GPU arithmetic.

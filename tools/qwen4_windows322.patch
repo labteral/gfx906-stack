@@ -1,0 +1,47 @@
+diff --git a/engine/src/program/generate.cpp b/engine/src/program/generate.cpp
+--- a/engine/src/program/generate.cpp
++++ b/engine/src/program/generate.cpp
+@@ -1481,3 +1481,3 @@
+                  "                       when you give none) and the prompt does not use CPU experts\n"
+-                 "                       (STRATA_PREFILL_CPU_SHARE=0). Decode about 3% slower with the model mostly cached\n"
++                 "                       (STRATA_PREFILL_CPU_SHARE=0). Decode about 3%% slower with the model mostly cached\n"
+                  "  --gpu-stages         R0.9: capture the layer as three graphs (mixer / ffn+router / post)\n"
+@@ -28049,11 +28049,24 @@
+                 const size_t n_floats = (size_t) T * (size_t) (g.hc * g.n_embd);
+                 hash_rows.resize(n_floats);
+-                cudaMemcpy(hash_rows.data(), ver.final_R_all(), n_floats * sizeof(float), cudaMemcpyDeviceToHost);
++                const auto copy_status = cudaMemcpy(hash_rows.data(), ver.final_R_all(),
++                                                    n_floats * sizeof(float), cudaMemcpyDeviceToHost);
++                if (copy_status != cudaSuccess) {
++                    std::fprintf(stderr, "strata generate: residual copy failed at window %lld: %s\n",
++                                 (long long) rounds, cudaGetErrorString(copy_status));
++                    std::fclose(hashes);
++                    return 1;
++                }
+                 uint64_t h = 1469598103934665603ull;
+                 const auto* bytes = (const uint8_t*) hash_rows.data();
+                 for (size_t i = 0; i < n_floats * sizeof(float); ++i) h = (h ^ bytes[i]) * 1099511628211ull;
+-                std::fprintf(hashes, "%lld %lld %d %016llx", (long long) rounds, (long long) p, T, (unsigned long long) h);
+-                for (int i = 0; i < T; ++i) std::fprintf(hashes, " %d", (int) outv[(size_t) i]);
+-                std::fprintf(hashes, "\n");
++                bool wrote = std::fprintf(hashes, "%lld %lld %d %016llx",
++                                          (long long) rounds, (long long) p, T, (unsigned long long) h) >= 0;
++                for (int i = 0; i < T && wrote; ++i)
++                    wrote = std::fprintf(hashes, " %d", (int) outv[(size_t) i]) >= 0;
++                if (!wrote || std::fprintf(hashes, "\n") < 0 || std::ferror(hashes)) {
++                    std::fprintf(stderr, "strata generate: window hash write failed at window %lld\n", (long long) rounds);
++                    std::fclose(hashes);
++                    return 1;
++                }
+             }
+             if (!follow.empty()) {   // the continuation stands in for the argmax
+@@ -28186,5 +28199,8 @@
+             return 1;
+         }
+-        if (hashes != nullptr) std::fclose(hashes);
++        if (hashes != nullptr && std::fclose(hashes) != 0) {
++            std::fprintf(stderr, "strata generate: window hash close failed\n");
++            return 1;
++        }
+         if (spec_trace != nullptr) std::fclose(spec_trace);
+         std::printf("%-24s %lld rounds of %d, drafts accepted %lld of %lld (%.3f), %.2f tokens per round\n",

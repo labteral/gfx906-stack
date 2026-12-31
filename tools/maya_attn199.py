@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check sparse-attention BF16 reads and the exact gfx906 dot-product dependency chain."""
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -86,6 +87,64 @@ def dot(asm, trial, heads=1):
     return loads
 
 
+def surrounding_code(asm, record):
+    """Compare code outside the BF16 loop, including branches into earlier tiles."""
+    ops, words, index = [], [], {}
+    image = bytearray()
+    for row in asm.splitlines():
+        if '//' not in row:
+            continue
+        op, encoded = row.split('//', 1)
+        addr, raw = encoded.split(':', 1)
+        pc = int(addr, 16)
+        if not index:
+            base = pc
+        require(pc == base + len(image), 'incomplete instruction range')
+        index[pc] = len(ops)
+        ops.append(op.strip())
+        words.append(tuple(int(x, 16) for x in raw.partition('<')[0].split()))
+        for word in words[-1]:
+            image.extend(word.to_bytes(4, 'little'))
+    require(len(image) == record['text_bytes'] and hashlib.sha256(image).hexdigest() == record['sha256'],
+            'disassembly does not cover the linked kernel')
+    start = next(i for i, op in enumerate(ops) if op.startswith('flat_load_dwordx4 '))
+    end = next(i for i, op in enumerate(ops) if op.startswith('ds_swizzle_b32 '))
+    # The allocator moves the key address and the first shuffle to different registers.
+    # Require the same address inputs and the same ordered pair (lane sum, shuffled sum).
+    load = re.fullmatch(r'flat_load_dwordx4 v\[\d+:\d+\], v\[(\d+):(\d+)\]', ops[start])
+    require(start >= 2 and load and int(load[2]) == int(load[1])+1, 'key address')
+    address = []
+    for j, op in enumerate(('v_add_co_u32_e64', 'v_addc_co_u32_e64')):
+        prefix = op+' v'+load[j+1]+', '
+        require(ops[start-2+j].startswith(prefix), 'key pointer calculation')
+        address.append(ops[start-2+j][len(prefix):])
+    swap = re.fullmatch(r'ds_swizzle_b32 (v\d+), (v\d+) offset:swizzle\(SWAP,16\)', ops[end])
+    require(swap and swap[1] != swap[2] and ops[end+1] == 's_waitcnt lgkmcnt(0)', 'first shuffle')
+    add = re.fullmatch(r'v_add_f32_e32 (v\d+), '+swap[2]+', '+swap[1], ops[end+2])
+    require(add, 'first reduction order')
+
+    def location(i):
+        require(i <= start-2 or i >= end+3, 'jump inside the changed loop body')
+        return ('before', i) if i <= start-2 else ('after', i-end)
+
+    code = []
+    jumps = 0
+    for pc, i in index.items():
+        if start-2 <= i < end+3:
+            continue
+        if match := re.fullmatch(r'(s_(?:cbranch_\w+|branch)) (-?\d+)', ops[i]):
+            delta = int(match[2]) & 0xffff
+            require(len(words[i]) == 1 and words[i][0] & 0xffff == delta, 'branch encoding')
+            # SOPP relative targets count dwords from the next instruction.
+            dest = pc + 4 + 4 * (delta if delta < 32768 else delta-65536)
+            require(dest in index, 'branch target')
+            code.append((location(i), words[i][0] >> 16, location(index[dest])))
+            jumps += 1
+        else:
+            code.append((location(i), words[i]))
+    return address, add[1], jumps, len(ops)-end-3, code
+
+
 def verify_loops(tool,paths,a,b):
     changed = {name for name in a if 'sparse_attn_kernel' in name}
     flags = {re.search(r'ILb(\d)ELi0ELb(\d)E',name).groups() for name in changed}
@@ -98,11 +157,15 @@ def verify_loops(tool,paths,a,b):
                 'unexpected kernel resources or size')
         require(not any(after[k] for k in ('private_segment_fixed_size','sgpr_spill_count','vgpr_spill_count')),
                 'attention scratch or spills')
+        bodies = []
         for trial,path in enumerate(paths):
             asm = tool('llvm-objdump','-d','--disassemble-symbols='+name,path)
             dot(asm,trial)
+            bodies.append(surrounding_code(asm, (before,after)[trial]))
+        require(bodies[0] == bodies[1], 'changed attention code outside the BF16 loop')
         print(name[26:61],before['text_bytes'],after['text_bytes'],after['vgpr_count'],after['sgpr_count'],
-              '16 ordered FP32 products',file=sys.stderr)
+              '16 ordered FP32 products, %d branches, %d instructions after the first add' % bodies[0][2:4],
+              file=sys.stderr)
     return changed
 
 
@@ -139,7 +202,37 @@ def simulate(tmp,maya,sanitize):
     sp.run([tmp/'check'],cwd=tmp,check=True)
 
 
+def surrounding_test():
+    # Mock objdump rows. A one-dword insertion moves the back edge but not its target.
+    def fixture(extra=False, jump=0, reverse=False, output=0x1234):
+        body = [('v_add_co_u32_e64 v50, s[2:3], v1, v2', 1),
+                ('v_addc_co_u32_e64 v51, s[2:3], 0, v3, s[2:3]', 2),
+                ('flat_load_dwordx4 v[20:23], v[50:51]', 3)]
+        if extra:
+            body.append(('s_nop 0', 4))
+        body.extend([('ds_swizzle_b32 v32, v31 offset:swizzle(SWAP,16)', 5),
+                     ('s_waitcnt lgkmcnt(0)', 6),
+                     ('v_add_f32_e32 v31, '+('v32, v31' if reverse else 'v31, v32'), 7),
+                     ('v_mul_f32_e32 v10, v11, v12', output)])
+        delta = (jump-len(body)-1) & 0xffff
+        body.append((f's_branch {delta}', 0xbf820000 | delta))
+        asm = '\n'.join(f'{op} // {4*i:012X}: {word:08X}' for i,(op,word) in enumerate(body))
+        image = b''.join(word.to_bytes(4, 'little') for _,word in body)
+        return surrounding_code(asm, dict(text_bytes=len(image), sha256=hashlib.sha256(image).hexdigest()))
+
+    ref = fixture()
+    require(ref == fixture(extra=True), 'relocated branch')
+    require(ref != fixture(jump=6) and ref != fixture(output=0x1235), 'changed destination or arithmetic')
+    for opts in (dict(jump=2), dict(reverse=True)):
+        try:
+            fixture(**opts)
+        except ValueError:
+            continue
+        raise ValueError('accepted invalid branch or first addition')
+
+
 def self_test():
+    surrounding_test()
     # A reduced instruction fixture checks the dependency audit without LLVM.
     code = [f'global_load_dwordx4 v[{r}:{r+3}], v60, s[0:1] offset:{r*4}' for r in range(0,16,4)]
     code += ['flat_load_dwordx4 v[20:23], v[50:51]',
@@ -165,7 +258,7 @@ def self_test():
         data = [v for *_,v in samples(DATA/f'maya-stages-114-{task}-solo.csv')]
         actual = sum(v[stage] for v in data)*100/sum(map(sum,data))
         require(len(data)==count and round(actual,2)==share,'historical stage share')
-    print('PASS  ordered HIP operands, four negative controls and two historical intervals')
+    print('PASS  ordered HIP operands, branch targets, post-reduction code and two historical intervals')
 
 
 def main():

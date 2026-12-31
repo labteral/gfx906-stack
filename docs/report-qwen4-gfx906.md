@@ -6,6 +6,8 @@ lang: en
 
 # Executive summary
 
+[31 Dec · Checking long continuations](qwen4-windows322.md) reproduces a stale diagnostic hash under an injected copy error. The optional CLI patch rejects the error. This leaves the historical measurements unchanged.
+
 [31 Dec · Measuring delays with and without CPU experts](qwen4-wait316.md) adds an optional serial diagnostic. The tests so far cover compilation and synthetic records.
 
 [30 Dec · Lane exchanges](qwen4-hcf266.md) and [Q8 packing](qwen4-hcq262.md) are separate offline trials for the hyper-connection reader. The device measurements below predate both changes.

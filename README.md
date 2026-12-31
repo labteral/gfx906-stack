@@ -317,6 +317,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**31 Dec · Reliable verification records.** The [optional window check](docs/qwen4-windows322.md) rejects failed HIP copies and incomplete output. A CPU fixture reproduced a stale hash and the fix rejected six simulated failures. The planned device comparison crosses the first QSA selection at 2,052 cells.
+
 **31 Dec · CPU and GPU waits.** The [optional verifier observer](docs/qwen4-wait316.md) separates plan publication, staging and response times by layer, width and expert counts. The disabled Linux verifier matched the original object byte for byte. Six synthetic captures passed. Timing on the card remains open.
 
 **31 Dec · Expert reuse in one conversation.** At four positions the Q4_K down change saves [34.95% of modeled wave instructions with eight shared experts and 0.16% with 32 different experts](docs/img/qwen4-probe309.svg). The [synthetic test](docs/qwen4-probe309.md) compares all three projections against the original kernels. [Launch configurations and counts](docs/data/qwen4-probe309.csv) are ready for device checks.

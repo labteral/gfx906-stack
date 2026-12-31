@@ -121,7 +121,7 @@ def exercise(work, env, data, cc, flags):
     print("PASS  pinned Strata through 0067, both application and reversal orders, byte-exact restoration")
 
 
-def verifier_cli(description, patch_file, check_data, exercise_verifier):
+def verifier_cli(description, patch_file, check_data, exercise_verifier, *, extra_blobs=None):
     """Run a host-only verifier check in a disposable tree of pinned Strata sources."""
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--strata", type=Path, help="local Strata Git repository containing v0.2.31")
@@ -145,7 +145,7 @@ def verifier_cli(description, patch_file, check_data, exercise_verifier):
                    GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_NO_LAZY_FETCH="1",
                    GIT_ALLOW_PROTOCOL="", GIT_OPTIONAL_LOCKS="0", GIT_NO_REPLACE_OBJECTS="1",
                    GIT_TERMINAL_PROMPT="0", GIT_INDEX_FILE=str(tmp / "unused-index"))
-        head.restore(opt.strata.resolve(), work, env)
+        head.restore(opt.strata.resolve(), work, env, extra_blobs=extra_blobs)
         cc, flags = None, None
         if opt.inputs:
             cc = Path(shutil.which(opt.clang) or opt.clang).absolute()
