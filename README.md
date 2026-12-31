@@ -79,7 +79,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
-**31 Dec · CPU activation conversion.** The [Q8_K patch](docs/maya-quant311.md) took 0.910 µs per 5,120 values on one Apple M1 Max thread, down from 7.583 µs. [Six input sizes](docs/img/maya-quant311.svg) and [all paired samples](docs/data/maya-quant311-cpu.csv) are available. Xeon and Radeon VII timings are pending.
+**31 Dec · Full CPU expert calls.** The [Q8_K conversion](docs/maya-quant311.md) fell from 7.583 to 0.910 µs per 5,120 values on an Apple M1 Max. For [complete calls](docs/maya-quant312.md), throughput rose by 0.31–1.63% in seven stable cases. [Five more were noisy](docs/img/maya-quant312.svg). None passed the 3% threshold. The [switch](docs/maya-pilot.md) remains off pending Xeon and Radeon VII tests.
 
 **31 Dec · Q8_K buffer reuse.** [A one-line ggml fix](docs/maya-zero310.md) clears old sums in all-zero activation blocks. In the [linked CPU tests](docs/data/maya-zero310.csv), stale sums fell from 6,208 to zero. All 222,720 projection outputs already matched bit for bit. This finding does not explain the earlier task failures.
 

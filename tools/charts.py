@@ -1447,6 +1447,38 @@ def maya_scales303_chart():
                 "Equal extra RAM · The larger formats must recover the work lost when fewer experts fit in memory",out)
 
 
+def maya_quant312_chart():
+    with open(os.path.join(DATA, "maya-quant312.csv"), encoding="utf-8") as f:
+        samples = list(csv.DictReader(f))
+    out = [text(20,88,"CPU call",14,weight="600"),text(379,88,"Throughput gain",14,INK,"middle","600"),
+           text(645,88,"Control µs",13,INK,"end","600"),text(739,88,"Trial µs",13,INK,"end","600"),
+           text(836,88,"Wins",13,INK,"end","600")]
+    for v in range(4):
+        x = 278+76*v
+        out += [text(x,111,f"{v}%",12,MUTED,"middle"),
+                f'<path d="M{x} 119 V512" stroke="{BLUE if v==3 else GRID}" stroke-dasharray="4 3"/>']
+    labels = {"fan-1":"1", "fan-21":"2+1", "fan-31":"3+1", "mixed":"Mix"}
+    for i,r in enumerate(samples):
+        y = 136+32*i+10*(i//6)
+        if i==6:
+            out.append(f'<path d="M20 {y-20} H836" stroke="{GRID}"/>')
+        label = f'{r["down"]}   ·   {labels[r["layout"]]}   ·   {r["workers"]}T   ·   {r["banks"]}B'
+        out += [text(20,y+4,label,13),text(645,y+4,f'{float(r["control_us"]):,.1f}',13,INK,"end"),
+                text(739,y+4,f'{float(r["trial_us"]):,.1f}',13,INK,"end"),
+                text(836,y+4,r["wins"]+"/9",13,INK,"end")]
+        if r["gain_pct"]:
+            value = float(r["gain_pct"])
+            x = 278+76*value
+            out += [f'<rect x="278" y="{y-5}" width="{x-278:.2f}" height="10" rx="2" fill="{GREEN}"/>',
+                    text(x+8,y+4,f"{value:.2f}%",12,GREEN)]
+        else:
+            out.append(text(289,y+4,"High variation",12,MUTED))
+    out += [text(20,537,"T = CPU threads  ·  B = weight banks  ·  2+1 = two experts on one input and one on the next",12,MUTED),
+            text(20,557,"Median times per call  ·  Gain uses the faster control in each bracket  ·  Blue line at the 3% threshold",12,MUTED)]
+    return page(858,576,"DeepSeek V4.1 Flash 1214  ·  Q8_K conversion inside full CPU expert calls",
+                "Apple M1 Max  ·  Synthetic inputs  ·  64 calls per batch  ·  9 control / trial / control brackets per case",out)
+
+
 def maya_quant311_chart():
     out = [text(20,88,"Inputs",14,weight="600"),text(310,88,"Median time per call (µs)",14,INK,"middle","600"),
            text(618,88,"Original",14,MUTED,"end","600"),text(722,88,"NEON",14,BLUE,"end","600"),
@@ -3570,6 +3602,7 @@ def charts():
     yield "maya-cap304.svg", maya_cap304_chart()
     yield "maya-draft306.svg", maya_draft306_chart()
     yield "maya-quant311.svg", maya_quant311_chart()
+    yield "maya-quant312.svg", maya_quant312_chart()
     yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-share253.svg", maya_share_chart()

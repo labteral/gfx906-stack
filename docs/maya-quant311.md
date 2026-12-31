@@ -4,6 +4,8 @@
 
 ![Median conversion time for six row sizes on an Apple M1 Max](img/maya-quant311.svg)
 
+**Follow-up.** The [full CPU expert calls](maya-quant312.md) gained 0.31–1.63% in seven stable cases on the same host. Five more had high variation. The option remains off.
+
 [Summary](data/maya-quant311.csv) · [All 192 timings](data/maya-quant311-cpu.csv) · [Linux links](data/maya-quant311-linux.csv) · [Patch](../tools/maya-quant311.patch) · [Harness](../tools/maya_quant311.cpp) · [Reproduction script](../tools/maya_quant311.py)
 
 ## What it changes

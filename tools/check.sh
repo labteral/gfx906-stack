@@ -107,6 +107,8 @@ python3 -B tools/gfx906_probe.py || fail=1
 python3 -B tools/qwen4_probe.py || fail=1
 python3 -B tools/maya_zero310.py || fail=1
 python3 -B tools/maya_quant311.py | cmp - docs/data/maya-quant311.csv || fail=1
+python3 -B tools/maya_quant312.py | cmp - docs/data/maya-quant312.csv || fail=1
+python3 -B tools/maya_quant312_test.py || fail=1
 if command -v "${CXX:-c++}" >/dev/null; then
   python3 -B tools/gfx906_occupancy_test.py || fail=1
   python3 -B tools/gfx906_probe_test.py || fail=1
@@ -453,6 +455,7 @@ if [ "${1:-}" = "--patches" ]; then
       git init -q "$w/llama" &&
       git -C "$w/llama" fetch -q --depth=1 https://github.com/ggml-org/llama.cpp.git "$llama" &&
       python3 -B tools/maya_quant311.py --maya "$w" --llama "$w/llama" &&
+      python3 -B tools/maya_quant312.py --maya "$w" --llama "$w/llama" --matrix &&
       python3 tools/maya_prepare.py --check --maya "$w" --llama "$w/llama" &&
       python3 -B tools/maya_calls256.py --matrix --maya "$w" --llama "$w/llama" &&
       python3 -B tools/maya_calls287.py --reader tile286 --matrix --maya "$w" --llama "$w/llama" &&

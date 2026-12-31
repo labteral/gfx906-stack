@@ -43,6 +43,11 @@ class TrialTests(unittest.TestCase):
         for label in p.TRIALS:
             with self.subTest(label=label):
                 spec = p.plan(self.root, label)
+                if label == 'quant311':
+                    self.assertEqual(spec['builds'], {'shared': {'CXX': ['-DDS4_TEST_QUANT311=1'], 'HIP': []}})
+                    for arm, value in (('control', '0'), ('trial', '1')):
+                        self.assertEqual(spec['arms'][arm], dict(build='shared',
+                            environment=dict(p.COMMON, DS4_TEST_QUANT311=value)))
                 p.check_plan(self.root, spec)
                 self.assertEqual(spec['order'], ['control', 'trial', 'control'])
                 for arm in ('control','trial'):

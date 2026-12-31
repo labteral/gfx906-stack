@@ -1,0 +1,13 @@
+layout,down,workers,banks,schedule,blocks,control_us,trial_us,wins,spread_pct,gain_pct,verdict
+fan-21,IQ1_S,4,1,serial,67,1797.37,1783.79,9,1.073,0.694,no_clear_win
+fan-1,IQ1_S,4,1,serial,29,607.44,597.21,9,1.582,1.411,no_clear_win
+fan-31,IQ1_S,4,1,serial,76,2392.10,2375.74,8,6.573,,inconclusive_noise
+mixed,IQ1_S,4,1,serial,114,3579.03,3560.20,9,1.060,0.577,no_clear_win
+fan-21,IQ1_S,1,1,serial,67,6885.50,6864.99,7,4.409,,inconclusive_noise
+fan-21,IQ1_S,4,4,serial,67,1809.92,1796.58,8,4.176,,inconclusive_noise
+fan-21,IQ2_XXS,4,1,serial,67,1810.32,1796.11,9,6.948,,inconclusive_noise
+fan-1,IQ2_XXS,4,1,serial,29,612.10,599.71,9,0.926,1.630,no_clear_win
+fan-31,IQ2_XXS,4,1,serial,76,2407.28,2393.54,8,1.120,0.621,no_clear_win
+mixed,IQ2_XXS,4,1,serial,114,3616.20,3590.55,9,0.309,0.674,no_clear_win
+fan-21,IQ2_XXS,1,1,serial,67,6857.27,6835.01,9,1.136,0.312,no_clear_win
+fan-21,IQ2_XXS,4,4,serial,67,1826.63,1811.79,9,18.734,,inconclusive_noise
