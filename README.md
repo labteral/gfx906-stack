@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**31 Dec · One CPU expert.** [Smaller final jobs](docs/maya-bands313.md) cut assignments from 117 to 101 and preserved all 307,200 output values in the linked CPU test. This shape represents [1.54% of CPU expert groups](docs/data/maya-bands313-coverage.csv) in the final replay interval. The [model](docs/img/maya-bands313.svg) predicts a slowdown with mixed worker speeds. The switch stays off.
+
 **31 Dec · Full CPU expert calls.** The [Q8_K conversion](docs/maya-quant311.md) fell from 7.583 to 0.910 µs per 5,120 values on an Apple M1 Max. For [complete calls](docs/maya-quant312.md), throughput rose by 0.31–1.63% in seven stable cases. [Five more were noisy](docs/img/maya-quant312.svg). None passed the 3% threshold. The [switch](docs/maya-pilot.md) remains off pending Xeon and Radeon VII tests.
 
 **31 Dec · Q8_K buffer reuse.** [A one-line ggml fix](docs/maya-zero310.md) clears old sums in all-zero activation blocks. In the [linked CPU tests](docs/data/maya-zero310.csv), stale sums fell from 6,208 to zero. All 222,720 projection outputs already matched bit for bit. This finding does not explain the earlier task failures.

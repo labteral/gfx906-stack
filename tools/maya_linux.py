@@ -48,7 +48,7 @@ SIGNS = ('signs263', 'iq2v263', *AUTO265)
 ISOLATED = ('bonus166', 'point167', 'pack206', 'mask208', 'queue169', 'inline174', 'pair179', 'sum204', *PAIRED,
             'next184', 'rewrite186', 'resident209', 'cost230', 'perm255', 'sign269', 'pick271', 'stop272',
             'step273', 'perm273', *IQ_CONTROLS, *FOLD, *COPY_TRIALS, *QUANT, *KERNELS,
-            *FETCH, *HOST_ONLY, *BUFFERS, *GROUP, *SIGNS)
+            *FETCH, *HOST_ONLY, *BUFFERS, *GROUP, *SIGNS, 'bands313')
 START = ['Scrt1.o', 'crti.o', 'crtbeginS.o']
 END = ['libhipblas.so.3.2.70204', 'libamdhip64.so.7.2.70204', 'libstdc++.so.6.0.30',
        'libm.so.6', 'libgcc.a', 'libgcc_s.so.1', 'libc.so.6', 'libc_nonshared.a',
@@ -622,6 +622,7 @@ def build(root, opt):
             'resident209': 'ds4: resident209 end on=%d visits=%llu eligible=%llu dual=%llu resident=%llu pulled=%llu paired=%llu',
             'queue169': 'ds4: queue169 on=%d batches=%llu entries=%llu changed=%llu moved=%llu first=%llu',
             'pair179': 'ds4: pair179 on=%d batches=%llu entries=%llu saved=%llu',
+            'bands313': 'ds4: bands313 on=%d calls=%llu jobs=%d',
             'sum204': 'ds4: sum204 on=%d batches=%llu entries=%llu groups=%llu',
             'pack206': 'ds4: pack206 on=%d stages=%llu words=%llu calls=%llu bytes=%llu',
             'mask208': 'ds4: mask208 on=%d checks=%llu protected=%llu',

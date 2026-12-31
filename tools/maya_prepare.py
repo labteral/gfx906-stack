@@ -138,6 +138,8 @@ TRIALS = {
                         include='maya_rewrite186.hpp', prerequisites=('maya-anchor135.patch',)),
     'hblock': Trial('maya_cpu_hblock.patch', 'DS4_TEST_CPU_HBLOCK', extra=(('DS4_CPU_FLOW', '1'),)),
     'quant311': Trial('maya-quant311.patch', 'DS4_TEST_QUANT311', 'CXX'),
+    'bands313': Trial('maya-bands313.patch', 'DS4_TEST_BANDS313',
+                      extra=(('DS4_CPU_FLOW','1'),('DS4_TEST_BANDS313_AUDIT','0'))),
     'queue169': Trial('maya-queue169.patch', 'DS4_TEST_QUEUE169',
                       extra=(('DS4_CPU_FLOW', '1'), ('DS4_TEST_QUEUE169_AUDIT', '0'))),
     'inline174': Trial('maya-inline174.patch', 'DS4_TEST_INLINE174',

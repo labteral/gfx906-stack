@@ -1,0 +1,69 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -16403,7 +16403,6 @@
+         if (lane_par_layer(l)) return cpu_experts_par(l, x, ents, ldx, ord);
+         const int E = g.dim, FF = g.ff, FFh = FF / NH, Eh = E / NH, ne = (int) ents.size();
+         const int RB = lane_rows(FFh, ne, 8, 4, 96), RD = lane_rows(Eh, ne, 8, 8, 96);   // rows a job: gate / up, down
+-        const int GB = (FFh + RB - 1) / RB, DB = (Eh + RD - 1) / RD;
+         gg::IqCpu fm;
+         std::string ferr;
+         if (!gg::iq_cpu_fmt(gg::expert_type(l.lay, 0), gg::expert_type(l.lay, 2), E, FF, fm, ferr) ||
+@@ -16487,12 +16486,46 @@
+         }
+         static const bool flow = std::getenv("DS4_CPU_FLOW") == nullptr || std::atoi(std::getenv("DS4_CPU_FLOW")) != 0;
+         static const bool flow_check = flow && std::getenv("DS4_CPU_FLOW_CHECK") != nullptr;
++        // A single resident expert with one input. Give each worker a long
++        // first band, then use shorter tickets to finish the projection.
++        static const auto flag313 = [](const char* name) {
++            const char* v = std::getenv(name);
++            return v && v[0] == '1' && !v[1];
++        };
++        static const bool enabled313 = flag313("DS4_TEST_BANDS313");
++        static const bool audit313 = flag313("DS4_TEST_BANDS313_AUDIT");
++        static const bool explicit313 = ds4_env("DS4_LANE_JOBS") || ds4_env("DS4_LANE_WAVE");
++        bool bands313 = false;
++        if ((enabled313 || audit313) && ne == 1 && ents[0].n == 1 && nq == 1 &&
++            ord == nullptr && flow && !xq_tickets && !par_q && !explicit313 &&
++            NH == 1 && pools.size() == 1 && pools[0]->size() == 15 && devs.size() == 1 &&
++            o.seqs == 1 && g.nl == 40 && g.n_mtp == 3 && l.il >= 0 && l.il < 40 &&
++            !store && copy_mode && E == 5120 && FF == 2304 && RB == 64 && RD == 64 &&
++            fm.tg == 19 && gg::expert_type(l.lay, 1) == 19 && (fm.td == 19 || fm.td == 16)) {
++            const Ent& en = ents.front();
++            if (en.e >= 0 && en.e < 384 && (size_t) en.e < l.ram.size() && l.ram[(size_t) en.e] >= 0 &&
++                en.tok[0] >= 0 && en.tok[0] < kWin && !en.src[0] && !en.src[1] && !en.src[2]) {
++                bands313 = enabled313;
++                if (audit313) {
++                    static std::atomic<unsigned long long> count{0};
++                    const auto n = count.fetch_add(1, std::memory_order_relaxed) + 1;
++                    if (n == 1 || n % 256 == 0)
++                        std::fprintf(stderr, "ds4: bands313 on=%d calls=%llu jobs=%d\n",
++                                     int(bands313), n, bands313 ? 101 : 117);
++                }
++            }
++        }
++        // Gate/up uses 15 x 96 + 27 x 32. Down uses 30 x 112 + 27 x 64 + 32.
++        const int GB = bands313 ? 42 : (FFh + RB - 1) / RB;
++        const int DB = bands313 ? 58 : (Eh + RD - 1) / RD;
+         const int J0 = ne * GB, J2 = ne * DB;
+         // step 0: entry (ord ? ord[j / GB] : j / GB)'s gate / up band j % GB over node X's rows (part X's rows of
+         // h in c_xhd); step 1: entry (ord ? ord[j] : j)'s h quantized; step 2: its down band j % DB
+         auto step0 = [&](int X, int j) {
+             const Ent& en = ents[(size_t) (ord != nullptr ? ord[j / GB] : j / GB)];
+-            const int r0 = X * FFh + (j % GB) * RB, r1 = std::min(X * FFh + FFh, r0 + RB);
++            const int r0 = bands313 ? (j < 15 ? j * 96 : 1440 + (j - 15) * 32) : X * FFh + (j % GB) * RB;
++            const int width = bands313 ? (j < 15 ? 96 : 32) : RB;
++            const int r1 = std::min(X * FFh + FFh, r0 + width);
+             const void* ap[gg::kMxCpuMaxN];
+             float* hp[gg::kMxCpuMaxN];
+             for (int i = 0; i < en.n; ++i) {
+@@ -16512,7 +16545,9 @@
+         };
+         auto step2 = [&](int X, int j) {
+             const Ent& en = ents[(size_t) (ord != nullptr ? ord[j / DB] : j / DB)];
+-            const int r0 = X * Eh + (j % DB) * RD, r1 = std::min(X * Eh + Eh, r0 + RD);
++            const int r0 = bands313 ? (j < 30 ? j * 112 : 3360 + (j - 30) * 64) : X * Eh + (j % DB) * RD;
++            const int width = bands313 ? (j < 30 ? 112 : 64) : RD;
++            const int r1 = std::min(X * Eh + Eh, r0 + width);
+             const void* hp[gg::kMxCpuMaxN];
+             float* yp[gg::kMxCpuMaxN];
+             for (int i = 0; i < en.n; ++i) {

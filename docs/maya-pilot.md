@@ -107,6 +107,7 @@ The [CPU and transfer replay](maya-balance229.md) quantifies the risk of changin
 | [six149](maya-six149.md) | Fixed six-pick sum | 2 | Both launch sites, including a nonzero CPU subtotal |
 | [hblock](maya-cpu-offline.md) | CPU producer work in 256-row blocks | 1 | CPU flow parity before timing |
 | [quant311](maya-quant311.md) | Convert CPU activations to Q8_K with AVX2 | 1 | Check the [whole CPU call](maya-quant312.md) and exact bytes on the target first. The M1 Max result fell below the promotion threshold |
+| [bands313](maya-bands313.md) | Use smaller final jobs for one resident CPU expert | 1 | Check exposed wait, exact outputs and audit coverage with 15 workers. Mixed worker speeds can hurt in the model |
 | [queue169](maya-queue169.md) | Assign down jobs to ready CPU experts | 1 | Check order counters and independent CPU flow results, then unset the flow check |
 | [pair179](maya-pair179.md) | Give each worker two adjacent output bands on busy RAM batches | 1 | Verify seven distinct singleton experts or more and CPU parity before timing |
 | [sum204](maya-sum204.md) | Let each worker finish one band of the weighted sum across CPU experts | 1 | Audit against full rows and the serial sum before timing widths 2–6 |

@@ -1447,6 +1447,39 @@ def maya_scales303_chart():
                 "Equal extra RAM · The larger formats must recover the work lost when fewer experts fit in memory",out)
 
 
+def maya_bands313_chart():
+    with open(os.path.join(DATA, "maya-bands313.csv"), encoding="utf-8") as f:
+        rows313 = {(r["phase"],r["profile"],r["fee_rows"]):r for r in csv.DictReader(f)}
+    out = [text(20,83,"Workers",13,weight="600"),text(155,83,"Job cost",13,INK,"end","600"),
+           text(252,83,"Stock",13,INK,"end","600"),text(342,83,"Wave",13,INK,"end","600"),
+           text(435,83,"Bands",13,BLUE,"end","600"),
+           text(642,83,"Bands vs stock  ·  Shorter to the left",13,INK,"middle","600")]
+    for i,phase in enumerate(("gate-up","down")):
+        r = rows313[phase,"equal","0"]
+        counts = " / ".join(r[k+"_jobs"] for k in ("stock","wave","bands"))
+        y = 110 + 212*i
+        out += [text(20,y,("Gate and up","Down")[i]+"    ·    "+counts+" jobs",14,weight="600"),
+                f'<line x1="663" y1="{y+10}" x2="663" y2="{y+178}" stroke="{GREY}"/>']
+        for j,profile in enumerate(("equal","mixed")):
+            for k,fee in enumerate(("0","1","4")):
+                v = rows313[phase,profile,fee]
+                z = y+30+89*j+27*k
+                p = float(v["change_from_stock_pct"])
+                color = RED if p>0 else GREEN
+                x = 663 + 9.0*p
+                if not k:
+                    out.append(text(20,z,profile.capitalize(),13,weight="600"))
+                out += [text(155,z,fee,13,MUTED,"end"),
+                        f'<rect x="{min(663,x):.1f}" y="{z-11}" width="{abs(9*p):.1f}" height="12" rx="2" fill="{color}"/>',
+                        text(x+(7 if p>0 else -7),z,f"{p:+.1f}%",13,color,"start" if p>0 else "end","600")]
+                for a,key,c in ((252,"stock",INK),(342,"wave",MUTED),(435,"bands",BLUE)):
+                    out.append(text(a,z,f"{float(v[key+'_rows']):.1f}",13,c,"end"))
+    out += [text(20,527,"Mixed workers take 0.9, 1.0 or 1.1 time units per row. Job cost adds a fixed delay for each assignment.",12,MUTED),
+            text(20,548,"One input to one CPU expert matched 8.30% of active calls and 1.54% of expert groups in the held interval.",12,MUTED)]
+    return page(858,568,"DeepSeek V4.1 Flash 1214  ·  Smaller final CPU jobs depend on worker speed",
+                "Scheduling model  ·  15 workers  ·  Each projection uses its own row as the unit of time  ·  Lower is better",out)
+
+
 def maya_quant312_chart():
     with open(os.path.join(DATA, "maya-quant312.csv"), encoding="utf-8") as f:
         samples = list(csv.DictReader(f))
@@ -3603,6 +3636,7 @@ def charts():
     yield "maya-draft306.svg", maya_draft306_chart()
     yield "maya-quant311.svg", maya_quant311_chart()
     yield "maya-quant312.svg", maya_quant312_chart()
+    yield "maya-bands313.svg", maya_bands313_chart()
     yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-share253.svg", maya_share_chart()

@@ -48,6 +48,12 @@ class TrialTests(unittest.TestCase):
                     for arm, value in (('control', '0'), ('trial', '1')):
                         self.assertEqual(spec['arms'][arm], dict(build='shared',
                             environment=dict(p.COMMON, DS4_TEST_QUANT311=value)))
+                if label == 'bands313':
+                    self.assertEqual(spec['builds'], {'shared': {'CXX': [], 'HIP': []}})
+                    for arm, value in (('control', '0'), ('trial', '1')):
+                        self.assertEqual(spec['arms'][arm], dict(build='shared',
+                            environment=dict(p.COMMON, DS4_CPU_FLOW='1', DS4_TEST_BANDS313=value,
+                                             DS4_TEST_BANDS313_AUDIT='0')))
                 p.check_plan(self.root, spec)
                 self.assertEqual(spec['order'], ['control', 'trial', 'control'])
                 for arm in ('control','trial'):

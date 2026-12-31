@@ -109,6 +109,9 @@ python3 -B tools/maya_zero310.py || fail=1
 python3 -B tools/maya_quant311.py | cmp - docs/data/maya-quant311.csv || fail=1
 python3 -B tools/maya_quant312.py | cmp - docs/data/maya-quant312.csv || fail=1
 python3 -B tools/maya_quant312_test.py || fail=1
+python3 -B tools/maya_bands313_model.py | cmp - docs/data/maya-bands313.csv || fail=1
+python3 -B tools/maya_bands313_model.py --coverage | cmp - docs/data/maya-bands313-coverage.csv || fail=1
+python3 -B tools/maya_bands313_test.py || fail=1
 if command -v "${CXX:-c++}" >/dev/null; then
   python3 -B tools/gfx906_occupancy_test.py || fail=1
   python3 -B tools/gfx906_probe_test.py || fail=1
@@ -347,6 +350,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_cpu_offline.py --maya "$w" &&
       python3 -B tools/maya_queue169.py --maya "$w" &&
       python3 -B tools/maya_pair179.py --maya "$w" &&
+      python3 -B tools/maya_bands313.py --maya "$w" &&
       python3 -B tools/maya_sum204.py --maya "$w" &&
       python3 -B tools/maya_pack206.py --maya "$w" &&
       python3 -B tools/maya_mask208.py --maya "$w" &&
@@ -466,6 +470,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 tools/maya_cpu_offline.py --maya "$w" --native "$w/llama" &&
       python3 -B tools/maya_queue169.py --maya "$w" --native "$w/llama" &&
       python3 -B tools/maya_pair179.py --maya "$w" --native "$w/llama" &&
+      python3 -B tools/maya_bands313.py --maya "$w" --native "$w/llama" &&
       python3 -B tools/maya_sum204.py --maya "$w" --native "$w/llama"
   )
   maya_check || bad "Maya patch or host checks failed"

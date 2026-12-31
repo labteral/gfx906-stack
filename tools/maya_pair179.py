@@ -44,6 +44,17 @@ def fixture(tmp,native):
     require(old[:old.index('        alignas(64) FlowCnt fc')] == new[:new.index('        // Experiment 179.')] and
             old[old.index('        if (flow_check)'):] == new[new.index('        if (flow_check)'):],
             'changed arithmetic or independent checks')
+    resident_host(tmp)
+    if not native:
+        for name in ('original','variant'):
+            path = tmp/(name+'.inc')
+            body = path.read_text()
+            hook = 'auto step2 = [&](int X, int j) {'
+            require(body.count(hook) == 1, 'down band audit')
+            path.write_text(body.replace(hook,hook+'\n            check_band(j);'))
+
+
+def resident_host(tmp):
     host = (TOOLS/'maya_cpu_offline.cpp').read_text().split('struct Original : Host {',1)[0]
     host = host.replace('struct Host : Engine {', '''struct Host : Engine {
     bool store = false, copy_mode = true;
@@ -55,13 +66,6 @@ bool same(const std::vector<float>& a, const std::vector<float>& b) {
 }
 '''
     (tmp/'host.inc').write_text(host)
-    if not native:
-        for name in ('original','variant'):
-            path = tmp/(name+'.inc')
-            body = path.read_text()
-            hook = 'auto step2 = [&](int X, int j) {'
-            require(body.count(hook) == 1, 'down band audit')
-            path.write_text(body.replace(hook,hook+'\n            check_band(j);'))
 
 
 def native_build(tmp,repo,env,source='maya_pair179.cpp'):
