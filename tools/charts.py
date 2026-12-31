@@ -1447,6 +1447,45 @@ def maya_scales303_chart():
                 "Equal extra RAM · The larger formats must recover the work lost when fewer experts fit in memory",out)
 
 
+def maya_width321_chart():
+    with open(os.path.join(DATA, "maya-width321.csv"), encoding="utf-8") as f:
+        matched = [r for r in csv.DictReader(f) if r["wide"] == "6"]
+    colors = (BLUE, "#c8d3e0", ORANGE)
+    out = legend(zip(("Fetch", "Other layer work", "Final CPU wait"), colors), 20, 80)
+    out.append(text(860, 80, "Bars show mean time per sampled layer visit", 12, MUTED, "end"))
+    for x, label in ((20, "Task"), (113, "Width"), (536, "Fetch ms"), (624, "Wait µs"),
+                     (716, "Total ms"), (860, "µs / position")):
+        out.append(text(x, 112, label, 13, INK, "start" if x == 20 else "middle" if x == 113 else "end", "600"))
+    for tick in range(7):
+        x = 164 + 46*tick
+        out += [text(x, 112, str(tick) if tick != 6 else "6 ms", 12, MUTED, "middle"),
+                f'<path d="M{x} 121V280" stroke="{GRID}" stroke-dasharray="3 4"/>']
+    for i, row in enumerate(matched):
+        y = 139 + i*85
+        if i:
+            out.append(f'<path d="M20 200H860" stroke="{GRID}"/>')
+        out += [text(20, y+15, row["session"][:2], 15, weight="600"),
+                text(20, y+34, row["pairs"]+" pairs", 12, MUTED)]
+        for j, key in enumerate(("2", "wide")):
+            z = y + 37*j
+            fetch, wait, total, each = (float(row[f"{field}_{key}_us"])
+                                        for field in ("fetch", "wait", "total", "per_position"))
+            x = 164
+            for value, color in zip((fetch, total-fetch-wait, wait), colors):
+                length = 46*value/1000
+                out.append(f'<rect x="{x:.2f}" y="{z-9}" width="{length:.2f}" height="18" fill="{color}"/>')
+                x += length
+            out += [text(113, z+5, ("2", "6")[j], 14, INK, "middle"),
+                    text(536, z+5, f"{fetch/1000:.3f}", 14, BLUE, "end", "600"),
+                    text(624, z+5, f"{wait:.1f}", 14, INK, "end"),
+                    text(716, z+5, f"{total/1000:.3f}", 14, INK, "end", "600"),
+                    text(860, z+5, f"{each:,.0f}", 14, INK, "end")]
+    out += [text(20, 302, "Each pair matches the same request and layer at widths 2 and 6. Repeated visits are averaged within each width.", 12, MUTED),
+            text(20, 322, "Width counts positions verified together in one session. Position cost includes rejected proposals.", 12, MUTED)]
+    return page(880, 341, "DeepSeek V4.1 Flash 1214  ·  Verification width on Radeon VII",
+                "Maya-XS  ·  Historical diagnostic 114  ·  Single-session decode  ·  Six matched requests per task", out)
+
+
 def maya_wait315_chart():
     with open(os.path.join(DATA, "maya-wait315.csv"), encoding="utf-8") as f:
         rows315 = {(r["session"], r["interval"]): r for r in csv.DictReader(f) if r["width"] == "all"}
@@ -3691,6 +3730,7 @@ def charts():
     yield "maya-quant311.svg", maya_quant311_chart()
     yield "maya-quant312.svg", maya_quant312_chart()
     yield "maya-wait315.svg", maya_wait315_chart()
+    yield "maya-width321.svg", maya_width321_chart()
     yield "maya-bands313.svg", maya_bands313_chart()
     yield "maya-round314.svg", maya_round314_chart()
     yield "maya-pair248.svg", maya_pair_chart()

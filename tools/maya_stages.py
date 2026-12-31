@@ -10,7 +10,7 @@ STAGES = ("entry", "query", "kv", "output", "router_shared", "resident",
           "transfer", "experts", "wait", "finish")
 
 
-def samples(path):
+def samples(path, *, include_request=False):
     previous = None
     with path.open() as stream:
         for record in csv.DictReader(stream):
@@ -30,7 +30,8 @@ def samples(path):
             if record["phase"] not in ("prefill", "decode"):
                 raise ValueError(f"{path.name}: unknown phase")
             if record["phase"] == "decode":
-                yield turn, layer, width, times
+                visit = (turn, layer, width, times)
+                yield (request, *visit) if include_request else visit
 
 
 def metrics(rows):

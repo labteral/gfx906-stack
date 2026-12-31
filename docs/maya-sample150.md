@@ -129,6 +129,30 @@ Percentiles use nearest ranks. Small groups may have p99 equal to their maximum.
 
 **Decision after migration.** Record host load and CPU pressure around each isolated run. Exclude interrupted runs and runs sharing real traffic from the comparison. If long response waits recur with zero CPU experts, check handoff and scheduling before changing expert placement. With sustained fetch delays, split publication from readiness using 226. Per-worker scheduling changes need repeated evidence from individual workers. Neither observer identifies workers. Keep the existing worker policy and test any later change between two controls with identical inputs. Separate concurrent traffic from serial runs. Verify each task, tools and files, then check decode speed, time to first token, task time, GPU Wh and whole-system joules per completed task where metered. CPU utilization alone cannot establish energy savings.
 
+## Matching verification widths within a request
+
+**Analysis 321 · 31 December 2026.** In the same historical sessions, fetching experts took longer at width 6 than at width 2 in every matched request and layer. The final CPU wait grew in fewer than half of those pairs. Check what happens inside fetch before adjusting the worker count on a quiet server.
+
+![Layer time split by verification width, with cost per position](img/maya-width321.svg)
+
+The [calculation](../tools/maya_width321.py) pairs widths within each request, turn and layer. It averages repeated observations at a given width first, then weights each pair equally. The [full table](data/maya-width321.csv) compares width 2, the shortest grouped path, with widths 3 through 6. Only widths 2, 3 and 6 reached all 40 layers in both sessions before matching. The single-position path has a different stage order. Wider windows were too sparse to match in A1.
+
+| Task | Matched requests | Matched layers | Visits retained at width 2 / 6 | Longer fetch | Longer final wait | Extra fetch / extra layer time |
+|---|---:|---:|---|---:|---:|---:|
+| A1 | 6 | 37 | 100 of 261 / 66 of 201 | 58/58 | 25/58 | 2.124 / 3.043 ms (69.8%) |
+| B1 | 6 | 38 | 209 of 437 / 123 of 234 | 83/83 | 39/83 | 2.157 / 3.100 ms (69.6%) |
+
+Each pair is a different request and layer combination. Several pairs share a request. Giving each request equal weight still puts the increase in fetch above 2 ms in both tasks. At widths 3 and 4, the direction of the mean change in final wait can depend on the weighting. The two widths need separate observations, so the pairs can contain different tokens, routes and payloads. The archive cannot separate transfer time from host readiness.
+
+**Cost per position.** Divide mean layer time by the number of positions evaluated together. At width 6 this cost fell by 24.8% in A1 and 21.5% in B1 relative to the width 2 matches. Rejected proposals still consume work. A draft choice needs the [measured cost per emitted token](maya-width156.md#experiment-156--measuring-serial-rounds), including draft and restore work. Compare long outputs and exact tools on fresh controls before crediting any gain.
+
+**Room for a scheduling change.** Across all widths in [114](data/maya-wait315.csv), removing only the final CPU wait would shorten the measured layer intervals by 2.75% in A1 and 2.62% in B1 if all other work stayed fixed. This calculation excludes any changes inside fetch. It cannot predict end-to-end decode on rank131. Compare the separate publication and readiness counters in [226](#separating-two-waits-inside-fetch) under comparable [host pressure](host-pressure318.md). Keep zero CPU assignments and seven or more distinct CPU experts separate at each width.
+
+```sh
+python3 -B tools/maya_width321.py | cmp - docs/data/maya-width321.csv
+python3 -B tools/maya_width321_test.py
+```
+
 ## How to choose the next trial
 
 Compare the same layer and width across runs. When a delay grows with scheduled bytes, check the [three-read kernel](maya-fetch-hip.md). Slow fetch with few or zero pulls warrants inspecting host readiness. When the exposed CPU wait dominates, check the [CPU path](maya-iq1-single.md) and expert assignment. A hot layer needs repeated evidence before changing the [cache budget](maya-policy.md). Scheduled bytes cannot establish actual bus traffic. Exposed wait measures only the part of CPU work that remains on the critical path.

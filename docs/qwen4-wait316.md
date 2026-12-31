@@ -4,6 +4,8 @@
 
 ## What to compare
 
+The [historical width-four profile](report-qwen4-gfx906.md#where-the-time-goes-internal-profiler) spent 2.10 ms of 23.6 ms in a group that includes host waits, PCIe work, copies and combination. Even removing that entire group with all other recorded work fixed would shorten the profiled interval by 8.9%. Assigning all of that to the CPU would overstate what scheduling can recover. Use the same profiled denominator for this check. The unprofiled round includes other work and has different timing. As in the [Maya comparison](maya-sample150.md#matching-verification-widths-within-a-request), separate time per evaluated position from time per emitted token.
+
 Use one process, one device and one sequence. Each width is a number of positions in that sequence. Keep the 30 GDN and 10 QSA layers separate. Compare the same width, path, layer, CPU expert count and PCIe expert count. A host plan with zero pulls still runs different code from the device hits path.
 
 | Report field | Strata stamps or counter | Interpretation |

@@ -89,3 +89,5 @@ The [native harness](../tools/maya_quant312.py) starts fresh processes with 14, 
 | Five input patterns and a four-bank rotation, both down formats | 12 | 7,488 | 30 | 17,256,448 |
 
 All bytes matched in each 15 → 12 → 15 comparison, including the repeated last bank and unused guard space. Job counts refer to one final pass across the banks. This synthetic check does not exercise live routing, tools, GPU kernels or the Xeon scheduler.
+
+The [Linux x86-64 rerun](https://github.com/labteral/gfx906-stack/actions/runs/52891501764/job/163744350924) also matched 17,256,448 bytes across the 12 cases. Each host compared its own outputs across participant counts.

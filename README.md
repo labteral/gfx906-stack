@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**31 Dec · Where wider windows cost more.** In the [historical single-session comparison](docs/maya-sample150.md#matching-verification-widths-within-a-request), fetch accounted for 69.8% of the extra sampled layer time in A1 and 69.6% in B1 at width 6 versus 2. The [chart](docs/img/maya-width321.svg) also shows the lower cost per evaluated position. Some proposals are rejected, so this alone cannot choose the fastest draft.
+
 **31 Dec · Sleeping CPU workers.** The [persistent Maya pool test](docs/maya-park320.md) parked three workers and brought them back. All 32 CPU comparisons matched, including 14 with fewer active workers. Simulated delays drove the changes. No runtime setting changed.
 
 **31 Dec · CPU pool size.** In [12 native Maya CPU cases](docs/host-pressure318.md#319--actual-cpu-pool-size) on the M1 Max, 15 → 12 → 15 participants produced identical buffers. The Linux reader now verifies the engine's actual pool size and counts scheduling policies separately. Radeon VII throughput and energy remain unmeasured for this change.

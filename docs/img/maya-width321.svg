@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 341" width="880" height="341" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214  ·  Verification width on Radeon VII</title>
+<rect x="0.5" y="0.5" width="879" height="340" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214  ·  Verification width on Radeon VII</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya-XS  ·  Historical diagnostic 114  ·  Single-session decode  ·  Six matched requests per task</text>
+<rect x="20" y="70" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="37.0" y="80.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Fetch</text>
+<rect x="87.5" y="70" width="12" height="12" rx="2" fill="#c8d3e0"/>
+<text x="104.5" y="80.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Other layer work</text>
+<rect x="228.7" y="70" width="12" height="12" rx="2" fill="#f0883e"/>
+<text x="245.7" y="80.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Final CPU wait</text>
+<text x="860.0" y="80.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="normal">Bars show mean time per sampled layer visit</text>
+<text x="20.0" y="112.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Task</text>
+<text x="113.0" y="112.0" font-size="13" fill="#1f2328" text-anchor="middle" font-weight="600">Width</text>
+<text x="536.0" y="112.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Fetch ms</text>
+<text x="624.0" y="112.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Wait µs</text>
+<text x="716.0" y="112.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">Total ms</text>
+<text x="860.0" y="112.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">µs / position</text>
+<text x="164.0" y="112.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>
+<path d="M164 121V280" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="210.0" y="112.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">1</text>
+<path d="M210 121V280" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="256.0" y="112.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">2</text>
+<path d="M256 121V280" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="302.0" y="112.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">3</text>
+<path d="M302 121V280" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="348.0" y="112.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">4</text>
+<path d="M348 121V280" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="394.0" y="112.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">5</text>
+<path d="M394 121V280" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="440.0" y="112.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">6 ms</text>
+<path d="M440 121V280" stroke="#d8dee4" stroke-dasharray="3 4"/>
+<text x="20.0" y="154.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">A1</text>
+<text x="20.0" y="173.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">58 pairs</text>
+<rect x="164.00" y="130" width="55.39" height="18" fill="#0969da"/>
+<rect x="219.39" y="130" width="51.42" height="18" fill="#c8d3e0"/>
+<rect x="270.81" y="130" width="4.69" height="18" fill="#f0883e"/>
+<text x="113.0" y="144.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<text x="536.0" y="144.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">1.204</text>
+<text x="624.0" y="144.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">102.0</text>
+<text x="716.0" y="144.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">2.424</text>
+<text x="860.0" y="144.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">1,212</text>
+<rect x="164.00" y="167" width="153.11" height="18" fill="#0969da"/>
+<rect x="317.11" y="167" width="94.25" height="18" fill="#c8d3e0"/>
+<rect x="411.35" y="167" width="4.10" height="18" fill="#f0883e"/>
+<text x="113.0" y="181.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">6</text>
+<text x="536.0" y="181.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">3.328</text>
+<text x="624.0" y="181.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">89.2</text>
+<text x="716.0" y="181.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">5.466</text>
+<text x="860.0" y="181.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">911</text>
+<path d="M20 200H860" stroke="#d8dee4"/>
+<text x="20.0" y="239.0" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">B1</text>
+<text x="20.0" y="258.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">83 pairs</text>
+<rect x="164.00" y="215" width="47.43" height="18" fill="#0969da"/>
+<rect x="211.43" y="215" width="53.37" height="18" fill="#c8d3e0"/>
+<rect x="264.80" y="215" width="4.41" height="18" fill="#f0883e"/>
+<text x="113.0" y="229.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<text x="536.0" y="229.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">1.031</text>
+<text x="624.0" y="229.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">95.9</text>
+<text x="716.0" y="229.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">2.287</text>
+<text x="860.0" y="229.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">1,144</text>
+<rect x="164.00" y="252" width="146.66" height="18" fill="#0969da"/>
+<rect x="310.66" y="252" width="95.91" height="18" fill="#c8d3e0"/>
+<rect x="406.57" y="252" width="5.23" height="18" fill="#f0883e"/>
+<text x="113.0" y="266.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">6</text>
+<text x="536.0" y="266.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">3.188</text>
+<text x="624.0" y="266.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">113.8</text>
+<text x="716.0" y="266.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">5.387</text>
+<text x="860.0" y="266.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">898</text>
+<text x="20.0" y="302.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Each pair matches the same request and layer at widths 2 and 6. Repeated visits are averaged within each width.</text>
+<text x="20.0" y="322.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Width counts positions verified together in one session. Position cost includes rejected proposals.</text>
+</svg>
