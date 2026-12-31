@@ -17,13 +17,15 @@ from maya_cpu_offline import DATA, TOOLS, require
 PATCH = TOOLS/'maya-quant311.patch'
 FILE = Path('src/ds4/ds4_iq_cpu.cpp')
 ORIGINAL = '8d0f3fe00f768929979133ff8deca4c24454b7efcaafb511e37071e07a4ddcd5'
-FIXED = '6f1c0f2dcfaf4872da0020e7f4c0026576ef7683a91d412d1319cbee3837ce6e'
+FIXED = 'ae6d3f329cbd370d9652292f715aef2227e419be9ce85a2ca53c38b41d38f3aa'
 DEFINE = 'DS4_TEST_QUANT311'
 COUNTS = 'PASS  fast=75524 ties=65280 boundaries=390144 fallbacks=2560 row_blocks=231'
 SIZES = (1, 2, 3, 4, 9, 20)
 ARMS = ('base', 'quant311')
 CPU = DATA/'maya-quant311-cpu.csv'
 LINK = DATA/'maya-quant311-linux.csv'
+ROUNDING = {'separate':'5f0962126990dedd27d0b720446d6b9789238e98dd96608fbceadf8f87f8ed38',
+            'fused':'39cb4f02fd631bca6e4a7c8dffd2e490956e30359047ad3aa8022e2c35be6ace'}
 
 
 def overlay(maya, env, reverse=False):
@@ -69,16 +71,22 @@ def exercise(root, opt):
     run('cmake', '-S', '.', '-B', 'build', '-DCMAKE_BUILD_TYPE=Release',
         '-DFETCHCONTENT_FULLY_DISCONNECTED=ON', '-DQUANT311=ON')
 
+    selected = opt.expect_rounding
     def unit(mode, switch):
+        nonlocal selected
         args = [root/'build/quant311', mode]
         use = env if switch is None else dict(env, **{DEFINE: switch})
         proc = sp.run(args, cwd=root, env=use, timeout=180, text=True, capture_output=True)
         print(proc.stderr, end='', file=sys.stderr, flush=True)
-        if proc.returncode == 77 and switch == '1' and not (opt.require_native or opt.time):
+        if proc.returncode == 77 and switch == '1' and not (opt.require_native or opt.time or selected):
             return None
         proc.check_returncode()
         if switch == '1':
             require(COUNTS in proc.stderr.splitlines(), 'missing block parity checks')
+            seen = [name for name in ('separate','fused') if
+                    f'PASS  rounding={name} separate=70 fused=71 rejected=4' in proc.stderr.splitlines()]
+            require(len(seen)==1 and selected in (None,seen[0]), 'missing or changed rounding mode')
+            selected = seen[0]
         return proc.stdout
 
     reference = None
@@ -115,6 +123,15 @@ def emit(rows):
     writer.writerows(rows)
 
 
+def rounding_table():
+    rows = []
+    for mode, digest in ROUNDING.items():
+        file = DATA/f'maya-round314-{mode}.csv'
+        require(sha256(file.read_bytes()).hexdigest()==digest, 'changed rounding samples')
+        rows.extend(dict(rounding=mode, **r) for r in summarize(file.read_text()))
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--maya', type=Path)
@@ -122,6 +139,8 @@ def main():
     parser.add_argument('--jobs', type=int, default=3, choices=range(1, 9))
     parser.add_argument('--time', action='store_true', help='also time the local CPU and print paired samples')
     parser.add_argument('--require-native', action='store_true', help='fail on unsupported CPUs')
+    parser.add_argument('--expect-rounding', choices=('separate','fused'), help='require this linked ggml rounding mode')
+    parser.add_argument('--rounding-table', action='store_true', help='summarize the two compiler builds')
     parser.add_argument('--summary', type=Path, help='summarize one raw timing CSV without compiling')
     parser.add_argument('--linux', action='store_true', help='cross-link only, with the pinned Linux inputs')
     parser.add_argument('--inputs', type=Path)
@@ -130,11 +149,13 @@ def main():
     parser.add_argument('--clang', default='clang++')
     opt = parser.parse_args()
     require(bool(opt.maya) == bool(opt.llama), 'supply both pinned repositories')
-    require(not (opt.time or opt.require_native) or (opt.maya and not opt.linux), 'need a host build')
+    require(not (opt.time or opt.require_native or opt.expect_rounding) or (opt.maya and not opt.linux),
+            'need a host build')
     require(not opt.summary or not opt.maya, 'summarize an existing series separately')
+    require(not opt.rounding_table or not (opt.summary or opt.maya), 'summarize the compiler builds separately')
     require(not (opt.inputs or opt.link_inputs or opt.reuse_block) or opt.linux, 'build inputs require --linux')
     require(sha256(PATCH.read_bytes()).hexdigest() ==
-            'c64881ed7e5c6c394e3baa35170f2bfb3712063fc3835621d8626c88158f2de6', 'patch digest mismatch')
+            '5350b00554e935409cc8e207606427584c06b959bc973bd94de7cc4d2a530068', 'patch digest mismatch')
     if opt.linux:
         require(opt.maya and opt.inputs and opt.link_inputs, 'supply source and Linux inputs')
         with tempfile.TemporaryDirectory() as name:
@@ -144,11 +165,13 @@ def main():
             exercise(Path(name).resolve(), opt)
     elif opt.summary:
         emit(summarize(opt.summary.read_text()))
+    elif opt.rounding_table:
+        emit(rounding_table())
     else:
         require(sha256(CPU.read_bytes()).hexdigest() ==
                 '5e6f55e3dd5e2c69d5f08ce3d7774a49d9bdf9bb01588fa57d3d7eea0842902b', 'CPU sample mismatch')
         require(sha256(LINK.read_bytes()).hexdigest() ==
-                '9293d4502f7ae3afb86fac42ea1ac2352d7875c1ec5aaee17e55b2930a43ab40', 'link table mismatch')
+                '664cd3bd93a22314ea0d33a93fff7e07f8565c5c1225532096487478169e7c8a', 'link table mismatch')
         emit(summarize(CPU.read_text()))
 
 

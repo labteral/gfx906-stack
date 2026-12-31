@@ -11,6 +11,7 @@
 #if defined(IQ_X86) || (defined(__aarch64__) && defined(__ARM_NEON))
 namespace {
 using namespace maya::ds4::gguf;
+using quant311::Mode;
 using Quant = void(*)(int, const float*, int, void*);
 constexpr int act = GGML_TYPE_Q8_K;
 uint32_t state = 0x311421u;
@@ -29,14 +30,58 @@ void original(int type, const float* x, int k, void* dst) {
     kc::native_quant_act(n,x,dst);
 }
 
+// A scaled value just above 70.5 rounds down after a separate float product.
+// The linked C compiler can instead contract the product with the rounding bias.
+void contraction(Mode selected) {
+    assert(selected==Mode::separate || selected==Mode::fused);
+    for (Mode target : {Mode::separate,Mode::fused}) {
+        int calls = 0;
+        const auto calibrated = quant311::detect([&](const float* x, block_q8_K& y) {
+            assert(quant311::block(x,y,target));
+            const int magnitude = target==Mode::separate ? 70 : 71;
+            for (int j=0; j<256; ++j) {
+                if (std::fabs(x[j])>1.5f) assert(y.qs[j]==-127);
+                else assert(std::abs(int(y.qs[j]))==magnitude);
+            }
+            ++calls;
+        });
+        assert(calls==4 && calibrated==target);
+    }
+    for (int fault=0;fault<4;++fault) {
+        int calls = 0;
+        auto mismatch = quant311::detect([&](const float* x, block_q8_K& y) {
+            assert(quant311::block(x,y,(fault==0 && calls) ? Mode::fused : Mode::separate));
+            if (fault==1) y.qs[79]^=1;
+            if (fault==2) ++y.bsums[15];
+            if (fault==3) y.d=-y.d;
+            ++calls;
+        });
+        assert(mismatch==Mode::off);
+    }
+    alignas(32) float x[256]{};
+    x[0]=0x1.f8b274p+75f;
+    x[75]=-0x1.182aap+75f;
+    block_q8_K a{},b{},ref{},unused{};
+    assert(quant311::block(x,a,Mode::separate) && a.qs[75]==70);
+    assert(quant311::block(x,b,Mode::fused) && b.qs[75]==71);
+    original(act,x,256,&ref);
+    assert(!std::memcmp(&ref,selected==Mode::separate ? &a : &b,sizeof(ref)));
+    assert(!quant311::block(x,unused,Mode::off));
+    const block_q8_K zero{};
+    assert(!std::memcmp(&unused,&zero,sizeof(zero)));
+    std::fprintf(stderr,"PASS  rounding=%s separate=70 fused=71 rejected=4\n",
+                 selected==Mode::separate ? "separate" : "fused");
+}
+
 struct Coverage {
     int blocks=0, fast=0, ties=0, boundaries=0, fallback=0;
+    int differing=0;
     void compare(const float* x, bool expected, int offset=0) {
         std::array<block_q8_K,3> left, right;
         std::memset(left.data(), 91, sizeof(left));
         right = left;
         auto& dst = right[1];
-        const bool ok = quant311::block(x,dst);
+        const bool ok = quant311::block(x,dst,quant311::mode());
         assert(ok==expected);
         if (!ok) {
             assert(!std::memcmp(left.data(),right.data(),sizeof(left)));
@@ -53,10 +98,26 @@ struct Coverage {
             }
             std::abort();
         }
+        block_q8_K other{};
+        bool fused = quant311::mode()==Mode::fused;
+        assert(quant311::block(x,other,fused ? Mode::separate : Mode::fused));
+        float peak=0.f;
+        for (int j=0;j<256;++j)
+            if (std::fabs(x[j])>std::fabs(peak)) peak=x[j];
+        const float scale=-127.f/peak;
+        assert(dst.d==1.f/scale && other.d==dst.d);
         for (int i=0;i<16;++i) {
-            int sum=0;
-            for (int j=0;j<16;++j) sum+=dst.qs[16*i+j];
-            assert(sum==dst.bsums[i]);
+            int sum=0, alt=0;
+            for (int j=16*i;j<16*(i+1);++j) {
+                volatile float product=scale*x[j];
+                const int a=int(std::nearbyint(product));
+                const int b=int(std::fma(scale,x[j],12582912.f)-12582912.f);
+                assert(dst.qs[j]==(fused ? b : a) && other.qs[j]==(fused ? a : b));
+                sum+=dst.qs[j];
+                alt+=other.qs[j];
+                differing+=a!=b;
+            }
+            assert(sum==dst.bsums[i] && alt==other.bsums[i]);
         }
         ++fast;
     }
@@ -70,6 +131,7 @@ struct Coverage {
                 x[j] = std::ldexp(sample(), i%229-114);
             compare(x,true,bias);
         }
+        assert(differing==4);
         // Every possible first maximum and every opposite-sign tie order.
         for (int sign : {-1,1}) {
             for (int i=0;i<256;++i) {
@@ -112,17 +174,20 @@ struct Coverage {
             compare(storage,true);
         }
         rows();
+        const auto selected = quant311::mode();
         assert(!std::fesetround(FE_DOWNWARD));
-        assert(!quant311::enabled());
+        assert(quant311::mode()==Mode::off);
         Coverage{}.rows();
-        assert(!std::fesetround(FE_TONEAREST) && quant311::enabled());
+        assert(!std::fesetround(FE_TONEAREST) && quant311::mode()==selected);
 #if defined(IQ_X86)
         const unsigned saved = _mm_getcsr();
         _MM_SET_ROUNDING_MODE(_MM_ROUND_TOWARD_ZERO);
-        assert(!quant311::enabled());
+        assert(quant311::mode()==Mode::off);
         _mm_setcsr(saved);
-        assert(quant311::enabled());
+        assert(quant311::mode()==selected);
 #endif
+        std::fprintf(stderr,"PASS  both rounding paths checked on %d values, %d differences\n",
+                     fast*256,differing);
         std::fprintf(stderr,"PASS  fast=%d ties=%d boundaries=%d fallbacks=%d row_blocks=%d\n",
                      fast,ties,boundaries,fallback,blocks);
     }
@@ -187,11 +252,17 @@ int main(int argc,char** argv) {
     using namespace maya::ds4::gguf;
     if (argc!=2) return 2;
     if (!std::strcmp(argv[1],"off")) {
-        if (quant311::enabled()) return 3;
+        if (quant311::mode()!=Mode::off) return 3;
         Coverage{}.rows();
         return 0;
     }
-    if (!quant311::enabled()) return 77;
+#ifdef IQ_X86
+    if (!isa().avx2) return 77;
+#endif
+    // A failed calibration on supported hardware is a failure, never a skip.
+    assert(!std::fesetround(FE_UPWARD) && quant311::mode()==Mode::off);
+    assert(!std::fesetround(FE_TONEAREST));
+    contraction(quant311::mode());
     Coverage{}.run();
     if (!std::strcmp(argv[1],"time")) {
         std::puts("blocks,round,order,arm,rows,elapsed_ns");

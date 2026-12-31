@@ -4,6 +4,8 @@
 
 ![Median times and bracketed throughput changes for full Maya CPU calls on Apple M1 Max](img/maya-quant312.svg)
 
+**Rounding update.** These timings describe the [original experiment](https://github.com/labteral/gfx906-stack/tree/dfb554028907e56ab545edbe79e35f7a6486d3cb) on a build that rounds the product separately. After the [compiler compatibility fix](maya-quant311.md#matching-the-linked-library), all 36 correctness configurations passed on the M1 Max with separate and fused rounding, each against its own ggml control. The original timing series remains here for comparison.
+
 [Summary](data/maya-quant312.csv) · [108 brackets](data/maya-quant312-cpu.csv) · [Harness](../tools/maya_quant312.cpp) · [Runner](../tools/maya_quant312.py) · [Negative tests](../tools/maya_quant312_test.py)
 
 ## What the timer includes

@@ -43,9 +43,9 @@ def prepare(root, maya, llama, jobs):
     (root/'loop312.inc').write_text(slice_code(loop, '    m.down_size=td==16?66:50;',
                                                '    assert(std::fflush(stdout)==0 && fma'))
     # Compile a separate counter build. Never time it.
-    key = 'if (quant311::block(x+256*j, y[j])) continue;'
+    key = 'if (quant311::block(x+256*j, y[j], mode)) continue;'
     audit = calls.lane.modified((source/'ds4_iq_cpu.cpp').read_text(), key,
-        'if (quant311::block(x+256*j, y[j])) { blocks312.fetch_add(1, std::memory_order_relaxed); continue; }')
+        'if (quant311::block(x+256*j, y[j], mode)) { blocks312.fetch_add(1, std::memory_order_relaxed); continue; }')
     (root/'audit312.inc').write_text(audit)
     for name in ('maya_banks.hpp', 'maya_quant312.cpp'):
         shutil.copyfile(TOOLS/name, root/name)

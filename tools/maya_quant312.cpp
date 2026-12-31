@@ -30,7 +30,8 @@ int measure312(int argc, char** argv) {
     assert((arm=="stock" || arm=="quant311") && groups256(layout)>0);
     assert(workers>=1 && workers<=64 && (banks==1 || banks==4) && (td==19 || td==16));
     assert((!passes || passes==64 || passes==256) && zone>=-1 && zone<256 && (passes || zone==-1));
-    if (gg::quant311::enabled() != (arm=="quant311")) return 77;
+    const bool active = gg::quant311::mode()!=gg::quant311::Mode::off;
+    if (active != (arm=="quant311")) return 77;
     gg::iq_cpu_iq1s_rows(true);
     const int own=gg::iq_cpu_own_rows(19);
 #ifdef IQ_X86
@@ -50,7 +51,7 @@ int measure312(int argc, char** argv) {
 #endif
     std::fprintf(stderr,"calls312 layout=%s workers=%d banks=%d td=%d calls=%d slots=%d inputs=%d "
                         "jobs=%d own=%d active=%d ns=%lld uj=%lld\n",argv[2],workers,banks,td,passes?passes:banks,
-                 slots,inputs,m.jobs-jobs,own,int(gg::quant311::enabled()),ns,uj);
+                 slots,inputs,m.jobs-jobs,own,int(active),ns,uj);
     return 0;
 #else
     return 77;

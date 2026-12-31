@@ -1512,6 +1512,32 @@ def maya_quant312_chart():
                 "Apple M1 Max  ·  Synthetic inputs  ·  64 calls per batch  ·  9 control / trial / control brackets per case",out)
 
 
+def maya_round314_chart():
+    with open(os.path.join(DATA,"maya-round314.csv"),encoding="utf-8") as f:
+        samples = list(csv.DictReader(f))
+    out = [text(20,88,"Values",13,weight="600"),text(316,88,"Median time per call (µs)",14,INK,"middle","600"),
+           text(626,88,"ggml",14,MUTED,"end","600"),text(725,88,"NEON",14,BLUE,"end","600"),
+           text(836,88,"Speedup",14,INK,"end","600")]
+    for i,mode in enumerate(("separate","fused")):
+        y = 116+218*i
+        out.append(text(20,y,("Separate rounding","Fused rounding")[i],14,weight="600"))
+        for mark in range(0,9,2):
+            x = 102+54*mark
+            out += [text(x,y+21,str(mark),12,MUTED,"middle"),
+                    f'<path d="M{x} {y+28} v163" stroke="{GRID}"/>']
+        for j,r in enumerate(v for v in samples if v["rounding"]==mode):
+            z = y+42+27*j
+            out += [text(20,z+4,f'{int(r["values"]):,}',13),
+                    text(836,z+4,f'{float(r["paired_speedup"]):.2f}×',13,INK,"end","600")]
+            for dy,key,color,x in [(-8,"base_ns",GREY,626),(1,"quant311_ns",BLUE,725)]:
+                us = float(r[key])/1000
+                out += [f'<rect x="102" y="{z+dy}" width="{54*us:.2f}" height="7" fill="{color}"/>',
+                        text(x,z+4,f"{us:.3f}",13,MUTED if color==GREY else BLUE,"end")]
+    out.append(text(20,552,"Each SIMD result matches its own ggml build. Each speedup is the median of 16 alternating pairs.",12,MUTED))
+    return page(858,574,"DeepSeek V4.1 Flash 1214  ·  Q8_K conversion with both rounding modes",
+                "Apple M1 Max  ·  One thread  ·  Synthetic rows in warm buffers  ·  Conversion only, lower time is better",out)
+
+
 def maya_quant311_chart():
     out = [text(20,88,"Inputs",14,weight="600"),text(310,88,"Median time per call (µs)",14,INK,"middle","600"),
            text(618,88,"Original",14,MUTED,"end","600"),text(722,88,"NEON",14,BLUE,"end","600"),
@@ -3637,6 +3663,7 @@ def charts():
     yield "maya-quant311.svg", maya_quant311_chart()
     yield "maya-quant312.svg", maya_quant312_chart()
     yield "maya-bands313.svg", maya_bands313_chart()
+    yield "maya-round314.svg", maya_round314_chart()
     yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-share253.svg", maya_share_chart()

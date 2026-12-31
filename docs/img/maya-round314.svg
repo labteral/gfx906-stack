@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 858 574" width="858" height="574" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214  ·  Q8_K conversion with both rounding modes</title>
+<rect x="0.5" y="0.5" width="857" height="573" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214  ·  Q8_K conversion with both rounding modes</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Apple M1 Max  ·  One thread  ·  Synthetic rows in warm buffers  ·  Conversion only, lower time is better</text>
+<text x="20.0" y="88.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Values</text>
+<text x="316.0" y="88.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">Median time per call (µs)</text>
+<text x="626.0" y="88.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">ggml</text>
+<text x="725.0" y="88.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">NEON</text>
+<text x="836.0" y="88.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">Speedup</text>
+<text x="20.0" y="116.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Separate rounding</text>
+<text x="102.0" y="137.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>
+<path d="M102 144 v163" stroke="#d8dee4"/>
+<text x="210.0" y="137.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">2</text>
+<path d="M210 144 v163" stroke="#d8dee4"/>
+<text x="318.0" y="137.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">4</text>
+<path d="M318 144 v163" stroke="#d8dee4"/>
+<text x="426.0" y="137.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">6</text>
+<path d="M426 144 v163" stroke="#d8dee4"/>
+<text x="534.0" y="137.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">8</text>
+<path d="M534 144 v163" stroke="#d8dee4"/>
+<text x="20.0" y="162.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">256</text>
+<text x="836.0" y="162.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">8.40×</text>
+<rect x="102" y="150" width="20.57" height="7" fill="#9aa4af"/>
+<text x="626.0" y="162.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">0.381</text>
+<rect x="102" y="159" width="2.45" height="7" fill="#0969da"/>
+<text x="725.0" y="162.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.045</text>
+<text x="20.0" y="189.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">512</text>
+<text x="836.0" y="189.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">8.37×</text>
+<rect x="102" y="177" width="41.28" height="7" fill="#9aa4af"/>
+<text x="626.0" y="189.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">0.764</text>
+<rect x="102" y="186" width="4.93" height="7" fill="#0969da"/>
+<text x="725.0" y="189.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.091</text>
+<text x="20.0" y="216.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">768</text>
+<text x="836.0" y="216.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">8.36×</text>
+<rect x="102" y="204" width="61.65" height="7" fill="#9aa4af"/>
+<text x="626.0" y="216.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">1.142</text>
+<rect x="102" y="213" width="7.38" height="7" fill="#0969da"/>
+<text x="725.0" y="216.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.137</text>
+<text x="20.0" y="243.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1,024</text>
+<text x="836.0" y="243.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">8.36×</text>
+<rect x="102" y="231" width="82.11" height="7" fill="#9aa4af"/>
+<text x="626.0" y="243.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">1.521</text>
+<rect x="102" y="240" width="9.83" height="7" fill="#0969da"/>
+<text x="725.0" y="243.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.182</text>
+<text x="20.0" y="270.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">2,304</text>
+<text x="836.0" y="270.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">8.30×</text>
+<rect x="102" y="258" width="184.36" height="7" fill="#9aa4af"/>
+<text x="626.0" y="270.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">3.414</text>
+<rect x="102" y="267" width="22.20" height="7" fill="#0969da"/>
+<text x="725.0" y="270.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.411</text>
+<text x="20.0" y="297.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">5,120</text>
+<text x="836.0" y="297.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">8.32×</text>
+<rect x="102" y="285" width="409.31" height="7" fill="#9aa4af"/>
+<text x="626.0" y="297.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">7.580</text>
+<rect x="102" y="294" width="49.19" height="7" fill="#0969da"/>
+<text x="725.0" y="297.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.911</text>
+<text x="20.0" y="334.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Fused rounding</text>
+<text x="102.0" y="355.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>
+<path d="M102 362 v163" stroke="#d8dee4"/>
+<text x="210.0" y="355.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">2</text>
+<path d="M210 362 v163" stroke="#d8dee4"/>
+<text x="318.0" y="355.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">4</text>
+<path d="M318 362 v163" stroke="#d8dee4"/>
+<text x="426.0" y="355.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">6</text>
+<path d="M426 362 v163" stroke="#d8dee4"/>
+<text x="534.0" y="355.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">8</text>
+<path d="M534 362 v163" stroke="#d8dee4"/>
+<text x="20.0" y="380.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">256</text>
+<text x="836.0" y="380.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">9.17×</text>
+<rect x="102" y="368" width="20.91" height="7" fill="#9aa4af"/>
+<text x="626.0" y="380.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">0.387</text>
+<rect x="102" y="377" width="2.28" height="7" fill="#0969da"/>
+<text x="725.0" y="380.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.042</text>
+<text x="20.0" y="407.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">512</text>
+<text x="836.0" y="407.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">9.22×</text>
+<rect x="102" y="395" width="40.98" height="7" fill="#9aa4af"/>
+<text x="626.0" y="407.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">0.759</text>
+<rect x="102" y="404" width="4.44" height="7" fill="#0969da"/>
+<text x="725.0" y="407.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.082</text>
+<text x="20.0" y="434.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">768</text>
+<text x="836.0" y="434.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">9.17×</text>
+<rect x="102" y="422" width="60.83" height="7" fill="#9aa4af"/>
+<text x="626.0" y="434.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">1.126</text>
+<rect x="102" y="431" width="6.63" height="7" fill="#0969da"/>
+<text x="725.0" y="434.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.123</text>
+<text x="20.0" y="461.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">1,024</text>
+<text x="836.0" y="461.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">9.16×</text>
+<rect x="102" y="449" width="81.00" height="7" fill="#9aa4af"/>
+<text x="626.0" y="461.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">1.500</text>
+<rect x="102" y="458" width="8.84" height="7" fill="#0969da"/>
+<text x="725.0" y="461.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.164</text>
+<text x="20.0" y="488.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">2,304</text>
+<text x="836.0" y="488.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">9.15×</text>
+<rect x="102" y="476" width="182.19" height="7" fill="#9aa4af"/>
+<text x="626.0" y="488.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">3.374</text>
+<rect x="102" y="485" width="19.91" height="7" fill="#0969da"/>
+<text x="725.0" y="488.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.369</text>
+<text x="20.0" y="515.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">5,120</text>
+<text x="836.0" y="515.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="600">9.14×</text>
+<rect x="102" y="503" width="404.12" height="7" fill="#9aa4af"/>
+<text x="626.0" y="515.0" font-size="13" fill="#59636e" text-anchor="end" font-weight="normal">7.484</text>
+<rect x="102" y="512" width="44.19" height="7" fill="#0969da"/>
+<text x="725.0" y="515.0" font-size="13" fill="#0969da" text-anchor="end" font-weight="normal">0.818</text>
+<text x="20.0" y="552.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Each SIMD result matches its own ggml build. Each speedup is the median of 16 alternating pairs.</text>
+</svg>

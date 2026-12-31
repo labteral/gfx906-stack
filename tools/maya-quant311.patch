@@ -16,7 +16,7 @@
  #include <algorithm>
  #include <atomic>
  #include <chrono>
-@@ -1866,7 +1875,161 @@
+@@ -1866,7 +1875,220 @@
      detail::prepare_cpu_rows(type, GGML_TYPE_IQ1_S, own_nt, kc::native_rows1_exact, kc::native_multi_rows_exact);
  }
 
@@ -25,6 +25,7 @@
 +// Keep the original routine for zeros (including its bsums policy), extreme
 +// magnitudes, nonfinite values, non-default rounding and other formats.
 +namespace quant311 {
++enum class Mode { off, separate, fused };
 +static_assert(sizeof(block_q8_K) == 292 && QK_K == 256);
 +
 +#if defined(IQ_X86)
@@ -58,6 +59,21 @@
 +                                                   _mm256_castsi256_ps(b),0x88));
 +}
 +
++// ggml's nearest_int adds 12582912 (0x4b400000) to the scaled
++// input. A fused multiply-add can differ from rounding the product first.
++// In this range one bit of the biased float represents one integer.
++template<bool Fused>
++Q311_TARGET static inline __m256i quant8(const float* x, __m256 s) {
++    const auto v = _mm256_loadu_ps(x);
++    if constexpr (Fused) {
++        const auto bias = _mm256_set1_ps(12582912.f);
++        const auto q = _mm256_fmadd_ps(v,s,bias);
++        return _mm256_sub_epi32(_mm256_castps_si256(q),_mm256_castps_si256(bias));
++    }
++    return _mm256_cvtps_epi32(_mm256_mul_ps(v,s));
++}
++
++template<bool Fused>
 +Q311_TARGET static inline void pack(const float* x, block_q8_K& y, float scale) {
 +    const auto s = _mm256_set1_ps(scale);
 +    const auto order = _mm256_setr_epi32(0,4,1,5,2,6,3,7);
@@ -65,10 +81,10 @@
 +    __m256i sums[8];
 +    for (int j=0; j<8; ++j) {
 +        const float* p = x+32*j;
-+        const auto a = _mm256_cvtps_epi32(_mm256_mul_ps(_mm256_loadu_ps(p),s));
-+        const auto b = _mm256_cvtps_epi32(_mm256_mul_ps(_mm256_loadu_ps(p+8),s));
-+        const auto c = _mm256_cvtps_epi32(_mm256_mul_ps(_mm256_loadu_ps(p+16),s));
-+        const auto d = _mm256_cvtps_epi32(_mm256_mul_ps(_mm256_loadu_ps(p+24),s));
++        const auto a = quant8<Fused>(p,s);
++        const auto b = quant8<Fused>(p+8,s);
++        const auto c = quant8<Fused>(p+16,s);
++        const auto d = quant8<Fused>(p+24,s);
 +        const auto z = _mm256_packs_epi16(_mm256_packs_epi32(a,b),_mm256_packs_epi32(c,d));
 +        const auto q = _mm256_permutevar8x32_epi32(z,order);
 +        _mm256_storeu_si256(reinterpret_cast<__m256i*>(y.qs+32*j),q);
@@ -98,14 +114,26 @@
 +    n = vmaxvq_u32(vmaxq_u32(neg0,neg1)) & 0x7fffffffu;
 +}
 +
++template<bool Fused>
++static inline int32x4_t quant4(const float* x, float32x4_t s) {
++    const auto v = vld1q_f32(x);
++    if constexpr (Fused) {
++        const auto bias = vdupq_n_f32(12582912.f);
++        const auto q = vfmaq_f32(bias,v,s);
++        return vsubq_s32(vreinterpretq_s32_f32(q),vreinterpretq_s32_f32(bias));
++    }
++    return vcvtnq_s32_f32(vmulq_f32(v,s));
++}
++
++template<bool Fused>
 +static inline void pack(const float* x, block_q8_K& y, float scale) {
 +    const auto s = vdupq_n_f32(scale);
 +    for (int j=0; j<16; ++j) {
 +        const float* p = x+16*j;
-+        const auto a = vcvtnq_s32_f32(vmulq_f32(vld1q_f32(p),s));
-+        const auto b = vcvtnq_s32_f32(vmulq_f32(vld1q_f32(p+4),s));
-+        const auto c = vcvtnq_s32_f32(vmulq_f32(vld1q_f32(p+8),s));
-+        const auto d = vcvtnq_s32_f32(vmulq_f32(vld1q_f32(p+12),s));
++        const auto a = quant4<Fused>(p,s);
++        const auto b = quant4<Fused>(p+4,s);
++        const auto c = quant4<Fused>(p+8,s);
++        const auto d = quant4<Fused>(p+12,s);
 +        const auto q = vmovn_high_s16(vmovn_s16(vmovn_high_s32(vmovn_s32(a),b)),
 +                                                 vmovn_high_s32(vmovn_s32(c),d));
 +        vst1q_s8(y.qs+16*j,q);
@@ -114,7 +142,8 @@
 +}
 +#endif
 +
-+Q311_TARGET static bool block(const float* x, block_q8_K& y) {
++Q311_TARGET static bool block(const float* x, block_q8_K& y, Mode mode) {
++    if (mode == Mode::off) return false;
 +    uint32_t p, n;
 +    peaks(x,p,n);
 +    uint32_t a = p>n ? p : n;
@@ -137,12 +166,34 @@
 +    }
 +    const float scale = -127.f / peak;
 +    y.d = 1.f / scale;
-+    pack(x,y,scale);
++    if (mode == Mode::fused) pack<true>(x,y,scale);
++    else pack<false>(x,y,scale);
 +    return true;
 +}
 +#undef Q311_TARGET
 +
-+static bool enabled() {
++// Check the linked C implementation, whose contraction flags can differ
++// from this C++ unit. Move the peak to cover every lane in both signs.
++// Each non-peak rounds to magnitude 70 separately and 71 when fused.
++template<class Reference>
++static Mode detect(Reference reference) {
++    bool separate = true, fused = true;
++    alignas(32) float x[QK_K];
++    for (int test=0; test<4; ++test) {
++        for (int j=0; j<QK_K; ++j)
++            x[j] = ((j^test)&1) ? 0x1.182aap+0f : -0x1.182aap+0f;
++        x[(test&1) ? QK_K-1 : 0] = (test&2) ? -0x1.f8b274p+0f : 0x1.f8b274p+0f;
++        block_q8_K expected{}, a{}, b{};
++        reference(x,expected);
++        if (!block(x,a,Mode::separate) || !block(x,b,Mode::fused)) return Mode::off;
++        separate &= std::memcmp(&a,&expected,sizeof(a)) == 0;
++        fused &= std::memcmp(&b,&expected,sizeof(b)) == 0;
++    }
++    if (separate == fused) return Mode::off;
++    return fused ? Mode::fused : Mode::separate;
++}
++
++static Mode mode() {
 +    static const bool trial = [] {
 +        const char* e = std::getenv("DS4_TEST_QUANT311");
 +        if (!e || std::strcmp(e, "1")) return false;
@@ -151,22 +202,30 @@
 +#endif
 +        return true;
 +    }();
-+    if (!trial) return false;
++    if (!trial) return Mode::off;
 +#if defined(IQ_X86)
-+    if ((_mm_getcsr() & _MM_ROUND_MASK) != _MM_ROUND_NEAREST) return false;
++    if ((_mm_getcsr() & _MM_ROUND_MASK) != _MM_ROUND_NEAREST) return Mode::off;
 +#endif
-+    return std::fegetround() == FE_TONEAREST;
++    if (std::fegetround() != FE_TONEAREST) return Mode::off;
++    static const Mode selected = detect([](const float* x, block_q8_K& out) {
++        kc::NativeFmt n;
++        n.gu_act = GGML_TYPE_Q8_K;
++        n.n_embd = QK_K;
++        kc::native_quant_act(n,x,&out);
++    });
++    return selected;
 +}
 +} // namespace quant311
 +#endif
 +
  void iq_cpu_quant(int act, const float* x, int k, void* dst) {
 +#if defined(DS4_TEST_QUANT311) && DS4_TEST_QUANT311 && (defined(IQ_X86) || (defined(__aarch64__) && defined(__ARM_NEON)))
-+    if (act == GGML_TYPE_Q8_K && k > 0 && k <= 5120 && k % 256 == 0 &&
-+        uintptr_t(dst)%alignof(block_q8_K) == 0 && quant311::enabled()) {
++    const auto mode = act == GGML_TYPE_Q8_K && k > 0 && k <= 5120 && k % 256 == 0 &&
++        uintptr_t(dst)%alignof(block_q8_K) == 0 ? quant311::mode() : quant311::Mode::off;
++    if (mode != quant311::Mode::off) {
 +        auto* y = static_cast<block_q8_K*>(dst);
 +        for (int j=0; j<k/256; ++j) {
-+            if (quant311::block(x+256*j, y[j])) continue;
++            if (quant311::block(x+256*j, y[j], mode)) continue;
 +            kc::NativeFmt one;
 +            one.gu_act = act;
 +            one.n_embd = 256;

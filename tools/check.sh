@@ -107,6 +107,7 @@ python3 -B tools/gfx906_probe.py || fail=1
 python3 -B tools/qwen4_probe.py || fail=1
 python3 -B tools/maya_zero310.py || fail=1
 python3 -B tools/maya_quant311.py | cmp - docs/data/maya-quant311.csv || fail=1
+python3 -B tools/maya_quant311.py --rounding-table | cmp - docs/data/maya-round314.csv || fail=1
 python3 -B tools/maya_quant312.py | cmp - docs/data/maya-quant312.csv || fail=1
 python3 -B tools/maya_quant312_test.py || fail=1
 python3 -B tools/maya_bands313_model.py | cmp - docs/data/maya-bands313.csv || fail=1
