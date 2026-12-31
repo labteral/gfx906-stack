@@ -6,7 +6,8 @@ import unittest
 
 from maya_sample150_test import fixture
 from maya_ticks226_test import session
-from maya_wait315 import COLUMNS, MS, TAIL, archived, observed, report, stats
+from maya_wait315 import archived, observed, report
+from wait_intervals import COLUMNS, MS, stats
 
 
 def table(rows, by_layer=False):
@@ -18,8 +19,7 @@ def table(rows, by_layer=False):
 class Tails(unittest.TestCase):
     def test_inclusive_and_nearest_rank(self):
         times = [MS - 1, MS, 4 * MS - 1, 4 * MS]
-        names = [*COLUMNS[9:], *(f'ge{p}_{key}' for p in (1, 4) for key in TAIL)]
-        result = dict(zip(names, stats(times, 10 * MS, 20 * MS), strict=True))
+        result = dict(zip(COLUMNS, stats(times, 10 * MS, 20 * MS), strict=True))
         self.assertEqual((result['ge1_count'], result['ge4_count']), (3, 1))
         self.assertEqual((result['ge1_ms'], result['ge4_ms']), ('8.999999', '4.000000'))
         self.assertEqual((result['ge4_sampled_pct'], result['ge4_session_pct']), ('40.000000', '20.000000'))

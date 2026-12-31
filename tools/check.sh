@@ -117,6 +117,7 @@ if command -v "${CXX:-c++}" >/dev/null; then
   python3 -B tools/gfx906_occupancy_test.py || fail=1
   python3 -B tools/gfx906_probe_test.py || fail=1
   python3 -B tools/qwen4_probe_test.py || fail=1
+  python3 -B tools/qwen4_wait316_test.py || fail=1
 fi
 python3 -B tools/maya_fold258.py || fail=1
 python3 -B tools/maya_group261.py || fail=1
@@ -261,6 +262,7 @@ python3 -B tools/gfx906_dpp195.py || fail=1
 python3 -B tools/maya_attn199.py || fail=1
 python3 -B tools/qwen4_safe173.py || fail=1
 python3 tools/qwen4_diag.py || fail=1
+python3 -B tools/qwen4_wait316_check.py || fail=1
 if command -v clang++ >/dev/null; then
   python3 tools/qwen4_alignment.py || fail=1
   python3 -B tools/qwen4_hc235.py || fail=1
@@ -303,6 +305,7 @@ if [ "${1:-}" = "--patches" ]; then
       note "$name: $# patch(es) apply on $short"
       if [ "$name" = strata ]; then
         python3 -B tools/qwen4_diag.py --strata "$w" || bad "Qwen4 diagnostic patch checks failed"
+        python3 -B tools/qwen4_wait316_check.py --strata "$w" || bad "Qwen4 wait observer mismatch"
       fi
       if [ "$name" = strata ] && command -v clang++ >/dev/null; then
         python3 -B tools/qwen4_head.py --strata "$w" || bad "Qwen4 verifier head or CPU checks failed"

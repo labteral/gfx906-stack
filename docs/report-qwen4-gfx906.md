@@ -6,6 +6,8 @@ lang: en
 
 # Executive summary
 
+[31 Dec · Measuring delays with and without CPU experts](qwen4-wait316.md) adds an optional serial diagnostic. The tests so far cover compilation and synthetic records.
+
 [30 Dec · Lane exchanges](qwen4-hcf266.md) and [Q8 packing](qwen4-hcq262.md) are separate offline trials for the hyper-connection reader. The device measurements below predate both changes.
 
 [30 Dec · Verifying three positions without repeating the last input](qwen4-hc235.md)

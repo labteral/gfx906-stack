@@ -121,8 +121,9 @@ def exercise(work, env, data, cc, flags):
     print("PASS  pinned Strata through 0067, both application and reversal orders, byte-exact restoration")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def verifier_cli(description, patch_file, check_data, exercise_verifier):
+    """Run a host-only verifier check in a disposable tree of pinned Strata sources."""
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--strata", type=Path, help="local Strata Git repository containing v0.2.31")
     parser.add_argument("--inputs", type=Path, help="nine cached build inputs for full verifier builds")
     parser.add_argument("--clang", default="clang++", help="LLVM 23 clang++ with sibling LLVM tools")
@@ -136,8 +137,8 @@ def main():
         tmp = Path(name)
         work = tmp / "project"
         work.mkdir()
-        data = PATCH.read_bytes()
-        check_patch(work, data)
+        data = patch_file.read_bytes()
+        check_data(work, data)
         if not opt.strata:
             return
         env = dict(PATH=os.environ["PATH"], LC_ALL="C", HOME=name, TMPDIR=name, XDG_CACHE_HOME=str(tmp / "cache"),
@@ -153,7 +154,11 @@ def main():
             root = hip.headers(tmp, opt.inputs.resolve(), env)
             _, flags = head.flags(root)
             print(f"PASS  cached input digests, {version}")
-        exercise(work, env, data, cc, flags)
+        exercise_verifier(work, env, data, cc, flags)
+
+
+def main():
+    verifier_cli(__doc__, PATCH, check_patch, exercise)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,68 @@
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -135,2 +135,5 @@
+ #include <exception>
++#if defined(STRATA_HIP_GFX906) && defined(STRATA_TEST_WAIT316) && STRATA_TEST_WAIT316 == 1
++#include "qwen4_wait316.hpp"
++#endif
+ #include "strata/platform/cpu_relax.hpp"
+@@ -4915,3 +4918,10 @@
+ void Verifier::collect_profile() {
++#if defined(STRATA_HIP_GFX906) && defined(STRATA_TEST_WAIT316) && STRATA_TEST_WAIT316 == 1
++    const auto copy316 =
++#endif
+     cudaMemcpy(prof_h_.data(), prof_, prof_h_.size() * 8, cudaMemcpyDeviceToHost);
++#if defined(STRATA_HIP_GFX906) && defined(STRATA_TEST_WAIT316) && STRATA_TEST_WAIT316 == 1
++    if (auto* capture = wait316::active())
++        capture->collect(this, copy316 == cudaSuccess, prof_h_.data(), prof_h_.size(), kProfPer);
++#endif
+     accumulate_profile(prof_h_.data());
+@@ -5104,2 +5114,11 @@
+     const bool measure = spec_measure_;
++#if defined(STRATA_HIP_GFX906) && defined(STRATA_TEST_WAIT316) && STRATA_TEST_WAIT316 == 1
++    auto* const capture316 = wait316::active();
++    if (capture316) {
++        int rate = capture316->khz;
++        if (!rate && hipDeviceGetAttribute(&rate, hipDeviceAttributeWallClockRate, device_) != hipSuccess)
++            capture316->reject();
++        capture316->begin(this, T, rate);
++    }
++#endif
+     // Clear this borrow and propagated stage borrows on every exit.
+@@ -5379,2 +5398,13 @@
+ #endif
++#if defined(STRATA_HIP_GFX906) && defined(STRATA_TEST_WAIT316) && STRATA_TEST_WAIT316 == 1
++    if (capture316 && (!prof_on_ || !prof_ || G != 1 || steps != 40 || lb_ != 0 || le_ != 40 ||
++        g.n_layers != 40 || g.n_embd != 2048 || g.qsa_interval != 4 || g.n_expert != 256 ||
++        g.n_expert_used != 8 || ss.k != 8 || !pool || peer_ || peer_autonomous_ || remote_opt_ ||
++        device_plan_ || ar_on() || active_tree_ || h_bal_ || next_ || pre || test_stall || g_trace ||
++        last_batch_ || chain
++#ifdef STRATA_WITH_LOOP
++        || cvis || bypass_loaded_
++#endif
++        )) capture316->reject();
++#endif
+     if (ar_on() && !test_stall) {
+@@ -5488,2 +5518,5 @@
+         if (remote_opt_) remote_opt_->begin(h_w_ + (size_t) tb * ss.k, tb, n);
++#if defined(STRATA_HIP_GFX906) && defined(STRATA_TEST_WAIT316) && STRATA_TEST_WAIT316 == 1
++        wait316::Capture::Pool pool316(capture316, l, sink_.cpu_jobs, sink_.device_hits_only);
++#endif
+         if (pool != nullptr)
+@@ -5492,2 +5525,9 @@
+         if (remote_opt_) remote_opt_->end();
++#if defined(STRATA_HIP_GFX906) && defined(STRATA_TEST_WAIT316) && STRATA_TEST_WAIT316 == 1
++        if (pool316.cap) {
++            const int pulls = sink_.device_hits_only ? 0 :
++                (*(volatile uint32_t*) h_flagA_ == want ? sink_.counts[2] : -1);
++            pool316.finish(pulls);
++        }
++#endif
+         VDBG("layer %lld served\n", (long long) l);
+@@ -7149,2 +7189,5 @@
+                              void* user, int32_t* out, std::string& err) {
++#if defined(STRATA_HIP_GFX906) && defined(STRATA_TEST_WAIT316) && STRATA_TEST_WAIT316 == 1
++    if (auto* capture = wait316::active()) capture->reject();
++#endif
+ #if defined(STRATA_GPU_METAL)
