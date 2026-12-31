@@ -1,0 +1,55 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -16609,3 +16609,13 @@
+             };
++#if defined(DS4_TEST_WORKERS317) && DS4_TEST_WORKERS317 == 1
++        const bool audit317 = NH == 1 && pools.size() == 1 && pools[0]->size() == 15 &&
++            devs.size() == 1 && o.seqs == 1 && g.nl == 40 && g.n_mtp == 3 && l.il >= 0 && l.il < 40 &&
++            E == 5120 && FF == 2304 && ne > 0 && fm.tg == 19 && (fm.td == 19 || fm.td == 16) &&
++            workers317::enabled();
++        if (audit317) pools[0]->begin317();
++#endif
+         run_nodes(xq_n + J0 + ne + J2, f);
++#if defined(DS4_TEST_WORKERS317) && DS4_TEST_WORKERS317 == 1
++        if (audit317) pools[0]->end317(xq_n + J0 + ne + J2);
++#endif
+         if (flow_check) {   // (the flow's outputs against the steps', bit for bit - twice the time)
+--- a/src/ds4/ds4_pool.hpp
++++ b/src/ds4/ds4_pool.hpp
+@@ -16,2 +16,5 @@
+ #include <thread>
++#if defined(DS4_TEST_WORKERS317) && DS4_TEST_WORKERS317 == 1
++#include "maya_workers317.hpp"
++#endif
+ #include <vector>
+@@ -51,2 +54,6 @@
+     }
++#if defined(DS4_TEST_WORKERS317) && DS4_TEST_WORKERS317 == 1
++    void begin317() { probe317_.start(spin_us_); }
++    void end317(int n) { probe317_.finish(n, workers317::now()); }
++#endif
+     int size() const { return (int) th_.size() + 1; }
+@@ -99,2 +106,5 @@
+         int local_done = 0;
++#if defined(DS4_TEST_WORKERS317) && DS4_TEST_WORKERS317 == 1
++        workers317::Visit* visit317 = nullptr;
++#endif
+         const int n = total_.load(std::memory_order_acquire);
+@@ -113,2 +123,5 @@
+             if (!ticket_.compare_exchange_weak(t, t + 1, std::memory_order_acq_rel)) continue;
++#if defined(DS4_TEST_WORKERS317) && DS4_TEST_WORKERS317 == 1
++            if (!fn) visit317 = probe317_.claim(th_);
++#endif
+             if (fn == nullptr) fn = fn_;
+@@ -117,2 +130,5 @@
+         }
++#if defined(DS4_TEST_WORKERS317) && DS4_TEST_WORKERS317 == 1
++        if (visit317) visit317->finish(local_done);
++#endif
+         if (local_done > 0) done_.fetch_add(local_done, std::memory_order_acq_rel);
+@@ -157,2 +173,5 @@
+     std::atomic<bool> shared_said_{false};   // (its log line once)
++#if defined(DS4_TEST_WORKERS317) && DS4_TEST_WORKERS317 == 1
++    workers317::Probe probe317_;
++#endif
+ };
