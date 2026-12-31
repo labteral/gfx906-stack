@@ -1,0 +1,180 @@
+--- a/src/ds4/ds4_iq_cpu.cpp
++++ b/src/ds4/ds4_iq_cpu.cpp
+@@ -19,6 +19,15 @@
+ #include "ggml.h"
+ #endif
+
++#if defined(DS4_TEST_QUANT311) && DS4_TEST_QUANT311
++#if DS4_TEST_QUANT311 != 1 || defined(__FAST_MATH__)
++#error "quant311 requires value 1 and strict floating point"
++#endif
++#include <cfenv>
++#if defined(__aarch64__) && defined(__ARM_NEON)
++#include <arm_neon.h>
++#endif
++#endif
+ #include <algorithm>
+ #include <atomic>
+ #include <chrono>
+@@ -1866,7 +1875,161 @@
+     detail::prepare_cpu_rows(type, GGML_TYPE_IQ1_S, own_nt, kc::native_rows1_exact, kc::native_multi_rows_exact);
+ }
+
++#if defined(DS4_TEST_QUANT311) && DS4_TEST_QUANT311 && (defined(IQ_X86) || (defined(__aarch64__) && defined(__ARM_NEON)))
++// Optional Q8_K quantization for Maya CPU activations.
++// Keep the original routine for zeros (including its bsums policy), extreme
++// magnitudes, nonfinite values, non-default rounding and other formats.
++namespace quant311 {
++static_assert(sizeof(block_q8_K) == 292 && QK_K == 256);
++
++#if defined(IQ_X86)
++#define Q311_TARGET IQ_AVX2
++Q311_TARGET static inline uint32_t largest(__m256i v) {
++    __m128i x = _mm_max_epu32(_mm256_castsi256_si128(v), _mm256_extracti128_si256(v,1));
++    x = _mm_max_epu32(x,_mm_shuffle_epi32(x,0x4e));
++    x = _mm_max_epu32(x,_mm_shuffle_epi32(x,0xb1));
++    return uint32_t(_mm_cvtsi128_si32(x));
++}
++
++Q311_TARGET static inline void peaks(const float* x, uint32_t& p, uint32_t& n) {
++    // The signed maximum ignores negative floats when seeded with +0.
++    // The unsigned maximum seeded with -0 finds the largest negative magnitude.
++    __m256i pos0 = _mm256_setzero_si256(), pos1 = pos0;
++    __m256i neg0 = _mm256_set1_epi32(-2147483647-1), neg1 = neg0;
++    for (int j=0; j<256; j+=16) {
++        const auto a = _mm256_castps_si256(_mm256_loadu_ps(x+j));
++        const auto b = _mm256_castps_si256(_mm256_loadu_ps(x+j+8));
++        pos0 = _mm256_max_epi32(pos0,a);
++        pos1 = _mm256_max_epi32(pos1,b);
++        neg0 = _mm256_max_epu32(neg0,a);
++        neg1 = _mm256_max_epu32(neg1,b);
++    }
++    p = largest(_mm256_max_epi32(pos0,pos1));
++    n = largest(_mm256_max_epu32(neg0,neg1)) & 0x7fffffffu;
++}
++
++Q311_TARGET static inline __m256i combine(__m256i a, __m256i b) {
++    return _mm256_castps_si256(_mm256_shuffle_ps(_mm256_castsi256_ps(a),
++                                                   _mm256_castsi256_ps(b),0x88));
++}
++
++Q311_TARGET static inline void pack(const float* x, block_q8_K& y, float scale) {
++    const auto s = _mm256_set1_ps(scale);
++    const auto order = _mm256_setr_epi32(0,4,1,5,2,6,3,7);
++    const auto bias = _mm256_set1_epi8(-128);
++    __m256i sums[8];
++    for (int j=0; j<8; ++j) {
++        const float* p = x+32*j;
++        const auto a = _mm256_cvtps_epi32(_mm256_mul_ps(_mm256_loadu_ps(p),s));
++        const auto b = _mm256_cvtps_epi32(_mm256_mul_ps(_mm256_loadu_ps(p+8),s));
++        const auto c = _mm256_cvtps_epi32(_mm256_mul_ps(_mm256_loadu_ps(p+16),s));
++        const auto d = _mm256_cvtps_epi32(_mm256_mul_ps(_mm256_loadu_ps(p+24),s));
++        const auto z = _mm256_packs_epi16(_mm256_packs_epi32(a,b),_mm256_packs_epi32(c,d));
++        const auto q = _mm256_permutevar8x32_epi32(z,order);
++        _mm256_storeu_si256(reinterpret_cast<__m256i*>(y.qs+32*j),q);
++        sums[j] = _mm256_sad_epu8(_mm256_xor_si256(q,bias), _mm256_setzero_si256());
++    }
++    const auto first = _mm256_hadd_epi32(combine(sums[0],sums[1]), combine(sums[2],sums[3]));
++    const auto last  = _mm256_hadd_epi32(combine(sums[4],sums[5]), combine(sums[6],sums[7]));
++    const auto v = _mm256_sub_epi16(_mm256_packs_epi32(first,last),_mm256_set1_epi16(2048));
++    const auto lo = _mm256_castsi256_si128(v), hi = _mm256_extracti128_si256(v,1);
++    _mm_storeu_si128(reinterpret_cast<__m128i*>(y.bsums),_mm_unpacklo_epi16(lo,hi));
++    _mm_storeu_si128(reinterpret_cast<__m128i*>(y.bsums+8),_mm_unpackhi_epi16(lo,hi));
++}
++#else
++#define Q311_TARGET
++static inline void peaks(const float* x, uint32_t& p, uint32_t& n) {
++    int32x4_t pos0 = vdupq_n_s32(0), pos1 = pos0;
++    uint32x4_t neg0 = vdupq_n_u32(0x80000000u), neg1 = neg0;
++    for (int j=0; j<256; j+=8) {
++        const auto a = vreinterpretq_u32_f32(vld1q_f32(x+j));
++        const auto b = vreinterpretq_u32_f32(vld1q_f32(x+j+4));
++        pos0 = vmaxq_s32(pos0,vreinterpretq_s32_u32(a));
++        pos1 = vmaxq_s32(pos1,vreinterpretq_s32_u32(b));
++        neg0 = vmaxq_u32(neg0,a);
++        neg1 = vmaxq_u32(neg1,b);
++    }
++    p = uint32_t(vmaxvq_s32(vmaxq_s32(pos0,pos1)));
++    n = vmaxvq_u32(vmaxq_u32(neg0,neg1)) & 0x7fffffffu;
++}
++
++static inline void pack(const float* x, block_q8_K& y, float scale) {
++    const auto s = vdupq_n_f32(scale);
++    for (int j=0; j<16; ++j) {
++        const float* p = x+16*j;
++        const auto a = vcvtnq_s32_f32(vmulq_f32(vld1q_f32(p),s));
++        const auto b = vcvtnq_s32_f32(vmulq_f32(vld1q_f32(p+4),s));
++        const auto c = vcvtnq_s32_f32(vmulq_f32(vld1q_f32(p+8),s));
++        const auto d = vcvtnq_s32_f32(vmulq_f32(vld1q_f32(p+12),s));
++        const auto q = vmovn_high_s16(vmovn_s16(vmovn_high_s32(vmovn_s32(a),b)),
++                                                 vmovn_high_s32(vmovn_s32(c),d));
++        vst1q_s8(y.qs+16*j,q);
++        y.bsums[j] = vaddlvq_s8(q);
++    }
++}
++#endif
++
++Q311_TARGET static bool block(const float* x, block_q8_K& y) {
++    uint32_t p, n;
++    peaks(x,p,n);
++    uint32_t a = p>n ? p : n;
++    // Keep scale and reciprocal normal, including the extremes of the range.
++    if (a < 0x04000000u || a > 0x7b000000u) return false;
++    float peak;
++    if (p==n) {
++        // Opposite signs at the same magnitude. ggml takes the first occurrence.
++        int j = 0;
++        for (; j<256; ++j) {
++            uint32_t bits;
++            std::memcpy(&bits,x+j,4);
++            if ((bits&0x7fffffffu)==a) break;
++        }
++        if (j==256) return false;
++        peak = x[j];
++    } else {
++        const uint32_t bits = p>n ? p : (n|0x80000000u);
++        std::memcpy(&peak,&bits,4);
++    }
++    const float scale = -127.f / peak;
++    y.d = 1.f / scale;
++    pack(x,y,scale);
++    return true;
++}
++#undef Q311_TARGET
++
++static bool enabled() {
++    static const bool trial = [] {
++        const char* e = std::getenv("DS4_TEST_QUANT311");
++        if (!e || std::strcmp(e, "1")) return false;
++#if defined(IQ_X86)
++        if (!isa().avx2) return false;
++#endif
++        return true;
++    }();
++    if (!trial) return false;
++#if defined(IQ_X86)
++    if ((_mm_getcsr() & _MM_ROUND_MASK) != _MM_ROUND_NEAREST) return false;
++#endif
++    return std::fegetround() == FE_TONEAREST;
++}
++} // namespace quant311
++#endif
++
+ void iq_cpu_quant(int act, const float* x, int k, void* dst) {
++#if defined(DS4_TEST_QUANT311) && DS4_TEST_QUANT311 && (defined(IQ_X86) || (defined(__aarch64__) && defined(__ARM_NEON)))
++    if (act == GGML_TYPE_Q8_K && k > 0 && k <= 5120 && k % 256 == 0 &&
++        uintptr_t(dst)%alignof(block_q8_K) == 0 && quant311::enabled()) {
++        auto* y = static_cast<block_q8_K*>(dst);
++        for (int j=0; j<k/256; ++j) {
++            if (quant311::block(x+256*j, y[j])) continue;
++            kc::NativeFmt one;
++            one.gu_act = act;
++            one.n_embd = 256;
++            kc::native_quant_act(one, x+256*j, y+j);
++        }
++        return;
++    }
++#endif
+     kc::NativeFmt n;
+     n.gu_act = act;
+     n.n_embd = k;

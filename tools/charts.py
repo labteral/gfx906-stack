@@ -1447,6 +1447,28 @@ def maya_scales303_chart():
                 "Equal extra RAM · The larger formats must recover the work lost when fewer experts fit in memory",out)
 
 
+def maya_quant311_chart():
+    out = [text(20,88,"Inputs",14,weight="600"),text(310,88,"Median time per call (µs)",14,INK,"middle","600"),
+           text(618,88,"Original",14,MUTED,"end","600"),text(722,88,"NEON",14,BLUE,"end","600"),
+           text(836,88,"Speedup",14,INK,"end","600")]
+    for v in range(0,9,2):
+        x = 98+54*v
+        out += [text(x,111,str(v),12,MUTED,"middle"),f'<path d="M{x} 118 V368" stroke="{GRID}"/>']
+    with open(os.path.join(DATA, "maya-quant311.csv"), encoding="utf-8") as f:
+        samples = list(csv.DictReader(f))
+    for i, row in enumerate(samples):
+        y = 138+42*i
+        out += [text(20,y+5,f'{int(row["values"]):,}',14),
+                text(836,y+5,f'{float(row["paired_speedup"]):.2f}×',14,INK,"end","600")]
+        for dy, key, color, x in [(-9,"base_ns",GREY,618),(2,"quant311_ns",BLUE,722)]:
+            us = float(row[key])/1000
+            out += [f'<rect x="98" y="{y+dy}" width="{54*us:.2f}" height="8" fill="{color}"/>',
+                    text(x,y+5,f"{us:.3f}",14,MUTED if color==GREY else BLUE,"end")]
+    out.append(text(20,396,"16 alternating pairs per size  ·  Median paired speedup  ·  Xeon and Radeon VII measurements pending",12,MUTED))
+    return page(858,414,"DeepSeek V4.1 Flash 1214  ·  Q8_K input conversion on Apple M1 Max",
+                "Maya-XS  ·  One CPU thread  ·  Synthetic rows, warm buffers  ·  Lower time is better",out)
+
+
 def maya_draft306_chart():
     from maya_draft306 import TABLE, check, load, summary
     data = load(TABLE)
@@ -3547,6 +3569,7 @@ def charts():
     yield "maya-scales303.svg", maya_scales303_chart()
     yield "maya-cap304.svg", maya_cap304_chart()
     yield "maya-draft306.svg", maya_draft306_chart()
+    yield "maya-quant311.svg", maya_quant311_chart()
     yield "maya-pair248.svg", maya_pair_chart()
     yield "maya-stage251.svg", maya_stage_chart()
     yield "maya-share253.svg", maya_share_chart()

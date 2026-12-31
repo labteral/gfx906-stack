@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 858 414" width="858" height="414" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214  ·  Q8_K input conversion on Apple M1 Max</title>
+<rect x="0.5" y="0.5" width="857" height="413" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214  ·  Q8_K input conversion on Apple M1 Max</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya-XS  ·  One CPU thread  ·  Synthetic rows, warm buffers  ·  Lower time is better</text>
+<text x="20.0" y="88.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Inputs</text>
+<text x="310.0" y="88.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">Median time per call (µs)</text>
+<text x="618.0" y="88.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="600">Original</text>
+<text x="722.0" y="88.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">NEON</text>
+<text x="836.0" y="88.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">Speedup</text>
+<text x="98.0" y="111.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>
+<path d="M98 118 V368" stroke="#d8dee4"/>
+<text x="206.0" y="111.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">2</text>
+<path d="M206 118 V368" stroke="#d8dee4"/>
+<text x="314.0" y="111.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">4</text>
+<path d="M314 118 V368" stroke="#d8dee4"/>
+<text x="422.0" y="111.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">6</text>
+<path d="M422 118 V368" stroke="#d8dee4"/>
+<text x="530.0" y="111.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">8</text>
+<path d="M530 118 V368" stroke="#d8dee4"/>
+<text x="20.0" y="143.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">256</text>
+<text x="836.0" y="143.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">8.41×</text>
+<rect x="98" y="129" width="20.63" height="8" fill="#9aa4af"/>
+<text x="618.0" y="143.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">0.382</text>
+<rect x="98" y="140" width="2.45" height="8" fill="#0969da"/>
+<text x="722.0" y="143.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="normal">0.045</text>
+<text x="20.0" y="185.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">512</text>
+<text x="836.0" y="185.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">8.39×</text>
+<rect x="98" y="171" width="41.20" height="8" fill="#9aa4af"/>
+<text x="618.0" y="185.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">0.763</text>
+<rect x="98" y="182" width="4.91" height="8" fill="#0969da"/>
+<text x="722.0" y="185.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="normal">0.091</text>
+<text x="20.0" y="227.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">768</text>
+<text x="836.0" y="227.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">8.37×</text>
+<rect x="98" y="213" width="61.69" height="8" fill="#9aa4af"/>
+<text x="618.0" y="227.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">1.142</text>
+<rect x="98" y="224" width="7.37" height="8" fill="#0969da"/>
+<text x="722.0" y="227.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="normal">0.136</text>
+<text x="20.0" y="269.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">1,024</text>
+<text x="836.0" y="269.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">8.37×</text>
+<rect x="98" y="255" width="82.16" height="8" fill="#9aa4af"/>
+<text x="618.0" y="269.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">1.521</text>
+<rect x="98" y="266" width="9.82" height="8" fill="#0969da"/>
+<text x="722.0" y="269.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="normal">0.182</text>
+<text x="20.0" y="311.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">2,304</text>
+<text x="836.0" y="311.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">8.32×</text>
+<rect x="98" y="297" width="184.56" height="8" fill="#9aa4af"/>
+<text x="618.0" y="311.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">3.418</text>
+<rect x="98" y="308" width="22.17" height="8" fill="#0969da"/>
+<text x="722.0" y="311.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="normal">0.411</text>
+<text x="20.0" y="353.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="normal">5,120</text>
+<text x="836.0" y="353.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">8.33×</text>
+<rect x="98" y="339" width="409.49" height="8" fill="#9aa4af"/>
+<text x="618.0" y="353.0" font-size="14" fill="#59636e" text-anchor="end" font-weight="normal">7.583</text>
+<rect x="98" y="350" width="49.16" height="8" fill="#0969da"/>
+<text x="722.0" y="353.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="normal">0.910</text>
+<text x="20.0" y="396.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">16 alternating pairs per size  ·  Median paired speedup  ·  Xeon and Radeon VII measurements pending</text>
+</svg>

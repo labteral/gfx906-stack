@@ -21,17 +21,21 @@ TABLE = DATA / 'maya-zero310.csv'
 FIELDS = 'down_type projection positions pattern blocks zero_blocks stale_sums outputs bit_differences numeric_differences'.split()
 
 
-def overlay(llama, env, reverse=False):
-    old, new = (FIXED, ORIGINAL) if reverse else (ORIGINAL, FIXED)
+def host_patch(tree, env, file, patch, original, fixed, reverse):
+    old, new = (fixed, original) if reverse else (original, fixed)
 
     def digest():
-        return sha256((llama / FILE).read_bytes()).hexdigest()
+        return sha256((tree / file).read_bytes()).hexdigest()
 
-    require(digest() == old, 'unexpected ggml quantizer')
+    require(digest() == old, 'unexpected input for '+patch.name)
     cmd = ['git', 'apply', '--no-index', '--whitespace=error'] + (['--reverse'] if reverse else [])
     for flags in (['--check'], []):
-        sp.run([*cmd, *flags, PATCH], cwd=llama, env=env, check=True)
-    require(digest() == new, 'incorrect ggml patch result')
+        sp.run([*cmd, *flags, patch], cwd=tree, env=env, check=True)
+    require(digest() == new, 'incorrect output for '+patch.name)
+
+
+def overlay(llama, env, reverse=False):
+    host_patch(llama, env, FILE, PATCH, ORIGINAL, FIXED, reverse)
 
 
 def expected(fixed):
@@ -56,7 +60,7 @@ def recorded():
     return rows
 
 
-def exercise(root, maya, llama, jobs):
+def stage(root, maya, llama):
     env = build_env(root)
     env['GIT_CEILING_DIRECTORIES'] = str(root)
     public_tree(root, maya, env, True)
@@ -64,6 +68,23 @@ def exercise(root, maya, llama, jobs):
     unpack(llama, LLAMA, source, env, 'ggml', 'cmake')
     shutil.copyfile(TOOLS/'maya_cpu_native.cmake', root/'CMakeLists.txt')
     shutil.copyfile(TOOLS/'maya_zero310.cpp', root/'maya_zero310.cpp')
+    return env
+
+
+def snapshot(root, env, executable, name, fixed):
+    file = root / (name+'.bin')
+    text = sp.check_output([root/'build'/executable, 'zero310' if fixed else 'base', file],
+                           cwd=root, env=env, timeout=180, text=True)
+    rows = list(csv.DictReader(text.splitlines(), fieldnames=FIELDS))
+    require(rows == list(expected(fixed)), 'unexpected Q8_K sums or changed projection bits in '+name)
+    sample = file.read_bytes()
+    require(len(sample) == 870*292 + 222720*4, 'incomplete sample')
+    return rows, sample
+
+
+def exercise(root, maya, llama, jobs):
+    env = stage(root, maya, llama)
+    source = root / 'llama'
 
     def run(*cmd):
         sp.run(cmd, check=True, env=env, cwd=root, stdout=sys.stderr, timeout=600)
@@ -75,14 +96,7 @@ def exercise(root, maya, llama, jobs):
         if name != 'base':
             overlay(source, env, name=='reversed')
         run('cmake', '--build', 'build', '--target', 'zero310', '-j', str(jobs))
-        file = root / (name+'.bin')
-        trial = name=='zero310'
-        text = sp.check_output([root/'build/zero310', 'zero310' if trial else 'base', file],
-                               cwd=root, env=env, timeout=180, text=True)
-        rows = list(csv.DictReader(text.splitlines(), fieldnames=FIELDS))
-        require(rows == list(expected(trial)), 'unexpected Q8_K sums or changed projection bits in '+name)
-        sample = file.read_bytes()
-        require(len(sample) == 870*292 + 222720*4, 'incomplete sample')
+        rows, sample = snapshot(root, env, 'zero310', name, name=='zero310')
         if reference is None:
             reference = sample
         require(sample == reference, 'fresh quantization or CPU projection changed')
@@ -93,12 +107,12 @@ def exercise(root, maya, llama, jobs):
     return results
 
 
-def link_check(root, opt):
-    """Rebuild the changed C unit, link the full CLI and check the HIP payload."""
+def link_host(root, opt, tree, file, apply, name, define=None):
+    """Rebuild one host unit, link the full CLI and check the HIP payload."""
     import maya_linux as linux
     cc, env = linux.seed(root, argparse.Namespace(**vars(opt), isolated=True))
     units = linux.units()
-    idx, = [i for i, unit in enumerate(units) if unit['source'] == 'llama.cpp/'+str(FILE)]
+    idx, = [i for i, unit in enumerate(units) if unit['source'] == tree+'/'+str(file)]
     objects = []
     for i, unit in enumerate(units):
         if opt.reuse_block and i != idx:
@@ -112,20 +126,32 @@ def link_check(root, opt):
     expected_base = next(csv.DictReader((DATA/'maya-flags178-linux.csv').read_text().splitlines()))
     require(dict(arm='block', **{k: str(v) for k, v in base.items()}) == expected_base,
             'full CLI differs from the published control')
-    overlay(root/'llama.cpp', env)
+    apply(root/tree, env)
     prior = objects[idx].rename(root/'original.o')
-    objects[idx] = linux.compile_one(root, env, cc, units[idx], idx, 'block')
-    patched = linux.link(root, env, objects, 'zero310')
+    unit = units[idx]
+    if define:
+        disabled = linux.compile_one(root, env, cc, unit, idx, 'block').rename(root/'disabled.o')
+        require(disabled.read_bytes() == prior.read_bytes(), 'default build changed')
+        unit = dict(unit, options=unit['options']+' -D'+define+'=1')
+    objects[idx] = linux.compile_one(root, env, cc, unit, idx, 'block')
+    patched = linux.link(root, env, objects, name)
+    if define:
+        require(define.encode() in patched.read_bytes() and define.encode() not in original.read_bytes(),
+                'missing or unexpected runtime switch')
     trial, new_images = linux.inspect(root, env, cc, patched)
     require(images == new_images and base['binary_sha256'] != trial['binary_sha256'],
             'expected a host-only change')
-    overlay(root/'llama.cpp', env, reverse=True)
+    apply(root/tree, env, reverse=True)
     objects[idx].rename(root/'fixed.o')
     objects[idx] = linux.compile_one(root, env, cc, units[idx], idx, 'block')
     restored = linux.link(root, env, objects, 'restored')
     require(prior.read_bytes() == objects[idx].read_bytes() and original.read_bytes() == restored.read_bytes(),
             'incomplete Linux reversal')
-    return [dict(arm='block', **base), dict(arm='zero310', **trial)]
+    return [dict(arm='block', **base), dict(arm=name, **trial)]
+
+
+def link_check(root, opt):
+    return link_host(root, opt, 'llama.cpp', FILE, overlay, 'zero310')
 
 
 def main():

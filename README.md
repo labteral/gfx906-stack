@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**31 Dec · CPU activation conversion.** The [Q8_K patch](docs/maya-quant311.md) took 0.910 µs per 5,120 values on one Apple M1 Max thread, down from 7.583 µs. [Six input sizes](docs/img/maya-quant311.svg) and [all paired samples](docs/data/maya-quant311-cpu.csv) are available. Xeon and Radeon VII timings are pending.
+
 **31 Dec · Q8_K buffer reuse.** [A one-line ggml fix](docs/maya-zero310.md) clears old sums in all-zero activation blocks. In the [linked CPU tests](docs/data/maya-zero310.csv), stale sums fell from 6,208 to zero. All 222,720 projection outputs already matched bit for bit. This finding does not explain the earlier task failures.
 
 **31 Dec · Expert checks before loading the model.** The [synthetic HIP probe](docs/gfx906-probe308.md) compares the original IQ1_S module with two changes per projection. [Grid sizes](docs/img/gfx906-probe308.svg) show where extra blocks can go unused. The Linux probe builds and the CPU stand-in rejected 16 injected failures. Device outputs and timings are pending.

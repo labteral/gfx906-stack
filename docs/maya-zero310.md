@@ -6,6 +6,8 @@
 
 ## Reproduction and scope
 
+The [optional SIMD path](maya-quant311.md) uses this same zero-block branch. Its tests compare snapshots with and without this fix.
+
 The [pinned quantizer](https://github.com/ggml-org/llama.cpp/blob/3cf03257f219afbe7334045ff7c6a06ac68c627d/ggml/src/ggml-quants.c#L2768-L2803) writes the scale and 256 activation bytes on the zero path. It skips the 32 bytes that hold sums of 16 adjacent signed values. On nonzero input it fills those sums. They are read by IQ1_S dot products. The zero scale can suppress their contribution.
 
 In a direct call to Maya's `iq_cpu_quant`, quantizing 5,120 ones followed by 5,120 zeros into the same storage retained 320 sums of −2,032. A fresh, zero-initialized buffer gave 320 zeros for the same input. The first 260 bytes of each 292-byte block agreed. The stale fields are a reproducible buffer error. Their presence alone does not demonstrate a difference in the model's logits.
