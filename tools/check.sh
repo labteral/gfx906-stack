@@ -105,6 +105,7 @@ python3 -B tools/maya_grid296.py | cmp - docs/data/maya-grid296-work.csv || fail
 python3 -B tools/gfx906_occupancy.py || fail=1
 python3 -B tools/gfx906_probe.py || fail=1
 python3 -B tools/qwen4_probe.py || fail=1
+python3 -B tools/maya_zero310.py || fail=1
 if command -v "${CXX:-c++}" >/dev/null; then
   python3 -B tools/gfx906_occupancy_test.py || fail=1
   python3 -B tools/gfx906_probe_test.py || fail=1
@@ -456,6 +457,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_calls287.py --reader line286 --matrix --maya "$w" --llama "$w/llama" &&
       python3 -B tools/maya_calls287.py --reader trit286 --matrix --maya "$w" --llama "$w/llama" &&
       python3 -B tools/maya_calls287.py --reader duo290 --matrix --maya "$w" --llama "$w/llama" &&
+      python3 -B tools/maya_zero310.py --maya "$w" --llama "$w/llama" &&
       python3 tools/maya_cpu_offline.py --maya "$w" --native "$w/llama" &&
       python3 -B tools/maya_queue169.py --maya "$w" --native "$w/llama" &&
       python3 -B tools/maya_pair179.py --maya "$w" --native "$w/llama" &&

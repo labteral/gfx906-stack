@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**31 Dec · Q8_K buffer reuse.** [A one-line ggml fix](docs/maya-zero310.md) clears old sums in all-zero activation blocks. In the [linked CPU tests](docs/data/maya-zero310.csv), stale sums fell from 6,208 to zero. All 222,720 projection outputs already matched bit for bit. This finding does not explain the earlier task failures.
+
 **31 Dec · Expert checks before loading the model.** The [synthetic HIP probe](docs/gfx906-probe308.md) compares the original IQ1_S module with two changes per projection. [Grid sizes](docs/img/gfx906-probe308.svg) show where extra blocks can go unused. The Linux probe builds and the CPU stand-in rejected 16 injected failures. Device outputs and timings are pending.
 
 **31 Dec · Expert placement from draft routes.** [Adding draft picks to the predictor](docs/maya-draft306.md) saved 97 of 173,351 planned transfers. The [middle third](docs/img/maya-draft306.svg) took more modeled time despite fewer transfers. The extra calculation cost 6.85 µs per window on an M1 Max. The live engine is unchanged.

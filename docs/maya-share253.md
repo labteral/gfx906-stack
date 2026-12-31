@@ -33,6 +33,8 @@ The read-only blocks can move between cores. Some of the work removed from a wor
 
 ## Linked CPU checks
 
+[Experiment 310](maya-zero310.md) checks reused activation buffers after quantizing a nonzero row. The original ggml zero-block path retains the previous 16 sums. Compare a fresh buffer and a reused one when testing scratch sharing.
+
 **Experiment 254** links [the worker test](../tools/maya_lane254.cpp) with Maya and ggml. It replaces the synthetic Q8_K quantizer and the IQ2_XXS sentinel with the real CPU implementations. Inputs and expert weights are still synthetic. The test starts fresh processes for the original IQ1_S path, the local reader and shared preparation. The same 36 calls use one, four and 15 workers, with zero and nonzero inputs, a second visit to the same positions, both clamp settings, and expert groups of one, two, three or eight positions.
 
 | Scheduling mode | Jobs sent through `run_nodes` | Input positions | Hidden slots | IQ2_XXS down slots | Bytes compared per path |
