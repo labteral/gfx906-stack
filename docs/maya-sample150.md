@@ -101,6 +101,34 @@ python3 -B tools/maya_ticks226.py --log "$capture" --group layer
 python3 -B tools/maya_ticks226.py --log "$capture" --group width
 ```
 
+## Long fetch and response intervals
+
+**Diagnostic 315 · 31 December 2026.** The [archived Radeon VII runs](report-maya-gfx906.md#sampled-hip-stage-timing) used the fixed planner from 105 with observer 114. A1 passed four turns with matching tools and files. B1 passed five turns and 15 tests. The [new analysis](data/maya-wait315.csv) excludes 54 A1 and 23 B1 prefill visits. Each task had one session. The observer sampled one layer every third window. These measurements describe the older build only.
+
+![Long fetch and final wait intervals in two historical sessions](img/maya-wait315.svg)
+
+The long intervals occurred mainly during fetch. That stage includes host publication, waiting for data and transfer. An interval can be long because the GPU is doing useful work. The response wait covers only the delay still visible on the stream. CPU work overlaps earlier stages. The archive has no CPU assignment counts, so the reader marks them `unknown`.
+
+| Task | Width | Sampled visits | Fetch ≥4 ms | Time in those fetches | Share of sampled session time |
+|---|---:|---:|---:|---:|---:|
+| A1 | 6 | 201 | 44 | 202.59 ms | 6.65% |
+| B1 | 6 | 234 | 41 | 191.36 ms | 3.85% |
+| B1 | 16 | 36 | 35 | 253.81 ms | 5.11% |
+
+Width counts positions evaluated together in one session. Width 6 has coverage across all 40 layers in both sessions. A1 sampled only two visits at width 16. Compare the same widths, layers, CPU assignments and scheduled bytes before changing the planner. The percentages describe measured layer intervals. They cannot establish a speedup or a saving in joules.
+
+```sh
+python3 -B tools/maya_wait315.py | cmp - docs/data/maya-wait315.csv
+python3 -B tools/maya_wait315.py --task A1 --log "$a1_sample150" --by-layer
+python3 -B tools/maya_wait315.py --task B1 --log "$b1_ticks226" --clocks
+```
+
+The [reader](../tools/maya_wait315.py) accepts one complete serial capture per call. Supply its actual task and use `--clocks` only for 226. For either task it keeps width, distinct CPU expert count (0, 1–3, 4–6, 7+), pulls and scheduled bytes per visit separate. Add `--by-layer` to retain the layer. The archived `all` rows summarize the widths below them. The 226 poll rows are part of fetch. Do not add these overlapping rows.
+
+Percentiles use nearest ranks. Small groups may have p99 equal to their maximum. Each cutoff includes the full duration of every qualifying interval. Visits at or above 4 ms also count toward 1 ms. The three percentage denominators for each cutoff are the interval total in that group, all measured stages in that group and all measured stages in the session. A blank percentage means its denominator was zero.
+
+**Decision after migration.** Record host load and CPU pressure around each isolated run. Exclude interrupted runs and runs sharing real traffic from the comparison. If long response waits recur with zero CPU experts, check handoff and scheduling before changing expert placement. With sustained fetch delays, split publication from readiness using 226. Per-worker scheduling changes need repeated evidence from individual workers. Neither observer identifies workers. Keep the existing worker policy and test any later change between two controls with identical inputs. Separate concurrent traffic from serial runs. Verify each task, tools and files, then check decode speed, time to first token, task time, GPU Wh and whole-system joules per completed task where metered. CPU utilization alone cannot establish energy savings.
+
 ## How to choose the next trial
 
 Compare the same layer and width across runs. When a delay grows with scheduled bytes, check the [three-read kernel](maya-fetch-hip.md). Slow fetch with few or zero pulls warrants inspecting host readiness. When the exposed CPU wait dominates, check the [CPU path](maya-iq1-single.md) and expert assignment. A hot layer needs repeated evidence before changing the [cache budget](maya-policy.md). Scheduled bytes cannot establish actual bus traffic. Exposed wait measures only the part of CPU work that remains on the critical path.

@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**31 Dec · Long waits on Radeon VII.** In [two earlier single sessions](docs/maya-sample150.md#long-fetch-and-response-intervals), fetch intervals of at least 4 ms accounted for [8.70% of sampled layer time in A1 and 11.68% in B1](docs/img/maya-wait315.svg). No sampled response wait reached 4 ms. The new reader can separate visits with zero CPU experts in a fresh capture. The current build still needs that measurement.
+
 **31 Dec · Q8_K rounding fix.** The [first Linux check](https://github.com/labteral/gfx906-stack/actions/runs/52868916993) caught an output byte that differed when the C compiler fused two operations. The [updated trial](docs/maya-quant311.md#matching-the-linked-library) checks the linked library before using SIMD. Both [compiler modes](docs/img/maya-round314.svg) passed the same 36 full CPU cases on the M1 Max. The trial stays off.
 
 **31 Dec · One CPU expert.** [Smaller final jobs](docs/maya-bands313.md) cut assignments from 117 to 101 and preserved all 307,200 output values in the linked CPU test. This shape represents [1.54% of CPU expert groups](docs/data/maya-bands313-coverage.csv) in the final replay interval. The [model](docs/img/maya-bands313.svg) predicts a slowdown with mixed worker speeds. The switch stays off.

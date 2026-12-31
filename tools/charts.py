@@ -1447,6 +1447,34 @@ def maya_scales303_chart():
                 "Equal extra RAM · The larger formats must recover the work lost when fewer experts fit in memory",out)
 
 
+def maya_wait315_chart():
+    with open(os.path.join(DATA, "maya-wait315.csv"), encoding="utf-8") as f:
+        rows315 = {(r["session"], r["interval"]): r for r in csv.DictReader(f) if r["width"] == "all"}
+    out = [text(20,85,"Task",13,weight="600"), text(88,85,"Interval",13,weight="600"),
+           text(680,85,"Time in visits ≥4 ms",13,INK,"middle","600")]
+    for x,label in ((240,"Visits"),(321,"p99 ms"),(400,"Max ms"),(481,"≥1 ms"),(556,"≥4 ms")):
+        out.append(text(x,85,label,13,INK,"end","600"))
+    for i,task in enumerate(("A1","B1")):
+        y = 116 + 78*i
+        out.append(text(20,y,task,14,weight="600"))
+        for j,(stage,title) in enumerate((("fetch","Fetch"),("wait","Final wait"))):
+            r = rows315[task+"-114",stage]
+            z = y + 32*j
+            out.append(text(88,z,title,14))
+            for x,key in ((240,"visits"),(321,"p99_ms"),(400,"max_ms"),(481,"ge1_count"),(556,"ge4_count")):
+                v = f"{float(r[key]):.3f}" if key.endswith("_ms") else f"{int(r[key]):,}"
+                out.append(text(x,z,v,14,INK,"end"))
+            share = float(r["ge4_session_pct"])
+            out += [f'<rect x="588" y="{z-11}" width="176" height="12" rx="2" fill="#eef2f6"/>',
+                    f'<rect x="588" y="{z-11}" width="{176*share/15:.2f}" height="12" rx="2" fill="{BLUE}"/>',
+                    text(837,z,f"{share:.2f}%",14,BLUE,"end","600")]
+    out += [f'<path d="M20 169H838" stroke="{GRID}"/>',
+            text(20,262,"Counts include each full interval at or above the cutoff. The bars use all sampled layer time per task, on a 0–15% scale.",12,MUTED),
+            text(20,283,"Fetch includes host preparation and data movement. Final wait measures the delay left after overlapping work.",12,MUTED)]
+    return page(858,302,"DeepSeek V4.1 Flash 1214  ·  Long intervals on Radeon VII",
+                "Historical diagnostic 114  ·  One session per task  ·  Sampled decode layers only  ·  All window widths",out)
+
+
 def maya_bands313_chart():
     with open(os.path.join(DATA, "maya-bands313.csv"), encoding="utf-8") as f:
         rows313 = {(r["phase"],r["profile"],r["fee_rows"]):r for r in csv.DictReader(f)}
@@ -3662,6 +3690,7 @@ def charts():
     yield "maya-draft306.svg", maya_draft306_chart()
     yield "maya-quant311.svg", maya_quant311_chart()
     yield "maya-quant312.svg", maya_quant312_chart()
+    yield "maya-wait315.svg", maya_wait315_chart()
     yield "maya-bands313.svg", maya_bands313_chart()
     yield "maya-round314.svg", maya_round314_chart()
     yield "maya-pair248.svg", maya_pair_chart()
