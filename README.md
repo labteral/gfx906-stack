@@ -79,7 +79,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
-**31 Dec · CPU worker delays.** The [optional observer](docs/maya-workers317.md) checks whether delays recur on the same thread across consecutive expert calls. The linked CPU checks matched all 133,120 output values per arm. The gfx906 device objects matched byte for byte. The worker policy remains unchanged.
+**31 Dec · CPU worker delays.** The [optional observer](docs/maya-workers317.md) checks whether delays recur on the same thread across consecutive expert calls. The linked CPU checks matched all 133,120 output values per arm. The gfx906 device objects matched byte for byte. The worker policy remains unchanged. The [Linux host checks](docs/host-pressure318.md) record background load for both Maya and Qwen 4 and flag runs with reported outside requests.
 
 **31 Dec · Long waits on Radeon VII.** In [two earlier single sessions](docs/maya-sample150.md#long-fetch-and-response-intervals), fetch intervals of at least 4 ms accounted for [8.70% of sampled layer time in A1 and 11.68% in B1](docs/img/maya-wait315.svg). No sampled response wait reached 4 ms. The new reader can separate visits with zero CPU experts in a fresh capture. The current build still needs that measurement.
 

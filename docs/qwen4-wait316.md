@@ -60,6 +60,8 @@ The recorder reuses Strata's profiling copy. It adds host timing and logging wit
 
 Bracket this trial with two controls on identical inputs. Compare window hashes with a forced continuation and then exact free output. Report time to first token, completed task time, decode rate, GPU Wh and whole-system joules per task when metered. Exclude real traffic, interruptions and mismatched outputs. Profiling changes some fused paths. Only uninstrumented runs qualify for speed and energy comparisons.
 
+Record [Linux host load around each arm](host-pressure318.md) with `--task Qwen4 --sessions 1`. Keep concurrent totals separate. A change in the system-wide CPU stall time warrants checking both controls before attributing longer waits to the verifier.
+
 Unset the three environment variables and restore the original executable. To undo the source changes in that disposable tree, first check that the copied header is unchanged.
 
 ```sh

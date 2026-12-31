@@ -122,6 +122,8 @@ Measure the [current stage split](maya-sample150.md) in a separate diagnostic ru
 
 ## Keep the control comparable
 
+Compare [host load before, during and after each arm](host-pressure318.md). Keep outside traffic and interrupted tasks out of timing comparisons. Take the four snapshots outside the client's timed intervals.
+
 The [startup check](maya-startup155.md) documents the shared settings for these plans. One loading thread and one reader for streamed experts have different jobs. Both counts are independent of the 15 CPU workers. Each launch calibrates from scratch. Pinning by need and CPU/GPU lane checks are explicit. Regenerate older trial directories at a fresh path because the plan includes the preparation script's digest.
 
 Freeze the [initial expert profile and the rank131 coefficients](maya-static171.md#keep-the-two-inputs-fixed-for-live-tests) together for a new comparison. Pass `--expert-profile "$fixed/expert-profile.bin" --profile-readonly` to each process and verify the snapshot before and after each arm. The profile controls starting placement. The rank table predicts later use.

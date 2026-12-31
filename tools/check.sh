@@ -144,6 +144,7 @@ python3 -B tools/maya_halves159_test.py || fail=1
 python3 -B tools/maya_sample150_test.py || fail=1
 python3 -B tools/maya_wait315.py | cmp - docs/data/maya-wait315.csv || fail=1
 python3 -B tools/maya_wait315_test.py || fail=1
+python3 -B tools/host_pressure318_test.py || fail=1
 python3 -B tools/maya_ticks226_test.py || fail=1
 python3 -B tools/maya_cost230_test.py || fail=1
 python3 -B tools/maya_halves159.py | cmp - docs/data/maya-halves159.csv || fail=1
