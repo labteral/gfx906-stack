@@ -360,6 +360,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_pair179.py --maya "$w" &&
       python3 -B tools/maya_bands313.py --maya "$w" &&
       python3 -B tools/maya_workers317_check.py --maya "$w" &&
+      python3 -B tools/maya_park320.py --maya "$w" &&
       python3 -B tools/maya_sum204.py --maya "$w" &&
       python3 -B tools/maya_pack206.py --maya "$w" &&
       python3 -B tools/maya_mask208.py --maya "$w" &&
@@ -481,6 +482,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_pair179.py --maya "$w" --native "$w/llama" &&
       python3 -B tools/maya_bands313.py --maya "$w" --native "$w/llama" &&
       python3 -B tools/maya_workers317_check.py --maya "$w" --native "$w/llama" &&
+      python3 -B tools/maya_park320.py --maya "$w" --native "$w/llama" &&
       python3 -B tools/maya_sum204.py --maya "$w" --native "$w/llama"
   )
   maya_check || bad "Maya patch or host checks failed"

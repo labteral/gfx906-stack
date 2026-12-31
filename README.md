@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**31 Dec · Sleeping CPU workers.** The [persistent Maya pool test](docs/maya-park320.md) parked three workers and brought them back. All 32 CPU comparisons matched, including 14 with fewer active workers. Simulated delays drove the changes. No runtime setting changed.
+
 **31 Dec · CPU pool size.** In [12 native Maya CPU cases](docs/host-pressure318.md#319--actual-cpu-pool-size) on the M1 Max, 15 → 12 → 15 participants produced identical buffers. The Linux reader now verifies the engine's actual pool size and counts scheduling policies separately. Radeon VII throughput and energy remain unmeasured for this change.
 
 **31 Dec · CPU worker delays.** The [optional observer](docs/maya-workers317.md) checks whether delays recur on the same thread across consecutive expert calls. The linked CPU checks matched all 133,120 output values per arm. The gfx906 device objects matched byte for byte. The worker policy remains unchanged. The [Linux host checks](docs/host-pressure318.md) record background load for both Maya and Qwen 4 and flag runs with reported outside requests.

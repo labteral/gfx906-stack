@@ -35,6 +35,8 @@ With a native C++ compiler, the source checker also compiles Strata's original p
 
 ## Measure after migration
 
+Start long serial controls in fresh processes before testing tools or concurrent clients. Check for [order effects](maya-park320.md#what-would-justify-a-live-trial) in a separate repeat. If two controls differ on the same inputs, exclude that comparison and isolate the state change. Strata's per-worker phases require their own scheduling analysis.
+
 Use a disposable source tree after 0067 and keep the original executable for rollback. The [patch](../tools/qwen4_wait316.patch) and [host recorder](../tools/qwen4_wait316.hpp) sit outside the default series. Build in a separate directory with `-DSTRATA_TEST_WAIT316=1` added to the existing C++ flags for the gfx906 Q4 Lite target.
 
 ```sh

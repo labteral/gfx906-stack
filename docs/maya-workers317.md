@@ -14,6 +14,8 @@ The observer reads each worker's slot after Maya's existing completion barrier. 
 
 ## Reading the comparison
 
+The [CPU-only parking test](maya-park320.md) uses simulated observations in this format to check pause expiry and wakeup. This observer never changes participation.
+
 Use adjacent eligible batches whose completion times are at most 8 ms apart. At each of three inclusive thresholds (250 µs, 1 ms and 4 ms), split the previous batch's participating workers by whether they experienced a delay. Keep only workers participating again. Form every pair with one member from each group within the same transition. This gives both rates the same workload mix. For example, two previously delayed workers and three peers contribute six pairs.
 
 | CSV fields | Meaning |
