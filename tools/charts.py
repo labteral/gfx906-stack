@@ -1661,6 +1661,40 @@ def maya_quant311_chart():
                 "Maya-XS  ·  One CPU thread  ·  Synthetic rows, warm buffers  ·  Lower time is better",out)
 
 
+def maya_match329_chart():
+    from maya_match329 import DEV, POLICIES, TABLE, changes, check, load
+    data = load(TABLE)
+    check(data)
+    labels = ["Adjust for chance", "Favor rare picks", "Favor recent keys",
+              "Divide by width", "First use only"]
+    out = [text(20,86,"Change",14,weight="600"), text(191,86,"Set",14,INK,"middle","600"),
+           text(383,86,"Planned PCIe traffic (MB)",14,INK,"middle","600"),
+           text(703,86,"CPU picks",14,INK,"end","600"), text(836,86,"Split (ms)",14,INK,"end","600")]
+    for mb in range(-600,1801,600):
+        x = 312+mb*.11
+        out += [text(x,108,f"{mb:,}",12,MUTED,"middle"),
+                f'<path d="M{x} 116 V445" stroke="{GRID if mb else INK}"/>']
+    for i,(policy,label) in enumerate(zip(POLICIES[1:],labels,strict=True)):
+        y = 132+68*i
+        out.append(text(20,y+18,label,14,weight="600"))
+        if i:
+            out.append(f'<path d="M20 {y-20} H836" stroke="{GRID}"/>')
+        for j,(fold,_,_) in enumerate(DEV):
+            diff = changes(data,fold,policy)
+            mb = diff["planned_bytes"]/1e6
+            end, top = 312+mb*.11, y+28*j
+            color = BLUE if mb < 0 else "#a64807"
+            out += [text(191,top+5,str(j+1),14,INK,"middle"),
+                    f'<rect x="{min(312,end):.2f}" y="{top-7}" width="{abs(end-312):.2f}" height="14" fill="{color}"/>',
+                    text(604,top+5,f"{mb:+,.1f}",14,color,"end","600"),
+                    text(703,top+5,f'{diff["cpu_picks"]:+,}',14,INK,"end"),
+                    text(836,top+5,f'{diff["split_us"]/1000:+.2f}',14,INK,"end")]
+    out += [text(20,475,"Each set covers 605 windows. All five changes increased planned traffic in the second set.",13),
+            text(20,498,"Split time is a model estimate. The replay excludes predictor cost and does not measure device speed or power.",13,MUTED)]
+    return page(858,519,"DeepSeek V4.1 Flash 1214  ·  Five changes to expert prediction",
+                "Maya-XS  ·  Difference from voting at the original cache size  ·  Negative values mean less work",out)
+
+
 def maya_draft306_chart():
     from maya_draft306 import TABLE, check, load, summary
     data = load(TABLE)
@@ -3761,6 +3795,7 @@ def charts():
     yield "maya-duo290.svg", maya_duo290_chart()
     yield "maya-scales303.svg", maya_scales303_chart()
     yield "maya-cap304.svg", maya_cap304_chart()
+    yield "maya-match329.svg", maya_match329_chart()
     yield "maya-draft306.svg", maya_draft306_chart()
     yield "maya-quant311.svg", maya_quant311_chart()
     yield "maya-quant312.svg", maya_quant312_chart()

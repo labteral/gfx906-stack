@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 858 519" width="858" height="519" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214  ·  Five changes to expert prediction</title>
+<rect x="0.5" y="0.5" width="857" height="518" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214  ·  Five changes to expert prediction</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Maya-XS  ·  Difference from voting at the original cache size  ·  Negative values mean less work</text>
+<text x="20.0" y="86.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Change</text>
+<text x="191.0" y="86.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">Set</text>
+<text x="383.0" y="86.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">Planned PCIe traffic (MB)</text>
+<text x="703.0" y="86.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">CPU picks</text>
+<text x="836.0" y="86.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">Split (ms)</text>
+<text x="246.0" y="108.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">-600</text>
+<path d="M246.0 116 V445" stroke="#d8dee4"/>
+<text x="312.0" y="108.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>
+<path d="M312.0 116 V445" stroke="#1f2328"/>
+<text x="378.0" y="108.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">600</text>
+<path d="M378.0 116 V445" stroke="#d8dee4"/>
+<text x="444.0" y="108.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">1,200</text>
+<path d="M444.0 116 V445" stroke="#d8dee4"/>
+<text x="510.0" y="108.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">1,800</text>
+<path d="M510.0 116 V445" stroke="#d8dee4"/>
+<text x="20.0" y="150.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Adjust for chance</text>
+<text x="191.0" y="137.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">1</text>
+<rect x="249.53" y="125" width="62.47" height="14" fill="#0969da"/>
+<text x="604.0" y="137.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">-567.9</text>
+<text x="703.0" y="137.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-186</text>
+<text x="836.0" y="137.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-69.88</text>
+<text x="191.0" y="165.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<rect x="312.00" y="153" width="14.19" height="14" fill="#a64807"/>
+<text x="604.0" y="165.0" font-size="14" fill="#a64807" text-anchor="end" font-weight="600">+129.0</text>
+<text x="703.0" y="165.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-9</text>
+<text x="836.0" y="165.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-10.42</text>
+<text x="20.0" y="218.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Favor rare picks</text>
+<path d="M20 180 H836" stroke="#d8dee4"/>
+<text x="191.0" y="205.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">1</text>
+<rect x="258.06" y="193" width="53.94" height="14" fill="#0969da"/>
+<text x="604.0" y="205.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">-490.4</text>
+<text x="703.0" y="205.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-173</text>
+<text x="836.0" y="205.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-46.14</text>
+<text x="191.0" y="233.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<rect x="312.00" y="221" width="53.36" height="14" fill="#a64807"/>
+<text x="604.0" y="233.0" font-size="14" fill="#a64807" text-anchor="end" font-weight="600">+485.1</text>
+<text x="703.0" y="233.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">+24</text>
+<text x="836.0" y="233.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">+0.71</text>
+<text x="20.0" y="286.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Favor recent keys</text>
+<path d="M20 248 H836" stroke="#d8dee4"/>
+<text x="191.0" y="273.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">1</text>
+<rect x="312.00" y="261" width="1.40" height="14" fill="#a64807"/>
+<text x="604.0" y="273.0" font-size="14" fill="#a64807" text-anchor="end" font-weight="600">+12.7</text>
+<text x="703.0" y="273.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">+29</text>
+<text x="836.0" y="273.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">+6.53</text>
+<text x="191.0" y="301.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<rect x="312.00" y="289" width="190.92" height="14" fill="#a64807"/>
+<text x="604.0" y="301.0" font-size="14" fill="#a64807" text-anchor="end" font-weight="600">+1,735.6</text>
+<text x="703.0" y="301.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">+449</text>
+<text x="836.0" y="301.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">+122.92</text>
+<text x="20.0" y="354.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Divide by width</text>
+<path d="M20 316 H836" stroke="#d8dee4"/>
+<text x="191.0" y="341.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">1</text>
+<rect x="312.00" y="329" width="42.66" height="14" fill="#a64807"/>
+<text x="604.0" y="341.0" font-size="14" fill="#a64807" text-anchor="end" font-weight="600">+387.8</text>
+<text x="703.0" y="341.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">+300</text>
+<text x="836.0" y="341.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">+56.78</text>
+<text x="191.0" y="369.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<rect x="312.00" y="357" width="155.24" height="14" fill="#a64807"/>
+<text x="604.0" y="369.0" font-size="14" fill="#a64807" text-anchor="end" font-weight="600">+1,411.2</text>
+<text x="703.0" y="369.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">+285</text>
+<text x="836.0" y="369.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">+91.93</text>
+<text x="20.0" y="422.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">First use only</text>
+<path d="M20 384 H836" stroke="#d8dee4"/>
+<text x="191.0" y="409.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">1</text>
+<rect x="300.51" y="397" width="11.49" height="14" fill="#0969da"/>
+<text x="604.0" y="409.0" font-size="14" fill="#0969da" text-anchor="end" font-weight="600">-104.4</text>
+<text x="703.0" y="409.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">+24</text>
+<text x="836.0" y="409.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-9.95</text>
+<text x="191.0" y="437.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="normal">2</text>
+<rect x="312.00" y="425" width="29.53" height="14" fill="#a64807"/>
+<text x="604.0" y="437.0" font-size="14" fill="#a64807" text-anchor="end" font-weight="600">+268.5</text>
+<text x="703.0" y="437.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-46</text>
+<text x="836.0" y="437.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="normal">-22.62</text>
+<text x="20.0" y="475.0" font-size="13" fill="#1f2328" text-anchor="start" font-weight="normal">Each set covers 605 windows. All five changes increased planned traffic in the second set.</text>
+<text x="20.0" y="498.0" font-size="13" fill="#59636e" text-anchor="start" font-weight="normal">Split time is a model estimate. The replay excludes predictor cost and does not measure device speed or power.</text>
+</svg>

@@ -71,6 +71,25 @@ class Observe(Work):
         self.work[key] += cost(self.blob,len(candidates))
 
 
+def replay_policy(headers, groups, lists, ranker=ranking):
+    """Keep the original slot allocation, planner and per-width accounting."""
+    counts = defaultdict(Counter)
+    for layer,(header,group) in enumerate(zip(headers,groups,strict=True)):
+        blob = size(layer)
+        rank = ranker(group,(row[layer//STRIDE] for row in lists))
+        probe = Observe(group,blob)
+        probe.work = Counter()
+        m,p,a = replay_layer(header,group,blob,'lfu',32,True,
+                             probe=probe,retention=rank,promote=rank)
+        require(a <= p <= m, 'landing budget')
+        _,misses,pulls,_ = map(sum,zip(*probe.groups.values()))
+        require((m,p) == (misses,pulls), 'planner accounting')
+        for key,(n,host,pulled,cpu) in probe.groups.items():
+            counts[key].update(layer_rows=n,host=host,pulls=pulled,planned_bytes=pulled*blob,
+                               cpu_picks=cpu,split_us=probe.work[key])
+    return counts
+
+
 def replay(headers, windows):
     for name,lo,hi in FOLDS:
         ordered = [w[lo:hi] for w in windows]
@@ -81,18 +100,7 @@ def replay(headers, windows):
             lists = list(choices(ordered,mode))
             if mode == 'votes':
                 require(lists == list(shortlists(groups)), 'control shortlist drift')
-            counts = defaultdict(Counter)
-            for layer,header in enumerate(headers):
-                group,blob = groups[layer],size(layer)
-                rank = ranking(group,(row[layer//STRIDE] for row in lists))
-                probe = Observe(group,blob)
-                probe.work = Counter()
-                m,p,a = replay_layer(header,group,blob,'lfu',32,True,
-                                     probe=probe,retention=rank,promote=rank)
-                require(a <= p <= m, 'landing budget')
-                for key,(n,host,pulled,cpu) in probe.groups.items():
-                    counts[key].update(layer_rows=n,host=host,pulls=pulled,planned_bytes=pulled*blob,
-                                       cpu_picks=cpu,split_us=probe.work[key])
+            counts = replay_policy(headers,groups,lists)
             for (block,band),result in sorted(counts.items()):
                 yield dict(fold=name,block=block,widths=band,policy=mode,**result)
 

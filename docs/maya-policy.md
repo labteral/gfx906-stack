@@ -134,6 +134,34 @@ The [native scorer comparison](../tools/maya_context198_cpu.py) verified 27,878,
 
 `python3 -B tools/maya_context198.py` checks the counts, controls and synthetic cases. Use `--trace "$ROUTE71"` for the full replay. Add `--timing` to run the scorer comparison separately with NumPy and a C++17 compiler.
 
+## Experiment 329 · Five changes to voting
+
+**Keep the original voting rule for the next comparison.** Every alternative increased planned PCIe traffic in the second interval. The first interval alone would have favored two changes. Adjusting for chance saved 567.9 MB there, then required 16 extra transfers in the next interval. Extra weight for rare experts saved 490.4 MB, then added 485.1 MB and 24 CPU assignments.
+
+![Changes in transfer volume, CPU assignments and modeled cost for each predictor and interval](img/maya-match329.svg)
+
+Each cell gives the change from voting in the first and second intervals, in that order. The baseline uses 86,855 and 55,582 transfers. Both intervals have 605 windows, with 3,405 and 1,893 positions respectively. The [underlying counts](data/maya-match329.csv) separate widths 1–6 from 7–16. Width counts evaluated positions in one mixed prompt and verification sequence. It cannot identify concurrency or separate A1 from B1.
+
+| Change | Transfers | CPU assignments | Modeled split time (ms) |
+|---|---:|---:|---:|
+| Adjust for chance | −78 / +16 | −186 / −9 | −69.88 / −10.42 |
+| Favor rare picks | −67 / +64 | −173 / +24 | −46.14 / +0.71 |
+| Favor recent keys | +6 / +243 | +29 / +449 | +6.53 / +122.92 |
+| Divide by width | +56 / +195 | +300 / +285 | +56.78 / +91.93 |
+| First use only | −15 / +35 | +24 / −46 | −9.95 / −22.62 |
+
+The [replay](../tools/maya_match329.py) resets the cache and history at windows 605 and 1,210. It stops before window 1,815. Each change must lower total planned bytes and modeled split time without adding CPU assignments **in each interval**. The [split estimate](../tools/maya_value187.py) sums the longer of CPU and link time, plus GPU time, per layer and window. It excludes the cost of prediction. These differences are small. For example, the 10.42 ms saving from chance adjustment in the second interval is 0.025% of 41.59 modeled seconds. There is no hardware, quality or energy result for these changes.
+
+All variants use the original 767 dynamic slots and every routed expert. Each changes one part of the [voting rule](#decisions-and-budget).
+
+- **Chance** subtracts the expected overlap of independent uniform sets. For sizes `a`, `b` and intersection `c`, use `floor(2048 × max(0, 384c − ab) / (384(a+b) − 2ab))`.
+- **Rarity** doubles the weight of an expert in both the overlap and set sizes if it appeared in fewer than eight of the previous 32 windows at that layer.
+- **Recency** discounts a key for selection by `1024 / (1024 + age)`, rounding down. The newest key with three complete successors has age zero. The next layer receives the undiscounted score.
+- **Per row** divides each weighted successor contribution by its width, rounding down. Use the same adjusted sum to normalize the votes.
+- **First use** credits each expert once per key, at its first appearance among the three successors. Keep the original normalization and all frequency counts.
+
+The [tests](../tools/maya_match329_test.py) check rollover, future windows, layer order, weighting and the decision rule. Check the public counts locally with `python3 -B tools/maya_match329.py`. With the original capture, run `python3 -B tools/maya_match329.py --trace "$ROUTE71" | cmp - docs/data/maya-match329.csv`. The output contains aggregate counts only.
+
 ## Native integration and decision checks
 
 [Opt-in Maya patch](../tools/maya-vote138.patch) · [Scoring header](../tools/maya_policy_cpu.hpp) · [Decision harness](../tools/maya_vote138.cpp) · [Reproduction](../tools/maya_vote138.py)

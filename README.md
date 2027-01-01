@@ -83,6 +83,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**1 Jan · Predicting which experts to keep.** All [five changes to voting](docs/maya-policy.md#experiment-329--five-changes-to-voting) increased planned PCIe traffic in the second development interval. Favoring rare picks saved 490 MB in the first interval and added 485 MB in the second. The [chart](docs/img/maya-match329.svg) separates modeled cost from transfer volume and CPU assignments. No change advanced to the final interval.
+
 **1 Jan · DeepSeek expert cache.** The [landing check](docs/maya-landing324.md) caught a slot that remained available after a failed audit. A reversible patch rejected all 12 injected failures in CPU replay. The full model source compiled for gfx906.
 
 **1 Jan · IQ2 correctness.** A [deliberately wrong table entry](docs/maya-signs263.md#fault-injection-in-the-iq2-readers) changed exactly the expected CPU replay outputs in the DeepSeek and Qwen4 readers. Hardware session results remain unchanged.
