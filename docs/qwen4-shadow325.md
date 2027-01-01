@@ -18,6 +18,8 @@ The [CPU fixture](../tools/qwen4_shadow325.cpp) runs the original and modified c
 
 These are forced failures. They establish neither a failure rate on Radeon VII nor an explanation for any published task failure. The [historical Qwen4 results](report-qwen4-gfx906.md) are unchanged.
 
+The [combined build check](qwen4-promote328.md#combined-build-and-rollback) confirms that the updated CLI object cannot resolve the capture call against the old cache object.
+
 ## Reproduce and reverse
 
 Use the local [Strata source](../engines/strata/UPSTREAM) with its pinned revision available in Git. The [checker](../tools/qwen4_shadow325.py) builds a temporary tree through patch 0067, verifies the caller, checks byte-exact reversal and runs both native fixtures. The second command also compiles the full cache and CLI sources as Linux x86-64 objects against HIP headers with LLVM 23. It applies the diagnostics and [window writer](qwen4-windows322.md) patches temporarily for strict compilation.

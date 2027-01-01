@@ -17,6 +17,8 @@ The [checker](../tools/qwen4_issue326.py) extracts the pinned issuer, stager, wa
 
 Control injections reject the first, first reused and last uploads for both direct and staged sources. The trial adds return codes for waits, events, queries and buffer ownership. Each mode also checks a late host fence failure and a failed drain separately. Routed mode drops an entire layer without waiting for a missing event. LLVM 23 ran eight repetitions per mode with ThreadSanitizer and again with AddressSanitizer and UndefinedBehaviorSanitizer, including C++20 atomic waits. The Linux x86-64 HIP prefill object compiled with the existing diagnostic fixes. The checker reverses its edits and compares bytes with the original.
 
+The [combined build check](qwen4-promote328.md#combined-build-and-rollback) also compiles this issuer alongside the two cache fixes with Q4S enabled and disabled.
+
 ## Reproduce and reverse
 
 Use the local [pinned source](../engines/strata/UPSTREAM) and the cached build inputs from the [offline build](qwen4-hip.md). The first command only needs a native C++17 compiler and the local Git mirror.

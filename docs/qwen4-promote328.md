@@ -22,6 +22,28 @@ The 257 and 320 cases stress an explicit swap count. They do not describe the de
 
 **Fault tests.** Per pinned configuration, the server and CLI each test creation, recording, polling and blocking waits. The original code admitted a still-busy destination in six cases and treated two query errors as pending. The patch stopped all eight. In a separate ordinary-read test, the original overwrote four buffers after a failed query, failed wait or failed fallback drain. The trial stopped all four before reuse. Four successful cases passed, including both fallback drains.
 
+## Combined build and rollback
+
+**Rebuild the CLI and engine together in a fresh build directory.** The [combined check](../tools/qwen4_upload331.py) applies the [shadow copy](qwen4-shadow325.md), [prompt issuer](qwen4-issue326.md) and adaptive upload patches to Strata through 0067. All six application orders produce identical source files. Reversing each sequence restores the original files byte for byte.
+
+| Linux x86-64 host check | Q4S enabled | Q4S disabled |
+|---|---:|---:|
+| Size of a `FileExpertSource` object, original → combined | 2,416 → 2,440 B | 2,416 → 2,440 B |
+| Size of an `ExpertCache` object, both versions | 400 B | 400 B |
+| Updated CLI object and original cache object | Unresolved call | Unresolved call |
+| Updated CLI object and updated cache object | Call resolved | Call resolved |
+
+Two independent changes affect compatibility. The adaptive patch adds a vector inside `FileExpertSource`. The 24 bytes refer to the object itself. The reservation bits and any extra staging buffers are separate allocations. The shadow patch changes the arguments of `ExpertCache::shadow_capture`. Its caller in `generate.o` needs the new definition even though the cache object's size stays the same.
+
+The check uses LLVM and LLD 23.1.8 with the [cached HIP 7.2.4 headers](qwen4-hip.md). It compiles the full `expert_cache.cpp`, `expert_source.cpp`, `prefill.cpp` and `generate.cpp` host sources. It also compiles the original cache for the mixed-version check. The [diagnostic fixes](../tools/qwen4_diag.patch) and [window writer fixes](qwen4-windows322.md) are common to both builds. A partial link with `ld.lld -r` permits unresolved references, so the checker uses `llvm-nm` to verify the exact symbol in each case. This test covers four host translation units. A complete application link, device execution and performance checks remain open.
+
+```sh
+python3 -B tools/qwen4_upload331.py --strata "$strata"
+python3 -B tools/qwen4_upload331.py --strata "$strata" --inputs "$inputs" --clang "$clang"
+```
+
+Keep the original installation intact. Use separate build directories for the control and each trial. For rollback, start a fresh process using the complete control build. The three patches remain optional. Test each independently before measuring them together.
+
 ## Reproduce and reverse
 
 Use the [pinned repository](../engines/strata/UPSTREAM) and the [offline build inputs](qwen4-hip.md). The first command requires only local sources and a native C++17 compiler. The second runs the same fixture under AddressSanitizer and UndefinedBehaviorSanitizer. The third also compiles both complete Linux x86-64 HIP objects with the existing diagnostic fixes.
