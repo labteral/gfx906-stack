@@ -6,6 +6,8 @@ lang: en
 
 # Executive summary
 
+[1 Jan · Adaptive uploads during decode](qwen4-promote328.md) tests reuse of file buffers while copies are pending. With a simulated delayed read, even a 96-expert round can lose its first source after three layer changes. The optional patch trades host buffers for correct copies. It leaves the all-resident speed figures unchanged.
+
 [1 Jan · Prompt expert transfers](qwen4-issue326.md) tests the prompt ring with three copy streams, skipped experts and an issuer thread. A reversible patch checks submission errors and stops consumers waiting for events that will never arrive. The evidence comes from host tests.
 
 [1 Jan · Reusing expert copies in VRAM](qwen4-shadow325.md) reproduces three incorrect restores after simulated partial writes. The optional patch rejects eight injected errors. Device validation is pending.

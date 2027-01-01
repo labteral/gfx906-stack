@@ -325,6 +325,8 @@ Qwen4 IQ2_S community fine-tune on the Radeon VII, tokens per second, medians of
 
 ### Qwen4 experiments awaiting hardware tests
 
+**1 Jan · Expert uploads during decode.** A [CPU replay](docs/qwen4-promote328.md) found that a later file read can overwrite the source of a pending expert transfer. The optional patch kept all 96 uploads intact across three layer changes and protected deferred batches beyond the 256-buffer reuse threshold. The 320-expert stress case needed 64 additional host buffers. All-resident runs bypass this path.
+
 **1 Jan · Prompt expert transfers.** The [issuer replay](docs/qwen4-issue326.md) reproduced stale data in 24 failed uploads. The optional patch stopped all 114 simulated failures across four modes and passed 16 clean walks. Separate checks cover skipped experts and a delayed staging error. Radeon timing and power remain open.
 
 **1 Jan · Restoring expert weights.** The [VRAM copy test](docs/qwen4-shadow325.md) reproduced three stale restores after incomplete writes. The optional patch rejected eight injected errors and preserved the zero-copy path for unchanged loans.

@@ -1,0 +1,216 @@
+--- a/engine/include/strata/core/expert_source.hpp
++++ b/engine/include/strata/core/expert_source.hpp
+@@ -864,4 +864,16 @@
+     /// reallocates it under a concurrent `blob` (the pool reads it while windows are in flight).
+     void prepare_overrides() { if (override_.empty()) override_.assign((size_t) blobs_, nullptr); }
++    /// One blocking adaptive round can be pending. Reserve its file buffers before the first
++    /// lookup, including while a batch still holds raw pointers awaiting submission.
++    template<class Swaps>
++    void reserve_adapt_sources(const Swaps& swaps) {
++        if (swaps.empty() || (role_ptr_.empty() && direct_.empty())) return;
++        std::lock_guard<std::mutex> lk(stage_mu_);
++        stage_adapt_.assign(((size_t) blobs_ + 63) / 64, 0);
++        for (const auto& s : swaps) {
++            const size_t key = (size_t) s.layer * n_expert_ + s.in;
++            stage_adapt_[key / 64] |= uint64_t{1} << (key % 64);
++        }
++    }
+     /// After the GPU copies of every staged swap have landed.  Returns how many exchanges were applied.
+     int64_t commit_exchanges();
+@@ -1204,4 +1216,8 @@
+     std::vector<std::unique_ptr<uint8_t[], StageBufFree>> stage_buf_;
+     std::vector<int64_t> stage_key_;
++    std::vector<uint64_t> stage_adapt_;   ///< one bit per incoming key until commit_exchanges(), guarded by stage_mu_
++    bool held_for_adapt(size_t key) const {
++        return key / 64 < stage_adapt_.size() && (stage_adapt_[key / 64] & (uint64_t{1} << (key % 64)));
++    }
+     std::vector<uint64_t> stage_epoch_, stage_used_;
+     std::vector<char> stage_busy_;            ///< being filled (outside stage_mu_): never a victim
+--- a/engine/src/core/expert_source.cpp
++++ b/engine/src/core/expert_source.cpp
+@@ -1,4 +1,5 @@
+ // src/core/expert_source.cpp - the adapter.  See the header for the three clauses of the contract.
+ #include "strata/core/expert_source.hpp"
++#include "strata/core/device_error_exit.hpp"
+ #include "strata/core/expert_nibble.hpp"
+ #include "strata/core/tail_skip_default.hpp"
+@@ -2177,5 +2178,6 @@
+ // its blob has not been asked for during `kStageAge` layers (begin_layer) or 256 assemblies, whichever comes
+ // first, and never while it is being filled: the pool computes a layer's misses before it starts the next, and a
+-// fill (the GPU cache at startup, an adaptive swap, a helper GPU) copies the blob right away.
++// normal fill copies the blob right away. Adaptive rounds can keep addresses across a batch or a layer change.
++// The incoming keys are held separately until their transfers finish.
+ //
+ // `claim_stage` finds or reserves the buffer of `key` (stage_mu_ held): true when the blob is already there (or
+@@ -2201,5 +2203,5 @@
+     for (size_t i = 0; i < stage_buf_.size(); ++i)
+         if (!stage_busy_[i] && (stage_epoch_[i] + kStageAge <= epoch_ || stage_used_[i] + kStageSeq <= seq) &&
+-            stage_used_[i] < oldest) {
++            stage_used_[i] < oldest && !held_for_adapt((size_t) stage_key_[i])) {
+             oldest = stage_used_[i];
+             v = i;
+@@ -2255,12 +2257,12 @@
+         // for has long been consumed; a wait here means the stream is more than a pool behind.
+         if (v < stage_ev_live_.size() && stage_ev_live_[v]) {
++            cudaError_t code = cudaEventQuery((cudaEvent_t) stage_ev_[v]);
++            if (code == cudaErrorNotReady) {
++                stage_fence_waits_.fetch_add(1, std::memory_order_relaxed);
++                code = cudaEventSynchronize((cudaEvent_t) stage_ev_[v]);
++            }
++            if (code != cudaSuccess)
++                strata::core::exit_device_error("file expert read fence", cudaGetErrorString(code));
+             stage_ev_live_[v] = 0;
+-            if (stage_ev_[v] != nullptr) {
+-                if (cudaEventQuery((cudaEvent_t) stage_ev_[v]) == cudaErrorNotReady) {
+-                    stage_fence_waits_.fetch_add(1, std::memory_order_relaxed);
+-                    (void) cudaEventSynchronize((cudaEvent_t) stage_ev_[v]);
+-                }
+-                (void) cudaGetLastError();
+-            }
+         }
+     }
+@@ -2417,9 +2419,14 @@
+     const size_t v = it->second;
+     if (!stage_buf_[v].get_deleter().pinned) return;    // pageable: the driver copied it before the call returned
++    auto drain = [&] {
++        (void) cudaGetLastError();
++        const cudaError_t code = cudaStreamSynchronize((cudaStream_t) stream);
++        if (code != cudaSuccess)
++            strata::core::exit_device_error("file expert read drain", cudaGetErrorString(code));
++    };
+     if (stage_ev_[v] == nullptr) {
+         cudaEvent_t ev = nullptr;
+         if (cudaEventCreateWithFlags(&ev, cudaEventDisableTiming) != cudaSuccess) {
+-            (void) cudaGetLastError();
+-            (void) cudaStreamSynchronize((cudaStream_t) stream);   // no event: wait for the copy itself
++            drain();   // no event: wait for the copy itself
+             return;
+         }
+@@ -2427,6 +2434,5 @@
+     }
+     if (cudaEventRecord((cudaEvent_t) stage_ev_[v], (cudaStream_t) stream) != cudaSuccess) {
+-        (void) cudaGetLastError();
+-        (void) cudaStreamSynchronize((cudaStream_t) stream);
++        drain();
+         return;
+     }
+@@ -2435,4 +2441,5 @@
+
+ void FileExpertSource::stage_free_events() {
++    stage_adapt_.clear();
+     for (void*& e : stage_ev_)
+         if (e != nullptr) { (void) cudaEventDestroy((cudaEvent_t) e); e = nullptr; }
+@@ -4981,4 +4988,8 @@
+
+ int64_t FileExpertSource::commit_exchanges() {
++    if (!role_ptr_.empty() || !direct_.empty()) {
++        std::lock_guard<std::mutex> lk(stage_mu_);
++        stage_adapt_.clear();
++    }
+     int64_t n = 0;
+     fs_hold_staged(true);   // #2134: both experts' bytes move (in's place takes out's bytes, out leaves its buffer)
+--- a/engine/src/program/generate.cpp
++++ b/engine/src/program/generate.cpp
+@@ -626,4 +626,16 @@
+ #endif
+ }
++// A failed fence cannot authorize publication or reuse of the round's slots and source buffers.
++void check_adapt_event(cudaError_t status) {
++    if (status != cudaSuccess) strata::core::exit_device_error("adaptive refill event", cudaGetErrorString(status));
++}
++
++bool adapt_event_ready(cudaEvent_t event, bool wait) {
++    const cudaError_t status = wait ? cudaEventSynchronize(event) : cudaEventQuery(event);
++    if (!wait && status == cudaErrorNotReady) return false;
++    check_adapt_event(status);
++    return true;
++}
++
+ // #884 (HIP, opt-in STRATA_HIP_ADAPT_KERNEL_COPY=1): an adaptive swap's host-to-device copy as a kernel on the refill stream
+ // instead of a copy-engine (SDMA) memcpy.  2x RX 6900 XT hung after a long prompt only with the MMQ prompt path, adaptive swaps
+@@ -16395,5 +16407,5 @@
+         std::vector<void*> pin_live;   // the swaps' locked arena pages (pin_blob), unlocked once they have landed
+         cudaEvent_t adapt_ev = nullptr;
+-        cudaEventCreateWithFlags(&adapt_ev, cudaEventDisableTiming);
++        if (!drive.d.usage.empty()) check_adapt_event(cudaEventCreateWithFlags(&adapt_ev, cudaEventDisableTiming));
+         // 0.1.43 STRATA_ADAPT_OVERLAP=1 (adapt_overlap above): the single-GPU, plain-RAM-arena decode loop only
+         strata::core::AdaptGate agate;
+@@ -16491,11 +16503,7 @@
+                 return;
+             }
+-            if (wait) cudaEventSynchronize(adapt_ev);
+-            else if (cudaEventQuery(adapt_ev) != cudaSuccess) return;
++            if (!adapt_event_ready(adapt_ev, wait)) return;
+             for (auto& st : stages)
+-                if (st->adapt_live) {
+-                    if (wait) cudaEventSynchronize(st->adapt_ev);
+-                    else if (cudaEventQuery(st->adapt_ev) != cudaSuccess) return;
+-                }
++                if (st->adapt_live && !adapt_event_ready(st->adapt_ev, wait)) return;
+             for (auto& st : stages) st->adapt_live = false;
+             unpin_blobs(pin_live);
+@@ -16769,4 +16777,5 @@
+             if (!resident_stage_swaps(src, host_res, g.n_expert, swaps, home_of)) return false;
+             adapt_nswaps += (int64_t) swaps.size();   // (read after the thread's join)
++            if (srcp == &src) src.reserve_adapt_sources(swaps);
+             if (pin_blobs_on()) {   // lock the batch's source pages (a file-backed arena on AMD; see pin_blobs)
+                 std::vector<std::pair<uintptr_t, uintptr_t>> spans;
+@@ -16923,5 +16932,5 @@
+                 return false;
+             }
+-            if (!swaps.empty()) cudaEventRecord(adapt_ev, adapt_stream);
++            if (!swaps.empty()) check_adapt_event(cudaEventRecord(adapt_ev, adapt_stream));
+             // #2188: hand the copies and their landing signals to the GPU now.  WDDM batches a stream's work until a
+             // driver call flushes it, and the verify window only spins on the pinned int (Linux submits at once: no-op)
+@@ -16931,5 +16940,5 @@
+                 if (st->adapt_live) {
+                     const strata::core::OnDevice on(st->dev);
+-                    cudaEventRecord(st->adapt_ev, st->adapt_stream);
++                    check_adapt_event(cudaEventRecord(st->adapt_ev, st->adapt_stream));
+                 }
+             if (peer.valid()) {                   // multi-GPU: the peer takes the next most-routed CPU misses
+@@ -24515,7 +24524,7 @@
+                         return;
+                     }
+-                    if (pending.empty() || cudaEventQuery(adapt_ev) != cudaSuccess) return;
++                    if (pending.empty() || !adapt_event_ready(adapt_ev, false)) return;
+                     for (auto& st : stages)
+-                        if (st->adapt_live && cudaEventQuery(st->adapt_ev) != cudaSuccess) return;
++                        if (st->adapt_live && !adapt_event_ready(st->adapt_ev, false)) return;
+                     for (auto& st : stages) st->adapt_live = false;
+                     for (const auto& [i, slot] : pending) {
+@@ -27333,5 +27342,5 @@
+         std::vector<void*> pin_live;   // the swaps' locked arena pages (pin_blob), unlocked once they have landed
+         cudaEvent_t adapt_ev = nullptr;
+-        cudaEventCreateWithFlags(&adapt_ev, cudaEventDisableTiming);
++        if (!drive.d.usage.empty()) check_adapt_event(cudaEventCreateWithFlags(&adapt_ev, cudaEventDisableTiming));
+         int64_t adapt_rounds = 0;   // counted here: `rounds` is declared below the adapt lambda
+         auto apply_pending = [&](bool wait) {
+@@ -27339,6 +27348,5 @@
+             // STRATA_TRACE_ADAPT=1: whether a round's copies had landed when the next window read the table
+             static const bool trace_pending = std::getenv("STRATA_TRACE_ADAPT") != nullptr;
+-            if (wait) cudaEventSynchronize(adapt_ev);
+-            else if (cudaEventQuery(adapt_ev) != cudaSuccess) {
++            if (!adapt_event_ready(adapt_ev, wait)) {
+                 if (trace_pending)
+                     std::fprintf(stderr, "strata: PENDING not landed, %zu stay non-resident this window\n",
+@@ -27489,4 +27497,5 @@
+                 return false;
+             }
++            if (srcp == &src) src.reserve_adapt_sources(swaps);
+             if (pin_blobs_on()) {   // lock the batch's source pages (a file-backed arena on AMD; see pin_blobs)
+                 std::vector<std::pair<uintptr_t, uintptr_t>> spans;
+@@ -27581,5 +27590,5 @@
+                 return false;
+             }
+-            if (!swaps.empty()) cudaEventRecord(adapt_ev, adapt_stream);
++            if (!swaps.empty()) check_adapt_event(cudaEventRecord(adapt_ev, adapt_stream));
+             if (trace_adapt)
+                 std::fprintf(stderr, "strata: ADAPT round=%lld swapped %zu of %d slots, usage decayed\n",
+@@ -28181,4 +28190,6 @@
+                              (long long) produced.size(), (long long) rounds);
+         }
++        // The last speculative window can be the last user of the source buffers.
++        apply_pending(true);
+         // the last commit (set_commit_async) before anything reads the session again
+         if (!ver.wait_commit(err)) {
