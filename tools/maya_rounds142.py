@@ -63,11 +63,21 @@ int main() {
     if (c.calls != 6 || c.windows != 3 || empty.calls != 0) return 1;
 }
 '''
+        # Also exercise the actual serial engine timestamp format with this counter.
+        trace = s.index('std::fprintf(stderr, "maya ds4 serve: trace got=')
+        statement = s[trace:s.index(');', trace)+2]
+        program = program.replace('    c.report(17,', '''
+    if (std::getenv("DS4_TURN_TRACE")) {
+        double tr_got=41.0, tr_parsed=41.1, t0=42.2, t1=47.0, tr_first=47.1, t2=170.25;
+        ''' + statement + '''
+    }
+    c.report(17,''')
         sp.run([os.environ.get('CXX', 'c++'), '-std=c++17', '-Wall', '-Wextra', '-Werror',
                 '-x', 'c++', '-', '-o', 'probe'], cwd=tmp, input=program, text=True, check=True)
         for setting in (None, '', '0', '11', '1'):
             env = dict(os.environ)
             env.pop('DS4_TEST_ROUNDS142', None)
+            env.pop('DS4_TURN_TRACE', None)
             if setting is not None:
                 env['DS4_TEST_ROUNDS142'] = setting
             r = sp.run([tmp / 'probe'], cwd=tmp, env=env, capture_output=True, check=True, text=True)
@@ -79,6 +89,16 @@ int main() {
                     draft_calls=4, draft_ms=2.5, verify_ms=65.75), 'counter mismatch')
             else:
                 require(not r.stderr, 'counter enabled unexpectedly')
+        from serial_clock330 import maya_spans
+        env.update(DS4_TEST_ROUNDS142='1', DS4_TURN_TRACE='1')
+        r = sp.run([tmp / 'probe'], cwd=tmp, env=env, capture_output=True, check=True, text=True)
+        require(not r.stdout and len(r.stderr.splitlines()) == 3, 'unexpected trace output')
+        trace_path = tmp / 'probe.log'
+        trace_path.write_text(r.stderr.split('\n', 1)[1])
+        span, = maya_spans(trace_path)
+        require(span['got_us'] == 41000 and span['first_us'] == 47100 and
+                abs(span['end_us'] - 170250) <= 50 and span['generated'] == 17 and
+                span['rounds'] == 6, 'native engine trace mapping')
         sp.run([*apply, '-R', PATCH], cwd=tmp, check=True)
         require(path.read_bytes() == original, 'failed to restore CLI')
     print('PASS  serial counter, zero drafts, mixed plain steps, flag and reversal', file=sys.stderr)

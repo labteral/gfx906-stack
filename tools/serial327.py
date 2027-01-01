@@ -10,6 +10,7 @@ import sys
 
 from maya_power import integrate, intervals
 from maya_rounds142 import DATA, KEYS, audit, require, serialize
+from serial_clock330 import ERROR_S, engine_metrics, engine_times
 
 
 TABLE = DATA / 'maya-task327.csv'
@@ -101,7 +102,7 @@ def read_session(path):
     return data, metrics, power
 
 
-def compare(paths, *, export=False):
+def compare(paths, *, export=False, engine=False):
     """Describe both controls together. Never print labels, token IDs or responses."""
     sessions, metrics, power = zip(*(read_session(p) for p in paths))
     a, b, c = sessions
@@ -120,65 +121,87 @@ def compare(paths, *, export=False):
                 diff.setdefault('controls', dict(request=i, field=key))
             elif x != y:
                 diff.setdefault('trial', dict(request=i, field=key))
-    result = dict(workload=a['workload'], phases=dict(zip(('A','B','A2'), metrics)),
+    scope = 'engine' if engine else 'client'
+    if engine:
+        require(len({'engine_spans' in row for group in rows for row in group}) == 1,
+                'mixed sources or partial engine coverage')
+        times, layouts = zip(*(engine_times(path, data, readings)
+                               for path, data, readings in zip(paths, sessions, power, strict=True)))
+        for m, marks in zip(metrics, times, strict=True):
+            m.update(engine_metrics(marks))
+        for i, (x, y, z) in enumerate(zip(*layouts, strict=True), 1):
+            if x != z or x != y:
+                side = 'controls' if x != z else 'trial'
+                if side not in diff or diff[side]['request'] > i:
+                    diff[side] = dict(request=i, field='span_layout')
+    else:
+        times = [[(i, wait, seconds, n) for i, wait, seconds, _, _, n in p] for p in power]
+    result = dict(workload=a['workload'], rate_scope=scope, phases=dict(zip(('A','B','A2'), metrics)),
                   first_difference=diff)
     if diff:
         require(not export, 'unequal work, cannot export')
         return result
     wins = 0
-    for x, y, z in zip(*power, strict=True):
-        # Two rounded timestamps per duration, each within 5 microseconds.
-        if y[5]+1 >= 32 and y[2]+0.000020 < min(x[2], z[2])-1e-10:
+    error = ERROR_S if engine else 0.000010
+    for x, y, z in zip(*times, strict=True):
+        if y[3]+1 >= 32 and y[2]+2*error < min(x[2], z[2])-1e-10:
             wins += 1
     result['wins_over_both'] = wins
     result['control_spread_pct'] = {}
     result['gain_pct'] = {}
     result['cost_change_pct'] = {}
-    for key in ('client_tps', 'median_client_tps'):
+    for key in ('client_tps', 'median_client_tps') + (('engine_tps','median_engine_tps') if engine else ()):
         x, y, z = (m[key] for m in metrics)
         result['control_spread_pct'][key] = 100*(max(x,z)/min(x,z)-1)
         result['gain_pct'][key] = 100*(y/max(x,z)-1)
-    for key in ('first_payload_s', 'median_payload_s', 'task_s', 'task_wh'):
+    costs = ('first_payload_s', 'median_payload_s', 'task_s', 'task_wh')
+    if engine:
+        costs += ('first_engine_s', 'median_engine_s')
+    for key in costs:
         x, y, z = (m[key] for m in metrics)
         result['cost_change_pct'][key] = 100*(y/min(x,z)-1)
     result['cost_change_pct']['worst_request_ttft'] = max(
         100*(y[1]/min(x[1],z[1])-1) for x,y,z in zip(*power, strict=True))
     result['cost_change_pct']['cpu_s'] = 100*(b['cpu_s']/min(a['cpu_s'],c['cpu_s'])-1)
     if export:
-        return aba(sessions, metrics, power, result)
+        return aba(sessions, metrics, times, result, error)
     return result
 
 
-def aba(sessions, metrics, power, result):
+def aba(sessions, metrics, times, result, error):
     """Export a conservative pilot for llmopt without exposing local identity labels."""
     n = metrics[1]['timed']
     policy = dict(mode='measured', min_samples=6, min_wins=(2*n+2)//3,
                   min_gain_pct=3, max_control_spread_pct=3, rounding_tps=0,
                   max_wall_pct=0, max_cpu_pct=0, max_task_pct=0, max_ttft_pct=0,
-                  max_gpu_j_pct=0, gpu_scope='phase')
+                  max_gpu_j_pct=0, gpu_scope='phase', required_rate_scope=result['rate_scope'])
     # Short calls stay in work equality, task cost and the all-call latency checks.
     costs = result['cost_change_pct']
     require(max(costs['first_payload_s'], costs['median_payload_s']) <= 1e-10,
             'first or median latency rose over all calls, see --compare')
+    if result['rate_scope'] == 'engine':
+        require(max(costs['first_engine_s'], costs['median_engine_s']) <= 1e-10,
+                'first or median engine latency rose over all calls, see --compare --engine')
     arms = []
-    for name, session, m, readings in zip(('A', 'B', 'A2'), sessions, metrics, power):
+    for name, session, m, readings in zip(('A', 'B', 'A2'), sessions, metrics, times):
         samples = []
-        for row, (i, wait, seconds, _, _, tokens) in zip(session['requests'], readings):
+        for row, (i, wait, seconds, tokens) in zip(session['requests'], readings, strict=True):
             if tokens+1 < 32:
                 continue
             # Only reached after comparing the actual fingerprints in all three sessions.
             sample = {k: row[k] for k in ('prompt','cached','out','draft','acc','rounds')}
             # Bound the rate error from two independently rounded timestamps.
-            require(seconds > 0.000010, 'insufficient timestamp resolution')
+            require(seconds > error, 'insufficient timestamp resolution')
             rate = tokens/seconds
-            policy['rounding_tps'] = max(policy['rounding_tps'], tokens/(seconds-0.000010) - rate)
+            policy['rounding_tps'] = max(policy['rounding_tps'], tokens/(seconds-error) - rate)
             sample.update(case=str(i), input_id=f'i{i}', output_id=f'o{i}', ok=True,
                           ttft_s=wait, tps=rate, wall_s=wait+seconds)
             samples.append(sample)
         arms.append(dict(name=name, samples=samples, cpu_s=session['cpu_s'], task_s=m['task_s'],
                          gpu_j=3600*m['task_wh'], quality_ok=True, complete=True, quiet=True,
                          resources_ok=True))
-    return dict(concurrency=1, policy=policy, same_environment=True, warmup_equal=True,
+    return dict(concurrency=1, policy=policy, rate_scope=result['rate_scope'],
+                same_environment=True, warmup_equal=True,
                 activation_verified=True, arms=arms, workload=result['workload'],
                 wins_over_both=result['wins_over_both'])
 
@@ -189,10 +212,14 @@ def main():
     group.add_argument('--csv', action='store_true', help='write the historical energy table to stdout')
     group.add_argument('--compare', nargs=3, type=Path, metavar=('A', 'B', 'A2'))
     group.add_argument('--aba', nargs=3, type=Path, metavar=('A', 'B', 'A2'),
-                       help='write matched client measurements for the llmopt pilot')
+                       help='write matched measurements for the llmopt pilot')
+    parser.add_argument('--engine', action='store_true',
+                        help='use serial engine timestamps for wins and exported rates')
     args = parser.parse_args()
+    if args.engine and not (args.compare or args.aba):
+        parser.error('--engine requires --compare or --aba')
     if args.compare or args.aba:
-        result = compare(args.compare or args.aba, export=bool(args.aba))
+        result = compare(args.compare or args.aba, export=bool(args.aba), engine=args.engine)
         print(json.dumps(result, indent=2, allow_nan=False))
         require(not result.get('first_difference'), 'work changed, paired credit withheld')
         return

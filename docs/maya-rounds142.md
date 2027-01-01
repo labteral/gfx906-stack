@@ -10,7 +10,7 @@
 
 Each row describes a separate rank 131 session on DeepSeek V4.1 Flash 1214 Maya-XS. Only one request ran at a time. The same 32-token minimum applies to the two rate columns. A1 used working tools for all four turns. B1 required all five turns, the exact edit and the test suite. These are historical measurements from the [live report](report-maya-gfx906.md), reprocessed offline.
 
-| Session | Quality | Engine tok/s | Client interval tok/s | Requests ≥20 | Requests ≥30 | Slowest turn tok/s |
+| Session | Quality | Engine tok/s | Client interval tok/s | Engine ≥20 | Engine ≥30 | Slowest turn tok/s |
 |---|---|---:|---:|---:|---:|---:|
 | A1 agent | Pass | 22.610 | 22.609 | 17/17 | 0/17 | 21.181 |
 | B1 coding | Pass, 16 tests | 23.923 | 23.921 | 17/18 | 3/18 | 21.119 |
@@ -22,7 +22,7 @@ Each row describes a separate rank 131 session on DeepSeek V4.1 Flash 1214 Maya-
 | B1 coding | 59.17 s | 3.82 s | 22 | 794.2 s | 32.82 Wh | 6.294 |
 | B1 repeat, failed | 55.45 s | 1.80 s | 27 | 945.3 s | 40.16 Wh | 5.795 |
 
-The [whole-task audit](serial327.md) also counts the time before the first request and after the last response, using the same samples.
+The [whole-task audit](serial327.md) also counts the time before the first request and after the last response, using the same samples. The [clock comparison](serial327.md#generation-and-delivery-clocks) explains why requests 6 and 15 in the failed repeat crossed 30 tok/s only on the client clock.
 
 **Engine.** The [request ledger](data/maya-resume.csv) combines resumed spans, excludes inserted tokens and charges continuation prefill. The [existing rate convention](../tools/maya_resume.py) removes each span's first token in the request rate, then weights requests by generated tokens. Effective time is the sum of request tokens divided by their individual rates.
 

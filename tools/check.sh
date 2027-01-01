@@ -74,6 +74,7 @@ python3 -B tools/maya_requests164.py || fail=1
 python3 -B tools/maya_requests164_test.py || fail=1
 python3 -B tools/serial327.py || fail=1
 python3 -B tools/serial327_test.py || fail=1
+python3 -B tools/serial_clock330_test.py || fail=1
 python3 -B tools/maya_bonus166_counts.py || fail=1
 python3 -B tools/maya_bonus166_counts_test.py || fail=1
 python3 -B tools/maya_queue169_test.py || fail=1

@@ -76,7 +76,7 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 
 ![Radeon VII task energy, with the failed coding attempt shown separately](docs/img/maya-task327.svg)
 
-**Progress toward 30 tok/s.** In the passing runs, 0 of 17 agent requests and 3 of 18 coding requests reached 30. The [request analysis](docs/maya-requests164.md) estimates how much faster each round must become even if every proposed token were useful. The [breakdown by turn](docs/img/maya-requests164.svg) puts the largest gaps in A1 turn three and B1 turn four.
+**Progress toward 30 tok/s.** In the passing runs, 0 of 17 agent requests and 3 of 18 coding requests reached 30. The [engine and client clocks](docs/serial327.md#generation-and-delivery-clocks) agree on those counts. The [request analysis](docs/maya-requests164.md) estimates how much faster each round must become even if every proposed token were useful. The [breakdown by turn](docs/img/maya-requests164.svg) puts the largest gaps in A1 turn three and B1 turn four.
 
 **When the client receives a response.** The first payload can contain reasoning. The later mark requires text or a tool-call entry. [All 36 request pairs](docs/img/maya-visible146.svg) and [the GPU energy breakdown](docs/maya-visible146.md) include short replies. Initial waits across all requests took 239 s in A1 and 272 s in B1, about a third of task time. The [time breakdown](docs/maya-stream144.md) includes a [30 tok/s scenario](docs/img/maya-stream144.svg) with the same waits and output lengths.
 
