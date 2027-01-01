@@ -6,6 +6,8 @@ lang: en
 
 # Summary
 
+[1 Jan · Whole-task GPU energy](serial327.md) integrates the original rank 131 traces across the entire task. The energy figures later in this report cover the first request through the final response. The extra margins add 0.005 Wh on A1 and 0.008 Wh on the passing B1 attempt.
+
 **1 Jan · Expert cache correctness.** The [landing audit](maya-landing324.md) reproduced a case in which Maya reported a mismatch and still published the slot. The optional correction withholds that slot and fails the affected window. These are CPU fault tests. There is no evidence linking this case to the live sessions below.
 
 [Selective admission](maya-admit172.md) saved another 0.13% of modeled traffic over voting. The [comparison by width](img/maya-admit172.svg) shows the original penalty at 7–16 positions all but disappeared. CPU planning took longer in all 12 paired tests. The engine is unchanged.

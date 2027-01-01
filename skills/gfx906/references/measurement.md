@@ -12,6 +12,8 @@
 
 ## Output parity
 
+For a serial fixed-work change, bracket the candidate with two fresh controls. Use the repository's [serial comparison](../../../docs/serial327.md) for DeepSeek A1, B1 and Qwen4 independently. Compare both controls first. A difference in tokens, draft counts or termination, including short tool calls, blocks paired credit. Use free generation for confirmation. Keep concurrent throughput and forced replays separate. Check first-payload delay, elapsed time and whole-task GPU energy, including failed attempts in the cost per success.
+
 1. Bitwise: identical window hashes (`bench/whcmp.py`) and identical text.
 2. Not bitwise (different summation order, int8 paths): teacher-forced top-1 agreement over 64 tokens after the prompt, compared with benign changes on the same prompts (`--kv int8` gives 75-93 % on near-tied prompts); KL of the first answer token on `bench/longqa.py` (8K and 17K documents, 20 questions) against the run-to-run noise of the reference; a short quality set (GSM8K, HumanEval, refusals).
 3. Keep any lossy change behind a switch.

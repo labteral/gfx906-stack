@@ -2,6 +2,8 @@
 
 **31 December 2026 · Qwen4-35B-A3B · Offline check 322.** A simulated transfer error in Strata's `--window-hashes` diagnostic made the original writer report the previous window's residual hash as the new one. The [optional patch](../tools/qwen4_windows322.patch) stops the CLI with a nonzero exit code on a failed transfer, write or close. It also escapes a literal percent sign in the help for `--deterministic`. There is no evidence that a transfer failed in a published run. The patch changes no model computation or default placement.
 
+For unforced timing after verification, use the [serial request and energy comparison](serial327.md#compare-fresh-sessions) with the Qwen4 workload and the same model placement in both controls.
+
 ## What we verified offline
 
 The [source check](../tools/qwen4_windows322_check.py) restores [Strata](../engines/strata/README.md) through patch 0067 in a temporary directory. On gfx906 the HIP compatibility header maps `cudaMemcpy` to `hipMemcpy`. The [CPU fixture](../tools/qwen4_windows322_test.cpp) runs the original and modified writer code with a stand-in for that copy. The stand-in leaves the destination unchanged on failure. Two successive windows have the same size and different inputs so reuse is visible.

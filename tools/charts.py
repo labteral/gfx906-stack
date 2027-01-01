@@ -576,6 +576,40 @@ def visible146_chart():
                 "Radeon VII · Rank 131 · Two passing sessions · All 36 requests in order, including short replies", out)
 
 
+def task327_chart():
+    with open(os.path.join(DATA, "maya-task327.csv"), encoding="utf-8") as f:
+        table = list(csv.DictReader(f))
+    purple = "#8250df"
+    out = legend([("To first payload", purple), ("After first payload", BLUE),
+                  ("Between and outside requests", GREY)], 151, 81)
+    for x, label in ((20, "Session"), (668, "GPU energy"), (756, "Mean"), (839, "Task time")):
+        out.append(text(x, 109, label, 12, MUTED, "start" if x == 20 else "end", "600"))
+    for n in range(0, 41, 10):
+        x = 151+10.5*n
+        out += [f'<path d="M{x} 115V286" stroke="{GRID}" stroke-dasharray="3 3"/>',
+                text(x, 109, str(n), 12, MUTED, "middle")]
+    for i, row in enumerate(table):
+        y = 141+i*59
+        label = "A1 agent" if row["task"] == "A1" else "B1 coding" if row["arm"] == "solo" else "B1 repeat"
+        ok = row["quality"] == "pass"
+        out += [text(20, y, label, 14, weight="600"),
+                text(20, y+17, "Passed" if ok else "Failed rename", 12, GREEN if ok else RED)]
+        x = 151
+        for field, color in (("to_payload_wh", purple), ("after_payload_wh", BLUE), ("other_wh", GREY)):
+            wh = float(row[field])
+            width = wh*10.5
+            out.append(f'<rect x="{x:.2f}" y="{y-11}" width="{width:.2f}" height="30" fill="{color}"/>')
+            if width > 60:
+                out.append(text(x+width/2, y+9, f"{wh:.2f}", 13, "#fff", "middle", "600"))
+            x += width
+        out += [text(668, y+9, f"{float(row['task_wh']):.2f} Wh", 14, INK, "end", "600"),
+                text(756, y+9, f"{float(row['mean_gpu_w']):.1f} W", 13, INK, "end"),
+                text(839, y+9, f"{float(row['task_s']):.1f} s", 13, INK, "end")]
+    out.append(text(20, 309, "All tool steps and pauses included. The failed attempt counts toward energy spent. Model loading and host power are excluded.", 12, MUTED))
+    return page(860, 328, "DeepSeek V4.1 Flash 1214 · GPU energy per attempt",
+                "Radeon VII · One session at a time · Rank 131 · Watt-hours from task start to finish", out)
+
+
 def stream144_chart():
     with open(os.path.join(DATA, "maya-stream144.csv"), encoding="utf-8") as f:
         valid = [r for r in csv.DictReader(f) if r["quality"] == "pass"]
@@ -3712,6 +3746,7 @@ def charts():
     yield "maya-burst302.svg", maya_burst302_chart()
     yield "maya-rounds142.svg", rounds142_chart()
     yield "maya-requests164.svg", requests164_chart()
+    yield "maya-task327.svg", task327_chart()
     yield "maya-bonus166.svg", bonus166_chart()
     yield "maya-ne143.svg", ne143_chart()
     yield "maya-lane145.svg", lane145_chart()

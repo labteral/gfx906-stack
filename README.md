@@ -65,12 +65,16 @@ Compare runs with the same model, quantization and workload. The DeepSeek chart 
 
 **Best sessions passing live checks on one Radeon VII.** The target is 30 sustained tok/s per task. The [round and latency analysis](docs/maya-rounds142.md) compares the engine with client timestamps and explains why a faster coding repeat failed.
 
-| Rank 131 | Engine tok/s | Client tok/s | Requests ≥20 | Median first payload | Median text or tool | Task time | GPU energy |
+| Rank 131 | Engine tok/s | Client tok/s | Requests ≥20 | Median first payload | Median text or tool | Task time | GPU per task |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| A1 · Four turns passed | 22.610 | 22.609 | 17/17 | 6.27 s | 17.72 s | 702.4 s | 28.60 Wh |
-| B1 · Five turns and 16 tests passed | 23.923 | 23.921 | 17/18 | 3.82 s | 11.31 s | 794.2 s | 32.82 Wh |
+| A1 · Four turns passed | 22.610 | 22.609 | 17/17 | 6.27 s | 17.72 s | 702.4 s | 28.61 Wh |
+| B1 · Five turns and 16 tests passed | 23.923 | 23.921 | 17/18 | 3.82 s | 11.31 s | 794.2 s | 32.83 Wh |
 
 Both rates cover decode on requests with at least 32 generated tokens. The first request waited 66.39 s in A1 and 59.17 s in B1 for the first payload. The coding repeat at 25.814 tok/s missed a required final newline. It is excluded from the table.
+
+**Energy per attempt.** [Whole-task power integration](docs/serial327.md) includes every tool step, pause and task margin. The failed B1 repeat used another 40.17 Wh. The two coding attempts used 73.01 Wh for one success. These are GPU readings from the original sessions. Host consumption and model loading are excluded.
+
+![Radeon VII task energy, with the failed coding attempt shown separately](docs/img/maya-task327.svg)
 
 **Progress toward 30 tok/s.** In the passing runs, 0 of 17 agent requests and 3 of 18 coding requests reached 30. The [request analysis](docs/maya-requests164.md) estimates how much faster each round must become even if every proposed token were useful. The [breakdown by turn](docs/img/maya-requests164.svg) puts the largest gaps in A1 turn three and B1 turn four.
 

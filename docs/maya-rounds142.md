@@ -16,11 +16,13 @@ Each row describes a separate rank 131 session on DeepSeek V4.1 Flash 1214 Maya-
 | B1 coding | Pass, 16 tests | 23.923 | 23.921 | 17/18 | 3/18 | 21.119 |
 | B1 repeat | Failed exact rename, 15 tests | 25.814 | 26.100 | 21/23 | 4/23 | 20.916 |
 
-| Session | First TTFT | Median request TTFT | Tool calls | Task time | GPU energy | GPU J/token after first token |
+| Session | First TTFT | Median request TTFT | Tool calls | Task time | GPU energy in request span | GPU J/token after first token |
 |---|---:|---:|---:|---:|---:|---:|
 | A1 agent | 66.39 s | 6.27 s | 20 | 702.4 s | 28.60 Wh | 6.592 |
 | B1 coding | 59.17 s | 3.82 s | 22 | 794.2 s | 32.82 Wh | 6.294 |
 | B1 repeat, failed | 55.45 s | 1.80 s | 27 | 945.3 s | 40.16 Wh | 5.795 |
+
+The [whole-task audit](serial327.md) also counts the time before the first request and after the last response, using the same samples.
 
 **Engine.** The [request ledger](data/maya-resume.csv) combines resumed spans, excludes inserted tokens and charges continuation prefill. The [existing rate convention](../tools/maya_resume.py) removes each span's first token in the request rate, then weights requests by generated tokens. Effective time is the sum of request tokens divided by their individual rates.
 

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 328" width="860" height="328" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>DeepSeek V4.1 Flash 1214 · GPU energy per attempt</title>
+<rect x="0.5" y="0.5" width="859" height="327" rx="8" fill="#ffffff" stroke="#d8dee4"/>
+<text x="20.0" y="30.0" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">DeepSeek V4.1 Flash 1214 · GPU energy per attempt</text>
+<text x="20.0" y="50.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">Radeon VII · One session at a time · Rank 131 · Watt-hours from task start to finish</text>
+<rect x="151" y="71" width="12" height="12" rx="2" fill="#8250df"/>
+<text x="168.0" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">To first payload</text>
+<rect x="292.2" y="71" width="12" height="12" rx="2" fill="#0969da"/>
+<text x="309.2" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">After first payload</text>
+<rect x="453.5" y="71" width="12" height="12" rx="2" fill="#9aa4af"/>
+<text x="470.5" y="81.0" font-size="12" fill="#1f2328" text-anchor="start" font-weight="normal">Between and outside requests</text>
+<text x="20.0" y="109.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="600">Session</text>
+<text x="668.0" y="109.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="600">GPU energy</text>
+<text x="756.0" y="109.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="600">Mean</text>
+<text x="839.0" y="109.0" font-size="12" fill="#59636e" text-anchor="end" font-weight="600">Task time</text>
+<path d="M151.0 115V286" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="151.0" y="109.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">0</text>
+<path d="M256.0 115V286" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="256.0" y="109.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">10</text>
+<path d="M361.0 115V286" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="361.0" y="109.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">20</text>
+<path d="M466.0 115V286" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="466.0" y="109.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">30</text>
+<path d="M571.0 115V286" stroke="#d8dee4" stroke-dasharray="3 3"/>
+<text x="571.0" y="109.0" font-size="12" fill="#59636e" text-anchor="middle" font-weight="normal">40</text>
+<text x="20.0" y="141.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">A1 agent</text>
+<text x="20.0" y="158.0" font-size="12" fill="#1a7f37" text-anchor="start" font-weight="normal">Passed</text>
+<rect x="151.00" y="130" width="102.30" height="30" fill="#8250df"/>
+<text x="202.1" y="150.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">9.74</text>
+<rect x="253.30" y="130" width="197.38" height="30" fill="#0969da"/>
+<text x="352.0" y="150.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">18.80</text>
+<rect x="450.68" y="130" width="0.70" height="30" fill="#9aa4af"/>
+<text x="668.0" y="150.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">28.61 Wh</text>
+<text x="756.0" y="150.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">146.6 W</text>
+<text x="839.0" y="150.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">702.4 s</text>
+<text x="20.0" y="200.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">B1 coding</text>
+<text x="20.0" y="217.0" font-size="12" fill="#1a7f37" text-anchor="start" font-weight="normal">Passed</text>
+<rect x="151.00" y="189" width="119.75" height="30" fill="#8250df"/>
+<text x="210.9" y="209.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">11.40</text>
+<rect x="270.75" y="189" width="224.10" height="30" fill="#0969da"/>
+<text x="382.8" y="209.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">21.34</text>
+<rect x="494.85" y="189" width="0.88" height="30" fill="#9aa4af"/>
+<text x="668.0" y="209.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">32.83 Wh</text>
+<text x="756.0" y="209.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">148.8 W</text>
+<text x="839.0" y="209.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">794.2 s</text>
+<text x="20.0" y="259.0" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">B1 repeat</text>
+<text x="20.0" y="276.0" font-size="12" fill="#cf222e" text-anchor="start" font-weight="normal">Failed rename</text>
+<rect x="151.00" y="248" width="132.18" height="30" fill="#8250df"/>
+<text x="217.1" y="268.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">12.59</text>
+<rect x="283.18" y="248" width="288.47" height="30" fill="#0969da"/>
+<text x="427.4" y="268.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">27.47</text>
+<rect x="571.66" y="248" width="1.17" height="30" fill="#9aa4af"/>
+<text x="668.0" y="268.0" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">40.17 Wh</text>
+<text x="756.0" y="268.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">153.0 W</text>
+<text x="839.0" y="268.0" font-size="13" fill="#1f2328" text-anchor="end" font-weight="normal">945.3 s</text>
+<text x="20.0" y="309.0" font-size="12" fill="#59636e" text-anchor="start" font-weight="normal">All tool steps and pauses included. The failed attempt counts toward energy spent. Model loading and host power are excluded.</text>
+</svg>
