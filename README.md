@@ -79,6 +79,8 @@ Both rates cover decode on requests with at least 32 generated tokens. The first
 <details>
 <summary>Offline work and earlier experimental results</summary>
 
+**1 Jan · DeepSeek expert cache.** The [landing check](docs/maya-landing324.md) caught a slot that remained available after a failed audit. A reversible patch rejected all 12 injected failures in CPU replay. The full model source compiled for gfx906.
+
 **1 Jan · IQ2 correctness.** A [deliberately wrong table entry](docs/maya-signs263.md#fault-injection-in-the-iq2-readers) changed exactly the expected CPU replay outputs in the DeepSeek and Qwen4 readers. Hardware session results remain unchanged.
 
 **31 Dec · Where wider windows cost more.** In the [historical single-session comparison](docs/maya-sample150.md#matching-verification-widths-within-a-request), fetch accounted for 69.8% of the extra sampled layer time in A1 and 69.6% in B1 at width 6 versus 2. The [chart](docs/img/maya-width321.svg) also shows the lower cost per evaluated position. Some proposals are rejected, so this alone cannot choose the fastest draft.

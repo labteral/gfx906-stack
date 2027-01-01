@@ -371,6 +371,7 @@ if [ "${1:-}" = "--patches" ]; then
       python3 -B tools/maya_mask208.py --maya "$w" &&
       python3 -B tools/maya_balance229.py --maya "$w" >/dev/null &&
       python3 -B tools/maya_inline174.py --maya "$w" &&
+      python3 -B tools/maya_landing324.py --maya "$w" &&
       python3 -B tools/maya_ack177.py --maya "$w" &&
       python3 -B tools/maya_split193.py --maya "$w" &&
       python3 -B tools/maya_resident209.py --maya "$w" &&

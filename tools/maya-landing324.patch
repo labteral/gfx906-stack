@@ -1,0 +1,173 @@
+--- a/src/ds4/ds4_model.cu
++++ b/src/ds4/ds4_model.cu
+@@ -15695,5 +15695,5 @@
+         if (x3 || rc) copy_flush.store(true, std::memory_order_release);
+         cache_drain();
+-        if (ln_one || ln_land || x3 || rc) rc_drain(x3 || rc);
++        if ((ln_one || ln_land || x3 || rc) && !rc_drain(x3 || rc)) return false;
+         const size_t b0 = (d.tail_bytes - need) & ~(size_t) 255;
+         for (Layer& l : L) {
+@@ -17742,6 +17742,7 @@
+     // then an illegal memory access) - a 32K prompt on one GPU after a few shorter ones
+     bool rc_in_tail() const { return recent_n > 0 && !rc_cs.empty(); }
+-    void rc_drain(bool for_lend = false) {
+-        if (recent_n <= 0 || rc_cs.empty()) return;
++    static constexpr const char* kLanding324 = "expert landing verification failed";
++    bool rc_drain(bool for_lend = false) {
++        if (recent_n <= 0 || rc_cs.empty()) return true;
+         const double t0 = now_ms();
+         if (for_lend) rc_cv.notify_one();   // (the caller set copy_flush: the held fills go now)
+@@ -17752,5 +17753,5 @@
+                     std::fprintf(stderr, "ds4: recent slots: %d fills still running %.0f ms before a prompt - the prompt goes "
+                                          "on without waiting for them\n", rc_pending.load(), now_ms() - t0);
+-                return;
++                return true;
+             }
+             if (for_lend && now_ms() - t0 > kRcDrainMs) {   // (a lend waits for them all: say so once)
+@@ -17763,9 +17764,10 @@
+         }
+         tick_begin();
+-        rc_tick(false);
++        const bool ok = rc_tick(false);
+         tick_flush();
+-    }
+-    void rc_tick(bool start_fills = true, int T = 1) {
+-        if (recent_n <= 0 || lent) return;   // (the tail lent: the recent slots under the buffers are the run's)
++        return ok;
++    }
++    bool rc_tick(bool start_fills = true, int T = 1) {
++        if (recent_n <= 0 || lent) return true;   // (the tail lent: the recent slots under the buffers are the run's)
+         const double t_tick = now_ms();
+         struct Tm {
+@@ -17777,6 +17779,7 @@
+             }
+         } tm{this, t_tick};
++        bool verified = true;
+         if (rc_cs.empty()) {
+-            if (!tab_bufs()) return;
++            if (!tab_bufs()) return false;
+             rc_cs.assign(devs.size(), nullptr);
+             for (size_t di = 0; di < devs.size(); ++di) {
+@@ -17825,4 +17828,23 @@
+                     l.slot[(size_t) e] >= 0)
+                     continue;
++                // Check one landing per layer even outside a full swap audit.
++                if (check_swaps || (cache123 && !l.checked123)) {
++                    std::vector<uint8_t> want(l.blob), dev(l.blob);
++                    bool ok = read_mx_file(l, e, want.data());
++                    ok = ok && cudaSetDevice(devs[(size_t) l.dev].id) == cudaSuccess;
++                    ok = ok && cudaMemcpy(dev.data(), (const void*) l.rc_pin[(size_t) i], l.blob, cudaMemcpyDeviceToHost) == cudaSuccess;
++                    for (int r = 0; r < 3; ++r)
++                        ok = ok && std::memcmp(dev.data() + l.lay.trellis[r], want.data() + l.lay.trellis[r],
++                                               mx_part_bytes(l, r)) == 0;
++                    std::fprintf(stderr, "ds4 landing: layer %d expert %d in slot %d: %s\n", l.il, e, l.rc_base + i,
++                                 ok ? "matches the model file" : "MISMATCH");
++                    l.checked123 = ok;
++                    if (!ok) {
++                        // The victim has already been overwritten. Flush its removal
++                        // even on error, but never advertise the unverified replacement.
++                        verified = false;
++                        continue;
++                    }
++                }
+                 l.slot[(size_t) e] = l.rc_base + i;
+                 l.rc_exp[(size_t) i] = e;
+@@ -17831,17 +17853,4 @@
+                 set_tab(e, i);
+                 ++rc_lands;
+-                // Check one landing per layer even outside a full swap audit.
+-                if (check_swaps || (cache123 && !l.checked123)) {
+-                    l.checked123 = true;
+-                    std::vector<uint8_t> want(l.blob), dev(l.blob);
+-                    bool ok = read_mx_file(l, e, want.data());
+-                    cudaSetDevice(devs[(size_t) l.dev].id);
+-                    ok = cudaMemcpy(dev.data(), (const void*) l.rc_pin[(size_t) i], l.blob, cudaMemcpyDeviceToHost) == cudaSuccess && ok;
+-                    for (int r = 0; r < 3; ++r)
+-                        ok = ok && std::memcmp(dev.data() + l.lay.trellis[r], want.data() + l.lay.trellis[r],
+-                                               mx_part_bytes(l, r)) == 0;
+-                    std::fprintf(stderr, "ds4 landing: layer %d expert %d in slot %d: %s\n", l.il, e, l.rc_base + i,
+-                                 ok ? "matches the model file" : "MISMATCH");
+-                }
+             }
+             for (int i = 0; i < l.rc_n; ++i) {   // the fills done: mapped (unless a swap took the expert in meanwhile)
+@@ -17967,4 +17976,5 @@
+         }
+         rc_prefill_warm = false;
++        return verified;
+     }
+
+@@ -18170,10 +18180,11 @@
+         tick_jobs.clear();
+     }
+-    void cache_tick(int T) {
++    bool cache_tick(int T) {
+         tick_begin();
+-        rc_tick(true, T);
++        const bool ok = rc_tick(true, T);
+         hr_tick(T);   // (DS4_HELPER_RECENT: before the swaps, whose queue takes this window's CPU-lane hits)
+         swap_tick(T);
+         tick_flush();
++        return ok;
+     }
+     // (DS4_COPY_SWAP) the moves read in, switched while nothing reads the copies (between windows)
+@@ -30585,5 +30596,5 @@
+         if (x3 || rc) copy_flush.store(true, std::memory_order_release);   // (the drains wait on held swaps and fills)
+         cache_drain();
+-        if (ln_one || ln_land || x3 || rc) rc_drain(x3 || rc);   // (none: v1.1.27's path, no wait)
++        if ((ln_one || ln_land || x3 || rc) && !rc_drain(x3 || rc)) { err = kLanding324; return false; }
+         bool tp = false;   // (DS4_TP_BORROW: a group's layer keeps the fewest of its members' slots - from all of them)
+         for (const auto& cp : chunks) tp = tp || (cp != nullptr && cp->tp_lend);
+@@ -31735,5 +31746,5 @@
+             lend_unhold();
+             cache_drain();
+-            if (ln_one || ln_land) rc_drain();
++            if ((ln_one || ln_land) && !rc_drain()) { err = kLanding324; return false; }
+         } else if (!borrow_begin(per, err))
+             return false;
+@@ -32315,5 +32326,5 @@
+         if (settle) settle_learn();
+         else if (rc_warm) rc_prefill_learn();
+-        cache_tick(took);
++        if (!cache_tick(took)) { err = kLanding324; return false; }
+         const double trc_tick = now_ms();
+         // (a part with more to come: the next part reads on, and the last one seeds the drafter - its last chunk's
+@@ -32822,5 +32833,5 @@
+             if (seed_rows != 0 && !part_link() && !seed_drafter(p0, seed_rows < 0 ? T : seed_rows, 0, err)) return false;
+         }
+-        cache_tick(T);
++        if (!cache_tick(T)) { err = kLanding324; return false; }
+         if (graphs_armed && graphs_on && !part_link()) {
+             // (the graphs' windows cannot wait the seeding's events - a captured window waits no uncaptured record,
+@@ -35789,5 +35800,12 @@
+     bool pipe_tick_due() const { return pipe_win >= 64; }
+     void pipe_tick() {
+-        if (pipe_tok_n > 0) cache_tick((int) std::min<int64_t>(pipe_tok_n, 1 << 20));
++        if (pipe_tok_n > 0 && !cache_tick((int) std::min<int64_t>(pipe_tok_n, 1 << 20))) {
++            // This deferred path has no caller to return an error to.
++            for (auto& q : sqs) q.state_dirty = true;
++            state_dirty = true;
++            n_logits = 0;
++            mrows.clear();
++            mruns.clear();
++        }
+         pipe_win = 0;
+         pipe_tok_n = 0;
+@@ -36238,4 +36256,10 @@
+         }
+         if (ok) {
++            const double ht_tick_start = host_timing ? now_ms() : 0;
++            ok = cache_tick(T);
++            if (!ok) err = kLanding324;
++            if (host_timing) ht_tick = now_ms() - ht_tick_start;
++        }
++        if (ok) {
+             if (!spec) {
+                 for (int i = 0; i < n; ++i) sqs[(size_t) sv[i]].pos += lens[i];
+@@ -36246,7 +36270,4 @@
+             }
+             st.tokens += T;
+-            const double ht_tick_start = host_timing ? now_ms() : 0;
+-            cache_tick(T);
+-            if (host_timing) ht_tick = now_ms() - ht_tick_start;
+         } else {   // (a layer, sync, or seed failure after mutation: invalidate every participating sequence)
+             for (int i = 0; i < n; ++i) {
