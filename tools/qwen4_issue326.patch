@@ -1,0 +1,463 @@
+--- a/engine/src/prefill/prefill.cpp
++++ b/engine/src/prefill/prefill.cpp
+@@ -1249,4 +1249,27 @@
+
+ #endif
++// Errors during issue can otherwise leave the consumer waiting for an
++// event that will never arrive, or reading the last occupant of a slot.
++struct ExpertCopyFailure {
++    cudaError_t code;
++    const char* op;
++
++    template<class Model> bool report(Model& m, std::string& err) const {
++        // A missing event cannot be repaired by draining a stream. Retire this ring.
++        m.expert_copy_failed = true;
++        // The issuer has joined. Drain both sides, even if the first fails.
++        const cudaError_t copies = m.sync_copy_streams();
++        const cudaError_t compute = cudaStreamSynchronize(m.cs);
++        err = std::string("prefill: expert ring ") + op + ": " + cudaGetErrorString(code);
++        if (copies != cudaSuccess || compute != cudaSuccess)
++            err += std::string(" (drain failed: ") + cudaGetErrorString(copies != cudaSuccess ? copies : compute) + ")";
++        return false;
++    }
++};
++
++inline void check_expert_copy(cudaError_t code, const char* op) {
++    if (code != cudaSuccess) throw ExpertCopyFailure{code, op};
++}
++
+ // Step 4 of the prompt-speed plan: the experts the arena could not pin (a third of the streamed ones on IQ3_S) are
+ // copied into pinned buffers by these threads, ahead of the launches.  Copied in line by the launching thread they
+@@ -1268,4 +1291,7 @@
+     std::vector<std::vector<uint8_t>> pageable;   // the fallback when no more RAM can be pinned
+     std::vector<cudaEvent_t> dma_done;
++    // Sticky until teardown. Never overwrite a buffer whose last
++    // transfer could still be reading it, even during finish().
++    std::atomic<cudaError_t> dma_error{cudaSuccess};
+     std::vector<Job> jobs;
+     std::unique_ptr<std::atomic<int>[]> ready;
+@@ -1359,5 +1385,12 @@
+                     // the buffer, which nothing else waits for when a chunk ends without a sync (no MTP) or the DMA
+                     // was a ring entry the routing skipped (an event never recorded returns at once)
+-                    cudaEventSynchronize(dma_done[i % kRing]);
++                    const cudaError_t e = cudaEventSynchronize(dma_done[i % kRing]);
++                    if (e != cudaSuccess) dma_error.store(e, std::memory_order_release);
++                }
++                if (dma_error.load(std::memory_order_acquire) != cudaSuccess) {
++                    // Wake consumers and later claims, without writing the ring.
++                    for (int i = j; i < j + k; ++i) ready[(size_t) i].store(1, std::memory_order_release);
++                    active.fetch_sub(1, std::memory_order_acq_rel);
++                    continue;
+                 }
+                 int32_t rl[kMaxBatch], re[kMaxBatch];
+@@ -1428,9 +1461,14 @@
+     const uint8_t* wait(int j) {
+         while (!ready[(size_t) j].load(std::memory_order_acquire)) std::this_thread::yield();
++        check_expert_copy(dma_error.load(std::memory_order_acquire), "host buffer wait");
+         return buf[j % kRing];
+     }
+     /// The launching thread queued job j's DMA on `copy`: its buffer is free once that is done.
+     void issued_one(int j, cudaStream_t copy) {
+-        cudaEventRecord(dma_done[j % kRing], copy);
++        const cudaError_t e = cudaEventRecord(dma_done[j % kRing], copy);
++        if (e != cudaSuccess) {
++            dma_error.store(e, std::memory_order_release);
++            throw ExpertCopyFailure{e, "host buffer fence"};
++        }
+         issued.store(j + 1, std::memory_order_release);
+ #if defined(STRATA_ATOMIC_WAIT)
+@@ -1832,4 +1870,5 @@
+     cudaEvent_t copied[RING_MAX] = {}, used[RING_MAX] = {};
+     bool stage_live[RING_MAX] = {};
++    bool expert_copy_failed = false;
+     // the event that releases each ring slot: its own `used`, or - when an MMQ group is gathered in one launch - the
+     // `used` of the last slot gathered with it, recorded once for all of them (a later record only waits longer)
+@@ -4624,4 +4663,6 @@
+     Impl& m = *impl_;
+     const core::OnDevice on_device(m.device);
++    if (m.expert_copy_failed) { err = "prefill: failed expert ring requires a fresh engine"; return false; }
++    try {
+     // the stall report asks this stream (the one the waits below block on) whether its work is done (#5718 follow-up)
+     const core::WatchedStream watched("the prompt's GPU work", (void*) m.cs, m.device);
+@@ -5276,14 +5317,14 @@
+                 const size_t bytes = (size_t) lay0.blob_bytes(en.l);
+ #endif
+-                if (m.stage_live[sl]) cudaStreamWaitEvent(cst, m.used[m.used_of[sl]], 0);
++                if (m.stage_live[sl]) check_expert_copy(cudaStreamWaitEvent(cst, m.used[m.used_of[sl]], 0), "reuse wait");
+                 if (en.job < 0) {
+-                    cudaMemcpyAsync(m.stage_dev[sl], en.blob, bytes, cudaMemcpyHostToDevice, cst);
++                    check_expert_copy(cudaMemcpyAsync(m.stage_dev[sl], en.blob, bytes, cudaMemcpyHostToDevice, cst), "upload");
+                     ++stats_.experts_dma;
+                 } else {
+                     const uint8_t* hb = m.stager->wait(en.job);
+-                    cudaMemcpyAsync(m.stage_dev[sl], hb, bytes, cudaMemcpyHostToDevice, cst);
++                    check_expert_copy(cudaMemcpyAsync(m.stage_dev[sl], hb, bytes, cudaMemcpyHostToDevice, cst), "upload");
+                     m.stager->issued_one(en.job, cst);
+                 }
+-                cudaEventRecord(m.copied[sl], cst);
++                check_expert_copy(cudaEventRecord(m.copied[sl], cst), "copy event");
+                 m.stage_live[sl] = true;
+                 stats_.ms_experts_host += ms_since(th);
+@@ -5345,9 +5386,4 @@
+         int64_t iss_streamed = 0, iss_dma = 0;
+         std::thread issuer;
+-        struct IssuerJoin {
+-            std::atomic<bool>* stop;
+-            std::thread* t;
+-            ~IssuerJoin() { if (t->joinable()) { stop->store(true); t->join(); } }
+-        } issuer_join{&a_stop, &issuer};
+         const bool threaded_issue = stream_all && issuer_on;
+         // Opt-in, the threaded issuer only: under WDDM every cudaEventRecord and cross-stream wait is a
+@@ -5373,6 +5409,18 @@
+         std::atomic<size_t> a_rec{0};   // 1 + the last entry whose copied event is recorded
+         int64_t iss_waits = 0, iss_dedup = 0;
++        ExpertCopyFailure issue_error{cudaSuccess, nullptr};
++        std::atomic<bool> issue_failed{false};
++        auto check_issuer = [&] {
++            if (issue_failed.load(std::memory_order_acquire)) throw issue_error;
++        };
++        // Join before destroying any captured state, including sparse records.
++        struct IssuerJoin {
++            std::atomic<bool>* stop;
++            std::thread* t;
++            ~IssuerJoin() { if (t->joinable()) { stop->store(true); t->join(); } }
++        } issuer_join{&a_stop, &issuer};
+         if (threaded_issue) {
+             issuer = std::thread([&] {
++              try {
+                 strata::platform::name_this_thread("strata-issue");
+                 strata::aux_cpus::pin_current_thread();
+@@ -5382,5 +5430,10 @@
+                         [&] { return a_consumed.load(std::memory_order_acquire); },
+                         [&] { return a_stop.load(std::memory_order_acquire); },
+-                        [&](int sl) { return cudaEventQuery(m.copied[sl]) != cudaErrorNotReady; },
++                        [&](int sl) {
++                            const cudaError_t e = cudaEventQuery(m.copied[sl]);
++                            if (e == cudaErrorNotReady) return false;
++                            check_expert_copy(e, "routed copy query");
++                            return true;
++                        },
+                         [](const StreamEntry& en) { return en.job < 0; },
+                         [&](size_t idx, int sl) {   // the copy of the loop below, unchanged
+@@ -5393,14 +5446,14 @@
+                             const size_t bytes = (size_t) lay0.blob_bytes(en.l);
+ #endif
+-                            if (m.stage_live[sl]) cudaStreamWaitEvent(cst, m.used[m.used_of[sl]], 0);
++                            if (m.stage_live[sl]) check_expert_copy(cudaStreamWaitEvent(cst, m.used[m.used_of[sl]], 0), "reuse wait");
+                             if (en.job < 0) {
+-                                cudaMemcpyAsync(m.stage_dev[sl], en.blob, bytes, cudaMemcpyHostToDevice, cst);
++                                check_expert_copy(cudaMemcpyAsync(m.stage_dev[sl], en.blob, bytes, cudaMemcpyHostToDevice, cst), "upload");
+                                 ++iss_dma;
+                             } else {
+                                 const uint8_t* hb = m.stager->wait(en.job);
+-                                cudaMemcpyAsync(m.stage_dev[sl], hb, bytes, cudaMemcpyHostToDevice, cst);
++                                check_expert_copy(cudaMemcpyAsync(m.stage_dev[sl], hb, bytes, cudaMemcpyHostToDevice, cst), "upload");
+                                 m.stager->issued_one(en.job, cst);
+                             }
+-                            cudaEventRecord(m.copied[sl], cst);
++                            check_expert_copy(cudaEventRecord(m.copied[sl], cst), "copy event");
+                             m.stage_live[sl] = true;
+                             iss_ms += ms_since(th);
+@@ -5414,5 +5467,5 @@
+                 int prev_rel = -1;       // dedupe: the release event the copy stream waited on for the previous entry
+                 auto record = [&](size_t i) {
+-                    cudaEventRecord(m.copied[i % (size_t) m.ring], m.copy);
++                    check_expert_copy(cudaEventRecord(m.copied[i % (size_t) m.ring], m.copy), "copy event");
+                     rec_of[i % (size_t) m.ring].store((int64_t) i, std::memory_order_release);
+                     a_rec.store(i + 1, std::memory_order_release);
+@@ -5446,5 +5499,5 @@
+                             ++iss_dedup;
+                         } else {
+-                            cudaStreamWaitEvent(cst, m.used[rel], 0);
++                            check_expert_copy(cudaStreamWaitEvent(cst, m.used[rel], 0), "reuse wait");
+                             ++iss_waits;
+                         }
+@@ -5454,13 +5507,13 @@
+                     }
+                     if (en.job < 0) {
+-                        cudaMemcpyAsync(m.stage_dev[sl], en.blob, bytes, cudaMemcpyHostToDevice, cst);
++                        check_expert_copy(cudaMemcpyAsync(m.stage_dev[sl], en.blob, bytes, cudaMemcpyHostToDevice, cst), "upload");
+                         ++iss_dma;
+                     } else {
+                         cover(idx);   // the stager may make the issuer wait
+                         const uint8_t* hb = m.stager->wait(en.job);
+-                        cudaMemcpyAsync(m.stage_dev[sl], hb, bytes, cudaMemcpyHostToDevice, cst);
++                        check_expert_copy(cudaMemcpyAsync(m.stage_dev[sl], hb, bytes, cudaMemcpyHostToDevice, cst), "upload");
+                         m.stager->issued_one(en.job, cst);
+                     }
+-                    if (!sparse_copied) cudaEventRecord(m.copied[sl], cst);
++                    if (!sparse_copied) check_expert_copy(cudaEventRecord(m.copied[sl], cst), "copy event");
+                     else if (strata::prefill::copy_event_due(idx, seq.size(), copy_event_every)) record(idx);
+                     m.stage_live[sl] = true;
+@@ -5469,4 +5522,8 @@
+                     a_issued.store(idx + 1, std::memory_order_release);
+                 }
++              } catch (const ExpertCopyFailure& failure) {
++                issue_error = failure;
++                issue_failed.store(true, std::memory_order_release);
++              }
+             });
+         } else if (stream_all) {
+@@ -5476,5 +5533,8 @@
+         auto wait_issued = [&](size_t k) {
+             if (!threaded_issue) return;
+-            while (a_issued.load(std::memory_order_acquire) <= k) std::this_thread::yield();
++            while (a_issued.load(std::memory_order_acquire) <= k) {
++                check_issuer();
++                std::this_thread::yield();
++            }
+         };
+         // the compute stream waits for entry k's copy: on its slot's event (`slot`, as before this switch existed), or
+@@ -5483,8 +5543,11 @@
+         auto wait_copied = [&](size_t k, size_t slot) {
+             if (!sparse_copied) {
+-                cudaStreamWaitEvent(m.cs, m.copied[slot], 0);
++                check_expert_copy(cudaStreamWaitEvent(m.cs, m.copied[slot], 0), "copy wait");
+                 return;
+             }
+-            while (a_rec.load(std::memory_order_acquire) <= k) std::this_thread::yield();
++            while (a_rec.load(std::memory_order_acquire) <= k) {
++                check_issuer();
++                std::this_thread::yield();
++            }
+             const size_t hi = a_rec.load(std::memory_order_acquire);
+             // (hi - 1 is always recorded, so the last entry is only the fallback that covers k all the same)
+@@ -5492,5 +5555,5 @@
+                 return rec_of[e % (size_t) m.ring].load(std::memory_order_acquire) == (int64_t) e;
+             });
+-            cudaStreamWaitEvent(m.cs, m.copied[r % (size_t) m.ring], 0);
++            check_expert_copy(cudaStreamWaitEvent(m.cs, m.copied[r % (size_t) m.ring], 0), "copy wait");
+         };
+         size_t given_upto = 0;   // STRATA_I8_DEFER: the last count handed back to the stager
+@@ -5511,5 +5574,5 @@
+                 if (seen & b) continue;
+                 seen |= b;
+-                cudaStreamWaitEvent(m.cs, m.copied[slots[i]], 0);
++                check_expert_copy(cudaStreamWaitEvent(m.cs, m.copied[slots[i]], 0), "copy wait");
+             }
+         };
+@@ -5616,4 +5679,5 @@
+                 a_stop.store(true, std::memory_order_release);
+                 if (issuer.joinable()) issuer.join();
++                check_issuer();
+                 if (stream_all) m.stager->finish();
+                 if (m.pp != nullptr && m.pp->s != nullptr) {
+@@ -6731,5 +6795,5 @@
+                             }
+                             for (size_t kk = k0; kk < k; ++kk) {
+-                                cudaEventRecord(m.used[kk % (size_t) m.ring], m.cs);
++                                check_expert_copy(cudaEventRecord(m.used[kk % (size_t) m.ring], m.cs), "release event");
+                                 m.used_of[kk % (size_t) m.ring] = (int) (kk % (size_t) m.ring);
+                             }
+@@ -8141,9 +8205,9 @@
+                             if (pinned) {
+                                 // DMA straight from the page-locked arena: the copy stream only waits for the slot
+-                                if (m.stage_live[sl]) cudaStreamWaitEvent(cst, m.used[m.used_of[sl]], 0);
++                                if (m.stage_live[sl]) check_expert_copy(cudaStreamWaitEvent(cst, m.used[m.used_of[sl]], 0), "reuse wait");
+ #if defined(STRATA_HAVE_Q4S)
+-                                cudaMemcpyAsync(m.stage_dev[sl], b, (size_t) lay.blob_bytes(l, e), cudaMemcpyHostToDevice, cst);
++                                check_expert_copy(cudaMemcpyAsync(m.stage_dev[sl], b, (size_t) lay.blob_bytes(l, e), cudaMemcpyHostToDevice, cst), "upload");
+ #else
+-                                cudaMemcpyAsync(m.stage_dev[sl], b, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice, cst);
++                                check_expert_copy(cudaMemcpyAsync(m.stage_dev[sl], b, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice, cst), "upload");
+ #endif
+                                 ++stats_.experts_dma;
+@@ -8151,13 +8215,13 @@
+                                 // copied to a pinned buffer by the stager (waits only if it is behind), then DMA
+                                 const uint8_t* hb = m.stager->wait(job_of[j]);
+-                                if (m.stage_live[sl]) cudaStreamWaitEvent(cst, m.used[m.used_of[sl]], 0);
++                                if (m.stage_live[sl]) check_expert_copy(cudaStreamWaitEvent(cst, m.used[m.used_of[sl]], 0), "reuse wait");
+ #if defined(STRATA_HAVE_Q4S)
+-                                cudaMemcpyAsync(m.stage_dev[sl], hb, (size_t) lay.blob_bytes(l, e), cudaMemcpyHostToDevice, cst);
++                                check_expert_copy(cudaMemcpyAsync(m.stage_dev[sl], hb, (size_t) lay.blob_bytes(l, e), cudaMemcpyHostToDevice, cst), "upload");
+ #else
+-                                cudaMemcpyAsync(m.stage_dev[sl], hb, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice, cst);
++                                check_expert_copy(cudaMemcpyAsync(m.stage_dev[sl], hb, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice, cst), "upload");
+ #endif
+                                 m.stager->issued_one(job_of[j], cst);
+                             }
+-                            cudaEventRecord(m.copied[sl], cst);
++                            check_expert_copy(cudaEventRecord(m.copied[sl], cst), "copy event");
+                             m.stage_live[sl] = true;
+                             stage_of[j] = sl;
+@@ -8252,5 +8316,5 @@
+                                 if (gg_nslots > 0) {
+                                     const int rel = gg_slots[gg_nslots - 1];
+-                                    cudaEventRecord(m.used[rel], m.cs);
++                                    check_expert_copy(cudaEventRecord(m.used[rel], m.cs), "release event");
+                                     for (int i = 0; i < gg_nslots; ++i) m.used_of[gg_slots[i]] = rel;
+                                 }
+@@ -8283,5 +8347,5 @@
+                                 if (gg_nslots > 0) {   // the group's staged blobs are read: one event releases their slots
+                                     const int rel = gg_slots[gg_nslots - 1];
+-                                    cudaEventRecord(m.used[rel], m.cs);
++                                    check_expert_copy(cudaEventRecord(m.used[rel], m.cs), "release event");
+                                     for (int i = 0; i < gg_nslots; ++i) m.used_of[gg_slots[i]] = rel;
+                                 }
+@@ -8311,5 +8375,5 @@
+                             if (gg_nslots > 0) {
+                                 const int rel = gg_slots[gg_nslots - 1];
+-                                cudaEventRecord(m.used[rel], m.cs);
++                                check_expert_copy(cudaEventRecord(m.used[rel], m.cs), "release event");
+                                 for (int i = 0; i < gg_nslots; ++i) m.used_of[gg_slots[i]] = rel;
+                             }
+@@ -8362,5 +8426,5 @@
+                                             (int) N, (int) kFF, m.cs, q4g.gu_mask, q4g.dn_mask, /*prep_x=*/false);
+                                     }
+-                                    if (slot >= 0) { cudaEventRecord(m.used[slot], m.cs); m.used_of[slot] = slot; }
++                                    if (slot >= 0) { check_expert_copy(cudaEventRecord(m.used[slot], m.cs), "release event"); m.used_of[slot] = slot; }
+                                     gg_nslots = 0;
+                                     q4g.reset();
+@@ -8393,5 +8457,5 @@
+                                 if (gg_nslots > 0) {   // the batch's staged blobs are read: one event releases their slots
+                                     const int rel = gg_slots[gg_nslots - 1];
+-                                    cudaEventRecord(m.used[rel], m.cs);
++                                    check_expert_copy(cudaEventRecord(m.used[rel], m.cs), "release event");
+                                     for (int i = 0; i < gg_nslots; ++i) m.used_of[gg_slots[i]] = rel;
+                                 }
+@@ -8437,5 +8501,5 @@
+                                         }
+                                     }
+-                                    if (slot >= 0 && !gg_now) { cudaEventRecord(m.used[slot], m.cs); m.used_of[slot] = slot; }
++                                    if (slot >= 0 && !gg_now) { check_expert_copy(cudaEventRecord(m.used[slot], m.cs), "release event"); m.used_of[slot] = slot; }
+                                     if (q + 1 < MMQ_GROUP && j + 1 < order.size()) return true;
+                                     if (gg_now) {   // also when the last entry was direct (a no-op without gathers)
+@@ -8475,5 +8539,5 @@
+                                     }
+                                 }
+-                                if (slot >= 0 && !gg_now) { cudaEventRecord(m.used[slot], m.cs); m.used_of[slot] = slot; }
++                                if (slot >= 0 && !gg_now) { check_expert_copy(cudaEventRecord(m.used[slot], m.cs), "release event"); m.used_of[slot] = slot; }
+                                 if (q + 1 < MMQ_GROUP && j + 1 < order.size()) return true;
+                                 }
+@@ -8618,5 +8682,5 @@
+                                                                            (const int32_t*) (rec + 16), (const int32_t*) (rec + 24),
+                                                                            m.src_dev + fo0, 1, fne, m.fr_xq, m.fr_scr, m.Dm, m.cs, 1);
+-                                    if (slot >= 0) { cudaEventRecord(m.used[slot], m.cs); m.used_of[slot] = slot; }
++                                    if (slot >= 0) { check_expert_copy(cudaEventRecord(m.used[slot], m.cs), "release event"); m.used_of[slot] = slot; }
+                                     return true;
+                                 }
+@@ -8635,5 +8699,5 @@
+                                 blob_dequant_f16(blob_dev, m.dq_gu[q], m.dq_d[q], m.cs);
+                             }
+-                            if (slot >= 0) { cudaEventRecord(m.used[slot], m.cs); m.used_of[slot] = slot; }
++                            if (slot >= 0) { check_expert_copy(cudaEventRecord(m.used[slot], m.cs), "release event"); m.used_of[slot] = slot; }
+                             const int64_t o0 = m.off[(size_t) e], ne = m.cnt[(size_t) e];
+                             pt.mark(kPfGemmGU, cs);
+@@ -8708,5 +8772,5 @@
+                                     if (!group_resident) {   // grouped: the flush waits once, on the group's last copy
+                                         pt.mark(kPfWaitCopy, cs);
+-                                        cudaStreamWaitEvent(m.cs, m.copied[stage_of[j]], 0);
++                                        check_expert_copy(cudaStreamWaitEvent(m.cs, m.copied[stage_of[j]], 0), "copy wait");
+                                     }
+                                     if (!compute(j, m.stage_dev[stage_of[j]], stage_of[j], -1)) return false;
+@@ -8756,5 +8820,11 @@
+                                     if (gg_nslots > 0 && !defer) flush(0);   // the open group's slots get their event first
+                                     const int sl = (int) (k % (size_t) m.ring);
+-                                    cudaEventRecord(m.used[sl], m.cs);
++                                    // Even an unused copy may still read used_of[sl]. The routed issuer
++                                    // also publishes entries it dropped, which may have no copy event.
++                                    wait_issued(k);
++                                    // Another stream may next overwrite these bytes. Order it after
++                                    // the most recent copy before recording the slot's release.
++                                    if (ncs > 1 && m.stage_live[sl]) wait_copied(k, (size_t) sl);
++                                    check_expert_copy(cudaEventRecord(m.used[sl], m.cs), "release event");
+                                     m.used_of[sl] = sl;
+                                     consumed = ++k;
+@@ -9069,4 +9139,5 @@
+         if (issuer.joinable()) {
+             issuer.join();
++            check_issuer();
+             stats_.ms_experts_host += iss_ms;
+             stats_.experts_streamed += iss_streamed;
+@@ -9455,4 +9526,7 @@
+     }
+     return true;
++    } catch (const ExpertCopyFailure& failure) {
++        return failure.report(m, err);
++    }
+ }
+
+@@ -9879,4 +9953,6 @@
+     Impl& m = *impl_;
+     const core::OnDevice on_device(m.device);
++    if (m.expert_copy_failed) { err = "prefill: failed expert ring requires a fresh engine"; return false; }
++    try {
+     const core::ModelGeometry& g = *m.g;
+     // the session of segment i on THIS stage: the segment's own (stage depth `depth`), else this stage's main session
+@@ -10251,15 +10327,15 @@
+             const uint8_t* b = pinned ? m.src->blob_stable(l, e) : nullptr;
+             if (pinned && !b) { err = "prefill (layer-major): expert source has no blob"; return false; }
+-            if (m.stage_live[sl]) cudaStreamWaitEvent(m.copy, m.used[m.used_of[sl]], 0);
++            if (m.stage_live[sl]) check_expert_copy(cudaStreamWaitEvent(m.copy, m.used[m.used_of[sl]], 0), "reuse wait");
+             if (pinned) {
+-                cudaMemcpyAsync(m.stage_dev[sl], b, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice, m.copy);
++                check_expert_copy(cudaMemcpyAsync(m.stage_dev[sl], b, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice, m.copy), "upload");
+                 ++stats_.experts_dma;
+             } else {
+                 m.stager->pass(job_of[u]);   // the prefetched jobs below it the routing skipped get no DMA
+                 const uint8_t* hb = m.stager->wait(job_of[u]);
+-                cudaMemcpyAsync(m.stage_dev[sl], hb, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice, m.copy);
++                check_expert_copy(cudaMemcpyAsync(m.stage_dev[sl], hb, (size_t) lay.blob_bytes(l), cudaMemcpyHostToDevice, m.copy), "upload");
+                 m.stager->issued_one(job_of[u], m.copy);
+             }
+-            cudaEventRecord(m.copied[sl], m.copy);
++            check_expert_copy(cudaEventRecord(m.copied[sl], m.copy), "copy event");
+             m.stage_live[sl] = true;
+             stage_of[u] = sl;
+@@ -10316,5 +10392,5 @@
+                     if (!group_lm) {
+                         pt.mark(kPfWaitCopy, cs);
+-                        cudaStreamWaitEvent(cs, m.copied[stage_of[u]], 0);
++                        check_expert_copy(cudaStreamWaitEvent(cs, m.copied[stage_of[u]], 0), "copy wait");
+                     }
+                     blob_dev = m.stage_dev[stage_of[u]];
+@@ -10338,5 +10414,5 @@
+                     }
+                     if (stage_of[u] >= 0) {   // the blob is read by the dequant: its ring slot is free
+-                        cudaEventRecord(m.used[stage_of[u]], cs);
++                        check_expert_copy(cudaEventRecord(m.used[stage_of[u]], cs), "release event");
+                         m.used_of[stage_of[u]] = stage_of[u];
+                         --pending;
+@@ -10378,5 +10454,5 @@
+                 fused::p1a_input(nullptr, 0);
+                 for (int i = 0; i < fz_nrel; ++i) {   // the group's staged blobs are read: their slots are free
+-                    cudaEventRecord(m.used[fz_rel[i]], cs);
++                    check_expert_copy(cudaEventRecord(m.used[fz_rel[i]], cs), "release event");
+                     m.used_of[fz_rel[i]] = fz_rel[i];
+                 }
+@@ -10403,5 +10479,5 @@
+                 if (gg_wait >= 0) {
+                     pt.mark(kPfWaitCopy, cs);
+-                    cudaStreamWaitEvent(cs, m.copied[gg_wait], 0);
++                    check_expert_copy(cudaStreamWaitEvent(cs, m.copied[gg_wait], 0), "copy wait");
+                 }
+                 pt.mark(kPfDequant, cs);
+@@ -10417,5 +10493,5 @@
+                 if (gg_nslots > 0) {
+                     const int rel = gg_slots[gg_nslots - 1];
+-                    cudaEventRecord(m.used[rel], cs);
++                    check_expert_copy(cudaEventRecord(m.used[rel], cs), "release event");
+                     for (int i = 0; i < gg_nslots; ++i) m.used_of[gg_slots[i]] = rel;
+                     pending -= (size_t) gg_nslots;
+@@ -10434,5 +10510,5 @@
+                 }
+                 if (j == last_ent[u] && stage_of[u] >= 0) {   // the blob is read: its ring slot is free
+-                    cudaEventRecord(m.used[stage_of[u]], cs);
++                    check_expert_copy(cudaEventRecord(m.used[stage_of[u]], cs), "release event");
+                     m.used_of[stage_of[u]] = stage_of[u];
+                     --pending;
+@@ -10988,4 +11064,6 @@
+             if (l == LE) break;
+             if (!lm_experts(l, Sn)) return false;
++            // The final skipped host job can fail in finish(), after the last wait().
++            if (m.stager) check_expert_copy(m.stager->dma_error.load(std::memory_order_acquire), "host buffer finish");
+         }
+ #if defined(STRATA_HAVE_DFLASH2)
+@@ -11050,3 +11128,7 @@
+     }
+     return true;
++    } catch (const ExpertCopyFailure& failure) {
++        lm_mid_ = false;
++        return failure.report(m, err);
++    }
+ }

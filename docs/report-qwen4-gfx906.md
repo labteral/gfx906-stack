@@ -6,6 +6,8 @@ lang: en
 
 # Executive summary
 
+[1 Jan · Prompt expert transfers](qwen4-issue326.md) tests the prompt ring with three copy streams, skipped experts and an issuer thread. A reversible patch checks submission errors and stops consumers waiting for events that will never arrive. The evidence comes from host tests.
+
 [1 Jan · Reusing expert copies in VRAM](qwen4-shadow325.md) reproduces three incorrect restores after simulated partial writes. The optional patch rejects eight injected errors. Device validation is pending.
 
 [31 Dec · Checking long continuations](qwen4-windows322.md) reproduces a stale diagnostic hash under an injected copy error. The optional CLI patch rejects the error. This leaves the historical measurements unchanged.
