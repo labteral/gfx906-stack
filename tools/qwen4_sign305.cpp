@@ -1,5 +1,6 @@
 // Compare the staged IQ2_XXS readers and check each result against signed bytes.
 #include "qwen4_sign305.hpp"
+#include "iq2_fault323.hpp"
 
 static int scalar(unsigned index, unsigned mask, int i) {
     const int value = (iq2xxs_grid[index] >> (8*i)) & 255;
@@ -96,5 +97,14 @@ int main() {
                                   sub16<3>(weights, x) && sub16<4>(weights, x))) return 6;
     }
     if (scales != 65535) return 7;
+    uint32_t fault[384];
+    std::memcpy(fault, grid, sizeof grid);
+    fault[255] = fault[0];
+    if (!check_iq2_fault323([&](uint32_t ids, uint32_t aux, bool bad, uint32_t* dst) {
+        std::memcpy(one.qs, &ids, 4);
+        std::memcpy(one.qs+2, &aux, 4);
+        const auto w = Sign305::load<true>(&one, 0, 0, bad ? fault : grid);
+        std::memcpy(dst, w.g, 8*sizeof(*dst));
+    })) return 8;
     std::printf("PASS  sign305 pairs=32768 headers=%u segments=%u partials=%u\n", headers, segments, partials);
 }

@@ -35,6 +35,22 @@ The last two columns are LLVM MCA cycles on the Broadwell model. The first allow
 
 These sums omit the boundaries between rows, initial setup outside the loops, dispatch, cache misses and worker scheduling. They cannot establish a change in expert latency or tokens per second. The three-way comparison uses the same fixed placement and leaves the GPU weights untouched.
 
+## Fault injection in the IQ2 readers
+
+**1 January 2027 · Offline check 323.** An equality check can pass even when a test never reads the changed entry. The [CPU fixture](../tools/maya_signs263.cpp) substitutes entry zero for entry 255 in a private copy of the paired reader's table. The original ggml table stays intact. The sum of the eight magnitudes changes from 203 to 64. One block has unit scale and all input bytes equal one, so the difference cannot cancel.
+
+| CPU replay | Deliberate fault | Local result |
+|---|---|---|
+| Maya paired reader, emulated AVX2 | Nine blocks × eight chunks × four fields × two signs | All 576 outputs changed by the expected amount. The zero-scale and unreferenced controls matched. |
+| [Maya down projection](maya-sign269.md) | Substitute the staged entry in the packed table | Exactly 40 signed bytes changed, with both unreferenced controls intact. |
+| [Qwen4 gate and up](qwen4-sign305.md) | Substitute the magnitude code, keep the sign table intact | Exactly 40 signed bytes changed, with both unreferenced controls intact. |
+
+The [shared check](../tools/iq2_fault323.hpp) inspects every byte of the two staged readers. Five magnitudes differ in each of four fields for both signs. The two readers specialize at build time. They have no runtime fallback in this check.
+
+The [linked x86-64 test](../tools/maya_signs263.py) runs two more processes per queue setting. Forcing the defective reader must change only nonzero singleton IQ2 projections. With the original selector active, the same private table must be reached once at initialization, zero projection rows may use the rejected reader and the full snapshot must match stock. The clean reader must still process 184,320 rows. Apple silicon runs the arithmetic emulation and the non-x86 fallback. The linked selector requires AVX2, FMA and F16C.
+
+Run the CPU checks below plus the [Maya unpack test](../tools/maya_sign269_math.py) with `--maya "$maya"` and the [Qwen4 reader test](../tools/qwen4_sign305.py) with `--strata "$strata"`. The fault exists only in temporary test binaries. No engine switch, production table, hardware timing, power reading or live task score changes.
+
 ## Correctness and reproduction
 
 The [CPU test](../tools/maya_signs263.cpp) checked 65,536 sign masks, 227,700 weight blocks, every finite binary16 scale encoding, 25,300 FP32 outputs and 310 guard values. All 1,821,600 integer lanes matched a separate scalar dot calculation in emulation. Changing the first field mask from `0x7f` to `0x3f` in a disposable copy failed the mask test. AddressSanitizer and UndefinedBehaviorSanitizer passed. Both Apple Clang and the MinGW compiler built x86-64 objects.

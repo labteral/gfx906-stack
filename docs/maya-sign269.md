@@ -4,6 +4,8 @@
 
 ![Compiled instructions, waits and register counts at four capacities](img/maya-sign269.svg)
 
+[1 January · Fault injection](maya-signs263.md#fault-injection-in-the-iq2-readers) confirms that the CPU replay reads the last staged entry in all four fields with both signs.
+
 ## Why it works
 
 The [checkpoint headers](maya-fetch-hip.md) put IQ2_XXS in the final expert projection of 12 of 40 trunk layers. A GPU workgroup copies 2 KiB of magnitudes into shared memory. Every byte in the [pinned grid](https://github.com/mw00/project-maya/blob/51748ca0ee993e970e7dd15f06bbac624531e102/third_party/ggml/ggml-common.h#L560-L625) is 8, 25 or 43. Their two low bits are distinct. The [patch](../tools/maya-sign269.patch) keeps those bits on the way into shared memory. Adding a sign bit gives one of six indices.

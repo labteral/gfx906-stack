@@ -73,6 +73,36 @@ namespace native {
 #endif
 #include "sum.inc"
 #include "maya_signs263.hpp"
+#include "fault323.inc"
+
+IQ_F16C static void fault_positions() {
+    // Exactly one active block. All 32 entries start at zero (eight 8s).
+    // Entry 255 sums to 203, so the substituted byte cannot cancel.
+    std::array<block_q8_K,9> y{};
+    for (auto& b : y) {
+        b.d=1.f;
+        for (auto& x : b.qs) x=1;
+    }
+    auto compare = [&](int block, int chunk, int field, int sign, bool hit, bool active) {
+        uint8_t w[9*66]{};
+        auto* p=w+66*block;
+        p[1]=active ? 0x3c : 0; // binary16 1.0 or zero
+        auto* q=p+2+8*chunk;
+        q[field]=hit ? 255 : 0;
+        uint32_t mask=sign<0 ? 127u<<(7*field) : 0;
+        std::memcpy(q+4,&mask,4);
+        float clean=-1.f,bad=-1.f;
+        signs263::rows(w,y.data(),&clean,0,1);
+        fault323::rows(w,y.data(),&bad,0,1);
+        assert(clean==(active ? 248.f + sign*(hit ? 203.f : 64.f)/8 : 0.f));
+        assert(bad==(active ? 248.f + sign*8.f : 0.f));
+    };
+    compare(0,0,0,1,false,true);
+    compare(8,7,3,1,true,false);
+    for (int i=0;i<9;++i) for (int j=0;j<8;++j)
+        for (int k=0;k<4;++k) for (int sign : {-1,1})
+            compare(i,j,k,sign,true,true);
+}
 
 IQ_F16C static void masks() {
     // All 128 sign codes and 16 scales in every field and lane.
@@ -127,6 +157,7 @@ static uint32_t next() {
 }
 IQ_F16C int verify() {
     static_assert(std::endian::native==std::endian::little);
+    fault_positions();
     masks();
     constexpr int n=5120,nb=9,rb=66*nb;
     int rows=0,base=0;

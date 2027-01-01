@@ -6,6 +6,8 @@
 
 [HIP patch](../tools/qwen4-sign305.patch) · [Block counts](data/qwen4-sign305-work.csv) · [Compiled kernel](data/qwen4-sign305.csv) · [Verifier](../tools/qwen4_sign305.py) · [CPU test](../tools/qwen4_sign305.cpp)
 
+[1 January · Fault injection](maya-signs263.md#fault-injection-in-the-iq2-readers) checks all four index fields with both signs after replacing the last staged magnitude code.
+
 ## Which weights change
 
 The [earlier GSQ-RCO IQ2_S profile](report-phase2-gfx906.md) identified IQ2_XXS gate and up projections in a mixed model. This trial applies only to those type-16 weights in the 256-thread mode-8 fused kernel on gfx906. The [community model identification](report-phase13-gfx906.md) matters when choosing the file for a comparison. The [IQ4_XS experiment](qwen4-iq299.md) targets a different weight format.

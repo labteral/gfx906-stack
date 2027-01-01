@@ -25,6 +25,7 @@ static uint32_t perm269(uint32_t src0, uint32_t src1, uint32_t selectors) {
 #define __builtin_amdgcn_perm perm269
 #include "decode269.inc"
 #undef __builtin_amdgcn_perm
+#include "iq2_fault323.hpp"
 
 static_assert(kThreads == 256 && Ty<kIQ2_XXS>::TAB == 512 && sizeof(block_iq2_xxs) == 66);
 static_assert(select269(kIQ2_XXS, 1, 1, false, 2, false, false));
@@ -87,5 +88,14 @@ int main() {
                     }
                     ++samples;
                 }
-    std::printf("PASS  sign269 CPU replay, %u sub-blocks, %u signed codes\n", samples, 32*samples);
+    auto fault = packed;
+    fault[255] = fault[0];
+    check(check_iq2_fault323([&](uint32_t ids, uint32_t aux, bool bad, uint32_t* dst) {
+        std::memcpy(words+1, &ids, 4);
+        std::memcpy(words+3, &aux, 4);
+        Sub got{};
+        unpack269(row, 0, reinterpret_cast<const uint32_t*>((bad ? fault : packed).data()), got);
+        std::memcpy(dst, got.q, 8*sizeof(*dst));
+    }), "entry 255 fault");
+    std::printf("PASS  sign269 CPU replay, %u sub-blocks, %u signed codes, entry 255 fault detected\n", samples, 32*samples);
 }

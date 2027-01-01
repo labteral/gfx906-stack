@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
-from maya_signs263 import linked
+from maya_signs263 import FAULT, check_fault, linked
 from maya_signs263_schedule import FIELDS, through, validate
 from unittest.mock import patch
 
@@ -47,6 +47,39 @@ class Signs(unittest.TestCase):
         for bad in (code[1:],code[:-1],code+['callq\tother']):
             self.assertRaises(ValueError,validate,'signs263',bad,[branch])
         self.assertRaises(ValueError,through,code+[branch],branch)
+
+    def test_fault_snapshots(self):
+        baseline = ['iq1','iq2','dispatch,1,0,0'],bytes(5961864)
+        stride = 5120*4 + 9*292
+        start = 129*stride
+        with tempfile.TemporaryDirectory() as work:
+            for error in ('','unchanged','zero','multi','activation','iq1','fallback','dispatch'):
+                def fake(cmd,env,expected_stderr):
+                    self.assertEqual(expected_stderr,FAULT)
+                    self.assertEqual(env['DS4_TEST_FAULT323'],'1')
+                    self.assertEqual(env['DS4_TEST_SIGNS263'],'1')
+                    bypass = 'DS4_TEST_BYPASS323' in env
+                    data = bytearray(baseline[1])
+                    if bypass and error!='unchanged':
+                        for k in range(3):
+                            base = start + k*43*stride
+                            for j in (1,2,3):
+                                data[base+j*5120*4]=1
+                            data[base+4*stride+6*5120*4]=1
+                        for case,index in [('zero',start),('multi',start+11*stride),
+                                           ('activation',start+4*5120*4),('iq1',0)]:
+                            if error==case:
+                                data[index]=1
+                    elif not bypass and error=='fallback':
+                        data[start+5120*4]=1
+                    cmd[-1].write_bytes(data)
+                    count = 184320 if bypass or error=='dispatch' else 0
+                    return f'iq1\niq2\ndispatch,1,0,{count}\n'
+                with self.subTest(error=error):
+                    if error:
+                        self.assertRaises(ValueError,check_fault,Path(work),fake,{},baseline)
+                    else:
+                        check_fault(Path(work),fake,{},baseline)
 
     @patch('maya_signs263.platform.machine',return_value='x86_64')
     def test_linked_selection(self,_):
