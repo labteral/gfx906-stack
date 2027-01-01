@@ -6,6 +6,8 @@ lang: en
 
 # Executive summary
 
+[1 Jan · Reusing expert copies in VRAM](qwen4-shadow325.md) reproduces three incorrect restores after simulated partial writes. The optional patch rejects eight injected errors. Device validation is pending.
+
 [31 Dec · Checking long continuations](qwen4-windows322.md) reproduces a stale diagnostic hash under an injected copy error. The optional CLI patch rejects the error. This leaves the historical measurements unchanged.
 
 [31 Dec · Measuring delays with and without CPU experts](qwen4-wait316.md) adds an optional serial diagnostic. The tests so far cover compilation and synthetic records.

@@ -1,0 +1,112 @@
+--- a/engine/include/strata/core/expert_cache.hpp
++++ b/engine/include/strata/core/expert_cache.hpp
+@@ -235,7 +235,7 @@
+     /// the caller fills the rest as before.  `capture`, once the slots hold their experts again, refreshes and extends the copy.
+     void shadow_restore(const std::vector<std::pair<int32_t, int32_t>>& lent, int32_t first);
+     bool shadow_restored(int32_t slot) const { return (size_t) slot < sh_done_.size() && sh_done_[(size_t) slot] != 0; }
+-    void shadow_capture(const std::vector<std::pair<int32_t, int32_t>>& lent, int32_t first);
++    bool shadow_capture(const std::vector<std::pair<int32_t, int32_t>>& lent, int32_t first, std::string& err);
+
+     /// Reads `slot` back to the host and compares it to `host_blob`, byte for byte.  **THE ONLY THING THAT SAYS
+     /// THE CACHE HOLDS THE EXPERT IT CLAIMS TO.**  A slot table that is right about indices and wrong about
+--- a/engine/src/core/expert_cache.cpp
++++ b/engine/src/core/expert_cache.cpp
+@@ -1061,37 +1061,37 @@
+     }
+ }
+
+-void ExpertCache::shadow_capture(const std::vector<std::pair<int32_t, int32_t>>& lent, int32_t first) {
++bool ExpertCache::shadow_capture(const std::vector<std::pair<int32_t, int32_t>>& lent, int32_t first, std::string& err) {
+ #if defined(STRATA_HIP_GFX906)
+     static const int64_t reserve = [] { const char* v = std::getenv("STRATA_GFX906_SHADOW_RESERVE_MIB"); return (v ? std::atoll(v) : 600ll) << 20; }();
+     if (sh_left_ < 0) {
+         const char* v = std::getenv("STRATA_GFX906_SHADOW_MIB");
+         sh_left_ = v ? std::max<int64_t>(0, std::atoll(v)) << 20 : (int64_t) 1 << 40;
+     }
+-    if (sealed_ || lent.empty() || first < 0 || base_ == nullptr) return;
++    if (sealed_ || lent.empty() || first < 0 || base_ == nullptr) return true;
+     if (sh_base_ != base_ || (int64_t) sh_id_.size() != slots_) {
+         shadow_drop();
+-        if (sh_left_ == 0) return;
++        if (sh_left_ == 0) return true;
+         sh_base_ = base_;
+         sh_id_.assign((size_t) slots_, -1);
+     }
+     std::vector<int32_t> want((size_t) slots_, -1);
+     for (const auto& [i, slot] : lent) want[(size_t) slot] = i;
+     bool queued = false;
++    cudaError_t issue = cudaSuccess;
+     const auto copy_in = [&](const ShadowSeg& s, int32_t a, int32_t b) {
++        if (issue != cudaSuccess) return;
+         const int64_t o0 = slot_end(a), o1 = slot_end(b);
+-        if (cudaMemcpyAsync(s.mem + (o0 - slot_end(s.lo)), base_ + o0, (size_t) (o1 - o0), cudaMemcpyDeviceToDevice, (cudaStream_t) 0) != cudaSuccess) {
+-            (void) cudaGetLastError();
+-            return;
+-        }
+-        queued = true;
+-        for (int32_t k = a; k < b; ++k) sh_id_[(size_t) k] = want[(size_t) k];
++        issue = cudaMemcpyAsync(s.mem + (o0 - slot_end(s.lo)), base_ + o0, (size_t) (o1 - o0),
++                                cudaMemcpyDeviceToDevice, (cudaStream_t) 0);
++        if (issue == cudaSuccess) queued = true;
++        else (void) cudaGetLastError();
+     };
+     for (const ShadowSeg& s : sh_)   // slots that took another expert since
+         for (int32_t k = std::max(s.lo, first); k < s.hi; ++k)
+             if (want[(size_t) k] >= 0 && want[(size_t) k] != sh_id_[(size_t) k]) copy_in(s, k, k + 1);
+     const int32_t hi = sh_.empty() ? (int32_t) slots_ : sh_.back().lo;
+-    if (first < hi && sh_left_ > 0) {
++    if (issue == cudaSuccess && first < hi && sh_left_ > 0) {
+         size_t fb = 0, tb = 0;
+         int64_t room = cudaMemGetInfo(&fb, &tb) == cudaSuccess ? std::min<int64_t>((int64_t) fb - reserve, sh_left_) : 0;
+         int32_t lo = hi;
+@@ -1103,18 +1103,35 @@
+                 sh_.push_back({lo, hi, mem});
+                 sh_left_ -= bytes;
+                 copy_in(sh_.back(), lo, hi);
+-                std::fprintf(stderr, "strata: the last %d expert slots, which prompts borrow, have a copy in free VRAM (+%lld MiB): given back without PCIe\n",
++                std::fprintf(stderr, "strata: reserved VRAM for copies of the last %d expert slots (+%lld MiB)\n",
+                              (int) (slots_ - lo), (long long) (bytes >> 20));
+             } else {
+                 (void) cudaGetLastError();
+                 sh_left_ = 0;
+             }
+         }
+     }
+-    if (queued) (void) cudaStreamSynchronize((cudaStream_t) 0);   // the next loan writes these slots on other streams
++    // Drain every accepted copy, including the prefix before a rejected
++    // submission. The next loan can write the same slots on other streams.
++    const cudaError_t done = queued ? cudaStreamSynchronize((cudaStream_t) 0) : cudaSuccess;
++    if (issue != cudaSuccess || done != cudaSuccess) {
++        // Either image of an in-place refresh could be incomplete.
++        std::fill(sh_id_.begin(), sh_id_.end(), -1);
++        sh_done_.clear();
++        err = std::string("ExpertCache::shadow_capture: ") + cudaGetErrorString(done != cudaSuccess ? done : issue);
++        return false;
++    }
++    // The segments cover a contiguous suffix. Every changed ID inside
++    // this loan and that suffix now has a completed copy.
++    if (queued) {
++        const int32_t lo = std::max(first, sh_.back().lo);
++        for (const auto& [i, slot] : lent)
++            if (slot >= lo) sh_id_[(size_t) slot] = i;
++    }
+ #else
+-    (void) lent; (void) first;
+-#endif
++    (void) lent; (void) first; (void) err;
++#endif
++    return true;
+ }
+
+ bool ExpertCache::sync_queued(std::string& err) {
+--- a/engine/src/program/generate.cpp
++++ b/engine/src/program/generate.cpp
+@@ -22610,7 +22610,7 @@
+                     }
+                     std::fprintf(stderr, "strata shadow check: %lld slots equal the pack's bytes, %lld of them given back from VRAM\n", (long long) n_all, (long long) n_sh);
+                 }
+-                p.cache->shadow_capture(p.lent, p.first_now);
++                if (!p.cache->shadow_capture(p.lent, p.first_now, e)) return false;
+ #if defined(_WIN32)
+                 // The copies have landed: the file pages touched by the loan need not stay in the working set.
+                 for (const auto& [i, slot] : p.lent)

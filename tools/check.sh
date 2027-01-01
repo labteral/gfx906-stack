@@ -268,6 +268,7 @@ python3 -B tools/qwen4_safe173.py || fail=1
 python3 tools/qwen4_diag.py || fail=1
 python3 -B tools/qwen4_wait316_check.py || fail=1
 python3 -B tools/qwen4_windows322_check.py || fail=1
+python3 -B tools/qwen4_shadow325.py || fail=1
 python3 -B tools/qwen4_windows322_test.py || fail=1
 if command -v clang++ >/dev/null; then
   python3 tools/qwen4_alignment.py || fail=1
@@ -313,6 +314,7 @@ if [ "${1:-}" = "--patches" ]; then
         python3 -B tools/qwen4_diag.py --strata "$w" || bad "Qwen4 diagnostic patch checks failed"
         python3 -B tools/qwen4_wait316_check.py --strata "$w" || bad "Qwen4 wait observer mismatch"
         python3 -B tools/qwen4_windows322_check.py --strata "$w" || bad "Qwen4 window writer mismatch"
+        python3 -B tools/qwen4_shadow325.py --strata "$w" || bad "Qwen4 shadow publication mismatch"
       fi
       if [ "$name" = strata ] && command -v clang++ >/dev/null; then
         python3 -B tools/qwen4_head.py --strata "$w" || bad "Qwen4 verifier head or CPU checks failed"
